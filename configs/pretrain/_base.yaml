@@ -1,0 +1,49 @@
+# Shared base for both Stage 1 pretraining arms.
+#
+# The thermo-prior and general-prior runs inherit this file and override ONLY
+# `run_name` and `prior_config`. Inheritance (rather than two copied files)
+# is what makes the comparison controlled by construction; experiments/
+# s13_pretrain.py additionally asserts that no other key differs.
+run_group: s13_toy
+
+model:
+  arch:
+    embedding_size: 96        # upstream nanoTabPFN's demo size
+    num_attention_heads: 4
+    mlp_hidden_size: 192
+    num_layers: 3
+  head:
+    name: riemann             # TabPFN-style binned distribution (default)
+    n_bins: 64
+    half_width: 4.0           # bin grid spans +/- 4 context sigma
+  default_sigma: 0.5          # fallback ln-gamma scale for a 1-row context
+
+# Shape of every prior table. Shared by both arms -- see
+# src/thermotfm/train/priors.py for why each field must be matched.
+table_spec:
+  n_features: 2               # Framing A: (T_K, x1)
+  n_rows: [40, 200]
+  context_frac: [0.1, 0.8]
+  min_context: 1              # keep the k=1 regime inside the prior
+  min_query: 1
+  max_abs_standardized_target: 20.0
+  max_resample_attempts: 20
+
+train:
+  lr: 4.0e-3
+  weight_decay: 0.0
+  warmup_steps: 50
+  grad_clip: 1.0
+  steps_per_eval: 250
+  log_every: 250
+
+pretrain:
+  batch_size: 32
+  num_steps: 4000             # identical step count for both arms
+  validation_batches: 16
+  # Validation tables are drawn with seed + this offset, so they come from a
+  # stream no training batch can reach.
+  validation_seed_offset: 1000000
+
+device: auto
+seeds: [0, 1, 2, 3, 4]

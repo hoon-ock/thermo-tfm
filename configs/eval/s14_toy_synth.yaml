@@ -1,0 +1,44 @@
+# S1.4: the toy-synthetic result matrix.
+#
+# Every method sees identical context/query splits at a given seed (the task
+# random stream depends on seed, task and split -- never on the method).
+run_name: s14_toy_synth
+seeds: [0, 1, 2, 3, 4]
+
+splits:
+  - synth_id            # held-out NRTL/Wilson: in-distribution for the thermo prior
+  - synth_ood_uniquac   # UNIQUAC: model-form OOD (excluded from the prior)
+
+# null = use every system in the split. Any cap is printed, never silent.
+max_systems: null
+max_systems_consistency: 100
+
+methods:
+  - {type: toy_tfm, name: toy_tfm_thermo,  run_name: toy_thermo}
+  - {type: toy_tfm, name: toy_tfm_general, run_name: toy_general}
+  - {type: nrtl_fit, name: nrtl_fit}       # current practice
+  - {type: gp, name: gp}                   # strong model-free reference
+  - {type: constant, name: constant}       # sanity floor
+
+tasks:
+  - {type: interpolation, context_frac: 0.5}
+  - {type: kshot, k: 1,  spread: true}
+  - {type: kshot, k: 2,  spread: true}
+  - {type: kshot, k: 3,  spread: true}
+  - {type: kshot, k: 5,  spread: true}
+  - {type: kshot, k: 10, spread: true}
+  - {type: extrap_x, threshold: 0.5}
+  - {type: extrap_T}
+
+dense_grid:
+  n_context: 10
+  n_grid: 201
+
+# Prior-difficulty diagnostic: is one prior intrinsically easier?
+prior_difficulty:
+  n_tables: 60
+  context_frac: 0.5
+  seed: 777000        # disjoint from every pretraining and split stream
+  priors:
+    - configs/prior/thermo_acm.yaml
+    - configs/prior/general_mlp.yaml

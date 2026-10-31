@@ -1,0 +1,27 @@
+# Data: raw/processed are regenerable or not redistributable (CLAUDE.md).
+data/raw/
+data/processed/
+# Frozen splits ARE tracked (small parquet) so experiments are reproducible.
+!data/splits/
+
+# Run artifacts
+results/
+*.pt
+*.ckpt
+
+# Reports: committed tables/figures are regenerated from results/, keep them tracked.
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.ipynb_checkpoints/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

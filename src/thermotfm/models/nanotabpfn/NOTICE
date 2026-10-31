@@ -1,0 +1,33 @@
+Vendored third-party code
+=========================
+
+File:     model.py
+Source:   https://github.com/automl/nanoTabPFN
+Commit:   6071eec58a1a3225854480125001d5a62e279f6d
+URL:      https://raw.githubusercontent.com/automl/nanoTabPFN/6071eec58a1a3225854480125001d5a62e279f6d/model.py
+SHA-256:  a295d6779c5ecbd84534c0ae670fa69e3e9b22d095505cedcbe47d6e5dba33cb
+License:  Apache License 2.0 (see LICENSE in this directory)
+Paper:    nanoTabPFN: A Lightweight and Educational Reimplementation of TabPFN
+          arXiv:2511.03634 (see CITATION.bib)
+
+Modifications: NONE. The file is byte-identical to the upstream commit above
+and must stay that way -- tests/test_vendored_nanotabpfn.py asserts the
+checksum.
+
+Why it is unmodified
+--------------------
+NanoTabPFNModel's decoder is an MLP to a configurable `num_outputs`, and its
+row/feature attention is task-agnostic. Turning the classifier into a regressor
+therefore needs no architecture change at all: only a different loss, a
+different interpretation of the output logits, and target standardisation.
+Those live in ../heads.py and ../toy_tfm.py.
+
+One upstream behaviour that constrains us: TargetEncoder embeds raw `y` with a
+Linear(1, E) and pads query rows with mean(y_context). It does not normalise
+`y`. NanoTabPFNRegressor therefore z-scores the targets with context
+statistics before the forward pass and inverts that afterwards.
+
+Not vendored: upstream's train.py. It is cross-entropy-only and coupled to an
+HDF5 prior dump; our training loop (../../train/pretrain.py) is written fresh
+but follows its structure (schedulefree AdamW, grad-norm clip 1.0, one
+train/test split index shared per batch).

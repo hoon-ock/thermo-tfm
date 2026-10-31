@@ -1,0 +1,126 @@
+"""S1.4 step 2: run every method on every task, split and seed.
+
+    python experiments/s14_eval.py --config configs/eval/s14_toy_synth.yaml
+
+Writes ``results/eval/<run_name>/`` containing ``predictions.parquet``,
+``consistency.parquet``, ``prior_difficulty.json`` and the resolved
+``config.json``. It computes **no summaries** -- ``experiments/s17_report.py``
+regenerates every table and figure from these files alone, so a reported
+number can always be traced back to the prediction behind it.
+
+Requires the S1.3 checkpoints:
+
+    python experiments/s13_pretrain.py --config configs/pretrain/toy_thermo.yaml
+    python experiments/s13_pretrain.py --config configs/pretrain/toy_general.yaml
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+
+from thermotfm.config import REPO_ROOT, load_config
+from thermotfm.eval.prior_difficulty import prior_difficulty
+from thermotfm.eval.runner import Method, run_consistency, run_predictions, write_results
+from thermotfm.models.registry import build_method
+from thermotfm.tasks.dense_grid import DenseGridTask
+from thermotfm.tasks.registry import build_tasks
+from thermotfm.train.build import build_prior
+from thermotfm.train.priors import TableSpec
+
+RESULTS = REPO_ROOT / "results" / "eval"
+
+
+def run_prior_difficulty(cfg) -> list[dict]:
+    """GP reference error on each prior's tables -- the fairness diagnostic."""
+    block = cfg.prior_difficulty
+    table_spec = TableSpec.from_mapping(
+        load_config(REPO_ROOT / "configs/pretrain/_base.yaml").table_spec.to_dict()
+    )
+    out = []
+    for prior_path in block.priors:
+        prior_cfg = load_config(REPO_ROOT / prior_path).to_dict()
+        loader = build_prior(
+            prior_cfg,
+            table_spec,
+            batch_size=8,
+            num_steps=max(1, block.n_tables // 8 + 1),
+            seed=block.seed,
+            device="cpu",
+        )
+        result = prior_difficulty(
+            loader, n_tables=block.n_tables, context_frac=block.context_frac
+        )
+        result["prior_config"] = prior_path
+        out.append(result)
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", default="configs/eval/s14_toy_synth.yaml")
+    parser.add_argument("--seeds", type=int, nargs="*", default=None)
+    parser.add_argument("--max-systems", type=int, default=None, help="override the system cap")
+    parser.add_argument("--skip-consistency", action="store_true")
+    args = parser.parse_args()
+
+    cfg = load_config(REPO_ROOT / args.config)
+    seeds = args.seeds if args.seeds is not None else list(cfg.seeds)
+    max_systems = args.max_systems if args.max_systems is not None else cfg.get("max_systems")
+    max_consistency = (
+        args.max_systems if args.max_systems is not None else cfg.get("max_systems_consistency")
+    )
+
+    methods = [Method(*build_method(dict(m))) for m in cfg.methods]
+    tasks = build_tasks([dict(t) for t in cfg.tasks])
+    splits = list(cfg.splits)
+
+    print(f"S1.4 evaluation: {len(methods)} methods x {len(tasks)} tasks x "
+          f"{len(splits)} splits x {len(seeds)} seeds")
+
+    t0 = time.time()
+    print("\n-- predictions")
+    predictions = run_predictions(methods, tasks, splits, seeds, max_systems=max_systems)
+
+    import pandas as pd
+
+    if args.skip_consistency:
+        consistency = curves = pd.DataFrame()
+    else:
+        print("\n-- consistency (dense grid)")
+        consistency, curves = run_consistency(
+            methods,
+            splits,
+            seeds,
+            task=DenseGridTask(**cfg.dense_grid.to_dict()),
+            max_systems=max_consistency,
+        )
+
+    print("\n-- prior difficulty diagnostic")
+    difficulty = run_prior_difficulty(cfg)
+    for row in difficulty:
+        print(
+            f"  {row['prior']:8s} GP held-out MAE {row['gp_mae_mean']:.4f} "
+            f"(median {row['gp_mae_median']:.4f}) on z-scored targets, n={row['n_tables']}"
+        )
+
+    out_dir = RESULTS / cfg.run_name
+    resolved = cfg.to_dict()
+    resolved.update(
+        {
+            "seeds_run": seeds,
+            "max_systems": max_systems,
+            "max_systems_consistency": max_consistency,
+            "elapsed_seconds": time.time() - t0,
+        }
+    )
+    write_results(out_dir, predictions, consistency, resolved, curves=curves)
+    (out_dir / "prior_difficulty.json").write_text(json.dumps(difficulty, indent=2))
+
+    print(f"\nwrote {len(predictions):,} prediction rows and {len(consistency):,} "
+          f"consistency rows to {out_dir.relative_to(REPO_ROOT)} in {time.time() - t0:.0f}s")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thermotfm"
+version = "0.1.0"
+description = "Thermodynamic priors for tabular foundation models"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "scipy>=1.11",
+    "scikit-learn>=1.4",
+    "matplotlib>=3.8",
+    "pyyaml>=6.0",
+    "pyarrow>=15.0",
+    "torch>=2.4",
+    "schedulefree>=1.4",
+    "thermo>=0.4",
+    "chemicals>=1.2",
+    "tabulate>=0.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+# Deferred to Stage 2 (frozen TFM reference runs); see docs/RESEARCH_PLAN.md S2.1.
+frozen = ["tabpfn>=2.0", "tabicl>=2.0"]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+markers = ["slow: end-to-end tests that pretrain a tiny model (deselect with -m 'not slow')"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+# The vendored nanoTabPFN copy must stay byte-identical to upstream, so our
+# style rules do not apply to it (see src/thermotfm/models/nanotabpfn/NOTICE).
+extend-exclude = ["src/thermotfm/models/nanotabpfn/model.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

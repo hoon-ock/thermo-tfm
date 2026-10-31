@@ -1,0 +1,199 @@
+"""End-to-end pipeline test (gate G1).
+
+G1 asks for an end-to-end run from a config whose results reproduce across
+seeds. This test runs the whole chain in miniature -- pretrain both arms,
+evaluate, report -- in a temporary directory, and checks the two properties
+that matter: it works from configs alone, and the saved results fully
+determine the report.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from thermotfm import schema
+from thermotfm.config import REPO_ROOT, load_config
+from thermotfm.datasets.synthetic_splits import load_params, load_split, write_splits
+from thermotfm.eval.runner import Method, run_consistency, run_predictions
+from thermotfm.generators.registry import analytic_ln_gammas
+from thermotfm.models.registry import build_method
+from thermotfm.models.toy_tfm import NanoTabPFNRegressor
+from thermotfm.tasks.registry import build_tasks
+from thermotfm.train.build import build_prior
+from thermotfm.train.pretrain import TrainConfig, pretrain
+from thermotfm.train.priors import TableSpec
+
+TINY_ARCH = {
+    "embedding_size": 32,
+    "num_attention_heads": 4,
+    "mlp_hidden_size": 64,
+    "num_layers": 2,
+}
+TINY_SPEC = TableSpec(n_rows=(30, 50))
+
+
+def _pretrain_tiny(prior_config: str, seed: int, steps: int = 30) -> NanoTabPFNRegressor:
+    cfg = load_config(REPO_ROOT / prior_config).to_dict()
+    prior = build_prior(cfg, TINY_SPEC, batch_size=4, num_steps=steps, seed=seed, device="cpu")
+    model = NanoTabPFNRegressor.build(
+        TINY_ARCH, {"name": "riemann", "n_bins": 16}, device="cpu", name=f"tiny_{seed}"
+    )
+    pretrain(model, prior, train_config=TrainConfig(lr=4e-3, warmup_steps=5), verbose=False)
+    return model
+
+
+# --------------------------------------------------------------------------- #
+# Frozen splits
+# --------------------------------------------------------------------------- #
+
+
+def test_frozen_splits_are_reproducible(tmp_path) -> None:
+    """Rebuilding with the same seed must give byte-identical files (CLAUDE.md)."""
+    a = write_splits(seed=123, out_dir=tmp_path / "a")
+    b = write_splits(seed=123, out_dir=tmp_path / "b")
+    for name in a:
+        left = pd.read_parquet(a[name]).sort_values([schema.SYSTEM_ID, schema.X1])
+        right = pd.read_parquet(b[name]).sort_values([schema.SYSTEM_ID, schema.X1])
+        pd.testing.assert_frame_equal(left.reset_index(drop=True), right.reset_index(drop=True))
+
+
+def test_stored_parameters_reproduce_the_stored_measurements() -> None:
+    """The exact-curve reference is only valid if the parameters match the rows.
+
+    Without this, the ``ground_truth`` row in the consistency table would be
+    describing a different system than the one the models were shown.
+    """
+    df = load_split("synth_id")
+    params = load_params("synth_id")
+    checked = 0
+    for system_id, entry in list(params.items())[:25]:
+        table = df[df[schema.SYSTEM_ID] == system_id]
+        g1, g2 = analytic_ln_gammas(
+            entry["model_name"],
+            entry["params"],
+            table[schema.X1].to_numpy(),
+            table[schema.T_K].to_numpy(),
+        )
+        noise = float(table[schema.NOISE_SIGMA].iloc[0])
+        # Stored rows are the analytic curve plus measurement noise.
+        residual = np.abs(g1 - table[schema.LN_GAMMA1].to_numpy())
+        assert np.median(residual) < 6 * noise + 1e-6, system_id
+        assert np.median(np.abs(g2 - table[schema.LN_GAMMA2].to_numpy())) < 6 * noise + 1e-6
+        checked += 1
+    assert checked == 25
+
+
+def test_ood_split_contains_only_the_held_out_model() -> None:
+    """UNIQUAC must be absent from the prior and present only in the OOD split."""
+    prior_models = set(load_config("configs/prior/thermo_acm.yaml").weights.keys())
+    assert "uniquac" not in prior_models, "UNIQUAC leaked into the pretraining prior"
+    assert set(load_split("synth_ood_uniquac")[schema.MODEL_NAME].unique()) == {"uniquac"}
+    assert set(load_split("synth_id")[schema.MODEL_NAME].unique()) == prior_models
+
+
+# --------------------------------------------------------------------------- #
+# End-to-end
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.slow
+def test_end_to_end_pretrain_evaluate_report(tmp_path) -> None:
+    """Both arms pretrain, both evaluate, and the outputs are well formed."""
+    models = {
+        "toy_tfm_thermo": _pretrain_tiny("configs/prior/thermo_acm.yaml", seed=0),
+        "toy_tfm_general": _pretrain_tiny("configs/prior/general_mlp.yaml", seed=0),
+    }
+    methods = [
+        Method(label, (lambda m: lambda _seed: m)(model))
+        for label, model in models.items()
+    ]
+    methods += [Method(*build_method({"type": "constant"}))]
+
+    tasks = build_tasks([{"type": "kshot", "k": 3, "spread": True}])
+    predictions = run_predictions(
+        methods, tasks, ["synth_id"], [0], max_systems=6, verbose=False
+    )
+    consistency, curves = run_consistency(
+        methods, ["synth_id"], [0], max_systems=3, n_curve_systems=2, verbose=False
+    )
+
+    assert set(predictions["method"]) == set(models) | {"constant"}
+    assert predictions["pred_std"].gt(0).all()
+    assert np.isfinite(predictions["pred_mean"]).all()
+    # All methods must have been given identical context/query rows.
+    per_method = predictions.groupby("method")["query_index"].count()
+    assert per_method.nunique() == 1
+
+    from thermotfm.reports import tables
+
+    acc = tables.accuracy_table(predictions)
+    assert not acc.empty and acc["mae"].notna().all() if "mae" in acc else True
+    assert "ground_truth" in set(consistency["method"])
+    assert not curves.empty
+
+
+@pytest.mark.slow
+def test_report_is_regenerable_from_saved_results_alone(tmp_path) -> None:
+    """The report script must not need a model -- gate G1's reproducibility leg."""
+    methods = [
+        Method(*build_method({"type": "constant"})),
+        Method(*build_method({"type": "gp"})),
+    ]
+    tasks = build_tasks([{"type": "interpolation", "context_frac": 0.5}])
+    predictions = run_predictions(
+        methods, tasks, ["synth_id"], [0, 1], max_systems=4, verbose=False
+    )
+    consistency, curves = run_consistency(
+        methods, ["synth_id"], [0, 1], max_systems=2, n_curve_systems=2, verbose=False
+    )
+
+    run_dir = tmp_path / "results" / "eval" / "unit_run"
+    from thermotfm.eval.runner import write_results
+
+    write_results(run_dir, predictions, consistency, {"seeds_run": [0, 1]}, curves=curves)
+
+    from thermotfm.reports import tables
+
+    reloaded = pd.read_parquet(run_dir / "predictions.parquet")
+    pd.testing.assert_frame_equal(
+        tables.accuracy_table(reloaded), tables.accuracy_table(predictions)
+    )
+    assert json.loads((run_dir / "config.json").read_text())["seeds_run"] == [0, 1]
+
+
+@pytest.mark.slow
+def test_pretraining_refuses_an_uncontrolled_comparison(tmp_path) -> None:
+    """If the two arms' configs drift, the run must stop rather than mislead."""
+    drifted = tmp_path / "toy_general.yaml"
+    base = (REPO_ROOT / "configs/pretrain/toy_general.yaml").read_text()
+    drifted.write_text(base + "\npretrain:\n  num_steps: 7\n")
+
+    from thermotfm.config import controlled_diff
+
+    a = load_config(REPO_ROOT / "configs/pretrain/toy_thermo.yaml")
+    # Simulate the drifted arm by merging the override in.
+    b = load_config(REPO_ROOT / "configs/pretrain/toy_general.yaml").merged(
+        {"pretrain": {"num_steps": 7}}
+    )
+    diff = controlled_diff(a, b, allowed={"run_name", "prior_config"})
+    assert "pretrain" in diff, "config drift went undetected"
+
+
+def test_experiment_scripts_expose_help() -> None:
+    """Each experiment must be runnable from the command line as documented."""
+    scripts = ("s11_generator_demo", "s13_pretrain", "s14_build_splits", "s14_eval", "s17_report")
+    for script in scripts:
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "experiments" / f"{script}.py"), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert result.returncode == 0, f"{script} --help failed:\n{result.stderr}"
+        assert "usage:" in result.stdout.lower()

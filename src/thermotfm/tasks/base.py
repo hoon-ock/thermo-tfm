@@ -1,0 +1,124 @@
+"""Context/query construction.
+
+A :class:`Task` turns one system's table into a context set and a query set.
+Models never see a task -- they see arrays -- so adding a Stage 2 split type
+means adding a ``Task`` subclass and nothing else.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from thermotfm import schema
+from thermotfm.tasks.featurize import DEFAULT_FEATURIZER, Featurizer
+
+
+class InsufficientRows(ValueError):
+    """Raised when a system cannot support a task (too few rows, levels, ...)."""
+
+
+@dataclass
+class TaskInstance:
+    """One (context, query) pair drawn from a single system."""
+
+    system_id: str
+    task: str
+    X_ctx: np.ndarray
+    y_ctx: np.ndarray
+    X_qry: np.ndarray
+    #: ``None`` for query grids with no ground truth (the dense-grid task).
+    y_qry: np.ndarray | None = None
+    meta: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def n_context(self) -> int:
+        return int(self.X_ctx.shape[0])
+
+    @property
+    def n_query(self) -> int:
+        return int(self.X_qry.shape[0])
+
+
+class Task(ABC):
+    """Splits one system's rows into context and query indices."""
+
+    name: str
+
+    def __init__(self, featurizer: Featurizer = DEFAULT_FEATURIZER) -> None:
+        self.featurizer = featurizer
+
+    @abstractmethod
+    def split_indices(
+        self, table: pd.DataFrame, rng: np.random.Generator
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return ``(context_positions, query_positions)`` as positional indices.
+
+        Raises:
+            InsufficientRows: if this system cannot support the task.
+        """
+
+    def meta(self, table: pd.DataFrame) -> dict[str, Any]:
+        """Extra fields recorded with every prediction from this task."""
+        return {}
+
+    def build(
+        self, system_id: str, table: pd.DataFrame, rng: np.random.Generator
+    ) -> TaskInstance:
+        """Build one :class:`TaskInstance` from a system's table."""
+        table = table.reset_index(drop=True)
+        ctx_idx, qry_idx = self.split_indices(table, rng)
+        if ctx_idx.size == 0 or qry_idx.size == 0:
+            raise InsufficientRows(f"{self.name}: empty context or query for {system_id}")
+        X, y = self.featurizer.transform(table)
+        return TaskInstance(
+            system_id=system_id,
+            task=self.name,
+            X_ctx=X[ctx_idx],
+            y_ctx=y[ctx_idx],
+            X_qry=X[qry_idx],
+            y_qry=y[qry_idx],
+            meta={
+                "model_name": str(table[schema.MODEL_NAME].iloc[0]),
+                "n_context": int(ctx_idx.size),
+                "n_query": int(qry_idx.size),
+                **self.meta(table),
+            },
+        )
+
+    def instances(
+        self, df: pd.DataFrame, rng: np.random.Generator, *, skip_unusable: bool = True
+    ) -> Iterator[TaskInstance]:
+        """Yield one instance per system in ``df``.
+
+        Args:
+            df: a split frame holding many systems.
+            rng: seeded generator; each system draws from its own sub-stream so
+                that adding or removing a system does not shift the others.
+            skip_unusable: silently skip systems that raise
+                :class:`InsufficientRows` (e.g. too few temperature levels).
+        """
+        for system_id, table in df.groupby(schema.SYSTEM_ID, sort=True):
+            child = np.random.default_rng(rng.bit_generator.seed_seq.spawn(1)[0])
+            try:
+                yield self.build(str(system_id), table, child)
+            except InsufficientRows:
+                if not skip_unusable:
+                    raise
+
+    def describe(self) -> dict[str, Any]:
+        return {"task": self.name}
+
+
+def sample_without_replacement(
+    rng: np.random.Generator, candidates: np.ndarray, k: int
+) -> np.ndarray:
+    """Draw ``k`` distinct positions from ``candidates`` (all of them if fewer)."""
+    if candidates.size <= k:
+        return candidates
+    return np.sort(rng.choice(candidates, size=k, replace=False))

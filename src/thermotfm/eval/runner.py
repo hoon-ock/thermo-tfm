@@ -1,0 +1,329 @@
+"""Evaluation runner.
+
+Iterates ``methods x tasks x splits x seeds`` and writes **raw per-query
+predictions** to disk. Nothing here computes a summary: the tables and figures
+in :mod:`thermotfm.reports` are regenerated from the saved files alone, so a
+reported number can always be traced back to the prediction that produced it
+(plan Section 9).
+
+Two output files:
+
+* ``predictions.parquet`` -- one row per query point, for the accuracy and
+  calibration metrics.
+* ``consistency.parquet`` -- one row per system per method, holding the
+  thermodynamic-consistency scores of the predicted curve on a dense
+  composition grid.
+
+All methods see **identical context/query splits** at a given seed: the task
+random stream depends on ``(seed, task, split)`` and not on the method.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from thermotfm import schema
+from thermotfm.datasets.synthetic_splits import (
+    iter_systems,
+    load_params,
+    load_split,
+    swapped_id,
+)
+from thermotfm.eval import consistency as consistency_metrics
+from thermotfm.generators.registry import analytic_ln_gammas
+from thermotfm.models.base import TFMRegressor
+from thermotfm.models.registry import MethodFactory
+from thermotfm.tasks.base import Task
+from thermotfm.tasks.dense_grid import DenseGridTask, paired_dense_grid
+from thermotfm.utils.seeding import rng_for
+
+INTERVAL_LEVEL = 0.90
+
+
+@dataclass(frozen=True)
+class Method:
+    """A labelled method factory."""
+
+    label: str
+    factory: MethodFactory
+
+
+def _predict_rows(
+    model: TFMRegressor,
+    inst,
+    *,
+    method: str,
+    seed: int,
+    split: str,
+    t_index: int = 0,
+    x_index: int = 1,
+) -> list[dict[str, Any]]:
+    """Fit on the context and emit one record per query point."""
+    model.fit(inst.X_ctx, inst.y_ctx)
+    dist = model.predict_dist(inst.X_qry)
+    lower, upper = dist.interval(INTERVAL_LEVEL)
+    y_true = inst.y_qry
+    log_prob = dist.log_prob(y_true) if y_true is not None else np.full(len(dist), np.nan)
+
+    return [
+        {
+            "method": method,
+            "seed": seed,
+            "split": split,
+            "task": inst.task,
+            "system_id": inst.system_id,
+            "model_name": inst.meta.get("model_name", ""),
+            "n_context": inst.n_context,
+            "query_index": i,
+            "T_K": float(inst.X_qry[i, t_index]),
+            "x1": float(inst.X_qry[i, x_index]),
+            "y_true": float(y_true[i]) if y_true is not None else np.nan,
+            "pred_mean": float(dist.mean[i]),
+            "pred_std": float(dist.std[i]),
+            "pred_lo90": float(lower[i]),
+            "pred_hi90": float(upper[i]),
+            "log_prob": float(log_prob[i]),
+        }
+        for i in range(len(dist))
+    ]
+
+
+def run_predictions(
+    methods: Sequence[Method],
+    tasks: Sequence[Task],
+    split_names: Sequence[str],
+    seeds: Sequence[int],
+    *,
+    max_systems: int | None = None,
+    verbose: bool = True,
+) -> pd.DataFrame:
+    """Run every method on every task, split and seed.
+
+    Args:
+        methods: labelled factories.
+        tasks: context/query split constructors (not the dense-grid task).
+        split_names: frozen splits to load.
+        seeds: evaluation seeds. For pretrained methods the seed also selects
+            the checkpoint, so the spread over seeds mixes pretraining
+            variability with task-split variability -- which is what
+            "mean +/- std over seeds" should report.
+        max_systems: cap on systems per split, counting both orderings. ``None``
+            uses all of them. Any cap is logged, never silent.
+
+    Returns:
+        The raw prediction table.
+    """
+    records: list[dict[str, Any]] = []
+    for split_name in split_names:
+        df = load_split(split_name)
+        if max_systems is not None:
+            keep = sorted(df[schema.SYSTEM_ID].unique())[:max_systems]
+            df = df[df[schema.SYSTEM_ID].isin(keep)]
+            if verbose:
+                print(f"  [{split_name}] capped at {len(keep)} systems (max_systems={max_systems})")
+
+        for task in tasks:
+            for seed in seeds:
+                # Task stream is independent of the method, so every method
+                # gets exactly the same context and query rows.
+                rng = rng_for(seed, f"task/{task.name}/{split_name}")
+                instances = list(task.instances(df, rng))
+                for method in methods:
+                    t0 = time.time()
+                    model = method.factory(seed)
+                    for inst in instances:
+                        records.extend(
+                            _predict_rows(
+                                model, inst, method=method.label, seed=seed, split=split_name
+                            )
+                        )
+                    if verbose:
+                        print(
+                            f"  [{split_name}] {task.name:20s} seed {seed} "
+                            f"{method.label:18s} {len(instances):4d} systems "
+                            f"{time.time() - t0:6.1f}s"
+                        )
+    return pd.DataFrame.from_records(records)
+
+
+def run_consistency(
+    methods: Sequence[Method],
+    split_names: Sequence[str],
+    seeds: Sequence[int],
+    *,
+    task: DenseGridTask | None = None,
+    max_systems: int | None = None,
+    n_curve_systems: int = 8,
+    curve_seed: int | None = None,
+    verbose: bool = True,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Score the thermodynamic consistency of each method's predicted curves.
+
+    For every base system the method is conditioned twice -- on the system and
+    on its component-swapped twin -- giving ``ln gamma1(x1)`` and
+    ``ln gamma2(x1)`` on one shared grid. Those two curves are what the
+    Gibbs-Duhem and pure-limit metrics need.
+
+    The same metrics are also computed on the *generator's* analytic curves and
+    recorded under the method label ``"ground_truth"``, so the tables show what
+    a thermodynamically exact answer scores on this grid.
+
+    Args:
+        n_curve_systems: how many systems per split to keep full predicted
+            curves for. Those rows are what the qualitative curve figure is
+            drawn from, so that the report never has to re-run a model.
+        curve_seed: which seed's curves to keep. Defaults to the first seed.
+
+    Returns:
+        ``(consistency_scores, sampled_curves)``.
+    """
+    task = task or DenseGridTask()
+    curve_seed = seeds[0] if curve_seed is None else curve_seed
+    records: list[dict[str, Any]] = []
+    curve_records: list[dict[str, Any]] = []
+
+    for split_name in split_names:
+        df = load_split(split_name)
+        systems = list(iter_systems(df, base_only=True))
+        if max_systems is not None:
+            systems = systems[:max_systems]
+            if verbose:
+                print(f"  [{split_name}] consistency capped at {len(systems)} base systems")
+        by_id = {str(k): v.reset_index(drop=True) for k, v in df.groupby(schema.SYSTEM_ID)}
+        split_params = load_params(split_name)
+
+        for seed in seeds:
+            rng = rng_for(seed, f"task/dense_grid/{split_name}")
+            pairs = []
+            curve_ids = {sid for sid, _ in systems[:n_curve_systems]}
+            for system_id, base_table in systems:
+                twin = by_id.get(swapped_id(system_id))
+                if twin is None:
+                    continue
+                child = np.random.default_rng(rng.bit_generator.seed_seq.spawn(1)[0])
+                pairs.append(paired_dense_grid(task, system_id, base_table, twin, child))
+
+            for method in methods:
+                t0 = time.time()
+                model = method.factory(seed)
+                for pair in pairs:
+                    model.fit(pair.base.X_ctx, pair.base.y_ctx)
+                    ln_g1 = model.predict_dist(pair.base.X_qry).mean
+                    model.fit(pair.swapped.X_ctx, pair.swapped.y_ctx)
+                    # The twin is queried at 1 - grid, so its predictions are
+                    # already aligned with `grid` index by index.
+                    ln_g2 = model.predict_dist(pair.swapped.X_qry).mean
+
+                    records.append(
+                        {
+                            "method": method.label,
+                            "seed": seed,
+                            "split": split_name,
+                            "system_id": pair.system_id,
+                            "model_name": pair.base.meta.get("model_name", ""),
+                            "T_K": pair.T_K,
+                            "n_context": pair.base.n_context,
+                            **consistency_metrics.consistency_metrics(pair.grid, ln_g1, ln_g2),
+                        }
+                    )
+                    if seed == curve_seed and pair.system_id in curve_ids:
+                        curve_records.extend(
+                            _curve_rows(method.label, seed, split_name, pair, ln_g1, ln_g2)
+                        )
+                if verbose:
+                    print(
+                        f"  [{split_name}] dense_grid seed {seed} {method.label:18s} "
+                        f"{len(pairs):4d} systems {time.time() - t0:6.1f}s"
+                    )
+
+            # Reference row: the generator's exact curves on the same grid.
+            for pair in pairs:
+                truth = _analytic_curves_on_grid(pair, split_params)
+                if truth is None:
+                    continue
+                g1, g2 = truth
+                if seed == curve_seed and pair.system_id in curve_ids:
+                    curve_records.extend(
+                        _curve_rows("ground_truth", seed, split_name, pair, g1, g2)
+                    )
+                records.append(
+                    {
+                        "method": "ground_truth",
+                        "seed": seed,
+                        "split": split_name,
+                        "system_id": pair.system_id,
+                        "model_name": pair.base.meta.get("model_name", ""),
+                        "T_K": pair.T_K,
+                        "n_context": pair.base.n_context,
+                        **consistency_metrics.consistency_metrics(pair.grid, g1, g2),
+                    }
+                )
+    return pd.DataFrame.from_records(records), pd.DataFrame.from_records(curve_records)
+
+
+def _curve_rows(
+    method: str, seed: int, split: str, pair, ln_g1: np.ndarray, ln_g2: np.ndarray
+) -> list[dict[str, Any]]:
+    """One row per grid point, so the report can plot curves without a model."""
+    return [
+        {
+            "method": method,
+            "seed": seed,
+            "split": split,
+            "system_id": pair.system_id,
+            "model_name": pair.base.meta.get("model_name", ""),
+            "T_K": pair.T_K,
+            "x1": float(pair.grid[i]),
+            "ln_gamma1": float(ln_g1[i]),
+            "ln_gamma2": float(ln_g2[i]),
+            "context_x1": float(pair.base.X_ctx[i, 1]) if i < pair.base.n_context else np.nan,
+            "context_y": float(pair.base.y_ctx[i]) if i < pair.base.n_context else np.nan,
+        }
+        for i in range(pair.grid.size)
+    ]
+
+
+def _analytic_curves_on_grid(pair, split_params) -> tuple[np.ndarray, np.ndarray] | None:
+    """Exact ``ln gamma`` curves for a system on the dense grid.
+
+    Evaluated from the generator parameters stored with the frozen split, so
+    this row is noise-free and thermodynamically exact by construction. It is
+    a reference, not a competitor: it shows what the consistency metrics score
+    when the curve is right, which is what makes the other rows readable.
+    """
+    entry = split_params.get(pair.system_id)
+    if entry is None:
+        return None
+    return analytic_ln_gammas(entry["model_name"], entry["params"], pair.grid, pair.T_K)
+
+
+def write_results(
+    output_dir: Path,
+    predictions: pd.DataFrame,
+    consistency: pd.DataFrame,
+    config: dict[str, Any],
+    curves: pd.DataFrame | None = None,
+) -> dict[str, Path]:
+    """Write predictions, consistency scores, sampled curves and the config."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    paths = {
+        "predictions": output_dir / "predictions.parquet",
+        "consistency": output_dir / "consistency.parquet",
+        "config": output_dir / "config.json",
+    }
+    predictions.to_parquet(paths["predictions"], index=False)
+    consistency.to_parquet(paths["consistency"], index=False)
+    if curves is not None and not curves.empty:
+        paths["curves"] = output_dir / "curves.parquet"
+        curves.to_parquet(paths["curves"], index=False)
+    paths["config"].write_text(json.dumps(config, indent=2, default=str))
+    return paths
