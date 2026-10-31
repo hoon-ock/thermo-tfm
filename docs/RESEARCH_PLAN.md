@@ -242,8 +242,8 @@ Framing B (cross-system, with descriptors) is deferred to Stage 2.
 - [x] **S1.0 Environment**: install `tabpfn`, `tabicl`, `thermo`; set up repository layout and configs
 - [x] **S1.1 Generators**: NRTL, Wilson, UNIQUAC generators for Framing A tables
 - [x] **S1.2 Consistency checks**: pure-component limits, Gibbs–Duhem (finite differences), smoothness
-- [x] **S1.3 Toy TFM**: regression head on nanoTabPFN; pretrain general-prior and thermo-prior copies
-- [x] **S1.4 Toy-synthetic results**: all comparisons and tasks on synthetic data
+- [ ] **S1.3 Toy TFM**: regression head on nanoTabPFN; pretrain general-prior and thermo-prior copies
+- [ ] **S1.4 Toy-synthetic results**: all comparisons and tasks on synthetic data
 - [ ] **S1.5 Toy-real data**: extract and convert the ~10 ThermoML systems; data card
 - [ ] **S1.6 Toy-real results**: all comparisons and tasks on toy-real data
 - [ ] **S1.7 Feasibility report**: one short report with the gate decision below
