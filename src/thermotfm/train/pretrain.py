@@ -48,7 +48,18 @@ class TrainConfig:
 
 @dataclass
 class TrainHistory:
-    """Per-step training loss and periodic held-out loss."""
+    """Per-step training loss and periodic held-out loss.
+
+    ``wall_clock_s`` is cumulative time spent inside the optimisation step. On
+    an asynchronous backend (CUDA, MPS) that is dispatch time, not completion
+    time, so it understates real compute and should not be used to compare
+    arms. The quantity that *is* controlled between the two arms is the number
+    of gradient steps, which ``configs/pretrain/_base.yaml`` fixes and
+    ``experiments/s13_pretrain.py`` asserts cannot differ. ``wall_clock_s`` is
+    kept only as a rough progress signal; note also that it excludes prior
+    generation, which is on CPU and is several times more expensive for the
+    thermodynamic prior than for the random-MLP one.
+    """
 
     steps: list[int] = field(default_factory=list)
     train_loss: list[float] = field(default_factory=list)

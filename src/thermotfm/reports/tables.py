@@ -169,8 +169,14 @@ def format_mean_std(
         raise KeyError(f"{metric!r} not in table; have {sorted(table.columns)}")
 
     index_cols = [c for c in ("split", "k", "task") if c in table.columns]
-    pivot_mean = table.pivot_table(index="method", columns=index_cols, values=mean_col)
-    pivot_std = table.pivot_table(index="method", columns=index_cols, values=std_col)
+    pivot_mean = table.pivot_table(
+        index="method", columns=index_cols, values=mean_col, dropna=False
+    )
+    # With a single seed every std is NaN, and pivot_table would drop those
+    # columns entirely. Reindex onto the mean's axes so the two always align.
+    pivot_std = table.pivot_table(
+        index="method", columns=index_cols, values=std_col, dropna=False
+    ).reindex(index=pivot_mean.index, columns=pivot_mean.columns)
 
     out = pd.DataFrame(index=pivot_mean.index, columns=pivot_mean.columns, dtype=object)
     for col in pivot_mean.columns:

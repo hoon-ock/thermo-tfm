@@ -24,8 +24,13 @@ table_spec:
   n_features: 2               # Framing A: (T_K, x1)
   n_rows: [40, 200]
   context_frac: [0.1, 0.8]
-  min_context: 1              # keep the k=1 regime inside the prior
+  min_context: 1
   min_query: 1
+  # The k-shot regime must be sampled explicitly. A fraction of 0.1 of at least
+  # 40 rows is already 4 context points, so without this the model would never
+  # see a context of 1, 2 or 3 -- exactly the cases gate G3 asks about.
+  small_context_prob: 0.3
+  small_context_range: [1, 12]
   max_abs_standardized_target: 20.0
   max_resample_attempts: 20
 

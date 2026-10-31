@@ -21,6 +21,7 @@ import json
 import time
 
 from thermotfm.config import REPO_ROOT, load_config
+from thermotfm.eval.cross_prior import cross_prior_losses, crossover_holds, summarise
 from thermotfm.eval.prior_difficulty import prior_difficulty
 from thermotfm.eval.runner import Method, run_consistency, run_predictions, write_results
 from thermotfm.models.registry import build_method
@@ -30,14 +31,56 @@ from thermotfm.train.build import build_prior
 from thermotfm.train.priors import TableSpec
 
 RESULTS = REPO_ROOT / "results" / "eval"
+PRETRAIN_DIR = REPO_ROOT / "results" / "pretrain"
+
+
+def _base_table_spec() -> TableSpec:
+    """The shared table shape both arms pretrained with."""
+    return TableSpec.from_mapping(
+        load_config(REPO_ROOT / "configs/pretrain/_base.yaml").table_spec.to_dict()
+    )
+
+
+def run_cross_prior(cfg, seeds: list[int]) -> dict:
+    """Each checkpoint on both priors: does the specialisation crossover hold?"""
+    block = cfg.cross_prior
+    checkpoints = {}
+    for arm_label, run_name in block.arms.items():
+        paths = [
+            PRETRAIN_DIR / f"{run_name}_seed{seed}" / "model.pt"
+            for seed in seeds
+            if (PRETRAIN_DIR / f"{run_name}_seed{seed}" / "model.pt").exists()
+        ]
+        if paths:
+            checkpoints[arm_label] = paths
+    if len(checkpoints) < 2:
+        return {"skipped": "fewer than two pretrained arms found"}
+
+    records = cross_prior_losses(
+        checkpoints,
+        dict(block.priors),
+        _base_table_spec(),
+        batch_size=block.batch_size,
+        n_batches=block.n_batches,
+        seed=block.seed,
+        device=block.get("device", "cpu"),
+    )
+    summary = summarise(records)
+    return {
+        "records": records,
+        "summary": summary,
+        "crossover_holds": crossover_holds(summary),
+        "note": (
+            "Losses are comparable across arms WITHIN an evaluation prior only; "
+            "different priors have different intrinsic entropy."
+        ),
+    }
 
 
 def run_prior_difficulty(cfg) -> list[dict]:
     """GP reference error on each prior's tables -- the fairness diagnostic."""
     block = cfg.prior_difficulty
-    table_spec = TableSpec.from_mapping(
-        load_config(REPO_ROOT / "configs/pretrain/_base.yaml").table_spec.to_dict()
-    )
+    table_spec = _base_table_spec()
     out = []
     for prior_path in block.priors:
         prior_cfg = load_config(REPO_ROOT / prior_path).to_dict()
@@ -105,6 +148,18 @@ def main() -> None:
             f"(median {row['gp_mae_median']:.4f}) on z-scored targets, n={row['n_tables']}"
         )
 
+    print("\n-- cross-prior specialisation diagnostic")
+    cross = run_cross_prior(cfg, seeds)
+    if "summary" in cross:
+        for arm, priors in sorted(cross["summary"].items()):
+            cells = "  ".join(
+                f"{p}: {s['mean']:.4f}+/-{s['std']:.4f}" for p, s in sorted(priors.items())
+            )
+            print(f"  {arm:16s} {cells}")
+        print(f"  crossover holds (each arm wins on its own prior): {cross['crossover_holds']}")
+    else:
+        print(f"  skipped: {cross.get('skipped')}")
+
     out_dir = RESULTS / cfg.run_name
     resolved = cfg.to_dict()
     resolved.update(
@@ -117,6 +172,7 @@ def main() -> None:
     )
     write_results(out_dir, predictions, consistency, resolved, curves=curves)
     (out_dir / "prior_difficulty.json").write_text(json.dumps(difficulty, indent=2))
+    (out_dir / "cross_prior.json").write_text(json.dumps(cross, indent=2, default=str))
 
     print(f"\nwrote {len(predictions):,} prediction rows and {len(consistency):,} "
           f"consistency rows to {out_dir.relative_to(REPO_ROOT)} in {time.time() - t0:.0f}s")

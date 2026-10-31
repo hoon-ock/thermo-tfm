@@ -46,9 +46,19 @@ class TableSpec:
         n_rows: inclusive range for rows per table; one value is drawn per batch
             because the architecture needs a uniform row count inside a batch.
         context_frac: inclusive range for the fraction of rows used as context.
-        min_context: floor on context rows. 1 keeps the extreme k-shot regime
-            inside the prior, which is the regime gate G3 cares about.
+        min_context: hard floor on context rows.
         min_query: floor on query rows, so every batch contributes to the loss.
+        small_context_prob: probability that a batch uses a *small absolute*
+            context drawn from ``small_context_range`` instead of a fraction of
+            the rows. This is not a nicety -- without it the k-shot regime is
+            simply absent from pretraining. With ``n_rows`` of at least 40, a
+            fraction of 0.1 already means 4 context rows, so ``min_context``
+            alone never binds and the model would never once see a context of
+            1, 2 or 3 points. Those are precisely the cases gate G3 asks
+            about ("beats k-point NRTL fitting at small k, k <= 3"), so they
+            have to be sampled deliberately.
+        small_context_range: inclusive range for those small contexts, covering
+            the evaluated k values (1, 2, 3, 5, 10) with a little headroom.
         max_abs_standardized_target: tables with any target beyond this many
             context standard deviations are resampled. Applied in the shared
             base loader so BOTH arms of the comparison get exactly the same
@@ -68,6 +78,8 @@ class TableSpec:
     context_frac: tuple[float, float] = (0.1, 0.8)
     min_context: int = 1
     min_query: int = 1
+    small_context_prob: float = 0.3
+    small_context_range: tuple[int, int] = (1, 12)
     max_abs_standardized_target: float = 20.0
     max_resample_attempts: int = 20
 
@@ -80,16 +92,26 @@ class TableSpec:
         for key, value in data.items():
             if key not in fields:
                 continue
-            kwargs[key] = tuple(value) if key in {"n_rows", "context_frac"} else value
+            if key in {"n_rows", "context_frac", "small_context_range"}:
+                value = tuple(value)
+            kwargs[key] = value
         return cls(**kwargs)
 
     def sample_shape(self, rng: np.random.Generator) -> tuple[int, int]:
-        """Draw ``(n_rows, context_size)`` for one batch."""
+        """Draw ``(n_rows, context_size)`` for one batch.
+
+        Two regimes, mixed by ``small_context_prob``: a small absolute context
+        (the k-shot regime) or a fraction of the table's rows (the ordinary
+        interpolation regime). See the class docstring for why the small
+        regime has to be sampled explicitly.
+        """
         n_rows = int(rng.integers(self.n_rows[0], self.n_rows[1] + 1))
-        frac = float(rng.uniform(*self.context_frac))
-        context = int(round(frac * n_rows))
-        context = max(self.min_context, min(context, n_rows - self.min_query))
-        return n_rows, context
+        if rng.random() < self.small_context_prob:
+            lo, hi = self.small_context_range
+            context = int(rng.integers(lo, hi + 1))
+        else:
+            context = int(round(float(rng.uniform(*self.context_frac)) * n_rows))
+        return n_rows, max(self.min_context, min(context, n_rows - self.min_query))
 
 
 def standardize_with_context(y: np.ndarray, context_size: int) -> np.ndarray:
@@ -236,6 +258,8 @@ class PriorLoader(ABC):
                 "context_frac": list(self.table_spec.context_frac),
                 "min_context": self.table_spec.min_context,
                 "min_query": self.table_spec.min_query,
+                "small_context_prob": self.table_spec.small_context_prob,
+                "small_context_range": list(self.table_spec.small_context_range),
                 "max_abs_standardized_target": self.table_spec.max_abs_standardized_target,
             },
             "filter_stats": {

@@ -57,6 +57,8 @@ def _load(run: str) -> dict:
         out[optional] = pd.read_parquet(path) if path.exists() else pd.DataFrame()
     difficulty = run_dir / "prior_difficulty.json"
     out["prior_difficulty"] = json.loads(difficulty.read_text()) if difficulty.exists() else []
+    cross = run_dir / "cross_prior.json"
+    out["cross_prior"] = json.loads(cross.read_text()) if cross.exists() else {}
     return out
 
 
@@ -138,6 +140,28 @@ def main() -> None:
                 f"| {row['gp_rmse_mean']:.4f} | {row['n_tables']} |"
             )
         lines.append("")
+
+    cross = data.get("cross_prior") or {}
+    if cross.get("summary"):
+        priors = sorted(next(iter(cross["summary"].values())))
+        lines += [
+            "## Specialisation: each checkpoint on both priors",
+            "",
+            "Head loss on held-out tables, mean +/- std over seeds. Comparable across "
+            "rows **within a column only** -- different priors have different intrinsic "
+            "entropy. A genuine domain prior shows a crossover: each arm wins its own "
+            "column. If the thermo arm also won the general column, the thermodynamic "
+            "tables would just be a better generic curriculum.",
+            "",
+            "| arm | " + " | ".join(priors) + " |",
+            "|---|" + "---|" * len(priors),
+        ]
+        for arm, by_prior in sorted(cross["summary"].items()):
+            cells = " | ".join(
+                f"{by_prior[p]['mean']:.4f} +/- {by_prior[p]['std']:.4f}" for p in priors
+            )
+            lines.append(f"| {arm} | {cells} |")
+        lines += ["", f"**Crossover holds: {cross.get('crossover_holds')}**", ""]
 
     for title, key, metric, decimals in [
         ("Accuracy: MAE of ln gamma", "accuracy", "mae", 4),

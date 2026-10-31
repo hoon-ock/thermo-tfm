@@ -138,3 +138,43 @@ def test_prior_describe_is_json_serialisable() -> None:
         prior = make_prior(path, steps=1)
         list(prior)
         json.dumps(prior.describe())
+
+
+def test_pretraining_actually_samples_the_k_shot_regime() -> None:
+    """The configured TableSpec must produce contexts of 1, 2 and 3 points.
+
+    Regression test for a silent failure: ``context_frac`` of 0.1 applied to
+    at least 40 rows is already 4 context points, so ``min_context = 1`` never
+    bound and the small-k regime was absent from pretraining entirely -- while
+    the k-shot evaluation and gate G3 are built around exactly k <= 3. A model
+    trained without this is being evaluated out of distribution at the one
+    point the research question cares most about.
+    """
+    from thermotfm.train.priors import PriorLoader
+
+    spec = TableSpec.from_mapping(
+        load_config("configs/pretrain/_base.yaml").table_spec.to_dict()
+    )
+    rng = rng_for(0, PriorLoader.SHAPE_STREAM)
+    sizes = np.array([spec.sample_shape(rng)[1] for _ in range(4000)])
+
+    for k in (1, 2, 3, 5, 10):
+        assert (sizes == k).sum() >= 20, f"context size {k} is nearly absent from pretraining"
+    # Still mostly the ordinary regime: small contexts must not take over.
+    assert 0.15 < np.mean(sizes <= 12) < 0.6
+
+
+def test_small_context_regime_respects_its_bounds() -> None:
+    spec = TableSpec(n_rows=(40, 200), small_context_prob=1.0, small_context_range=(1, 12))
+    rng = rng_for(1, "shapes")
+    sizes = np.array([spec.sample_shape(rng)[1] for _ in range(500)])
+    assert sizes.min() == 1 and sizes.max() == 12
+
+
+def test_both_arms_see_identical_context_sizes() -> None:
+    """Shapes come from a shared stream, so the arms cannot diverge on them."""
+    thermo = list(make_prior(PRIOR_CONFIGS[0], steps=12, seed=7))
+    general = list(make_prior(PRIOR_CONFIGS[1], steps=12, seed=7))
+    assert [b["train_test_split_index"] for b in thermo] == [
+        b["train_test_split_index"] for b in general
+    ]
