@@ -26,6 +26,7 @@ from thermotfm.models.distributions import PredictiveDist
 from thermotfm.models.heads import RegressionHead, build_head
 from thermotfm.models.nanotabpfn import NanoTabPFNModel
 from thermotfm.models.safe_encoder import install_safe_feature_encoder
+from thermotfm.train.priors import DEGENERATE_CONTEXT_SIGMA
 from thermotfm.utils.device import resolve_device
 
 MIN_SIGMA = 1e-6
@@ -59,8 +60,12 @@ class NanoTabPFNRegressor(TFMRegressor):
         name: label used in result tables, e.g. ``"toy_tfm_thermo"``.
         default_sigma: fallback context std when the context has one row, or
             all its targets are equal, so the z-scoring would divide by zero.
-            Expressed in ``ln gamma`` units; 0.5 is roughly the spread of a
-            moderately non-ideal system.
+            Defaults to
+            :data:`~thermotfm.train.priors.DEGENERATE_CONTEXT_SIGMA`, which is
+            what the prior loader uses during pretraining. These two must
+            agree: the model learns what a "1 sigma" target looks like under
+            the training convention, and using a different one at inference
+            rescales every prediction by a constant factor.
     """
 
     def __init__(
@@ -70,7 +75,7 @@ class NanoTabPFNRegressor(TFMRegressor):
         *,
         device: str | torch.device = "auto",
         name: str = "toy_tfm",
-        default_sigma: float = 0.5,
+        default_sigma: float = DEGENERATE_CONTEXT_SIGMA,
     ) -> None:
         self.device = resolve_device(device)
         self.model = model.to(self.device).eval()
@@ -172,7 +177,7 @@ class NanoTabPFNRegressor(TFMRegressor):
             head,
             device=device,
             name=name or ckpt.get("name", "toy_tfm"),
-            default_sigma=ckpt.get("default_sigma", 0.5),
+            default_sigma=ckpt.get("default_sigma", DEGENERATE_CONTEXT_SIGMA),
         )
         obj.model.load_state_dict(ckpt["state_dict"])
         obj.model.to(obj.device).eval()

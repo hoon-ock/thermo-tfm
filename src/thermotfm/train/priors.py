@@ -36,6 +36,19 @@ from thermotfm.utils.seeding import rng_for
 
 MIN_SIGMA = 1e-6
 
+#: Target scale assumed when a context carries no scale information -- a single
+#: row, or several rows with identical targets. Training and inference MUST use
+#: the same value: the model learns what a "1 sigma" target looks like under
+#: this convention, and a different convention at inference rescales every
+#: prediction by a constant factor. It is referenced by
+#: :class:`~thermotfm.models.toy_tfm.NanoTabPFNRegressor` for exactly that
+#: reason.
+#:
+#: 1.0 means a degenerate context leaves the targets in raw ``ln gamma`` units,
+#: offset by the context value. There is no better choice: with one
+#: measurement there is genuinely nothing to estimate a scale from.
+DEGENERATE_CONTEXT_SIGMA = 1.0
+
 
 @dataclass(frozen=True)
 class TableSpec:
@@ -133,7 +146,7 @@ def standardize_with_context(y: np.ndarray, context_size: int) -> np.ndarray:
     ctx = y[:, :context_size]
     mu = ctx.mean(axis=1, keepdims=True)
     sigma = ctx.std(axis=1, keepdims=True)
-    sigma = np.where(sigma < MIN_SIGMA, 1.0, sigma)
+    sigma = np.where(sigma < MIN_SIGMA, DEGENERATE_CONTEXT_SIGMA, sigma)
     return (y - mu) / sigma
 
 

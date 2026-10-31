@@ -178,3 +178,30 @@ def test_both_arms_see_identical_context_sizes() -> None:
     assert [b["train_test_split_index"] for b in thermo] == [
         b["train_test_split_index"] for b in general
     ]
+
+
+def test_degenerate_context_sigma_is_shared_by_training_and_inference() -> None:
+    """A mismatch here rescales every prediction made from a 1-row context.
+
+    The prior loader standardises a degenerate context with
+    DEGENERATE_CONTEXT_SIGMA; the wrapper must invert that transform with the
+    same value, or the model's learned notion of "1 sigma" means something
+    different at inference than it did in training.
+    """
+    from thermotfm.models.toy_tfm import NanoTabPFNRegressor
+    from thermotfm.train.priors import DEGENERATE_CONTEXT_SIGMA
+
+    model = NanoTabPFNRegressor.build(
+        {"embedding_size": 16, "num_attention_heads": 2, "mlp_hidden_size": 32, "num_layers": 1},
+        {"name": "riemann", "n_bins": 16},
+        device="cpu",
+    )
+    assert model.default_sigma == DEGENERATE_CONTEXT_SIGMA
+
+    base_cfg = load_config("configs/pretrain/_base.yaml")
+    assert base_cfg.model.default_sigma == DEGENERATE_CONTEXT_SIGMA
+
+    # A one-row context must reproduce the loader's transform exactly.
+    model.fit(np.array([[300.0, 0.4]]), np.array([0.7]))
+    assert model._sigma == DEGENERATE_CONTEXT_SIGMA
+    assert model._mu == 0.7
