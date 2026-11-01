@@ -221,6 +221,21 @@ Low-pressure binary VLE from NIST ThermoML for a closed set of classic systems t
 | Moderate polar | acetone–methanol, ethyl acetate–ethanol |
 | Partial miscibility nearby | 1-butanol–water (VLE region only) |
 
+**Revised after the S1.5 archive sweep (2026-11-01).** Only four of the nine
+systems above have usable data in ThermoML: `hexane–heptane` and
+`acetone–chloroform` have *zero* blocks reporting vapour composition, and
+`1-butanol–water` is mostly liquid–liquid equilibrium. These are textbook
+systems measured before ThermoML began in 2003. The toy-real split instead uses
+**12 systems chosen empirically** from all 1,495 binary VLE systems in the
+archive (composition span ≥ 0.80, ≥ 50 usable points, balanced three per
+measured-`GE/RT` band), keeping all four survivors. See
+`docs/data_cards/toy_real.md`.
+
+**Known bias, not fixable from this archive**: across all 80 well-covered
+systems the most negative mean `GE/RT` is −0.022, so the negative-deviation
+family has no strong representative. Results on toy-real speak mainly to
+positive-deviation behaviour.
+
 About 10 systems with dense T–x data. Small enough to inspect every curve by eye; diverse enough to show whether the prior generalizes beyond near-ideal mixtures.
 
 Framing B (cross-system, with descriptors) is deferred to Stage 2.
@@ -244,7 +259,7 @@ Framing B (cross-system, with descriptors) is deferred to Stage 2.
 - [x] **S1.2 Consistency checks**: pure-component limits, Gibbs–Duhem (finite differences), smoothness
 - [x] **S1.3 Toy TFM**: regression head on nanoTabPFN; pretrain general-prior and thermo-prior copies
 - [x] **S1.4 Toy-synthetic results**: all comparisons and tasks on synthetic data
-- [ ] **S1.5 Toy-real data**: extract and convert the ~10 ThermoML systems; data card
+- [x] **S1.5 Toy-real data**: extract and convert the ~10 ThermoML systems; data card
 - [ ] **S1.6 Toy-real results**: all comparisons and tasks on toy-real data
 - [ ] **S1.7 Feasibility report**: one short report with the gate decision below
 

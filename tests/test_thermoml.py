@@ -42,14 +42,14 @@ needs_archive = pytest.mark.skipif(
 
 def test_target_systems_resolve_to_identifiers() -> None:
     systems = target_systems()
-    assert len(systems) == 9
+    assert len(systems) == 12
     for s in systems:
         assert s.inchikey1 and s.inchikey2 and s.inchikey1 != s.inchikey2
         assert "-" in s.cas1 and "-" in s.cas2
 
 
 def test_match_system_is_order_independent() -> None:
-    s = target_systems()[2]  # ethanol-water
+    s = next(t for t in target_systems() if t.label == "ethanol-water")
     assert match_system(s.inchikey1, s.inchikey2) is s
     assert match_system(s.inchikey2, s.inchikey1) is s
     assert match_system(s.inchikey1, "NOT-A-KEY") is None
@@ -187,3 +187,102 @@ def test_conversion_handles_an_all_rejected_series() -> None:
         "64-17-5", "7732-18-5", stats,
     )
     assert r["x1"].size == 0 and stats.n_kept == 0
+
+
+# --------------------------------------------------------------------------- #
+# The frozen toy_real split
+# --------------------------------------------------------------------------- #
+
+SPLIT = REPO_ROOT / "data" / "splits" / "toy_real.parquet"
+needs_split = pytest.mark.skipif(not SPLIT.exists(), reason="toy_real split not built")
+
+
+@needs_split
+def test_toy_real_conforms_to_the_shared_schema() -> None:
+    import pandas as pd
+
+    from thermotfm import schema
+
+    df = schema.validate_table(pd.read_parquet(SPLIT))
+    assert df[schema.MODEL_NAME].eq("experiment").all()
+    # Unlike the synthetic splits, pressure is real here.
+    assert df[schema.P_PA].notna().all() and (df[schema.P_PA] > 0).all()
+    # Nothing synthetic was added, so the injected-noise column must stay zero.
+    assert df[schema.NOISE_SIGMA].eq(0.0).all()
+    assert schema.Y1 in df.columns
+
+
+@needs_split
+def test_toy_real_stores_both_component_orderings() -> None:
+    import numpy as np
+    import pandas as pd
+
+    from thermotfm import schema
+
+    df = pd.read_parquet(SPLIT)
+    base = {s for s in df[schema.SYSTEM_ID].unique() if not s.endswith("_swapped")}
+    assert base and {f"{s}_swapped" for s in base} <= set(df[schema.SYSTEM_ID].unique())
+
+    system = sorted(base)[0]
+    a = df[df[schema.SYSTEM_ID] == system].reset_index(drop=True)
+    b = df[df[schema.SYSTEM_ID] == f"{system}_swapped"].reset_index(drop=True)
+    np.testing.assert_allclose(b[schema.X1], 1.0 - a[schema.X1])
+    np.testing.assert_allclose(b[schema.LN_GAMMA1], a[schema.LN_GAMMA2])
+
+
+@needs_split
+def test_toy_real_physics_near_ideal_systems_stay_near_ideal() -> None:
+    """If the Psat conversion were wrong, these would not be small."""
+    import numpy as np
+    import pandas as pd
+
+    from thermotfm import schema
+
+    df = pd.read_parquet(SPLIT)
+    for system in ("benzene-toluene", "cyclohexane-cyclohexene", "hex-1-ene-hexane"):
+        g = df[df[schema.SYSTEM_ID] == system]
+        assert len(g), f"{system} missing from the split"
+        worst = np.abs(np.concatenate([g[schema.LN_GAMMA1], g[schema.LN_GAMMA2]])).max()
+        assert worst < 0.35, f"{system}: max |ln gamma| = {worst:.3f}"
+
+
+@needs_split
+def test_toy_real_physics_pure_component_limit() -> None:
+    """ln gamma1 must vanish as x1 approaches 1, for every system."""
+    import pandas as pd
+
+    from thermotfm import schema
+
+    df = pd.read_parquet(SPLIT)
+    base = [s for s in df[schema.SYSTEM_ID].unique() if not s.endswith("_swapped")]
+    for system in base:
+        g = df[df[schema.SYSTEM_ID] == system]
+        top = g.nlargest(1, schema.X1).iloc[0]
+        if top[schema.X1] < 0.93:
+            continue
+        assert abs(top[schema.LN_GAMMA1]) < 0.12, (
+            f"{system}: ln gamma1 = {top[schema.LN_GAMMA1]:+.4f} at x1 = {top[schema.X1]:.3f}"
+        )
+
+
+@needs_split
+def test_toy_real_covers_every_non_ideality_family() -> None:
+    """The split must span the families, or S1.6 tests only one regime."""
+    import numpy as np
+    import pandas as pd
+
+    from thermotfm import schema
+
+    df = pd.read_parquet(SPLIT)
+    base = [s for s in df[schema.SYSTEM_ID].unique() if not s.endswith("_swapped")]
+    ge = {}
+    for system in base:
+        g = df[df[schema.SYSTEM_ID] == system]
+        ge[system] = float(
+            np.mean(g[schema.X1] * g[schema.LN_GAMMA1]
+                    + (1 - g[schema.X1]) * g[schema.LN_GAMMA2])
+        )
+    values = np.array(list(ge.values()))
+    assert (values < -0.01).sum() >= 3, "no weakly negative systems"
+    assert (np.abs(values) <= 0.03).sum() >= 3, "no near-ideal systems"
+    assert (values > 0.20).sum() >= 3, "no strongly positive systems"
