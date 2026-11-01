@@ -190,3 +190,72 @@ def test_task_registry_round_trip() -> None:
     assert len(build_tasks([{"type": "interpolation"}, {"type": "extrap_T"}])) == 2
     with pytest.raises(KeyError):
         build_task({"type": "nope"})
+
+
+# --------------------------------------------------------------------------- #
+# Continuous-temperature data (S1.6). Synthetic behaviour must not change.
+# --------------------------------------------------------------------------- #
+
+
+def _continuous_T_table(n: int = 80):
+    """A table shaped like real isobaric VLE: T moves with composition."""
+    import pandas as pd
+
+    rng = rng_for(0, "continuous")
+    x = np.sort(rng.uniform(0.02, 0.98, n))
+    return pd.DataFrame({
+        schema.SYSTEM_ID: "real", schema.COMP1: "ethanol", schema.COMP2: "water",
+        schema.T_K: 350.0 + 12.0 * (1 - x) + rng.normal(0, 0.05, n),
+        schema.P_PA: 101325.0, schema.X1: x,
+        schema.LN_GAMMA1: 1.2 * (1 - x) ** 2, schema.LN_GAMMA2: 0.8 * x**2,
+        schema.MODEL_NAME: "experiment", schema.SOURCE: "test", schema.NOISE_SIGMA: 0.0,
+    })
+
+
+def test_extrap_T_switches_to_quantile_when_temperature_is_continuous() -> None:
+    """The level-based split leaves 1-2 query points on real data.
+
+    Regression test: with 80 rows at ~80 distinct temperatures, taking all but
+    the highest "level" as context is useless.
+    """
+    table = _continuous_T_table()
+    task = TemperatureExtrapolationTask()
+    ctx, qry = task.split_indices(table, rng_for(0, "t"))
+
+    assert task.meta(table)["split_regime"] == "quantile"
+    assert qry.size >= 10, "query set collapsed; the quantile rule did not engage"
+    T = table[schema.T_K].to_numpy()
+    assert T[ctx].max() <= T[qry].min(), "context and query temperatures overlap"
+
+
+def test_extrap_T_keeps_the_level_rule_for_discrete_temperatures(table) -> None:
+    """Synthetic splits must be unchanged, or S1.4 stops being reproducible."""
+    task = TemperatureExtrapolationTask()
+    assert task.meta(table)["split_regime"] == "level"
+    ctx, qry = task.split_indices(table, rng_for(0, "t"))
+    T = table[schema.T_K].to_numpy()
+    assert set(np.unique(T[ctx])).isdisjoint(set(np.unique(T[qry])))
+
+
+def test_dense_grid_widens_to_a_band_only_when_it_must() -> None:
+    """Exact matching finds one row on continuous data; widening recovers it."""
+    task = DenseGridTask(n_context=10)
+    real = _continuous_T_table()
+    rows, window = task.select_rows(real, task.pick_temperature(real))
+    assert rows.size >= 10 and 0.0 < window <= task.max_window_K
+
+
+def test_dense_grid_uses_exact_match_on_discrete_levels(table) -> None:
+    """Synthetic tables have dozens of rows per level, so no widening occurs."""
+    task = DenseGridTask(n_context=10)
+    rows, window = task.select_rows(table, task.pick_temperature(table))
+    assert window == 0.0 and rows.size >= 2
+
+
+def test_task_instances_carry_component_names() -> None:
+    """UNIFAC needs them; every other method ignores them."""
+    import pandas as pd
+
+    df = pd.concat([_continuous_T_table()], ignore_index=True)
+    inst = next(iter(InterpolationTask(0.5).instances(df, rng_for(0, "t"))))
+    assert inst.meta["comp1"] == "ethanol" and inst.meta["comp2"] == "water"

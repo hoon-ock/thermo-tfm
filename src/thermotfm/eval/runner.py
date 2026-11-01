@@ -67,6 +67,7 @@ def _predict_rows(
     x_index: int = 1,
 ) -> list[dict[str, Any]]:
     """Fit on the context and emit one record per query point."""
+    model.set_system(inst.meta.get("comp1", ""), inst.meta.get("comp2", ""))
     model.fit(inst.X_ctx, inst.y_ctx)
     dist = model.predict_dist(inst.X_qry)
     lower, upper = dist.interval(INTERVAL_LEVEL)
@@ -198,7 +199,22 @@ def run_consistency(
             if verbose:
                 print(f"  [{split_name}] consistency capped at {len(systems)} base systems")
         by_id = {str(k): v.reset_index(drop=True) for k, v in df.groupby(schema.SYSTEM_ID)}
-        split_params = load_params(split_name)
+        # Synthetic splits ship the exact generator parameters, so a
+        # thermodynamically perfect reference curve can be evaluated on any
+        # grid. Real measurements have no such thing: there is no exact curve,
+        # only noisy observations. Rather than fake a reference by
+        # interpolating the measurements -- which would score worse than the
+        # models and mean nothing -- the ground_truth row is simply omitted,
+        # and the comparison becomes model against model.
+        try:
+            split_params = load_params(split_name)
+        except FileNotFoundError:
+            split_params = None
+            if verbose:
+                print(
+                    f"  [{split_name}] no generator parameters: omitting the ground_truth "
+                    "reference row (real data has no exact curve)"
+                )
 
         for seed in seeds:
             rng = rng_for(seed, f"task/dense_grid/{split_name}")
@@ -215,8 +231,14 @@ def run_consistency(
                 t0 = time.time()
                 model = method.factory(seed)
                 for pair in pairs:
+                    model.set_system(
+                        pair.base.meta.get("comp1", ""), pair.base.meta.get("comp2", "")
+                    )
                     model.fit(pair.base.X_ctx, pair.base.y_ctx)
                     ln_g1 = model.predict_dist(pair.base.X_qry).mean
+                    model.set_system(
+                        pair.swapped.meta.get("comp1", ""), pair.swapped.meta.get("comp2", "")
+                    )
                     model.fit(pair.swapped.X_ctx, pair.swapped.y_ctx)
                     # The twin is queried at 1 - grid, so its predictions are
                     # already aligned with `grid` index by index.
@@ -245,7 +267,7 @@ def run_consistency(
                     )
 
             # Reference row: the generator's exact curves on the same grid.
-            for pair in pairs:
+            for pair in pairs if split_params is not None else []:
                 truth = _analytic_curves_on_grid(pair, split_params)
                 if truth is None:
                     continue
@@ -299,6 +321,8 @@ def _analytic_curves_on_grid(pair, split_params) -> tuple[np.ndarray, np.ndarray
     a reference, not a competitor: it shows what the consistency metrics score
     when the curve is right, which is what makes the other rows readable.
     """
+    if split_params is None:
+        return None
     entry = split_params.get(pair.system_id)
     if entry is None:
         return None

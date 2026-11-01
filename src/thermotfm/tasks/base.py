@@ -85,6 +85,8 @@ class Task(ABC):
             y_qry=y[qry_idx],
             meta={
                 "model_name": str(table[schema.MODEL_NAME].iloc[0]),
+                "comp1": str(table[schema.COMP1].iloc[0]),
+                "comp2": str(table[schema.COMP2].iloc[0]),
                 "n_context": int(ctx_idx.size),
                 "n_query": int(qry_idx.size),
                 **self.meta(table),

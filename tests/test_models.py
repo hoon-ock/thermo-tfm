@@ -157,6 +157,43 @@ def test_toy_tfm_rejects_a_feature_count_mismatch() -> None:
         model.predict_dist(np.zeros((5, 3)))
 
 
-def test_unifac_is_an_explicit_stub_not_a_silent_failure() -> None:
-    with pytest.raises(NotImplementedError, match="functional-group"):
+def test_unifac_requires_components_and_says_so() -> None:
+    """UNIFAC predicts from structure, so it cannot run on unnamed numbers."""
+    from thermotfm.models.baselines.unifac import UNIFACUnavailable
+
+    with pytest.raises(UNIFACUnavailable, match="set_components"):
         UNIFACRegressor().fit(np.zeros((2, 2)), np.zeros(2))
+
+
+def test_unifac_rejects_fictitious_components() -> None:
+    """The S1.4 synthetic systems have no molecular structure.
+
+    A silent fallback here would be the worst outcome: UNIFAC would appear in
+    the synthetic tables predicting something meaningless.
+    """
+    from thermotfm.models.baselines.unifac import UNIFACUnavailable
+
+    with pytest.raises(UNIFACUnavailable, match="cannot resolve"):
+        UNIFACRegressor().set_system("synth_id_00000_c1", "synth_id_00000_c2")
+
+
+def test_unifac_reproduces_known_ethanol_water_behaviour() -> None:
+    """Strong positive deviation, decaying to zero at the pure limit."""
+    model = UNIFACRegressor().set_system("ethanol", "water")
+    X = np.column_stack([np.full(5, 351.5), [0.05, 0.2, 0.5, 0.8, 0.96]])
+    model.fit(X[:1], np.zeros(1))
+    mean = model.predict_dist(X).mean
+
+    assert np.all(np.isfinite(mean))
+    assert mean[0] > 1.0, "ln gamma at infinite dilution should be large"
+    assert np.all(np.diff(mean) < 0), "should decay monotonically toward pure ethanol"
+    assert abs(mean[-1]) < 0.05, "ln gamma must vanish at the pure limit"
+
+
+def test_unifac_ignores_the_context_by_design() -> None:
+    """It is the zero-measurement baseline: the context must not change it."""
+    model = UNIFACRegressor().set_system("acetone", "methanol")
+    X = np.column_stack([np.full(4, 330.0), [0.2, 0.4, 0.6, 0.8]])
+    a = model.fit(X, np.zeros(4)).predict_dist(X).mean
+    b = model.fit(X[:1], np.full(1, 99.0)).predict_dist(X).mean
+    np.testing.assert_allclose(a, b)

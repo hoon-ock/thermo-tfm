@@ -39,7 +39,9 @@ def _save(fig, name: str) -> Path:
     return path
 
 
-def pretraining_curves(pretrain_dir: Path, run_names: list[str]) -> Path:
+def pretraining_curves(
+    pretrain_dir: Path, run_names: list[str], *, filename: str | None = None
+) -> Path:
     """Held-out loss against step for every seed of both arms.
 
     The two arms are only comparable if they ran the same number of steps with
@@ -85,10 +87,10 @@ def pretraining_curves(pretrain_dir: Path, run_names: list[str]) -> Path:
         "S1.3  Pretraining: identical architecture and step count, different prior", fontsize=11
     )
     fig.tight_layout(rect=(0, 0, 1, 0.94))
-    return _save(fig, "s13_pretraining_curves.png")
+    return _save(fig, filename or "s13_pretraining_curves.png")
 
 
-def kshot_curves(kshot: pd.DataFrame) -> Path:
+def kshot_curves(kshot: pd.DataFrame, *, filename: str | None = None) -> Path:
     """MAE against k, one panel per split, with +/- 1 std bands over seeds."""
     splits = sorted(kshot["split"].unique())
     fig, axes = plt.subplots(1, len(splits), figsize=(5.5 * len(splits), 4), squeeze=False)
@@ -110,10 +112,10 @@ def kshot_curves(kshot: pd.DataFrame) -> Path:
         ax.legend(frameon=False, fontsize=8)
     fig.suptitle("S1.4  k-shot learning curves (mean +/- 1 std over seeds)", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
-    return _save(fig, "s14_kshot_curves.png")
+    return _save(fig, filename or "s14_kshot_curves.png")
 
 
-def coverage_plot(calibration: pd.DataFrame) -> Path:
+def coverage_plot(calibration: pd.DataFrame, *, filename: str | None = None) -> Path:
     """Observed coverage of the nominal 90% interval, per method and task (gate G4)."""
     splits = sorted(calibration["split"].unique())
     fig, axes = plt.subplots(len(splits), 1, figsize=(11, 3.4 * len(splits)), squeeze=False)
@@ -146,11 +148,15 @@ def coverage_plot(calibration: pd.DataFrame) -> Path:
         "S1.4  Coverage of the nominal 90% interval (shaded = gate G4 band)", fontsize=11
     )
     fig.tight_layout(rect=(0, 0, 1, 0.95))
-    return _save(fig, "s14_coverage.png")
+    return _save(fig, filename or "s14_coverage.png")
 
 
 def example_curves(
-    curves: list[dict], *, n_show: int = 6, filename: str = "s14_example_curves.png"
+    curves: list[dict],
+    *,
+    n_show: int = 6,
+    filename: str = "s14_example_curves.png",
+    title: str | None = None,
 ) -> Path:
     """Predicted vs exact ``ln gamma1`` curves for a few systems.
 
@@ -159,8 +165,10 @@ def example_curves(
     interpolating its context points piecewise, or oscillating.
 
     Args:
-        curves: dicts with ``system_id``, ``grid``, ``truth``, ``context``
-            (an ``(x, y)`` pair) and ``predictions`` (method -> array).
+        curves: dicts with ``system_id``, ``grid``, ``context`` (an ``(x, y)``
+            pair) and ``predictions`` (method -> array). ``truth`` is optional
+            and omitted for real data, which has no exact curve -- only noisy
+            observations, already drawn as the context points.
         n_show: how many systems to draw.
     """
     curves = curves[:n_show]
@@ -170,7 +178,8 @@ def example_curves(
 
     for ax, entry in zip(axes.ravel(), curves, strict=False):
         grid = entry["grid"]
-        ax.plot(grid, entry["truth"], color="k", lw=2.0, label="exact", zorder=5)
+        if entry.get("truth") is not None:
+            ax.plot(grid, entry["truth"], color="k", lw=2.0, label="exact", zorder=5)
         for method, values in entry["predictions"].items():
             ax.plot(grid, values, color=_color(method), lw=1.4, alpha=0.9, label=method)
         cx, cy = entry["context"]
@@ -183,12 +192,12 @@ def example_curves(
     for ax in axes.ravel()[len(curves):]:
         ax.axis("off")
     axes[0, 0].legend(fontsize=7, frameon=False)
-    fig.suptitle("S1.4  Predicted curves on a dense composition grid", fontsize=11)
+    fig.suptitle(title or "Predicted curves on a dense composition grid", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     return _save(fig, filename)
 
 
-def accuracy_heatmap(acc: pd.DataFrame) -> Path:
+def accuracy_heatmap(acc: pd.DataFrame, *, filename: str | None = None) -> Path:
     """MAE per method and task, one panel per split."""
     splits = sorted(acc["split"].unique())
     fig, axes = plt.subplots(1, len(splits), figsize=(7.5 * len(splits), 4.5), squeeze=False)
@@ -213,7 +222,7 @@ def accuracy_heatmap(acc: pd.DataFrame) -> Path:
         fig.colorbar(im, ax=ax, label=r"MAE of $\ln\gamma$")
     fig.suptitle("S1.4  Accuracy (mean over seeds)", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
-    return _save(fig, "s14_accuracy_heatmap.png")
+    return _save(fig, filename or "s14_accuracy_heatmap.png")
 
 
 def toy_real_curves(df, *, filename: str = "s15_toy_real_curves.png") -> Path:

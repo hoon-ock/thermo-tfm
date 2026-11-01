@@ -69,20 +69,25 @@ def _curve_entries(curves: pd.DataFrame, split: str, n: int) -> list[dict]:
     for system_id in sorted(sub["system_id"].unique())[:n]:
         system = sub[sub["system_id"] == system_id]
         truth = system[system["method"] == "ground_truth"].sort_values("x1")
-        if truth.empty:
+        # Real splits carry no exact curve. Fall back to any method's rows for
+        # the shared grid and context points, and draw no reference line.
+        anchor = truth if not truth.empty else (
+            system[system["method"] == sorted(system["method"].unique())[0]].sort_values("x1")
+        )
+        if anchor.empty:
             continue
         predictions = {
             method: system[system["method"] == method].sort_values("x1")["ln_gamma1"].to_numpy()
             for method in sorted(system["method"].unique())
             if method != "ground_truth"
         }
-        context = truth.dropna(subset=["context_x1"])
+        context = anchor.dropna(subset=["context_x1"])
         entries.append(
             {
                 "system_id": system_id,
-                "model_name": str(truth["model_name"].iloc[0]),
-                "grid": truth["x1"].to_numpy(),
-                "truth": truth["ln_gamma1"].to_numpy(),
+                "model_name": str(anchor["model_name"].iloc[0]),
+                "grid": anchor["x1"].to_numpy(),
+                "truth": truth["ln_gamma1"].to_numpy() if not truth.empty else None,
                 "predictions": predictions,
                 "context": (context["context_x1"].to_numpy(), context["context_y"].to_numpy()),
             }
@@ -214,20 +219,37 @@ def main() -> None:
     (TABLE_DIR / f"{args.run}.md").write_text("\n".join(lines))
 
     # ---- figures --------------------------------------------------------- #
+    # Figure names are prefixed with the run, because S1.4 and S1.6 produce the
+    # same kinds of plot and fixed names let one run silently overwrite the
+    # other's results.
+    stem = args.run
     written = []
     if PRETRAIN_DIR.exists() and any(PRETRAIN_DIR.glob("toy_*_seed*")):
-        written.append(figures.pretraining_curves(PRETRAIN_DIR, ["toy_thermo", "toy_general"]))
+        written.append(
+            figures.pretraining_curves(
+                PRETRAIN_DIR, ["toy_thermo", "toy_general"],
+                filename="s13_pretraining_curves.png",  # a property of training, not of a run
+            )
+        )
     if not built["kshot"].empty:
-        written.append(figures.kshot_curves(built["kshot"]))
+        written.append(figures.kshot_curves(built["kshot"], filename=f"{stem}_kshot_curves.png"))
     if not built["calibration"].empty:
-        written.append(figures.coverage_plot(built["calibration"]))
+        written.append(
+            figures.coverage_plot(built["calibration"], filename=f"{stem}_coverage.png")
+        )
     if not built["accuracy"].empty:
-        written.append(figures.accuracy_heatmap(built["accuracy"]))
+        written.append(
+            figures.accuracy_heatmap(built["accuracy"], filename=f"{stem}_accuracy_heatmap.png")
+        )
     for split in sorted(data["curves"]["split"].unique()) if not data["curves"].empty else []:
         entries = _curve_entries(data["curves"], split, n=6)
         if entries:
             written.append(
-                figures.example_curves(entries, filename=f"s14_example_curves_{split}.png")
+                figures.example_curves(
+                    entries,
+                    filename=f"{stem}_example_curves_{split}.png",
+                    title=f"{stem}  Predicted curves on a dense composition grid ({split})",
+                )
             )
 
     print(f"tables -> {(TABLE_DIR / f'{args.run}.md').relative_to(REPO_ROOT)}")

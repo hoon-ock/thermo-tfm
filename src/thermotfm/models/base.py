@@ -70,6 +70,18 @@ class TFMRegressor(ABC):
         """Point prediction: the predictive mean."""
         return self.predict_dist(X_qry).mean
 
+    def set_system(self, comp1: str, comp2: str) -> TFMRegressor:
+        """Tell the model which two components the next ``fit`` concerns.
+
+        A no-op for every data-driven method: they see only the numbers in the
+        table and have no use for the component names. UNIFAC overrides it,
+        because it predicts from molecular structure and nothing else -- it is
+        the one method that must know *which molecules* these are.
+
+        Called once per system by the evaluation runner, before ``fit``.
+        """
+        return self
+
     def pretrain(self, prior: Iterable[dict[str, Any]], **kwargs: Any) -> TFMRegressor:
         """Optional: pretrain on a prior. Models that cannot are left untouched."""
         raise NotImplementedError(f"{type(self).__name__} does not support pretraining")

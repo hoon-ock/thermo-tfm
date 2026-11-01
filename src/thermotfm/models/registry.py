@@ -16,6 +16,7 @@ from thermotfm.models.base import TFMRegressor
 from thermotfm.models.baselines.constant import ConstantRegressor
 from thermotfm.models.baselines.gp import GPRegressor
 from thermotfm.models.baselines.nrtl_fit import NRTLFitRegressor
+from thermotfm.models.baselines.unifac import UNIFACRegressor
 from thermotfm.models.toy_tfm import NanoTabPFNRegressor
 
 MethodFactory = Callable[[int], TFMRegressor]
@@ -63,6 +64,7 @@ BUILDERS: dict[str, Callable[[Mapping[str, Any]], MethodFactory]] = {
     "nrtl_fit": lambda s: _simple_factory(NRTLFitRegressor, s),
     "gp": lambda s: _simple_factory(GPRegressor, s),
     "constant": lambda s: _simple_factory(ConstantRegressor, s),
+    "unifac": lambda s: _simple_factory(UNIFACRegressor, s),
 }
 
 

@@ -260,7 +260,7 @@ Framing B (cross-system, with descriptors) is deferred to Stage 2.
 - [x] **S1.3 Toy TFM**: regression head on nanoTabPFN; pretrain general-prior and thermo-prior copies
 - [x] **S1.4 Toy-synthetic results**: all comparisons and tasks on synthetic data
 - [x] **S1.5 Toy-real data**: extract and convert the ~10 ThermoML systems; data card
-- [ ] **S1.6 Toy-real results**: all comparisons and tasks on toy-real data
+- [x] **S1.6 Toy-real results**: all comparisons and tasks on toy-real data
 - [ ] **S1.7 Feasibility report**: one short report with the gate decision below
 
 ### Go/no-go gate (end of Stage 1)
@@ -298,7 +298,20 @@ Two unresolved items carried to S1.7:
    simulator, which optimises for the simulator rather than reality. Revisit only if real data
    (S1.6) shows the same weakness.
 
-**G3, G4 — not yet assessable.** Both require toy-real data; S1.5 is in progress.
+**G3 — partially failed** (S1.6, 2026-11-01). Two of three criteria pass:
+thermo beats general on **every consistency column** with margins preserved from
+synthetic, and on **composition extrapolation** (0.0875 vs 0.1067 pooled). The
+third fails: it does **not** beat k-point NRTL fitting at small k
+(k=3: 0.077 vs 0.058 pooled, 0.074 vs 0.063 normalised per system). The
+synthetic crossover at k ≈ 5 did not move favourably on real data.
+
+**G4 — marginal pass.** Thermo's 90% intervals cover 0.778–0.924 against the
+0.80–0.95 target, inside the band on 7 of 8 tasks; the miss is temperature
+extrapolation. It is the best-calibrated method in the comparison.
+
+Evidence in `docs/log/2026-11-01-s16-toy-real-results.md`. Note that UNIFAC,
+which wins the pooled table, has Dortmund parameters regressed on DDBST data
+that includes these classic systems, so it is not predicting blind.
 
 ---
 

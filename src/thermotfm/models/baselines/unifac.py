@@ -1,50 +1,161 @@
-"""UNIFAC (Dortmund) baseline -- Stage 1 placeholder.
+"""UNIFAC (Dortmund) -- the zero-measurement baseline.
 
 UNIFAC predicts activity coefficients from a molecule's functional groups with
-no fitting at all, which makes it the natural zero-measurement baseline. It
-cannot be applied in S1.4: those systems are *fictitious* components with
-latent properties and no molecular structure, so they have no UNIFAC groups.
+**no fitting and no context at all**. That makes it the sharpest comparison in
+the study: everything else in the table is allowed to look at k measurements of
+the target system, and UNIFAC is not. If a TFM given three measurements cannot
+beat a method given none, the premise of the work is in trouble.
 
-It becomes available at S1.6 on the toy-real ThermoML systems, where group
-assignments can be written out by hand for the ~12 molecules involved. The
-verified API is recorded here so that step does not have to re-derive it::
+It is unavailable on the S1.4 synthetic systems -- those are fictitious
+components with latent properties and no molecular structure, hence no groups.
+It becomes available at S1.6, where the components are real molecules.
 
-    from thermo.unifac import UNIFAC
-    model = UNIFAC.from_subgroups(
-        T=T_K, xs=[x1, x2], chemgroups=[groups1, groups2], version=1
-    )
-    gammas = model.gammas()   # version=1 selects modified UNIFAC (Dortmund)
+Group assignments come from DDBST via
+:func:`thermo.unifac.UNIFAC_group_assignment_DDBST`, which covers all 18
+components in the toy-real split. ``version=1`` selects modified UNIFAC
+(Dortmund).
 
-``chemgroups`` is a list of ``{subgroup_id: count}`` dicts, one per component.
+Predictive distribution
+-----------------------
+UNIFAC returns a point estimate with no uncertainty of its own, so the wrapper
+attaches a fixed standard deviation. :data:`DEFAULT_SIGMA` of 0.2 in ``ln gamma``
+reflects modified UNIFAC's documented typical accuracy on binary VLE; it is a
+stated assumption, not a fitted quantity, and it is recorded in the run config.
+Reading UNIFAC's calibration columns as a property of UNIFAC would therefore be
+a mistake -- they are a property of this constant.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from functools import lru_cache
 
 import numpy as np
 
-from thermotfm.models.base import TFMRegressor
-from thermotfm.models.distributions import PredictiveDist
+from thermotfm.models.base import MEASUREMENT_SIGMA_FLOOR, TFMRegressor
+from thermotfm.models.distributions import GaussianDist, PredictiveDist
 
 #: ``version`` argument selecting modified UNIFAC (Dortmund) in ``thermo``.
 UNIFAC_DORTMUND_VERSION = 1
 
+#: Assumed predictive std, in ``ln gamma``. See the module docstring.
+DEFAULT_SIGMA = 0.2
+
+
+class UNIFACUnavailable(RuntimeError):
+    """Raised when a component has no UNIFAC group assignment."""
+
+
+@lru_cache(maxsize=256)
+def group_assignment(cas: str, version: int = UNIFAC_DORTMUND_VERSION) -> dict[int, int]:
+    """DDBST functional-group counts for one component.
+
+    Raises:
+        UNIFACUnavailable: if DDBST has no assignment for this CAS.
+    """
+    from thermo.unifac import UNIFAC_group_assignment_DDBST
+
+    model = "MODIFIED_UNIFAC" if version == UNIFAC_DORTMUND_VERSION else "UNIFAC"
+    groups = UNIFAC_group_assignment_DDBST(cas, model)
+    if not groups:
+        raise UNIFACUnavailable(f"no {model} group assignment for CAS {cas}")
+    return groups
+
 
 class UNIFACRegressor(TFMRegressor):
-    """Not usable on synthetic systems; implemented at S1.6 for real components."""
+    """Predicts ``ln gamma1`` from functional groups, ignoring the context.
+
+    Args:
+        cas1, cas2: CAS numbers of components 1 and 2.
+        t_index, x_index: columns of ``X`` holding ``T_K`` and ``x1``.
+        sigma: assumed predictive std; see the module docstring.
+        version: ``thermo`` UNIFAC variant. 1 is modified UNIFAC (Dortmund).
+    """
 
     name = "unifac"
 
-    def __init__(self, chemgroups: list[dict[int, int]] | None = None, **_: Any) -> None:
-        self.chemgroups = chemgroups
+    def __init__(
+        self,
+        cas1: str | None = None,
+        cas2: str | None = None,
+        *,
+        t_index: int = 0,
+        x_index: int = 1,
+        sigma: float = DEFAULT_SIGMA,
+        version: int = UNIFAC_DORTMUND_VERSION,
+    ) -> None:
+        self.cas1 = cas1
+        self.cas2 = cas2
+        self.t_index = int(t_index)
+        self.x_index = int(x_index)
+        self.sigma = max(float(sigma), MEASUREMENT_SIGMA_FLOOR)
+        self.version = int(version)
+
+    def set_components(self, cas1: str, cas2: str) -> UNIFACRegressor:
+        """Point the model at a system. Required before ``fit``.
+
+        The evaluation runner calls this per system, which is why UNIFAC needs
+        a hook the other baselines do not: it is the only method whose
+        prediction depends on *which molecules* these are rather than only on
+        the numbers in the table.
+        """
+        self.cas1, self.cas2 = cas1, cas2
+        return self
+
+    def set_system(self, comp1: str, comp2: str) -> UNIFACRegressor:
+        """Resolve component names to CAS and point the model at them.
+
+        Raises:
+            UNIFACUnavailable: if a name cannot be resolved, so a mis-named
+                component fails loudly instead of silently predicting the
+                wrong molecule.
+        """
+        import chemicals
+
+        try:
+            cas1 = chemicals.search_chemical(comp1).CASs
+            cas2 = chemicals.search_chemical(comp2).CASs
+        except Exception as exc:
+            raise UNIFACUnavailable(f"cannot resolve {comp1!r}/{comp2!r} to CAS") from exc
+        return self.set_components(cas1, cas2)
 
     def fit(self, X_ctx: np.ndarray, y_ctx: np.ndarray) -> UNIFACRegressor:
-        raise NotImplementedError(
-            "UNIFAC needs functional-group assignments, which the S1.4 synthetic "
-            "systems do not have (they are fictitious components). This baseline "
-            "enters at S1.6 on the toy-real ThermoML systems."
-        )
+        """Ignores the context entirely -- that is the point of this baseline."""
+        if self.cas1 is None or self.cas2 is None:
+            raise UNIFACUnavailable("call set_components(cas1, cas2) before fit()")
+        group_assignment(self.cas1, self.version)
+        group_assignment(self.cas2, self.version)
+        return self
 
     def predict_dist(self, X_qry: np.ndarray) -> PredictiveDist:
-        raise NotImplementedError(self.fit.__doc__)
+        from thermo.unifac import UNIFAC
+
+        if self.cas1 is None or self.cas2 is None:
+            raise UNIFACUnavailable("call set_components(cas1, cas2) before predict_dist()")
+        X_qry = np.atleast_2d(np.asarray(X_qry, dtype=float))
+        chemgroups = [
+            group_assignment(self.cas1, self.version),
+            group_assignment(self.cas2, self.version),
+        ]
+
+        out = np.empty(X_qry.shape[0], dtype=float)
+        for i, row in enumerate(X_qry):
+            T = float(row[self.t_index])
+            x1 = float(np.clip(row[self.x_index], 1e-9, 1 - 1e-9))
+            try:
+                model = UNIFAC.from_subgroups(
+                    T=T, xs=[x1, 1.0 - x1], chemgroups=chemgroups, version=self.version
+                )
+                out[i] = float(np.log(model.gammas()[0]))
+            except Exception:
+                # A failed point is NaN, not a silent zero: zero would read as
+                # "ideal solution", which is a confident wrong answer.
+                out[i] = np.nan
+        return GaussianDist(out, np.full(out.shape[0], self.sigma))
+
+    def describe(self) -> dict:
+        return {
+            "model": self.name,
+            "cas": [self.cas1, self.cas2],
+            "version": self.version,
+            "sigma_assumed": self.sigma,
+        }
