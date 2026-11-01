@@ -261,7 +261,7 @@ Framing B (cross-system, with descriptors) is deferred to Stage 2.
 - [x] **S1.4 Toy-synthetic results**: all comparisons and tasks on synthetic data
 - [x] **S1.5 Toy-real data**: extract and convert the ~10 ThermoML systems; data card
 - [x] **S1.6 Toy-real results**: all comparisons and tasks on toy-real data
-- [ ] **S1.7 Feasibility report**: one short report with the gate decision below
+- [x] **S1.7 Feasibility report**: one short report with the gate decision below
 
 ### Go/no-go gate (end of Stage 1)
 
@@ -297,6 +297,11 @@ Two unresolved items carried to S1.7:
    prior density. Rebalancing it would mean tuning the prior against scores from our own
    simulator, which optimises for the simulator rather than reality. Revisit only if real data
    (S1.6) shows the same weakness.
+
+**Stage 1 complete.** Feasibility report:
+`docs/log/2026-11-01-s17-feasibility-report.md`. **The go/no-go decision is
+pending with the user**; the gate rule (pass G1–G3 → Stage 2) is not met,
+because G3 does not fully pass.
 
 **G3 — partially failed** (S1.6, 2026-11-01). Two of three criteria pass:
 thermo beats general on **every consistency column** with margins preserved from
