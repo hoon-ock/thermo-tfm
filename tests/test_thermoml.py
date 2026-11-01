@@ -1,0 +1,189 @@
+"""ThermoML parser and VLE conversion tests.
+
+These run against the extracted archive when it is present and skip otherwise,
+so the suite stays green on a fresh clone. The physics checks are the point:
+a parser that returns plausible-looking numbers from the wrong blocks would
+pass a schema test and fail these.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from thermotfm.config import REPO_ROOT
+from thermotfm.datasets.thermoml.parse import (
+    PHASE_GAS,
+    PROP_MOLE_FRACTION,
+    join_vle_blocks,
+    parse_file,
+)
+from thermotfm.datasets.thermoml.select import match_system, target_systems
+from thermotfm.datasets.thermoml.vle_to_gamma import (
+    ConversionStats,
+    psat_pa,
+    psat_spread,
+    vle_to_ln_gamma,
+)
+
+ARCHIVE = REPO_ROOT / "data" / "raw"
+#: An isobaric ethanol-water set whose blocks must be joined to be usable.
+SAMPLE = ARCHIVE / "10.1016" / "j.fluid.2014.07.022.xml"
+
+needs_archive = pytest.mark.skipif(
+    not SAMPLE.exists(), reason="ThermoML archive not extracted into data/raw/"
+)
+
+
+# --------------------------------------------------------------------------- #
+# Selection
+# --------------------------------------------------------------------------- #
+
+
+def test_target_systems_resolve_to_identifiers() -> None:
+    systems = target_systems()
+    assert len(systems) == 9
+    for s in systems:
+        assert s.inchikey1 and s.inchikey2 and s.inchikey1 != s.inchikey2
+        assert "-" in s.cas1 and "-" in s.cas2
+
+
+def test_match_system_is_order_independent() -> None:
+    s = target_systems()[2]  # ethanol-water
+    assert match_system(s.inchikey1, s.inchikey2) is s
+    assert match_system(s.inchikey2, s.inchikey1) is s
+    assert match_system(s.inchikey1, "NOT-A-KEY") is None
+    assert match_system(None, s.inchikey2) is None
+
+
+# --------------------------------------------------------------------------- #
+# Parsing and the sibling join
+# --------------------------------------------------------------------------- #
+
+
+@needs_archive
+def test_parse_file_reads_compounds_and_blocks() -> None:
+    blocks = parse_file(SAMPLE)
+    assert blocks
+    head = blocks[0]
+    assert head.doi == "10.1016/j.fluid.2014.07.022"
+    assert any(c.inchikey for c in head.compounds.values())
+    assert head.n_rows > 0
+
+
+def test_parse_file_returns_empty_on_garbage(tmp_path) -> None:
+    """A malformed file must not stop a sweep over 11,923 of them."""
+    bad = tmp_path / "bad.xml"
+    bad.write_text("<DataReport><unclosed>")
+    assert parse_file(bad) == []
+
+
+@needs_archive
+def test_sibling_blocks_are_needed_to_get_all_four_quantities() -> None:
+    """Neither block alone has T, P, x and y; joined, they do.
+
+    This is the regression test for the bug that made the first sweep return
+    zero usable datasets across all nine target systems.
+    """
+    blocks = parse_file(SAMPLE)
+    per_block_complete = [
+        b for b in blocks
+        if b.find_property(PROP_MOLE_FRACTION, PHASE_GAS) is not None
+        and (b.find_variable("Temperature, K") or b.find_constraint("Temperature, K"))
+    ]
+    assert not per_block_complete, "sample no longer exercises the sibling join"
+
+    datasets = join_vle_blocks(blocks)
+    assert len(datasets) == 1
+    d = datasets[0]
+    assert len(d) == 7 and d.mode == "isobaric"
+    assert all(len(v) == 7 for v in (d.T_K, d.P_Pa, d.x1, d.y1))
+
+
+@needs_archive
+def test_join_does_not_splice_unrelated_series() -> None:
+    """A file with several series must not have them merged together."""
+    multi = ARCHIVE / "10.1016" / "j.fluid.2012.11.026.xml"
+    if not multi.exists():
+        pytest.skip("sample not present")
+    datasets = join_vle_blocks(parse_file(multi))
+    pairs = {(d.component1.name, d.component2.name) for d in datasets}
+    assert len(pairs) == len(datasets), "distinct component pairs were merged"
+    for d in datasets:
+        assert len(d) == len(d.T_K) == len(d.P_Pa) == len(d.x1) == len(d.y1)
+
+
+# --------------------------------------------------------------------------- #
+# Vapour pressure
+# --------------------------------------------------------------------------- #
+
+
+def test_psat_matches_normal_boiling_point() -> None:
+    """Psat at the normal boiling point must be ~1 atm."""
+    for cas, Tb in [("64-17-5", 351.57), ("7732-18-5", 373.15)]:
+        assert psat_pa(cas, np.array([Tb]))[0] == pytest.approx(101325, rel=0.02)
+
+
+def test_psat_spread_ignores_correlations_outside_their_range() -> None:
+    """Honouring T_limits is what keeps this number meaningful.
+
+    Water at 351.5 K sits outside ANTOINE_WEBBOOK's 379-573 K band, where it
+    extrapolates to 23 kPa against a true 44 kPa. Including it reports a 48%
+    spread; the correlations that are actually valid agree to under 1%.
+    """
+    T = np.array([345.0, 351.5, 360.0])
+    for cas in ("64-17-5", "7732-18-5"):
+        assert psat_spread(cas, T) < 0.02
+
+
+# --------------------------------------------------------------------------- #
+# Conversion physics
+# --------------------------------------------------------------------------- #
+
+
+@needs_archive
+def test_ethanol_water_reproduces_known_physics() -> None:
+    """The end-to-end check: a system whose answer is in every textbook.
+
+    Ethanol-water at 1 atm has a minimum-boiling azeotrope near x = 0.894 and
+    positive deviation throughout, and ln gamma must vanish at the pure limit.
+    """
+    d = join_vle_blocks(parse_file(SAMPLE))[0]
+    r = vle_to_ln_gamma(
+        np.array(d.T_K), np.array(d.P_Pa), np.array(d.x1), np.array(d.y1),
+        "64-17-5", "7732-18-5",
+    )
+    x, y = r["x1"], r["y1"]
+    assert x.size == 7
+
+    azeotrope_x = x[np.argmin(np.abs(y - x))]
+    assert azeotrope_x == pytest.approx(0.894, abs=0.03)
+    # Water is the dilute component here and shows strong positive deviation.
+    assert np.all(r["ln_gamma2"] > 0.5)
+    # ln gamma1 -> 0 as ethanol approaches pure.
+    assert abs(r["ln_gamma1"][np.argmax(x)]) < 0.02
+
+
+def test_conversion_filters_and_reports_every_exclusion() -> None:
+    stats = ConversionStats()
+    T = np.array([350.0, 350.0, 350.0, 350.0, 350.0])
+    P = np.array([101325.0, 101325.0, 5.0e5, 101325.0, 101325.0])  # one high-pressure
+    x = np.array([0.5, 1e-9, 0.5, 0.5, 0.5])                        # one at pure limit
+    y = np.array([0.6, 0.6, 0.6, 1e-9, 0.6])                        # one at pure limit
+    r = vle_to_ln_gamma(T, P, x, y, "64-17-5", "7732-18-5", stats)
+
+    assert r["x1"].size == 2
+    assert stats.n_input == 5 and stats.n_kept == 2
+    assert stats.dropped["pressure_above_200kPa"] == 1
+    assert stats.dropped["x1_at_pure_limit"] == 1
+    assert stats.dropped["y1_at_pure_limit"] == 1
+    assert sum(stats.dropped.values()) == stats.n_input - stats.n_kept
+
+
+def test_conversion_handles_an_all_rejected_series() -> None:
+    stats = ConversionStats()
+    r = vle_to_ln_gamma(
+        np.array([350.0]), np.array([9.9e5]), np.array([0.5]), np.array([0.6]),
+        "64-17-5", "7732-18-5", stats,
+    )
+    assert r["x1"].size == 0 and stats.n_kept == 0

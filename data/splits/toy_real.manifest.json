@@ -1,0 +1,212 @@
+{
+  "name": "toy_real",
+  "description": "Binary VLE from the NIST ThermoML archive (v2020-09-30), converted to ln gamma by modified Raoult's law. Both component orderings stored.",
+  "archive": "ThermoML.v2020-09-30.tgz",
+  "archive_sha256": "231161b5e443dc1ae0e5da8429d86a88474cb722016e5b790817bb31c58d7ec2",
+  "n_systems_including_swapped": 8,
+  "rows": 1218,
+  "n_files_scanned": 11923,
+  "n_files_unparseable": 97,
+  "n_vle_datasets_joined": 38,
+  "per_system": {
+    "benzene-toluene": {
+      "family": "near-ideal",
+      "cas": [
+        "71-43-2",
+        "108-88-3"
+      ],
+      "n_points": 62,
+      "n_source_publications": 5,
+      "dois": [
+        "10.1016/j.fluid.2011.10.009",
+        "10.1016/j.fluid.2012.09.019",
+        "10.1016/j.fluid.2013.12.002",
+        "10.1021/acs.jced.6b00733",
+        "10.1021/je7005665"
+      ],
+      "T_K_range": [
+        354.16,
+        382.25
+      ],
+      "P_Pa_range": [
+        101300.0,
+        101330.0
+      ],
+      "x1_range": [
+        0.0374,
+        0.9552
+      ],
+      "ln_gamma1_range": [
+        -0.10191532276678786,
+        0.004470926030914779
+      ],
+      "conversion": {
+        "n_input": 70,
+        "n_kept": 62,
+        "n_dropped": 8,
+        "dropped_by_reason": {
+          "x1_at_pure_limit": 8
+        },
+        "psat_relative_spread_between_correlations": {
+          "71-43-2": 0.00177,
+          "108-88-3": 0.00371
+        }
+      }
+    },
+    "ethanol-water": {
+      "family": "positive deviation, azeotrope",
+      "cas": [
+        "64-17-5",
+        "7732-18-5"
+      ],
+      "n_points": 260,
+      "n_source_publications": 14,
+      "dois": [
+        "10.1016/j.fluid.2011.06.009",
+        "10.1016/j.fluid.2012.11.026",
+        "10.1016/j.fluid.2014.07.022",
+        "10.1016/j.fluid.2017.03.010",
+        "10.1016/j.jct.2013.08.020",
+        "10.1016/j.jct.2017.07.021",
+        "10.1021/acs.jced.6b00197",
+        "10.1021/acs.jced.7b00827",
+        "10.1021/je050537y",
+        "10.1021/je2005209",
+        "10.1021/je200655s",
+        "10.1021/je2008704",
+        "10.1021/je3007138",
+        "10.1021/je900719z"
+      ],
+      "T_K_range": [
+        307.44,
+        372.52
+      ],
+      "P_Pa_range": [
+        7830.0,
+        159338.8
+      ],
+      "x1_range": [
+        0.0017,
+        0.9815
+      ],
+      "ln_gamma1_range": [
+        -0.015974485794390234,
+        2.2532608556152613
+      ],
+      "conversion": {
+        "n_input": 295,
+        "n_kept": 260,
+        "n_dropped": 35,
+        "dropped_by_reason": {
+          "x1_at_pure_limit": 20,
+          "pressure_above_200kPa": 15
+        },
+        "psat_relative_spread_between_correlations": {
+          "64-17-5": 0.00965,
+          "7732-18-5": 0.00378
+        }
+      }
+    },
+    "acetone-methanol": {
+      "family": "moderate polar",
+      "cas": [
+        "67-64-1",
+        "67-56-1"
+      ],
+      "n_points": 169,
+      "n_source_publications": 8,
+      "dois": [
+        "10.1016/j.fluid.2006.09.007",
+        "10.1016/j.fluid.2012.12.006",
+        "10.1016/j.fluid.2014.10.011",
+        "10.1016/j.fluid.2017.03.014",
+        "10.1016/j.fluid.2017.11.035",
+        "10.1021/je049688b",
+        "10.1021/je0603170",
+        "10.1021/je5007373"
+      ],
+      "T_K_range": [
+        313.34,
+        337.05
+      ],
+      "P_Pa_range": [
+        100000.0,
+        101300.0
+      ],
+      "x1_range": [
+        0.015,
+        0.972
+      ],
+      "ln_gamma1_range": [
+        -0.005821467436609874,
+        1.3422519381353988
+      ],
+      "conversion": {
+        "n_input": 183,
+        "n_kept": 169,
+        "n_dropped": 14,
+        "dropped_by_reason": {
+          "x1_at_pure_limit": 14
+        },
+        "psat_relative_spread_between_correlations": {
+          "67-64-1": 0.00682,
+          "67-56-1": 0.00286
+        }
+      }
+    },
+    "ethyl acetate-ethanol": {
+      "family": "moderate polar",
+      "cas": [
+        "141-78-6",
+        "64-17-5"
+      ],
+      "n_points": 118,
+      "n_source_publications": 6,
+      "dois": [
+        "10.1016/j.fluid.2005.07.010",
+        "10.1016/j.fluid.2012.05.016",
+        "10.1016/j.fluid.2017.09.016",
+        "10.1021/je300886k",
+        "10.1021/je700322p",
+        "10.1021/je800175s"
+      ],
+      "T_K_range": [
+        323.15,
+        350.77
+      ],
+      "P_Pa_range": [
+        30220.0,
+        113400.0
+      ],
+      "x1_range": [
+        0.0095,
+        0.9816
+      ],
+      "ln_gamma1_range": [
+        -0.06667802741850194,
+        1.026207350850852
+      ],
+      "conversion": {
+        "n_input": 130,
+        "n_kept": 118,
+        "n_dropped": 12,
+        "dropped_by_reason": {
+          "x1_at_pure_limit": 12
+        },
+        "psat_relative_spread_between_correlations": {
+          "141-78-6": 0.00594,
+          "64-17-5": 0.00769
+        }
+      }
+    }
+  },
+  "systems_not_found": [
+    "hexane-heptane",
+    "acetone-chloroform"
+  ],
+  "systems_dropped_too_few_points": [
+    "ethanol-hexane (19 points)",
+    "methanol-benzene (17 points)",
+    "1-butanol-water (17 points)"
+  ]
+}
