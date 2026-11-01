@@ -209,7 +209,34 @@ flips sign** — the model does relatively better on the systems rare in its
 prior. Raising `LAMBDA_SCALE_J_MOL` would very likely leave the crossover where
 it is.
 
-### What the data points at instead — **untested**
+### The hypothesis was tested — partially supported
+
+> Run as option E. Full numbers in
+> `docs/log/2026-11-01-s17b-model-adequacy.md`.
+
+Fitting each GE model to every system's **entire** dataset and comparing the
+residual against the S1.5 measurement scatter:
+
+| | |
+|---|---|
+| systems where a 4-parameter NRTL fits to within 1.5× the scatter | **5 of 9** (median ratio 1.43) |
+| Wilson and UNIQUAC | the same, 4 of 9 at median 1.64 |
+| does adequacy predict `nrtl_fit`'s k=3 advantage? | r = −0.40 (p = 0.29); −0.60 excluding noisy systems (p = 0.21) |
+
+**Partially supported, not confirmed.** For about half the systems — including
+`ethanol–water`, `propan-2-ol–water` and `ethyl acetate–ethanol`, the strongly
+non-ideal ones that dominate the pooled numbers — a parametric GE model
+describes the data **essentially down to its measurement noise**. On those, a
+3-point NRTL fit is near the best anything can do, and G3's criterion is asking
+a TFM to beat the noise floor.
+
+But the correlation is not significant at n = 9, and
+`ethanol–2,2,4-trimethylpentane` contradicts it outright: NRTL fits it poorly
+(ratio 5.82) and `nrtl_fit` still wins by 1.94×. The clearest supporting case is
+`acetone–methanol`, where NRTL fits worst (7.99) and is the **only** system the
+thermo arm wins — but one system is an anecdote.
+
+### Original statement of the hypothesis
 
 `nrtl_fit` beats the thermo arm **only on the strongly non-ideal systems**
 (propan-2-ol–water 2.6×, ethanol–2,2,4-TMP 1.9×, ethanol–water 1.6×
@@ -221,18 +248,21 @@ If that is what is happening, the small-k criterion was asking for something
 unachievable rather than detecting something missing — which would be a result
 about the gate, not a failure of the method.
 
-### Revised options
+### Revised options (updated after option E)
 
 | option | cost | what it would settle |
 |---|---|---|
-| **E. Test whether NRTL is simply correctly specified** | ~1 h | Fit a 2-parameter NRTL to each real system's *full* data and compare the residual against the S1.5 measurement scatter. If NRTL fits to within noise, no prior can beat it at k = 3 and G3's third criterion was the wrong test. **The cheapest thing that would change the interpretation of the gate itself.** |
-| **C. Record a partial negative result and reframe** | ~2 h | Nothing new, but honest and publishable: the claim becomes "a thermodynamic prior buys consistency and calibration", dropping the small-k claim. The plan explicitly allows this. |
+| ~~E. Test whether NRTL is correctly specified~~ | done | **Completed.** NRTL is adequate for 5 of 9 systems; G3's criterion is partly unachievable but that does not fully explain the gap. |
+| **C. Record a partial negative result and reframe** | ~2 h | **Now the strongest option.** With E's result the reframing is evidence-backed rather than a concession: on the systems where a parametric GE model is correct, no method can beat a 3-point fit, so the small-k criterion was partly ill-posed. The claim becomes "a thermodynamic prior buys consistency and calibration, and matches current practice once a correctly-specified parametric model stops being available". |
 | **B. Scale the toy model** | ~4–8 h | Whether 368k parameters is the binding constraint. Anticipated by the plan ("increase toy size if needed"). |
 | **A. Fix the Wilson coverage gap** | ~2 h | **Demoted.** Still cheap and still defensible as prior *design*, but its diagnostic rationale is gone — it would now be a shot in the dark rather than a targeted test. |
 | **D. Proceed to Stage 2 anyway** | — | Nothing. The gate rule says G1–G3 must pass, and G3 does not. Would need a deliberate override. |
 
-**E before anything else.** It is the cheapest, and unlike the others it can
-change what the gate *means* rather than just moving a number.
+**E is done; C is now the strongest remaining option.** E did not fully explain
+the k=3 gap, but it changed what the gap means for about half the systems: there
+the criterion asks a TFM to beat the measurement noise floor. That is enough to
+reframe the claim honestly rather than merely conceding it. B remains open if
+the goal is to close the gap on the other half rather than to characterise it.
 
 ### A note on these recommendations
 

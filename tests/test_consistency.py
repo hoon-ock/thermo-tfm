@@ -138,3 +138,97 @@ def test_overconfident_intervals_undercover() -> None:
         y, mean=mean, std=std, lower=mean - 1.645 * std, upper=mean + 1.645 * std
     )
     assert m["coverage_90"] < 0.35
+
+
+# --------------------------------------------------------------------------- #
+# Model adequacy (S1.7b)
+# --------------------------------------------------------------------------- #
+
+
+def _noisy_system(module, seed: int, sigma: float = 0.02, n_temps: int = 3):
+    from thermotfm.generators.base import GeneratorConfig
+
+    cfg = GeneratorConfig(
+        n_rows=80, n_temperatures=(n_temps, n_temps), noise=True,
+        noise_sigma_range=(sigma, sigma),
+    )
+    return module.generate_table(rng_for(seed, f"adq/{module.MODEL_NAME}"), cfg, "s")
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_adequacy_recovers_a_correctly_specified_model(seed: int) -> None:
+    """The measure must score the generating model at ~1x the noise.
+
+    Without this the whole S1.7b conclusion rests on an unvalidated statistic.
+    The generator uses temperature-dependent tau, so the 4-parameter form is the
+    correctly specified one; the 2-parameter form is genuinely mis-specified
+    here, which is itself the point of reporting both.
+    """
+    from thermotfm import schema
+    from thermotfm.eval.model_adequacy import fit_ge_model
+    from thermotfm.generators import nrtl as nrtl_gen
+
+    table = _noisy_system(nrtl_gen, seed)
+    sigma = float(table[schema.NOISE_SIGMA].iloc[0])
+    ratio = fit_ge_model(table, "nrtl_4param").rmse / sigma
+    assert 0.5 < ratio < 2.0, f"correctly specified model scored {ratio:.2f} sigma"
+
+
+def test_adequacy_penalises_a_misspecified_model() -> None:
+    """A measure that scores everything at ~1x would be useless."""
+    from thermotfm import schema
+    from thermotfm.eval.model_adequacy import fit_ge_model
+    from thermotfm.generators import nrtl as nrtl_gen
+
+    # Single temperature, so the 4-parameter NRTL is exactly right and the
+    # comparison isolates functional form rather than temperature dependence.
+    table = _noisy_system(nrtl_gen, 0, sigma=0.005, n_temps=1)
+    sigma = float(table[schema.NOISE_SIGMA].iloc[0])
+    correct = fit_ge_model(table, "nrtl_4param").rmse / sigma
+    wrong = fit_ge_model(table, "uniquac_2param").rmse / sigma
+    assert correct < wrong, (
+        f"mis-specified model ({wrong:.2f}) did not score worse than {correct:.2f}"
+    )
+
+
+def test_uniquac_degenerates_to_wilson_without_real_sizes() -> None:
+    """With r = q = 1 UNIQUAC's residual term IS Wilson with swapped parameters.
+
+    Verified to machine precision. It matters because a degenerate UNIQUAC would
+    otherwise look like independent corroboration of Wilson's result.
+    """
+    from thermotfm.generators import uniquac as uq
+    from thermotfm.generators import wilson as wl
+
+    x = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
+    ones = np.ones_like(x)
+    for a, b in [(0.4, 1.7), (2.0, 0.3), (0.8, 0.8)]:
+        w1, w2 = wl.ln_gammas(x, ones * a, ones * b)
+        u1, u2 = uq.ln_gammas(x, 1.0, 1.0, 1.0, 1.0, ones * b, ones * a)
+        np.testing.assert_allclose(w1, u1, atol=1e-12)
+        np.testing.assert_allclose(w2, u2, atol=1e-12)
+
+
+def test_adequacy_fits_both_activity_coefficients_jointly() -> None:
+    """One parameter set must explain both components.
+
+    Fitting ln_gamma1 alone would give the model twice the freedom per
+    observation and overstate how well it describes the system.
+    """
+
+    from thermotfm import schema
+    from thermotfm.eval.model_adequacy import fit_ge_model
+    from thermotfm.generators import nrtl as nrtl_gen
+
+    table = _noisy_system(nrtl_gen, 1, n_temps=1)
+    joint = fit_ge_model(table, "nrtl_2param")
+
+    # Corrupting only ln_gamma2 must move the joint fit; if it does not, the
+    # second component is being ignored.
+    corrupted = table.copy()
+    corrupted[schema.LN_GAMMA2] = corrupted[schema.LN_GAMMA2] + 0.5
+    moved = fit_ge_model(corrupted, "nrtl_2param")
+    assert moved.rmse > 1.5 * joint.rmse
+    assert not np.allclose(
+        list(joint.params.values()), list(moved.params.values()), rtol=1e-3
+    )
