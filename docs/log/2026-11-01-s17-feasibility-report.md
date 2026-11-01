@@ -186,20 +186,62 @@ is consistency and calibration rather than small-sample accuracy.**
 
 ## 6. Options
 
-Costs are wall-clock on the current machine.
+> **Correction (same day).** This section originally recommended **"A then C"** —
+> fix the Wilson prior-coverage gap first. Testing that rationale before acting
+> on it **refuted it**. The reasoning below is revised; the full evidence is in
+> `docs/log/2026-11-01-s17a-coverage-hypothesis-refuted.md`.
+
+### What was refuted
+
+The hypothesis was that the thermo arm fails at small k because real systems sit
+where the prior is thin. Ranking the 12 real systems by how rare their
+non-ideality is in the prior and correlating with k = 3 error:
+
+| correlation with prior rarity | Spearman r | p |
+|---|---|---|
+| **absolute** MAE | +0.958 | <0.001 |
+| **span-normalised** MAE | **−0.524** | 0.080 |
+
+The absolute correlation is a confound: a system is rare *because* it is
+strongly non-ideal, and a larger signal produces a larger absolute error for any
+model. Normalised by each system's own signal the correlation **vanishes and
+flips sign** — the model does relatively better on the systems rare in its
+prior. Raising `LAMBDA_SCALE_J_MOL` would very likely leave the crossover where
+it is.
+
+### What the data points at instead — **untested**
+
+`nrtl_fit` beats the thermo arm **only on the strongly non-ideal systems**
+(propan-2-ol–water 2.6×, ethanol–2,2,4-TMP 1.9×, ethanol–water 1.6×
+normalised), and ties or loses on the weak ones. Those curves are smooth and
+strongly curved, so three well-spread points nearly determine a two-parameter
+NRTL fit. **NRTL has the right functional form; the TFM must infer it.**
+
+If that is what is happening, the small-k criterion was asking for something
+unachievable rather than detecting something missing — which would be a result
+about the gate, not a failure of the method.
+
+### Revised options
 
 | option | cost | what it would settle |
 |---|---|---|
-| **A. Fix the Wilson coverage gap, rerun S1.3–S1.6** | ~2 h | Whether the small-k weakness is the known prior gap. The S1.4 evidence points here, and it is the cheapest test of the one lead we have. Risk: tuning against our own simulator — doing it once on a design argument is defensible, iterating is not. |
-| **B. Scale the toy model** | ~4–8 h | Whether 368k parameters is the binding constraint. The plan anticipated this ("increase toy size if needed"). |
-| **C. Record a partial negative result and reframe** | ~2 h | Nothing new, but it is honest and publishable: the claim becomes "a thermodynamic prior buys consistency and calibration", dropping the small-k claim. The plan explicitly allows this. |
-| **D. Proceed to Stage 2 anyway** | — | Nothing. The gate rule says G1–G3 must pass, and G3 does not. Not recommended without a deliberate decision to override. |
+| **E. Test whether NRTL is simply correctly specified** | ~1 h | Fit a 2-parameter NRTL to each real system's *full* data and compare the residual against the S1.5 measurement scatter. If NRTL fits to within noise, no prior can beat it at k = 3 and G3's third criterion was the wrong test. **The cheapest thing that would change the interpretation of the gate itself.** |
+| **C. Record a partial negative result and reframe** | ~2 h | Nothing new, but honest and publishable: the claim becomes "a thermodynamic prior buys consistency and calibration", dropping the small-k claim. The plan explicitly allows this. |
+| **B. Scale the toy model** | ~4–8 h | Whether 368k parameters is the binding constraint. Anticipated by the plan ("increase toy size if needed"). |
+| **A. Fix the Wilson coverage gap** | ~2 h | **Demoted.** Still cheap and still defensible as prior *design*, but its diagnostic rationale is gone — it would now be a shot in the dark rather than a targeted test. |
+| **D. Proceed to Stage 2 anyway** | — | Nothing. The gate rule says G1–G3 must pass, and G3 does not. Would need a deliberate override. |
 
-**A then C** is the sequence I would suggest: one principled attempt at the
-identified cause, and if the crossover does not move, the negative result is
-recorded with a specific, tested explanation rather than an open question.
+**E before anything else.** It is the cheapest, and unlike the others it can
+change what the gate *means* rather than just moving a number.
 
----
+### A note on these recommendations
+
+Two causal explanations for the small-k weakness have now been wrong — first
+that `nrtl_fit` was an unfair baseline (corrected in `99996b5`), then the
+coverage gap above. Both were plausible, both were written down confidently,
+both were refuted by the data. The hypothesis behind option E is therefore
+stated as untested, with the experiment that would settle it, rather than as a
+third diagnosis.
 
 ## 7. Where everything is
 
@@ -209,5 +251,6 @@ recorded with a specific, tested explanation rather than an open question.
 | S1.3–S1.4 toy TFM and synthetic results | `docs/log/2026-10-31-s13-s14-*.md` |
 | S1.5 toy-real data | `docs/log/...` and `docs/data_cards/toy_real.md` |
 | S1.6 toy-real results | `docs/log/2026-11-01-s16-*.md` |
+| Refuted coverage hypothesis | `docs/log/2026-11-01-s17a-*.md` |
 | Tables and figures | `reports/tables/`, `reports/figures/` |
 | Raw predictions | `results/eval/` (gitignored; regenerate from config) |
