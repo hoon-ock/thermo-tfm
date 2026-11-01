@@ -156,12 +156,57 @@ saw.
 Does not establish: anything about **real** measurements. Two caveats matter for how far this
 travels.
 
-- **NRTL-fit is an unusually strong opponent here** because NRTL *is* the generator for half of
-  `synth_id`, and even on UNIQUAC an NRTL fit is a close functional approximation. It still
-  wins at k ≤ 3 and on composition extrapolation. The honest test of "beats current practice at
-  small k" is S1.6 on ThermoML data, where no method has the generator's functional form.
+- **`nrtl_fit` still wins at k ≤ 3 and on composition extrapolation**, and the TFM only
+  overtakes it at k ≈ 5. See the correction below for why — the first explanation written here
+  was wrong.
 - `synth_ood_uniquac` is model-form OOD but still a random-parameter activity-coefficient
   model from the same latent-property machinery. Real systems are a further step out.
+
+### Correction: why `nrtl_fit` wins at small k
+
+This section originally claimed `nrtl_fit` was an unfairly strong opponent *because NRTL is the
+generator for half of `synth_id`* — i.e. an artifact that would vanish on real data. **That was
+wrong.** Breaking the saved predictions down by generating model contradicts it directly.
+
+Median per-system MAE at k=3, non-ideality top 50%:
+
+| generating model | thermo | nrtl_fit | `nrtl_fit / thermo` |
+|---|---|---|---|
+| nrtl (n=139) | 0.0624 | 0.0549 | 0.88 |
+| wilson (n=61) | 0.0759 | 0.0562 | **0.74** |
+| uniquac, OOD (n=200) | 0.0820 | 0.0560 | **0.68** |
+
+`nrtl_fit`'s relative advantage is **larger on systems NRTL did not generate**. The
+unfair-baseline hypothesis predicts the opposite ordering. The result holds with means, with
+medians, and with non-ideality matched to the 0.25-0.60 band.
+
+**The actual cause is a prior-coverage gap.** Sampling 1000 systems per model from the prior:
+
+| model | median non-ideality | fraction above 0.25 |
+|---|---|---|
+| NRTL | 0.335 | **62.8%** |
+| Wilson | 0.127 | **23.1%** |
+
+Strongly non-ideal Wilson-shaped curves are roughly a third as common as NRTL ones, and the
+thermo arm's error follows **prior density rather than formula identity**:
+nrtl 0.0624 < wilson 0.0759 < uniquac 0.0820, i.e. dense → sparse → outside.
+
+Root cause in code: `generators/wilson.py` sets `LAMBDA_SCALE_J_MOL = 3000.0`, and Wilson's
+`Λ_ij = (V_j/V_i)·exp(−λ_ij/RT)` prefactor lets the molar-volume ratio dominate the interaction
+term, pushing most draws into the mild/athermal regime. NRTL's `TAU_B_SCALE_K = 900.0` has no
+competing prefactor. The S1.1 prior-statistics figure already showed Wilson's distribution as
+visibly narrower; it was noted at the time as harmless diversity, and that reading was wrong.
+
+What this changes, both ways:
+
+- **For the generalisation claim, better.** The model did not memorise NRTL — if it had, it
+  would do disproportionately well on NRTL-generated systems, and it does not.
+- **For the small-k claim, worse.** Losing to `nrtl_fit` at k ≤ 3 cannot be dismissed as a
+  synthetic-data artifact. It is a real weakness with a specific, fixable cause.
+
+**Deliberately not fixed.** Rebalancing the Wilson scale would mean tuning the prior against
+scores from our own simulator, which optimises for the simulator rather than for reality. The
+gap is recorded here and revisited only if real data (S1.6) shows the same weakness.
 
 Gate **G2** asks whether the thermo prior beats the general prior on held-out synthetic data,
 on accuracy and consistency. The evidence above is what that gate is decided on — **the

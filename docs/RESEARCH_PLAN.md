@@ -260,6 +260,31 @@ Framing B (cross-system, with descriptors) is deferred to Stage 2.
 Pass G1–G3 → move to Stage 2. G4 is desirable but not blocking.
 **The go/no-go decision is made by the user, based on the S1.7 report.**
 
+#### Status after S1.4 (2026-11-01)
+
+**G1 — passed.** End-to-end from config; splits frozen; seeds reproduce bit-identically; the
+report regenerates from saved predictions without calling a model.
+
+**G2 — passed conditionally** (user decision, 2026-11-01). Evidence in
+`docs/log/2026-10-31-s13-s14-toy-tfm-and-synthetic-results.md`: thermo beats general on
+accuracy 16/16 cells (median 1.70×), NLL 16/16, every thermodynamic-consistency column,
+and calibration 16/16 inside the G4 band versus 8/16. The cross-prior crossover holds, so the
+prior specialised the model rather than being a better generic curriculum. The prior-difficulty
+diagnostic rules out the thermodynamic tables simply being easier — they are ~4× harder for a GP.
+
+Two unresolved items carried to S1.7:
+
+1. **`nrtl_fit` still wins at k ≤ 3 and on composition extrapolation**; the TFM only overtakes
+   at k ≈ 5. This is the regime the practical claim rests on, and it is *not* a synthetic-data
+   artifact — see the correction in the S1.4 log.
+2. **A prior-coverage gap is identified but deliberately not fixed**: strongly non-ideal
+   Wilson-shaped curves appear at 23.1% versus NRTL's 62.8%, and the thermo arm's error tracks
+   prior density. Rebalancing it would mean tuning the prior against scores from our own
+   simulator, which optimises for the simulator rather than reality. Revisit only if real data
+   (S1.6) shows the same weakness.
+
+**G3, G4 — not yet assessable.** Both require toy-real data; S1.5 is in progress.
+
 ---
 
 ## Stage 2: Benchmark (Tier 1 TFMs × D1–D3; RQ1)
