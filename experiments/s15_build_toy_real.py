@@ -49,7 +49,10 @@ def write_report() -> None:
         toy_real_report.to_markdown(summary, noise_floor, manifest)
     )
 
-    written = [figures.toy_real_curves(df), figures.toy_real_coverage(df)]
+    written = [
+        figures.toy_real_curves(df, title="S1.5  Measured activity coefficients from ThermoML"),
+        figures.toy_real_coverage(df, title="S1.5  Coverage of the toy-real split"),
+    ]
     print(f"\ntables -> {(TABLE_DIR / 's15_toy_real.md').relative_to(REPO_ROOT)}")
     print("         s15_toy_real_summary.csv, s15_toy_real_consistency.csv")
     for path in written:

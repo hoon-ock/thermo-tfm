@@ -40,7 +40,11 @@ def _save(fig, name: str) -> Path:
 
 
 def pretraining_curves(
-    pretrain_dir: Path, run_names: list[str], *, filename: str | None = None
+    pretrain_dir: Path,
+    run_names: list[str],
+    *,
+    filename: str | None = None,
+    title: str | None = None,
 ) -> Path:
     """Held-out loss against step for every seed of both arms.
 
@@ -84,13 +88,16 @@ def pretraining_curves(
     axes[1].set_title("Final loss by arm (black bar = mean)")
     axes[1].tick_params(axis="x", labelrotation=10)
     fig.suptitle(
-        "S1.3  Pretraining: identical architecture and step count, different prior", fontsize=11
+        title or "S1.3  Pretraining: identical architecture and step count, different prior",
+        fontsize=11,
     )
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     return _save(fig, filename or "s13_pretraining_curves.png")
 
 
-def kshot_curves(kshot: pd.DataFrame, *, filename: str | None = None) -> Path:
+def kshot_curves(
+    kshot: pd.DataFrame, *, filename: str | None = None, title: str | None = None
+) -> Path:
     """MAE against k, one panel per split, with +/- 1 std bands over seeds."""
     splits = sorted(kshot["split"].unique())
     fig, axes = plt.subplots(1, len(splits), figsize=(5.5 * len(splits), 4), squeeze=False)
@@ -110,12 +117,14 @@ def kshot_curves(kshot: pd.DataFrame, *, filename: str | None = None) -> Path:
         ax.set_ylabel(r"MAE of $\ln\gamma$")
         ax.set_title(split)
         ax.legend(frameon=False, fontsize=8)
-    fig.suptitle("S1.4  k-shot learning curves (mean +/- 1 std over seeds)", fontsize=11)
+    fig.suptitle(title or "k-shot learning curves (mean +/- 1 std over seeds)", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     return _save(fig, filename or "s14_kshot_curves.png")
 
 
-def coverage_plot(calibration: pd.DataFrame, *, filename: str | None = None) -> Path:
+def coverage_plot(
+    calibration: pd.DataFrame, *, filename: str | None = None, title: str | None = None
+) -> Path:
     """Observed coverage of the nominal 90% interval, per method and task (gate G4)."""
     splits = sorted(calibration["split"].unique())
     fig, axes = plt.subplots(len(splits), 1, figsize=(11, 3.4 * len(splits)), squeeze=False)
@@ -145,7 +154,7 @@ def coverage_plot(calibration: pd.DataFrame, *, filename: str | None = None) -> 
         ax.set_title(split)
         ax.legend(frameon=False, fontsize=7, ncol=3)
     fig.suptitle(
-        "S1.4  Coverage of the nominal 90% interval (shaded = gate G4 band)", fontsize=11
+        title or "Coverage of the nominal 90% interval (shaded = gate G4 band)", fontsize=11
     )
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     return _save(fig, filename or "s14_coverage.png")
@@ -197,7 +206,9 @@ def example_curves(
     return _save(fig, filename)
 
 
-def accuracy_heatmap(acc: pd.DataFrame, *, filename: str | None = None) -> Path:
+def accuracy_heatmap(
+    acc: pd.DataFrame, *, filename: str | None = None, title: str | None = None
+) -> Path:
     """MAE per method and task, one panel per split."""
     splits = sorted(acc["split"].unique())
     fig, axes = plt.subplots(1, len(splits), figsize=(7.5 * len(splits), 4.5), squeeze=False)
@@ -220,12 +231,14 @@ def accuracy_heatmap(acc: pd.DataFrame, *, filename: str | None = None) -> Path:
                     )
         ax.set_title(split)
         fig.colorbar(im, ax=ax, label=r"MAE of $\ln\gamma$")
-    fig.suptitle("S1.4  Accuracy (mean over seeds)", fontsize=11)
+    fig.suptitle(title or "Accuracy (mean over seeds)", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     return _save(fig, filename or "s14_accuracy_heatmap.png")
 
 
-def toy_real_curves(df, *, filename: str = "s15_toy_real_curves.png") -> Path:
+def toy_real_curves(
+    df, *, filename: str = "s15_toy_real_curves.png", title: str | None = None
+) -> Path:
     """Measured ``ln gamma`` curves for every system in the toy-real split.
 
     The eyeball check for S1.5, matching what ``s11_generator_curves`` does for
@@ -262,15 +275,17 @@ def toy_real_curves(df, *, filename: str = "s15_toy_real_curves.png") -> Path:
         ax.axis("off")
 
     fig.suptitle(
-        "S1.5  Measured activity coefficients from ThermoML "
-        r"($\bullet$ = $\ln\gamma_1$, $\blacktriangle$ = $\ln\gamma_2$)",
+        (title or "Measured activity coefficients from ThermoML")
+        + r"  ($\bullet$ = $\ln\gamma_1$, $\blacktriangle$ = $\ln\gamma_2$)",
         fontsize=11,
     )
     fig.tight_layout(rect=(0, 0, 1, 0.96))
     return _save(fig, filename)
 
 
-def toy_real_coverage(df, *, filename: str = "s15_toy_real_coverage.png") -> Path:
+def toy_real_coverage(
+    df, *, filename: str = "s15_toy_real_coverage.png", title: str | None = None
+) -> Path:
     """Where the measurements actually sit, in composition and temperature.
 
     Sparse regions are where S1.6's extrapolation tasks will have no ground
@@ -322,6 +337,6 @@ def toy_real_coverage(df, *, filename: str = "s15_toy_real_coverage.png") -> Pat
     axes[2].set_title("Isothermal grouping")
     axes[2].legend(fontsize=7, frameon=False)
 
-    fig.suptitle("S1.5  Coverage of the toy-real split", fontsize=11)
+    fig.suptitle(title or "Coverage of the toy-real split", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     return _save(fig, filename)

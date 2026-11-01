@@ -223,6 +223,9 @@ def main() -> None:
     # same kinds of plot and fixed names let one run silently overwrite the
     # other's results.
     stem = args.run
+    # The label every figure carries. Deriving it from the run is what keeps a
+    # figure's title honest when the same plot is produced for S1.4 and S1.6.
+    label = {"s14_toy_synth": "S1.4", "s16_toy_real": "S1.6"}.get(stem, stem)
     written = []
     if PRETRAIN_DIR.exists() and any(PRETRAIN_DIR.glob("toy_*_seed*")):
         written.append(
@@ -232,14 +235,28 @@ def main() -> None:
             )
         )
     if not built["kshot"].empty:
-        written.append(figures.kshot_curves(built["kshot"], filename=f"{stem}_kshot_curves.png"))
+        written.append(
+            figures.kshot_curves(
+                built["kshot"],
+                filename=f"{stem}_kshot_curves.png",
+                title=f"{label}  k-shot learning curves (mean +/- 1 std over seeds)",
+            )
+        )
     if not built["calibration"].empty:
         written.append(
-            figures.coverage_plot(built["calibration"], filename=f"{stem}_coverage.png")
+            figures.coverage_plot(
+                built["calibration"],
+                filename=f"{stem}_coverage.png",
+                title=f"{label}  Coverage of the nominal 90% interval (shaded = gate G4 band)",
+            )
         )
     if not built["accuracy"].empty:
         written.append(
-            figures.accuracy_heatmap(built["accuracy"], filename=f"{stem}_accuracy_heatmap.png")
+            figures.accuracy_heatmap(
+                built["accuracy"],
+                filename=f"{stem}_accuracy_heatmap.png",
+                title=f"{label}  Accuracy (mean over seeds)",
+            )
         )
     for split in sorted(data["curves"]["split"].unique()) if not data["curves"].empty else []:
         entries = _curve_entries(data["curves"], split, n=6)
@@ -248,7 +265,7 @@ def main() -> None:
                 figures.example_curves(
                     entries,
                     filename=f"{stem}_example_curves_{split}.png",
-                    title=f"{stem}  Predicted curves on a dense composition grid ({split})",
+                    title=f"{label}  Predicted curves on a dense composition grid ({split})",
                 )
             )
 

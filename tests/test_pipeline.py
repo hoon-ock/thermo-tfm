@@ -197,3 +197,34 @@ def test_experiment_scripts_expose_help() -> None:
         )
         assert result.returncode == 0, f"{script} --help failed:\n{result.stderr}"
         assert "usage:" in result.stdout.lower()
+
+
+def test_no_figure_function_hardcodes_a_stage_label() -> None:
+    """Figure titles must come from the caller, not from the plotting code.
+
+    Regression test. The same plot is produced for S1.4 and S1.6, and with the
+    title baked in, every S1.6 figure was published saying "S1.4" -- the
+    contents right, the label wrong. The sibling bug (fixed output filenames)
+    was worse: running the S1.6 report silently overwrote S1.4's figures.
+    """
+    import re
+
+    source = (REPO_ROOT / "src" / "thermotfm" / "reports" / "figures.py").read_text()
+    offenders = []
+    for line in source.splitlines():
+        stripped = line.strip()
+        if "suptitle(" not in stripped and 'set_title("S1' not in stripped:
+            continue
+        # A stage label is only acceptable as a default behind `title or ...`.
+        if re.search(r'"S1\.\d', stripped) and "title or" not in stripped:
+            offenders.append(stripped)
+    assert not offenders, "figure titles must be caller-supplied:\n" + "\n".join(offenders)
+
+
+def test_report_figures_are_named_per_run() -> None:
+    """Two runs producing the same plot must not collide on one filename."""
+    source = (REPO_ROOT / "experiments" / "s17_report.py").read_text()
+    for stem in ("kshot_curves", "coverage", "accuracy_heatmap", "example_curves"):
+        assert f'f"{{stem}}_{stem}' in source or f"{{stem}}_{stem}" in source, (
+            f"{stem} figure is not prefixed with the run name"
+        )
