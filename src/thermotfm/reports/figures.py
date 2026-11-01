@@ -214,3 +214,105 @@ def accuracy_heatmap(acc: pd.DataFrame) -> Path:
     fig.suptitle("S1.4  Accuracy (mean over seeds)", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     return _save(fig, "s14_accuracy_heatmap.png")
+
+
+def toy_real_curves(df, *, filename: str = "s15_toy_real_curves.png") -> Path:
+    """Measured ``ln gamma`` curves for every system in the toy-real split.
+
+    The eyeball check for S1.5, matching what ``s11_generator_curves`` does for
+    the synthetic generators. Points are coloured by temperature, because an
+    isobaric series moves ``T`` with composition and that is worth seeing
+    rather than inferring: it is why strict constant-``T`` Gibbs-Duhem grouping
+    barely works on real data.
+
+    Args:
+        df: the toy-real split (base orderings are selected internally).
+        filename: output name under ``reports/figures/``.
+    """
+    from thermotfm import schema
+
+    base = df[~df[schema.SYSTEM_ID].str.endswith("_swapped")]
+    systems = sorted(base[schema.SYSTEM_ID].unique())
+    ncol = 4
+    nrow = int(np.ceil(len(systems) / ncol))
+    fig, axes = plt.subplots(nrow, ncol, figsize=(4.0 * ncol, 3.1 * nrow), squeeze=False)
+
+    for ax, system in zip(axes.ravel(), systems, strict=False):
+        g = base[base[schema.SYSTEM_ID] == system].sort_values(schema.X1)
+        x = g[schema.X1].to_numpy()
+        sc = ax.scatter(x, g[schema.LN_GAMMA1], c=g[schema.T_K], s=9, cmap="viridis")
+        ax.scatter(x, g[schema.LN_GAMMA2], c=g[schema.T_K], s=9, cmap="viridis", marker="^")
+        ax.axhline(0.0, color="0.75", lw=0.7, zorder=0)
+        mean_ge = float(np.mean(x * g[schema.LN_GAMMA1] + (1 - x) * g[schema.LN_GAMMA2]))
+        ax.set_title(f"{system}\nn={len(g)}  GE/RT={mean_ge:+.3f}", fontsize=7)
+        ax.set_xlabel(r"$x_1$", fontsize=8)
+        ax.set_ylabel(r"$\ln\gamma$", fontsize=8)
+        ax.tick_params(labelsize=7)
+        fig.colorbar(sc, ax=ax, label="T / K").ax.tick_params(labelsize=6)
+    for ax in axes.ravel()[len(systems):]:
+        ax.axis("off")
+
+    fig.suptitle(
+        "S1.5  Measured activity coefficients from ThermoML "
+        r"($\bullet$ = $\ln\gamma_1$, $\blacktriangle$ = $\ln\gamma_2$)",
+        fontsize=11,
+    )
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    return _save(fig, filename)
+
+
+def toy_real_coverage(df, *, filename: str = "s15_toy_real_coverage.png") -> Path:
+    """Where the measurements actually sit, in composition and temperature.
+
+    Sparse regions are where S1.6's extrapolation tasks will have no ground
+    truth to score against, so this is worth seeing before designing them.
+    """
+    from thermotfm import schema
+
+    base = df[~df[schema.SYSTEM_ID].str.endswith("_swapped")]
+    systems = sorted(base[schema.SYSTEM_ID].unique())
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.2))
+
+    # Composition coverage per system.
+    for i, system in enumerate(systems):
+        x = base[base[schema.SYSTEM_ID] == system][schema.X1]
+        axes[0].scatter(x, np.full(len(x), i), s=5, alpha=0.5, color="#1b6ca8")
+    axes[0].set_yticks(range(len(systems)))
+    axes[0].set_yticklabels([s[:28] for s in systems], fontsize=7)
+    axes[0].set_xlabel(r"$x_1$")
+    axes[0].set_title("Composition coverage")
+
+    # Non-ideality spread -- the archive's bias toward positive deviation.
+    ge = []
+    for system in systems:
+        g = base[base[schema.SYSTEM_ID] == system]
+        ge.append(
+            float(np.mean(g[schema.X1] * g[schema.LN_GAMMA1]
+                          + (1 - g[schema.X1]) * g[schema.LN_GAMMA2]))
+        )
+    order = np.argsort(ge)
+    axes[1].barh(range(len(systems)), np.array(ge)[order],
+                 color=["#c0504d" if v < 0 else "#1b6ca8" for v in np.array(ge)[order]])
+    axes[1].set_yticks(range(len(systems)))
+    axes[1].set_yticklabels([systems[i][:28] for i in order], fontsize=7)
+    axes[1].axvline(0.0, color="k", lw=0.8)
+    axes[1].set_xlabel(r"mean $G^E/RT$")
+    axes[1].set_title("Non-ideality (archive skews positive)")
+
+    # How many points share a temperature -- the Gibbs-Duhem grouping problem.
+    sizes = []
+    for system in systems:
+        g = base[base[schema.SYSTEM_ID] == system]
+        counts = g.groupby(g[schema.T_K].round(0)).size()
+        sizes.append(int(counts.max()))
+    axes[2].barh(range(len(systems)), sizes, color="#3f8f5b")
+    axes[2].axvline(8, color="k", ls="--", lw=1, label="minimum for Gibbs-Duhem")
+    axes[2].set_yticks(range(len(systems)))
+    axes[2].set_yticklabels([s[:28] for s in systems], fontsize=7)
+    axes[2].set_xlabel("largest isothermal group (points)")
+    axes[2].set_title("Isothermal grouping")
+    axes[2].legend(fontsize=7, frameon=False)
+
+    fig.suptitle("S1.5  Coverage of the toy-real split", fontsize=11)
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    return _save(fig, filename)

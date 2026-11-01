@@ -286,3 +286,59 @@ def test_toy_real_covers_every_non_ideality_family() -> None:
     assert (values < -0.01).sum() >= 3, "no weakly negative systems"
     assert (np.abs(values) <= 0.03).sum() >= 3, "no near-ideal systems"
     assert (values > 0.20).sum() >= 3, "no strongly positive systems"
+
+
+@needs_split
+def test_toy_real_report_regenerates_from_the_saved_split(tmp_path) -> None:
+    """S1.5's tables must come from stored results, not from the 189 MB archive."""
+    import json
+
+    import pandas as pd
+
+    from thermotfm.reports import toy_real as report
+
+    split_dir = REPO_ROOT / "data" / "splits"
+    df = pd.read_parquet(split_dir / "toy_real.parquet")
+    manifest = json.loads((split_dir / "toy_real.manifest.json").read_text())
+
+    summary = report.summary_table(df, manifest)
+    assert len(summary) == 12
+    assert summary.n_points.sum() == 1308
+    assert {"near-ideal", "weak negative deviation"} <= set(summary.family)
+
+    noise_floor = report.consistency_noise_floor(df)
+    assert len(noise_floor) > 0
+    assert set(report.CONSISTENCY_KEYS) <= set(noise_floor.columns)
+
+    text = report.to_markdown(summary, noise_floor, manifest)
+    assert "noise floor, not a target" in text
+    assert "SNR" in text
+
+
+@needs_split
+def test_noise_estimate_conditions_on_temperature() -> None:
+    """Pooling across isotherms absorbs real temperature dependence as scatter.
+
+    acetone-methanol spans 313-337 K with visibly separated isotherms; pooling
+    across them reports ~0.18 scatter against a true ~0.02.
+    """
+    import numpy as np
+    import pandas as pd
+
+    from thermotfm import schema
+    from thermotfm.reports.toy_real import estimate_noise
+
+    df = pd.read_parquet(REPO_ROOT / "data" / "splits" / "toy_real.parquet")
+    g = df[df[schema.SYSTEM_ID] == "acetone-methanol"]
+    conditioned = estimate_noise(g)
+
+    pooled_diffs = []
+    h = g.sort_values(schema.X1)
+    x, y = h[schema.X1].to_numpy(), h[schema.LN_GAMMA1].to_numpy()
+    for i in range(len(x) - 1):
+        if x[i + 1] - x[i] < 0.02:
+            pooled_diffs.append(y[i + 1] - y[i])
+    pooled = float(np.std(pooled_diffs) / np.sqrt(2))
+
+    assert conditioned < 0.05
+    assert pooled > 5 * conditioned, "temperature conditioning made no difference"
