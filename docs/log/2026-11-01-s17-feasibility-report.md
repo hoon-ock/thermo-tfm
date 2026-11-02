@@ -254,15 +254,22 @@ about the gate, not a failure of the method.
 |---|---|---|
 | ~~E. Test whether NRTL is correctly specified~~ | done | **Completed.** NRTL is adequate for 5 of 9 systems; G3's criterion is partly unachievable but that does not fully explain the gap. |
 | **C. Record a partial negative result and reframe** | ~2 h | **Now the strongest option.** With E's result the reframing is evidence-backed rather than a concession: on the systems where a parametric GE model is correct, no method can beat a 3-point fit, so the small-k criterion was partly ill-posed. The claim becomes "a thermodynamic prior buys consistency and calibration, and matches current practice once a correctly-specified parametric model stops being available". |
-| **B. Scale the toy model** | ~4–8 h | Whether 368k parameters is the binding constraint. Anticipated by the plan ("increase toy size if needed"). |
+| ~~B. Scale the toy model~~ | done | **Completed (S1.7c).** Scaling 1× → 2× → 4× moves nothing: the crossover stays at k = 10 at every scale and the differences sit inside seed scatter. Capacity is not the constraint over 368k–1.44M. The relative gain held (1.66 → 1.76 → 1.72), so the prior's advantage is **not** a small-model artefact. |
 | **A. Fix the Wilson coverage gap** | ~2 h | **Demoted.** Still cheap and still defensible as prior *design*, but its diagnostic rationale is gone — it would now be a shot in the dark rather than a targeted test. |
 | **D. Proceed to Stage 2 anyway** | — | Nothing. The gate rule says G1–G3 must pass, and G3 does not. Would need a deliberate override. |
 
-**E is done; C is now the strongest remaining option.** E did not fully explain
+**E and B are both done; C is now the only substantive option left.** E did not fully explain
 the k=3 gap, but it changed what the gap means for about half the systems: there
 the criterion asks a TFM to beat the measurement noise floor. That is enough to
-reframe the claim honestly rather than merely conceding it. B remains open if
-the goal is to close the gap on the other half rather than to characterise it.
+reframe the claim honestly rather than merely conceding it. B has since been run
+and ruled scale out as the cause, which strengthens the reframing further: the
+small-k gap is not a toy-model artefact that would disappear at production
+scale, and on roughly half the systems it is irreducible.
+
+What remains unexplained is the other half, where NRTL is clearly mis-specified
+and the thermo arm still does not reliably win. Nothing cheap is left to test
+that; it is a question for Stage 3, where the prior is applied to a production
+TFM rather than a 368k-parameter stand-in.
 
 ### A note on these recommendations
 
@@ -282,5 +289,7 @@ third diagnosis.
 | S1.5 toy-real data | `docs/log/...` and `docs/data_cards/toy_real.md` |
 | S1.6 toy-real results | `docs/log/2026-11-01-s16-*.md` |
 | Refuted coverage hypothesis | `docs/log/2026-11-01-s17a-*.md` |
+| Model adequacy (option E) | `docs/log/2026-11-01-s17b-*.md` |
+| Scale sensitivity (option B) | `docs/log/2026-11-01-s17c-*.md` |
 | Tables and figures | `reports/tables/`, `reports/figures/` |
 | Raw predictions | `results/eval/` (gitignored; regenerate from config) |

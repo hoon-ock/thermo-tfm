@@ -318,6 +318,14 @@ Evidence in `docs/log/2026-11-01-s16-toy-real-results.md`. Note that UNIFAC,
 which wins the pooled table, has Dortmund parameters regressed on DDBST data
 that includes these classic systems, so it is not predicting blind.
 
+**Two follow-ups narrow why G3(c) failed.** S1.7b: a parametric GE model
+describes 5 of 9 real systems to within 1.5× their measurement scatter, so on
+those the criterion asks a TFM to beat the noise floor. S1.7c: scaling the toy
+model 1× → 2× → 4× moves nothing (crossover stays at k = 10, differences inside
+seed scatter), so capacity is not the constraint — while the **relative** gain
+the plan judges Stage 1 on held at every scale (1.66 → 1.76 → 1.72). The
+small-k gap is therefore neither a toy-model artefact nor fully explained.
+
 ---
 
 ## Stage 2: Benchmark (Tier 1 TFMs × D1–D3; RQ1)
