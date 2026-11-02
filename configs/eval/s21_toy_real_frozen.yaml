@@ -1,0 +1,45 @@
+# S2.1: do the frozen Tier 1 wrappers run end-to-end through the real runner?
+#
+# PIPELINE VALIDATION, NOT A RESULT. Twelve binary systems in Framing A, with no
+# molecular descriptors, is far too narrow to say anything about RQ1 -- that is
+# what S2.2's D1-D3 loaders and S2.3's cross-system splits are for. Treating the
+# numbers this produces as a diagnosis of the frozen TFMs would be exactly the
+# overreach the Stage 1 reframing was written to avoid.
+#
+# What it does establish, before S2.2 invests in dataset work: the wrappers
+# satisfy the TFMRegressor contract inside the actual evaluation loop, on real
+# measurements, across every task type including k = 1 -- and the existing
+# report code consumes their output unchanged.
+#
+# Inherits S1.6 so the frozen models are scored on the identical split, tasks
+# and task seeds as the Stage 1 methods. Running them in the same file is what
+# makes the two directly comparable at all.
+base: s16_toy_real.yaml
+run_name: s21_toy_real_frozen
+
+# Three seeds rather than S1.6's five. The task splits are what the seed varies
+# and these models are deterministic given a context, so seed-to-seed spread
+# here measures the split, not the model; three is enough to show it is stable.
+# S2.4 returns to five.
+seeds: [0, 1, 2]
+
+methods:
+  # Tier 1, frozen. device: cpu matches every Stage 1 config -- MPS is ~2x
+  # faster but falls back silently for unsupported ops (S2.0).
+  - {type: tabpfn,  name: tabpfn,  device: cpu}
+  - {type: tabicl,  name: tabicl,  device: cpu}
+  - {type: causilo, name: causilo, device: cpu}
+  - {type: tabdpt,  name: tabdpt,  device: cpu}
+  # Carried over so the frozen models are not read in isolation.
+  - {type: toy_tfm, name: toy_tfm_thermo,  run_name: toy_thermo,  device: cpu}
+  - {type: toy_tfm, name: toy_tfm_general, run_name: toy_general, device: cpu}
+  - {type: nrtl_fit, name: nrtl_fit}
+  - {type: unifac, name: unifac}
+  - {type: gp, name: gp}
+  - {type: xgboost, name: xgboost}
+  - {type: constant, name: constant}
+
+# The two prior diagnostics are properties of the toy priors and say nothing
+# about frozen models, so they are switched off here rather than recomputed.
+cross_prior: null
+prior_difficulty: null

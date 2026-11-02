@@ -204,3 +204,166 @@ class RiemannDist(PredictiveDist):
             frac = (q - lower_cdf) / np.maximum(p, EPS)
             out[interior] = self.edges[bin_idx] + frac * self.widths[bin_idx]
         return out
+
+
+class QuantileDist(PredictiveDist):
+    """Distribution defined by its own quantiles, with per-row knots.
+
+    This is what every frozen Tier 1 TFM gives us. TabPFN, TabICL, Causilo and
+    TabDPT all answer ``predict(X, output_type="quantiles", ...)`` and nothing
+    more structured is available through their public APIs, so the predictive
+    distribution has to be reconstructed from the quantiles themselves.
+
+    Collapsing those quantiles to a mean and a std would be the easy shim and
+    the wrong one: the reframed core claim rests on calibration, and a Gaussian
+    cannot represent the skew that a genuinely non-ideal ``ln gamma`` posterior
+    has. :class:`RiemannDist` keeps that shape but cannot be reused here --
+    its ``edges`` are shared by every query row, whereas quantiles differ row by
+    row. Hence a separate class rather than a generalisation of that one.
+
+    The CDF is piecewise linear between knots, which makes the density
+    piecewise constant -- ``delta level / delta value`` on each segment. Beyond
+    the outer knots the support is extended with **exponential tails**, the same
+    convention :class:`RiemannDist` uses, so the two classes do not disagree
+    about what happens far from the context. Each tail's scale is taken from the
+    adjacent segment's width, which keeps the density continuous at the knot.
+
+    Args:
+        levels: ``(K,)`` quantile levels, strictly ascending inside ``(0, 1)``.
+            The same levels apply to every row.
+        values: ``(n_query, K)`` quantile values in physical ``ln gamma`` units.
+            Non-monotonic rows are sorted: quantile *crossing* is a known
+            artefact of models that estimate each level separately, and a
+            crossed row would otherwise produce a negative density.
+    """
+
+    def __init__(self, levels: np.ndarray, values: np.ndarray) -> None:
+        levels = np.asarray(levels, dtype=float).reshape(-1)
+        values = np.atleast_2d(np.asarray(values, dtype=float))
+        if levels.size < 2:
+            raise ValueError("need at least two quantile levels")
+        if np.any(np.diff(levels) <= 0):
+            raise ValueError("levels must be strictly ascending")
+        if not (levels[0] > 0.0 and levels[-1] < 1.0):
+            raise ValueError("levels must lie strictly inside (0, 1)")
+        if values.shape[1] != levels.size:
+            raise ValueError(
+                f"values has {values.shape[1]} columns but there are {levels.size} levels"
+            )
+
+        self.levels = levels
+        # Enforce monotonicity rather than trusting it (see Args).
+        self.values = np.sort(values, axis=1)
+
+        # Segment geometry. Widths are floored so a model that returns identical
+        # values for adjacent levels gives a finite density instead of inf.
+        self._dp = np.diff(levels)                       # (K-1,)
+        self._dy = np.maximum(np.diff(self.values, axis=1), EPS)  # (n, K-1)
+
+        # Exponential tail scales, fitted to the **outer two knots** rather than
+        # to the adjacent segment's average density.
+        #
+        # Matching the segment density instead would look tidier -- the density
+        # would be continuous at the outer knot -- but it is continuity with the
+        # wrong quantity. ``dp / dy`` is the *mean* density across the segment,
+        # which exceeds the true density at the outer end of a decaying tail, and
+        # an exponential carrying the fixed outer mass at that inflated density
+        # has to decay too fast. Measured against a Gaussian it put 4 sigma a
+        # full nat too far out, which would show up directly in NLL.
+        #
+        # Fitting the log-slope through both knots estimates the decay from the
+        # data instead. Continuity is not lost by this: the interior density is
+        # piecewise constant and already discontinuous at *every* knot, so the
+        # outer knot was never special.
+        #
+        #   left:   F(y)  = p0      * exp((y - y0) / s)    through (y1, p1)
+        #   right:  S(y)  = (1-pK)  * exp(-(y - yK) / s)   through (y_{K-2}, ...)
+        self._tail_scale_left = np.maximum(
+            self._dy[:, 0] / np.log(levels[1] / levels[0]), EPS
+        )
+        self._tail_scale_right = np.maximum(
+            self._dy[:, -1] / np.log((1.0 - levels[-2]) / (1.0 - levels[-1])), EPS
+        )
+
+    # -- moments ------------------------------------------------------------ #
+
+    @property
+    def mean(self) -> np.ndarray:
+        """Mean by integrating the piecewise-constant density, tails included.
+
+        Each interior segment contributes its probability mass times its
+        midpoint; each tail contributes its mass times (outer knot -/+ scale),
+        the mean of an exponential measured from that knot.
+        """
+        midpoints = 0.5 * (self.values[:, :-1] + self.values[:, 1:])
+        interior = midpoints @ self._dp
+        left = self.levels[0] * (self.values[:, 0] - self._tail_scale_left)
+        right = (1.0 - self.levels[-1]) * (self.values[:, -1] + self._tail_scale_right)
+        return interior + left + right
+
+    @property
+    def std(self) -> np.ndarray:
+        a, b = self.values[:, :-1], self.values[:, 1:]
+        # Second moment of a uniform segment: (a^2 + ab + b^2) / 3.
+        interior = ((a**2 + a * b + b**2) / 3.0) @ self._dp
+        # Exponential tail at knot y0 with scale s, pointing outward:
+        # E[Y^2] = y0^2 -/+ 2*y0*s + 2*s^2.
+        y0, s0 = self.values[:, 0], self._tail_scale_left
+        y1, s1 = self.values[:, -1], self._tail_scale_right
+        left = self.levels[0] * (y0**2 - 2.0 * y0 * s0 + 2.0 * s0**2)
+        right = (1.0 - self.levels[-1]) * (y1**2 + 2.0 * y1 * s1 + 2.0 * s1**2)
+        second = interior + left + right
+        return np.sqrt(np.maximum(second - self.mean**2, EPS))
+
+    # -- density and quantiles ---------------------------------------------- #
+
+    def quantile(self, q: float) -> np.ndarray:
+        if not 0.0 < q < 1.0:
+            raise ValueError("q must lie strictly inside (0, 1)")
+        n = self.values.shape[0]
+        if q <= self.levels[0]:
+            # F(y) = p0 * exp((y - y0) / s)  ->  invert.
+            return self.values[:, 0] + self._tail_scale_left * np.log(
+                max(q / self.levels[0], EPS)
+            )
+        if q >= self.levels[-1]:
+            return self.values[:, -1] - self._tail_scale_right * np.log(
+                max((1.0 - q) / (1.0 - self.levels[-1]), EPS)
+            )
+        j = int(np.searchsorted(self.levels, q, side="right") - 1)
+        frac = (q - self.levels[j]) / self._dp[j]
+        rows = np.arange(n)
+        return self.values[rows, j] + frac * self._dy[rows, j]
+
+    def log_prob(self, y: np.ndarray) -> np.ndarray:
+        y = np.asarray(y, dtype=float).reshape(-1)
+        n, k = self.values.shape
+        if y.shape[0] != n:
+            raise ValueError(f"expected {n} targets, got {y.shape[0]}")
+        rows = np.arange(n)
+
+        # Which segment holds each y? One searchsorted per row, since the knots
+        # differ by row.
+        idx = np.array(
+            [np.searchsorted(self.values[i], y[i], side="right") - 1 for i in rows]
+        )
+        inner = np.clip(idx, 0, k - 2)
+        out = np.log(self._dp[inner]) - np.log(self._dy[rows, inner])
+
+        below = idx < 0
+        if below.any():
+            r = rows[below]
+            out[below] = (
+                np.log(self.levels[0])
+                - np.log(self._tail_scale_left[r])
+                + (y[below] - self.values[r, 0]) / self._tail_scale_left[r]
+            )
+        above = idx >= k - 1
+        if above.any():
+            r = rows[above]
+            out[above] = (
+                np.log(1.0 - self.levels[-1])
+                - np.log(self._tail_scale_right[r])
+                - (y[above] - self.values[r, -1]) / self._tail_scale_right[r]
+            )
+        return out

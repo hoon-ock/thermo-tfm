@@ -34,6 +34,12 @@ frozen = [
     "tabicl>=2.2",
     "causilo>=1.0.3",
     "tabdpt>=1.3",
+    # Baseline, not a TFM, but it belongs to the same Stage 2 comparison.
+    # On macOS it needs an OpenMP runtime that does not collide with the one
+    # torch bundles -- `conda install -c conda-forge llvm-openmp xgboost`, then
+    # point torch/lib/libomp.dylib at the conda copy. Installed from pip it
+    # segfaults as soon as torch is imported first; see the S2.1 log.
+    "xgboost>=2.1",
 ]
 
 [tool.setuptools]

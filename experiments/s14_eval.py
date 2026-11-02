@@ -44,6 +44,10 @@ def _base_table_spec() -> TableSpec:
 def run_cross_prior(cfg, seeds: list[int]) -> dict:
     """Each checkpoint on both priors: does the specialisation crossover hold?"""
     block = cfg.cross_prior
+    if block is None:
+        # A config with no toy-TFM arms has nothing to say here -- the
+        # diagnostic is a property of the two priors, not of the split.
+        return {}
     checkpoints = {}
     for arm_label, run_name in block.arms.items():
         paths = [
@@ -80,6 +84,8 @@ def run_cross_prior(cfg, seeds: list[int]) -> dict:
 def run_prior_difficulty(cfg) -> list[dict]:
     """GP reference error on each prior's tables -- the fairness diagnostic."""
     block = cfg.prior_difficulty
+    if block is None:
+        return []
     table_spec = _base_table_spec()
     out = []
     for prior_path in block.priors:

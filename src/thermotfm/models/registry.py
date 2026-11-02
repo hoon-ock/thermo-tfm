@@ -17,6 +17,11 @@ from thermotfm.models.baselines.constant import ConstantRegressor
 from thermotfm.models.baselines.gp import GPRegressor
 from thermotfm.models.baselines.nrtl_fit import NRTLFitRegressor
 from thermotfm.models.baselines.unifac import UNIFACRegressor
+from thermotfm.models.baselines.xgboost_quantile import XGBoostQuantileRegressor
+from thermotfm.models.frozen.causilo import CausiloFrozenRegressor
+from thermotfm.models.frozen.tabdpt import TabDPTFrozenRegressor
+from thermotfm.models.frozen.tabicl import TabICLFrozenRegressor
+from thermotfm.models.frozen.tabpfn import TabPFNFrozenRegressor
 from thermotfm.models.toy_tfm import NanoTabPFNRegressor
 
 MethodFactory = Callable[[int], TFMRegressor]
@@ -47,6 +52,37 @@ def _toy_tfm_factory(spec: Mapping[str, Any]) -> MethodFactory:
     return build
 
 
+def _frozen_factory(cls: type[TFMRegressor], spec: Mapping[str, Any]) -> MethodFactory:
+    """Factory for a released TFM, caching one instance per seed.
+
+    ``runner.py`` calls ``method.factory(seed)`` once per (task, split, seed),
+    which is thousands of times across a sweep. The wrapper is cheap to build
+    but the packages load checkpoints lazily behind it, so rebuilding would
+    dominate the run. Mirrors :func:`_toy_tfm_factory`, which caches for the
+    same reason.
+
+    The instance holds no state between systems -- ``fit`` overwrites the
+    context and ``predict_dist`` builds a fresh estimator each call -- so
+    sharing it across tasks cannot leak one system's context into another's.
+    """
+    kwargs = {k: v for k, v in spec.items() if k not in {"type", "name"}}
+    label = str(spec.get("name", cls.name))
+    cache: dict[int, TFMRegressor] = {}
+
+    def build(seed: int) -> TFMRegressor:
+        if seed not in cache:
+            try:
+                cache[seed] = cls(name=label, **kwargs)
+            except ImportError as exc:  # pragma: no cover - environment-dependent
+                raise ImportError(
+                    f"{label} needs the '{getattr(cls, 'package', label)}' package. "
+                    f'Install the Tier 1 models with: pip install -e ".[frozen]"'
+                ) from exc
+        return cache[seed]
+
+    return build
+
+
 def _simple_factory(cls: type[TFMRegressor], spec: Mapping[str, Any]) -> MethodFactory:
     kwargs = {k: v for k, v in spec.items() if k not in {"type", "name"}}
     label = str(spec.get("name", cls.name))
@@ -65,6 +101,13 @@ BUILDERS: dict[str, Callable[[Mapping[str, Any]], MethodFactory]] = {
     "gp": lambda s: _simple_factory(GPRegressor, s),
     "constant": lambda s: _simple_factory(ConstantRegressor, s),
     "unifac": lambda s: _simple_factory(UNIFACRegressor, s),
+    "xgboost": lambda s: _simple_factory(XGBoostQuantileRegressor, s),
+    # Tier 1 TFMs, frozen (S2.1). Each needs its package installed; see
+    # docs/log/2026-11-01-s20-env-smoke.md for the environment.
+    "tabpfn": lambda s: _frozen_factory(TabPFNFrozenRegressor, s),
+    "tabicl": lambda s: _frozen_factory(TabICLFrozenRegressor, s),
+    "causilo": lambda s: _frozen_factory(CausiloFrozenRegressor, s),
+    "tabdpt": lambda s: _frozen_factory(TabDPTFrozenRegressor, s),
 }
 
 

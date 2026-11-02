@@ -1,0 +1,200 @@
+# 2026-11-01 — S2.1: frozen Tier 1 wrappers behind the common interface
+
+Reproduce with
+`python experiments/s14_eval.py --config configs/eval/s21_toy_real_frozen.yaml`
+in the `thermo-tfm-frozen` env.
+
+Stage 1's go/no-go was decided **GO** by the user on this date, with the gate
+discrepancy recorded in `docs/RESEARCH_PLAN.md` rather than smoothed over: the
+rule "pass G1–G3" was not met, and Stage 2 is entered on the reframed claim.
+Scope at entry, also the user's: proceed with the four TFMs S2.0 verified, and
+defer Mitra, TabFM, HANNA, GH-GNN and SPT-NRTL rather than drop them.
+
+## What was built
+
+Five new methods behind `TFMRegressor`, selected from a config by string:
+
+```
+tabpfn   tabicl   causilo   tabdpt        # Tier 1, frozen
+xgboost                                   # the "strong tabular model, no physics" baseline
+```
+
+`src/thermotfm/eval/runner.py` is **unchanged**. That was the test: plan
+Section 9 says expanding should mean adding a wrapper, never editing the
+pipeline, and this is the first time that rule has been exercised by something
+other than the model it was written around.
+
+## The one real design decision: `QuantileDist`
+
+All four packages expose their predictive distribution as **quantiles** and
+nothing more structured. The evaluation metrics need `mean`, `std`,
+`quantile(q)` and `log_prob(y)`, so the distribution has to be rebuilt from
+those quantiles.
+
+Collapsing them to a Gaussian would have been the easy shim and the wrong one:
+the reframed claim leads with calibration, and a Gaussian cannot carry the skew
+a non-ideal `ln gamma` posterior has. `RiemannDist` keeps shape but could not be
+reused — its `edges` are shared across all query rows, while quantiles differ
+row by row.
+
+`QuantileDist` therefore interpolates the CDF piecewise-linearly between
+per-row knots, with exponential tails beyond the outer ones. Validated against a
+Gaussian it knows only through 23 quantiles:
+
+| property | result |
+|---|---|
+| mean | exact to 1e-16 |
+| std | 1.0% high — a piecewise-linear CDF is slightly over-dispersed |
+| quantiles at knot levels | exact |
+| density integral | 1.000 |
+| 90% interval coverage | 0.900 ± 0.001 over 40,000 draws |
+
+### A tail choice worth recording
+
+The first implementation set each tail's scale by matching the density of the
+adjacent segment, which makes the density continuous at the outer knot. That
+was continuity with the wrong quantity. `dp / dy` is the segment's **mean**
+density, which overshoots the true density at the outer end of a decaying tail;
+an exponential carrying the fixed outer mass at that inflated density has to
+decay too fast. Measured against a Gaussian it put 4σ a **full nat too far
+out** — `-9.36` against a true `-8.23` — which NLL would have charged for on
+every tail observation.
+
+Fitting the log-slope through the **outer two knots** instead estimates the
+decay from the data: 4σ then lands at `-7.18`, slightly *heavier* than the
+Gaussian, which is the safe direction. Continuity is not lost by this, because
+the interior density is piecewise constant and already discontinuous at every
+knot — the outer knot was never special. `test_quantile_dist_tails_are_not_
+lighter_than_the_gaussian` pins it.
+
+## Two conventions applied identically to every method
+
+**Degenerate contexts.** The k-shot tasks go down to k = 1, where there is no
+target scale to infer and several of these packages divide by one internally.
+Each wrapper falls back to a Gaussian on the context mean with
+`DEGENERATE_CONTEXT_SIGMA` — the *same* constant the toy TFM uses, which is what
+makes the k = 1 column comparable across methods at all. Stage 1 lost a full
+pretraining run to a one-row context producing NaN, so this is tested for every
+method rather than assumed.
+
+**The sigma floor.** `MEASUREMENT_SIGMA_FLOOR` is applied by stretching the
+distribution about its own mean, which lifts the width without symmetrising the
+skew the quantile representation exists to preserve.
+
+## Environment: two conflicts found
+
+**XGBoost and torch could not share a process.** pip ships each with its own
+bundled OpenMP runtime, and importing torch first made `xgboost.fit` segfault
+inside `set_label`. The conda-forge build turned the segfault into an explicit
+`OMP: Error #15` — more honest, equally fatal. Fixed properly by pointing
+torch's bundled `libomp.dylib` at the conda one (same LLVM ABI, compatibility
+version 5.0.0), leaving a single runtime in the process. The displaced file is
+kept as `libomp.dylib.bundled-backup`.
+
+This is an environment fix, not a code fix, and it will have to be repeated on
+the CUDA box. It is recorded here because a segfault with no Python traceback
+is otherwise an expensive thing to rediscover.
+
+**`xgboost` also needs an OpenMP runtime at all** on macOS:
+`conda install -c conda-forge llvm-openmp`.
+
+## End-to-end validation on `toy_real`
+
+`configs/eval/s21_toy_real_frozen.yaml`, 11 methods × 8 tasks × 3 seeds, 27 min
+on CPU: **527,307 prediction rows and 396 consistency rows, zero NaN**. The
+existing report code consumes the output unmodified.
+
+**This is a pipeline validation, not a result.** Twelve binary systems in
+Framing A, with no molecular descriptors, cannot diagnose anything about RQ1 —
+and the frozen TFMs are being asked to do something they were not built for:
+two features and contexts of 1–10 rows, where they are benchmarked at hundreds
+of columns and tens of thousands of rows. S2.2 and S2.3 are what make the
+question fair. Numbers below are reported to show the pipeline produced sane
+output, and because one pattern is too large to leave unmentioned.
+
+### The shared conventions behave as designed
+
+Every method that routes through the degenerate-context fallback returns an
+**identical** k = 1 MAE of 0.422 — the context mean under a shared sigma. That
+is the intended behaviour, and it is what makes the k = 1 column a statement
+about the task rather than about eleven different fallback heuristics.
+
+### Calibration transfers to production models; the parametric baselines stay broken
+
+90% interval coverage, nominal 0.90:
+
+| method | interp | k=3 | k=10 | extrap_x | extrap_T |
+|---|---|---|---|---|---|
+| `tabpfn` | 0.899 | 0.896 | 0.855 | 0.991 | 0.910 |
+| `tabdpt` | 0.878 | 0.967 | 0.867 | 0.992 | 0.829 |
+| `causilo` | 0.854 | 0.885 | 0.823 | 0.729 | 0.863 |
+| `tabicl` | 0.834 | 0.840 | 0.751 | 0.902 | 0.888 |
+| `toy_tfm_thermo` | 0.918 | 0.893 | 0.875 | 0.869 | 0.784 |
+| `gp` | 0.891 | **0.579** | **0.646** | 0.941 | 0.720 |
+| `nrtl_fit` | 0.917 | **0.556** | 0.727 | 0.963 | 0.713 |
+| `xgboost` | 0.922 | 0.675 | 0.820 | **0.191** | 0.675 |
+
+Mean log density tells the same story more sharply: `nrtl_fit` reaches −99.999
+and −97.3 on temperature extrapolation and k = 3, `gp` −72.6, `xgboost` −144.4,
+while every frozen TFM stays positive. A least-squares fit that reports its
+residual as its uncertainty is **catastrophically overconfident the moment it is
+wrong** — the Stage 1 finding, reproduced against production models.
+
+### The one pattern too large to leave unmentioned
+
+Thermodynamic consistency, averaged over systems and seeds, lower better:
+
+| method | roughness | slope oscillation | Gibbs–Duhem (norm) | pure-limit |
+|---|---|---|---|---|
+| `unifac` | 4.1 | 1.01 | 0.000 | 0.000 |
+| `nrtl_fit` | 4.8 | 1.00 | 0.143 | 0.000 |
+| **`toy_tfm_thermo`** | **6.9** | **2.23** | **0.264** | **0.066** |
+| `toy_tfm_general` | 32.0 | 4.90 | 0.809 | 0.097 |
+| `tabdpt` | 18.6 | 3.74 | 0.611 | 0.119 |
+| `causilo` | 54.1 | 6.55 | 0.867 | 0.123 |
+| `tabicl` | 58.4 | 5.38 | 1.204 | 0.118 |
+| `tabpfn` | 148.4 | **27.6** | 1.909 | 0.094 |
+| `xgboost` | 93.2 | 4.16 | 2.408 | 0.237 |
+
+Slope oscillation has an analytic ceiling of 2.66 over ~8,900 generated systems
+(`eval/consistency.py`); `tabpfn` sits at **27.6**, an order of magnitude past
+anything a real excess-Gibbs-energy curve does. The toy TFM with the
+thermodynamic prior — 368k parameters — beats all four production models on
+**every** consistency column.
+
+This is what RQ1 predicts, and the architectures do fail differently, which is
+the other half of RQ1. **It is not yet the diagnosis.** Framing A gives these
+models two columns and no molecular information, which is close to the worst
+case for them, and twelve systems is not a benchmark. What it does establish is
+that the consistency metrics discriminate sharply between methods on real
+data — so S2.4 is worth running, and `eval/consistency.py` does not need
+rebuilding first.
+
+`xgboost` is weak everywhere, for the reason it was included: boosting fits
+piecewise-constant functions and `ln gamma` is smooth in `x1`. Its 0.191
+coverage on composition extrapolation is the clearest single illustration in
+the table of what "no physics" costs.
+
+## What S2.2 inherits
+
+* `TFMRegressor` now has eleven implementations and the runner still has no
+  per-model branch. The design rule holds under its first real test.
+* `QuantileDist` is the single path from any quantile-returning model to the
+  metrics, so a new Tier 1 model needs only `_build_estimator` and
+  `_predict_quantiles`.
+* Adding Mitra means one wrapper plus its own environment — the interface work
+  is done.
+
+## Deferred, with reasons
+
+* **Mitra** — needs `autogluon.tabular[mitra]`, whose dependency tree should not
+  share an environment with this one. The only Tier 1 model whose distribution
+  API is still unverified.
+* **TabFM, HANNA, GH-GNN, SPT-NRTL, matrix completion** — out of scope by the
+  entry decision; HANNA and GH-GNN matter most, and belong with D1 in S2.2.
+* **Native binned logits for TabPFN and TabICL.** Both expose
+  `output_type="full"`, the same bar-distribution representation the toy TFM's
+  Riemann head uses, which would avoid the quantile round-trip entirely. Not
+  taken: it reaches into package internals, is version-fragile, and would make
+  two of the four structurally different from the others. Worth revisiting only
+  if the quantile grid is shown to cost accuracy.

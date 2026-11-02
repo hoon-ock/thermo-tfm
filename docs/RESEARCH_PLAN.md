@@ -322,9 +322,34 @@ Two unresolved items carried to S1.7:
    (S1.6) shows the same weakness.
 
 **Stage 1 complete.** Feasibility report:
-`docs/log/2026-11-01-s17-feasibility-report.md`. **The go/no-go decision is
-pending with the user**; the gate rule (pass G1–G3 → Stage 2) is not met,
-because G3 does not fully pass.
+`docs/log/2026-11-01-s17-feasibility-report.md`.
+
+### Go/no-go decision: GO (user, 2026-11-01)
+
+**Recorded with the discrepancy visible, because the gate rule as written was
+not met.** The rule is "pass G1–G3 → Stage 2". G1 passed, G2 passed
+conditionally, G4 passed marginally, and **G3 did not fully pass**: the thermo
+arm does not beat a k-point NRTL fit at k ≤ 3.
+
+Stage 2 is entered anyway, on the reframed claim (Section 1): the prior's
+distinctive contribution is **consistency and calibration**, both of which
+transfer to real data intact, and small-k accuracy was demoted to a secondary
+claim with a stated regime. Two findings support reading G3(c) as a badly posed
+criterion rather than a failed one — S1.7b shows a parametric GE model sits at
+the measurement-noise floor for 5 of 9 real systems, so on those no model can
+win; S1.7c shows a 4× scale increase moves nothing, so it is not a toy-model
+artefact. Neither fully explains the gap, and that is stated rather than
+smoothed over.
+
+**What this decision does not license.** G3(c) remains unexplained for the other
+half of the systems. If the production TFMs in Stage 3 also fail to beat a
+3-point fit where NRTL is clearly mis-specified, that is a real negative result
+about the approach and must be reported as one.
+
+**Scope at entry (user, 2026-11-01): proceed with the models that work.**
+Verified running in S2.0 — TabPFN 9.2.0, TabICL 2.2.0, Causilo 1.0.3,
+TabDPT 1.3.1. Deferred, not dropped: Mitra (separate `autogluon` environment),
+TabFM, HANNA, GH-GNN, SPT-NRTL, matrix completion.
 
 **G3 — partially failed** (S1.6, 2026-11-01). Two of three criteria pass:
 thermo beats general on **every consistency column** with margins preserved from
@@ -353,7 +378,16 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
 
 ## Stage 2: Benchmark (Tier 1 TFMs × D1–D3; RQ1)
 
-- [ ] **S2.1 Wrappers**: add a wrapper for each Tier 1 TFM (TabPFN, TabICLv2, Causilo, Mitra, TabDPT) and for baselines (UNIFAC, NRTL fit, GP, XGBoost; HANNA/GH-GNN/SPT where feasible)
+- [x] **S2.0 Environment** (added): verify the Tier 1 packages install and run on the
+  available hardware, and inventory their distribution APIs before designing the wrapper.
+  `docs/log/2026-11-01-s20-env-smoke.md`
+- [x] **S2.1 Wrappers** *(partial, by scope decision)*: wrappers for the four verified
+  Tier 1 TFMs (TabPFN, TabICL, Causilo, TabDPT) plus XGBoost, all behind
+  `TFMRegressor`; `QuantileDist` reconstructs a predictive distribution from the
+  quantiles they return. UNIFAC, NRTL fit and GP already existed from Stage 1.
+  `docs/log/2026-11-01-s21-frozen-wrappers.md`
+  - [ ] Deferred wrappers: **Mitra** (needs its own `autogluon` environment),
+    **TabFM**, **HANNA**, **GH-GNN**, **SPT-NRTL**, matrix completion
 - [ ] **S2.2 Datasets**: D1 loader first (already curated), then D2 (ThermoML curation, extends the toy-real extraction), then D3; descriptors with one shared pipeline; chemical-family labels; frozen splits; overlap checks and data cards
 - [ ] **S2.3 Framing B tasks**: cross-system splits (unseen pairs/components/families) on top of the Stage 1 task module
 - [ ] **S2.4 Benchmark runs**: all Tier 1 TFMs and baselines × D1–D3 × all splits and metrics
