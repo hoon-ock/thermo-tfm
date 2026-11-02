@@ -24,8 +24,17 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6"]
-# Deferred to Stage 2 (frozen TFM reference runs); see docs/RESEARCH_PLAN.md S2.1.
-frozen = ["tabpfn>=2.0", "tabicl>=2.0"]
+# Tier 1 TFMs, evaluated frozen in Stage 2. Verified to install together on
+# Apple Silicon with torch 2.15 unchanged; see docs/log/2026-11-01-s20-env-smoke.md.
+# Mitra is absent deliberately: it installs via `autogluon.tabular[mitra]`, whose
+# dependency tree is large enough to belong in its own environment.
+# `tabpfn` additionally needs a one-time licence acceptance and a TABPFN_TOKEN.
+frozen = [
+    "tabpfn>=9.2",
+    "tabicl>=2.2",
+    "causilo>=1.0.3",
+    "tabdpt>=1.3",
+]
 
 [tool.setuptools]
 package-dir = { "" = "src" }
