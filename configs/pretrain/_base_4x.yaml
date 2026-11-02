@@ -1,0 +1,21 @@
+# 4x scale for the B-lite scaling study (S1.7c).
+#
+# Inherits everything from _base.yaml and overrides ONLY the architecture and
+# the seed count, so a scale cannot accidentally change the prior, the step
+# count, the table shape or anything else the comparison depends on.
+#
+# Widened rather than deepened: at equal parameter count, 12 layers measured
+# 599 ms/step against 344 ms for the wide 4x config, so depth buys less of the
+# scaling curve per hour.
+base: _base.yaml
+model:
+  arch:
+    embedding_size: 192
+    num_attention_heads: 8
+    mlp_hidden_size: 384
+    num_layers: 3
+# Three seeds rather than five, to fit the scaling curve in the time budget.
+# Thin: at k=3 the thermo-general gap survives this, but the thermo-nrtl_fit
+# gap is only ~2.2 standard errors at n=3. Ambiguity here means add seeds, not
+# that the question is answered.
+seeds: [0, 1, 2]

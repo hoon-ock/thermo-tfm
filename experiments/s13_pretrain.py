@@ -28,21 +28,43 @@ from thermotfm.train.priors import TableSpec
 from thermotfm.utils.device import resolve_device
 from thermotfm.utils.seeding import set_seed
 
-ARMS = ("configs/pretrain/toy_thermo.yaml", "configs/pretrain/toy_general.yaml")
 ALLOWED_DIFFERENCES = {"run_name", "prior_config"}
 RESULTS = REPO_ROOT / "results" / "pretrain"
 
 
-def assert_controlled() -> None:
+def sibling_arm(config_path: Path) -> Path | None:
+    """The other arm of the same controlled pair, found by filename.
+
+    Arms are named ``<something>_thermo.yaml`` and ``<something>_general.yaml``.
+    Deriving the sibling rather than hardcoding one pair means every scale in a
+    scaling study is guarded by the same check, instead of only the original
+    1x configs being verified while larger runs quietly skip it.
+    """
+    name = config_path.name
+    for a, b in (("_thermo", "_general"), ("_general", "_thermo")):
+        if a in name:
+            candidate = config_path.with_name(name.replace(a, b))
+            return candidate if candidate.exists() else None
+    return None
+
+
+def assert_controlled(config_path: Path) -> None:
     """Refuse to run if the two arms differ anywhere but the prior."""
-    a, b = (load_config(REPO_ROOT / p) for p in ARMS)
+    other = sibling_arm(config_path)
+    if other is None:
+        print(
+            f"  [warning] no sibling arm found for {config_path.name}; "
+            "the controlled-comparison check was skipped"
+        )
+        return
+    a, b = load_config(config_path), load_config(other)
     diff = controlled_diff(a, b, allowed=ALLOWED_DIFFERENCES)
     if diff:
         raise SystemExit(
-            "The two pretraining configs differ outside the prior, so the "
+            f"{config_path.name} and {other.name} differ outside the prior, so the "
             "thermo-vs-general comparison would not be controlled.\n"
             f"Differing keys: {json.dumps(diff, indent=2, default=str)}\n"
-            "Put shared settings in configs/pretrain/_base.yaml."
+            "Put shared settings in the base config they both inherit."
         )
 
 
@@ -127,10 +149,11 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    config_path = REPO_ROOT / args.config
     if not args.skip_control_check:
-        assert_controlled()
+        assert_controlled(config_path)
 
-    cfg = load_config(REPO_ROOT / args.config)
+    cfg = load_config(config_path)
     if args.steps is not None:
         cfg = cfg.merged({"pretrain": {"num_steps": args.steps}})
     seeds = args.seeds if args.seeds is not None else list(cfg.seeds)

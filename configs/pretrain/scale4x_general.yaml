@@ -1,0 +1,4 @@
+# 4x scale, general prior. Control arm.
+base: _base_4x.yaml
+run_name: scale4x_general
+prior_config: configs/prior/general_mlp.yaml

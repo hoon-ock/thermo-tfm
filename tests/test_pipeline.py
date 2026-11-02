@@ -228,3 +228,109 @@ def test_report_figures_are_named_per_run() -> None:
         assert f'f"{{stem}}_{stem}' in source or f"{{stem}}_{stem}" in source, (
             f"{stem} figure is not prefixed with the run name"
         )
+
+
+# --------------------------------------------------------------------------- #
+# Scaling study (S1.7c)
+# --------------------------------------------------------------------------- #
+
+
+def test_controlled_guard_generalises_to_every_scale() -> None:
+    """The guard must check whichever pair is being run, not only the 1x pair.
+
+    Regression test: it originally hardcoded the two 1x configs, so a scaled run
+    would have skipped the check that makes the comparison controlled.
+    """
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / "experiments"))
+    from s13_pretrain import assert_controlled, sibling_arm
+
+    for stem in ("toy", "scale2x", "scale4x"):
+        path = REPO_ROOT / "configs" / "pretrain" / f"{stem}_thermo.yaml"
+        if not path.exists():
+            continue
+        other = sibling_arm(path)
+        assert other is not None and other.name == f"{stem}_general.yaml"
+        assert_controlled(path)  # must not raise
+
+
+def test_controlled_guard_catches_a_drifted_scaled_pair(tmp_path) -> None:
+    """A scale whose arms disagree outside the prior must be refused."""
+    import sys
+
+    import pytest as _pytest
+
+    sys.path.insert(0, str(REPO_ROOT / "experiments"))
+    from s13_pretrain import assert_controlled
+
+    base = (REPO_ROOT / "configs" / "pretrain" / "_base.yaml").read_text()
+    (tmp_path / "_base.yaml").write_text(base)
+    (tmp_path / "drift_thermo.yaml").write_text(
+        "base: _base.yaml\nrun_name: a\nprior_config: configs/prior/thermo_acm.yaml\n"
+    )
+    (tmp_path / "drift_general.yaml").write_text(
+        "base: _base.yaml\nrun_name: b\nprior_config: configs/prior/general_mlp.yaml\n"
+        "pretrain:\n  num_steps: 7\n"  # the drift
+    )
+    with _pytest.raises(SystemExit, match="differ outside the prior"):
+        assert_controlled(tmp_path / "drift_thermo.yaml")
+
+
+def test_scaling_pooled_error_matches_the_published_s16_table() -> None:
+    """The scaling curve must be like-for-like with the result it extends.
+
+    Pooled error weights systems by point count and includes swapped orderings.
+    Averaging per-system means instead is a different statistic -- it inflated
+    nrtl_fit's k=1 error from 0.264 to 0.476 and moved the reported crossover
+    from k=10 to k=1.
+    """
+    import pandas as pd
+
+    from thermotfm.reports.scaling import ratios_for_run
+
+    predictions = REPO_ROOT / "results" / "eval" / "s16_toy_real" / "predictions.parquet"
+    published = REPO_ROOT / "reports" / "tables" / "s16_toy_real_accuracy.csv"
+    if not (predictions.exists() and published.exists()):
+        import pytest as _pytest
+
+        _pytest.skip("S1.6 results not present")
+
+    t = ratios_for_run(
+        pd.read_parquet(
+            predictions, columns=["method", "task", "system_id", "y_true", "pred_mean"]
+        ),
+        "toy_tfm_thermo", "toy_tfm_general",
+    ).set_index("task")
+    ref = pd.read_csv(published).pivot_table(
+        index="task", columns="method", values="mae_mean"
+    )
+    for task in t.index:
+        assert t.loc[task, "pooled_thermo"] == pytest.approx(
+            ref.loc[task, "toy_tfm_thermo"], abs=1e-6
+        )
+        assert t.loc[task, "pooled_nrtl"] == pytest.approx(
+            ref.loc[task, "nrtl_fit"], abs=1e-6
+        )
+
+
+def test_crossover_requires_the_advantage_to_persist() -> None:
+    """A single lucky k must not be reported as a crossover."""
+    import pandas as pd
+
+    from thermotfm.reports.scaling import crossover_k
+
+    def frame(ratios):
+        return pd.DataFrame(
+            [
+                {"scale": "x", "task": f"kshot_{k}_spread", "pooled_thermo_over_nrtl": v}
+                for k, v in ratios.items()
+            ]
+        )
+
+    # Wins at k=1 by noise, loses afterwards: not a crossover.
+    assert crossover_k(frame({1: 0.8, 2: 1.4, 3: 1.2, 5: 1.1, 10: 0.7}), "x") == 10
+    # Wins from k=3 onward.
+    assert crossover_k(frame({1: 1.5, 2: 1.2, 3: 0.9, 5: 0.8, 10: 0.7}), "x") == 3
+    # Never wins.
+    assert crossover_k(frame({1: 1.5, 2: 1.4, 3: 1.3, 5: 1.2, 10: 1.1}), "x") is None
