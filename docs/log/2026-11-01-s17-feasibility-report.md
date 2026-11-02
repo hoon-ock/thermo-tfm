@@ -182,6 +182,11 @@ roughly k ≥ 5–10.
 The honest summary: **the physics-prior idea works, and the demonstrated benefit
 is consistency and calibration rather than small-sample accuracy.**
 
+> **Option C taken (2026-11-01).** The core claim in `docs/RESEARCH_PLAN.md`
+> Section 1 has been reframed to match this, with the original kept visible as
+> superseded. See `docs/log/2026-11-01-s17d-reframed-claim.md`. The gate status
+> is unchanged — reframing a claim does not change a measurement.
+
 ---
 
 ## 6. Options
@@ -291,5 +296,6 @@ third diagnosis.
 | Refuted coverage hypothesis | `docs/log/2026-11-01-s17a-*.md` |
 | Model adequacy (option E) | `docs/log/2026-11-01-s17b-*.md` |
 | Scale sensitivity (option B) | `docs/log/2026-11-01-s17c-*.md` |
+| Reframed claim (option C) | `docs/log/2026-11-01-s17d-*.md` |
 | Tables and figures | `reports/tables/`, `reports/figures/` |
 | Raw predictions | `results/eval/` (gitignored; regenerate from config) |
