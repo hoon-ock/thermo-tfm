@@ -1,0 +1,206 @@
+"""Tests for the D1 loader, the shared descriptor pipeline, and Framing B.
+
+The three assertions that matter are about **data integrity**, not accuracy:
+swapping must not happen, `ln_gamma2` must stay missing, and the descriptor
+pipeline must be deterministic. Each guards a way the split could be wrong
+while still loading and training perfectly well.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from thermotfm import schema
+from thermotfm.datasets import d1_brouwer as d1
+from thermotfm.datasets import descriptors as desc
+from thermotfm.tasks.featurize import FramingAFeaturizer, FramingBFeaturizer
+
+rdkit_required = pytest.mark.skipif(
+    importlib.util.find_spec("rdkit") is None, reason="rdkit not installed"
+)
+split_required = pytest.mark.skipif(
+    not (d1.SPLIT_DIR / f"{d1.SPLIT_NAME}.parquet").exists(),
+    reason="D1 split not built; run experiments/s22_build_d1.py",
+)
+
+
+# --------------------------------------------------------------------------- #
+# Descriptors
+# --------------------------------------------------------------------------- #
+
+
+@rdkit_required
+def test_descriptor_names_are_sorted_and_stable() -> None:
+    """Feature order is part of the contract.
+
+    A TFM attends over columns, so an order that drifted between fitting and
+    querying would scramble the context without raising anything.
+    """
+    assert desc.DESCRIPTOR_NAMES == tuple(sorted(desc.DESCRIPTOR_NAMES))
+    assert len(desc.DESCRIPTOR_NAMES) == len(set(desc.DESCRIPTOR_NAMES))
+    assert len(desc.DESCRIPTOR_NAMES) >= 10, "plan Section 4 asks for 10-30 descriptors"
+    assert len(desc.DESCRIPTOR_NAMES) <= 30
+
+
+@rdkit_required
+def test_describe_is_deterministic() -> None:
+    a, b = desc.describe("CCO"), desc.describe("CCO")
+    assert a is not None and b is not None
+    assert a.values == b.values and a.family == b.family
+
+
+@rdkit_required
+def test_describe_rejects_unparsable_smiles() -> None:
+    """A bad SMILES returns None rather than a row of NaN that loads fine."""
+    assert desc.describe("not-a-molecule") is None
+
+
+@rdkit_required
+@pytest.mark.parametrize(
+    "smiles, family",
+    [
+        ("O", "water"),          # before alcohol, which its hydroxyl would match
+        ("CCO", "alcohol"),
+        ("CCCCCC", "alkane"),
+        ("c1ccccc1", "aromatic"),
+        ("CC(=O)O", "carboxylic_acid"),  # before ester
+        ("CC(=O)OC", "ester"),
+        ("CC(=O)C", "ketone"),
+        ("CCN", "amine"),
+        ("[C+]", "ionic_liquid"),        # a charge pattern, tried first
+    ],
+)
+def test_family_assignment_respects_specificity_order(smiles: str, family: str) -> None:
+    """The SMARTS list is ordered by specificity; these are the cases that prove it."""
+    described = desc.describe(smiles)
+    assert described is not None
+    assert described.family == family
+
+
+# --------------------------------------------------------------------------- #
+# The D1 split
+# --------------------------------------------------------------------------- #
+
+
+@split_required
+def test_split_matches_the_figures_the_research_plan_quotes() -> None:
+    t = d1.load()
+    assert len(t) == 20_870
+    assert t[schema.SYSTEM_ID].nunique() == 6_416
+    assert t[schema.COMP1].nunique() == 373
+    assert t[schema.COMP2].nunique() == 349
+
+
+@split_required
+def test_temperature_was_converted_from_celsius() -> None:
+    """Upstream reports Celsius; the plan quotes 250-556 K.
+
+    This is the check that catches a forgotten conversion, which would
+    otherwise look like a plausible dataset.
+    """
+    t = d1.load()
+    assert 249.0 < t[schema.T_K].min() < 251.0
+    assert 555.0 < t[schema.T_K].max() < 556.0
+
+
+@split_required
+def test_no_component_swapping() -> None:
+    """At infinite dilution, swapping invents a measurement.
+
+    gamma_inf of A in B and of B in A are different physical quantities, unlike
+    the toy_real case where the two orderings are one measurement relabelled.
+    """
+    t = d1.load()
+    assert not t[schema.SYSTEM_ID].str.endswith("_swapped").any()
+
+    # Where both directions were measured they must be *separate* systems.
+    pairs = set(zip(t[schema.COMP1], t[schema.COMP2], strict=True))
+    both = [(a, b) for a, b in pairs if (b, a) in pairs and a != b]
+    assert both, "expected some pairs measured in both directions"
+    for a, b in both[:20]:
+        assert d1.system_id(a, b) != d1.system_id(b, a)
+
+
+@split_required
+def test_ln_gamma2_is_missing_not_zero() -> None:
+    """Storing the exact 0 would hand every both-component metric a free score."""
+    t = d1.load()
+    assert t[schema.LN_GAMMA2].isna().all()
+    assert (t[schema.X1] == 0.0).all()
+
+
+@split_required
+def test_schema_validates_with_missing_targets() -> None:
+    schema.validate_table(d1.load(), allow_nan_targets=True)
+
+
+@split_required
+def test_descriptors_are_complete() -> None:
+    t = d1.load()
+    cols = desc.descriptor_columns("c1") + desc.descriptor_columns("c2")
+    assert set(cols) <= set(t.columns)
+    assert not t[cols].isna().any().any()
+    assert not desc.missing_descriptor_rows(t).any()
+
+
+@split_required
+def test_noise_sigma_is_positive_everywhere() -> None:
+    """Systems with no repeats inherit the global median, never a zero.
+
+    A zero would claim perfect precision and make NLL meaningless for them --
+    the failure mode MEASUREMENT_SIGMA_FLOOR exists to prevent elsewhere.
+    """
+    t = d1.load()
+    assert (t[schema.NOISE_SIGMA] > 0).all()
+
+
+# --------------------------------------------------------------------------- #
+# Framing B
+# --------------------------------------------------------------------------- #
+
+
+@rdkit_required
+def test_framing_b_feature_layout() -> None:
+    f = FramingBFeaturizer()
+    names = f.feature_names
+    assert names[: len(desc.DESCRIPTOR_NAMES)] == tuple(desc.descriptor_columns("c1"))
+    assert names[-2:] == (schema.T_K, schema.X1)
+    assert f.n_features == 2 * len(desc.DESCRIPTOR_NAMES) + 2
+
+
+@rdkit_required
+def test_framing_b_can_drop_conditions_for_an_ablation() -> None:
+    f = FramingBFeaturizer(include_conditions=False)
+    assert schema.T_K not in f.feature_names
+    assert f.n_features == 2 * len(desc.DESCRIPTOR_NAMES)
+
+
+@split_required
+def test_framing_b_transform_produces_finite_arrays() -> None:
+    t = d1.load().head(500)
+    X, y = FramingBFeaturizer().transform(t)
+    assert X.shape == (500, FramingBFeaturizer().n_features)
+    assert np.isfinite(X).all()
+    assert np.isfinite(y).all()
+
+
+def test_framing_a_still_works_unchanged() -> None:
+    """Adding Framing B must not disturb the Stage 1 featurizer."""
+    df = pd.DataFrame(
+        {schema.T_K: [300.0, 310.0], schema.X1: [0.2, 0.8], schema.LN_GAMMA1: [0.1, 0.2]}
+    )
+    X, y = FramingAFeaturizer().transform(df)
+    assert X.shape == (2, 2)
+    assert np.allclose(y, [0.1, 0.2])
+
+
+@split_required
+def test_framing_b_rejects_a_table_without_descriptors() -> None:
+    """A Framing A table must not silently featurize as Framing B."""
+    bare = d1.load().head(5)[list(schema.REQUIRED_COLUMNS)]
+    with pytest.raises(KeyError):
+        FramingBFeaturizer().transform(bare)

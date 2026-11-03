@@ -389,6 +389,14 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
   - [ ] Deferred wrappers: **Mitra** (needs its own `autogluon` environment),
     **TabFM**, **HANNA**, **GH-GNN**, **SPT-NRTL**, matrix completion
 - [ ] **S2.2 Datasets**: D1 loader first (already curated), then D2 (ThermoML curation, extends the toy-real extraction), then D3; descriptors with one shared pipeline; chemical-family labels; frozen splits; overlap checks and data cards
+  - [x] **S2.2a D1**: 20,870 points / 6,416 systems / 373 × 349 / 250–556 K, all matching
+    this section and asserted in the build. One shared RDKit descriptor pipeline
+    (20 per component), 18 SMARTS chemical families, `FramingBFeaturizer`.
+    `docs/log/2026-11-03-s22a-d1.md`, `docs/data_cards/d1.md`
+    - **D1 cannot test thermodynamic consistency** — no composition axis, so
+      pure-component limits, Gibbs–Duhem and slope oscillation are undefined
+      rather than passed. The RQ1 consistency diagnosis rides on D2.
+  - [ ] **S2.2b D2** (ThermoML, ~1,495 binary VLE systems), **S2.2c D3** (ILThermo)
 - [ ] **S2.3 Framing B tasks**: cross-system splits (unseen pairs/components/families) on top of the Stage 1 task module
 - [ ] **S2.4 Benchmark runs**: all Tier 1 TFMs and baselines × D1–D3 × all splits and metrics
 - [ ] **S2.5 Diagnosis report**: failure modes per architecture; decide the paper direction
