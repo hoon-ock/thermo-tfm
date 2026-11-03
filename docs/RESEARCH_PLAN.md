@@ -388,7 +388,7 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
   `docs/log/2026-11-01-s21-frozen-wrappers.md`
   - [ ] Deferred wrappers: **Mitra** (needs its own `autogluon` environment),
     **TabFM**, **HANNA**, **GH-GNN**, **SPT-NRTL**, matrix completion
-- [ ] **S2.2 Datasets**: D1 loader first (already curated), then D2 (ThermoML curation, extends the toy-real extraction), then D3; descriptors with one shared pipeline; chemical-family labels; frozen splits; overlap checks and data cards
+- [x] **S2.2 Datasets** *(D1–D3 complete)*: D1 loader first (already curated), then D2 (ThermoML curation, extends the toy-real extraction), then D3; descriptors with one shared pipeline; chemical-family labels; frozen splits; overlap checks and data cards
   - [x] **S2.2a D1**: 20,870 points / 6,416 systems / 373 × 349 / 250–556 K, all matching
     this section and asserted in the build. One shared RDKit descriptor pipeline
     (20 per component), 18 SMARTS chemical families, `FramingBFeaturizer`.
@@ -406,7 +406,16 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
       "negative deviation" family row now has data behind it.
     - **`toy_real` is a subset of D2**, so a D2 result is not an independent
       replication of a Stage 1 toy-real number.
-  - [ ] **S2.2c D3** (ILThermo) — the chemical-family stress test; can follow S2.3
+  - [x] **S2.2c D3**: 8,881 systems / 52,595 rows / 430 molecules / **242 distinct
+    ionic liquids**, 288–458 K. `docs/log/2026-11-03-s22c-d3.md`,
+    `docs/data_cards/d3.md`
+    - **96.8% of rows are at x₁ = 0** — structurally D1, not D2. Consistency
+      metrics stay undefined; D3 does not broaden the RQ1 diagnosis.
+    - **D3 found that D1 and D2 contained no ionic liquids at all.** The family
+      SMARTS `[+1,+2,-1,-2]` matched nitro groups; all 14 such labels in D1 and
+      3 in D2 were nitro compounds. Fixed, both datasets regenerated (counts
+      unchanged), data cards corrected.
+    - Cross-dataset summary: `reports/tables/s22_datasets_comparison.csv`.
 - [ ] **S2.3 Framing B tasks**: cross-system splits (unseen pairs/components/families) on top of the Stage 1 task module
 - [ ] **S2.4 Benchmark runs**: all Tier 1 TFMs and baselines × D1–D3 × all splits and metrics
 - [ ] **S2.5 Diagnosis report**: failure modes per architecture; decide the paper direction

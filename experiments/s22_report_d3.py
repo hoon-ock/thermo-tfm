@@ -107,6 +107,11 @@ def figures(s: pd.DataFrame, t: pd.DataFrame) -> None:
     ax.bar(counts.index, counts.to_numpy(), color=BLUE, width=0.9)
     ax.set_xscale("log")
     ax.set_yscale("log")
+    # Explicit decade ticks: matplotlib's log minor labels overlap illegibly at
+    # this width.
+    ax.set_xticks([1, 3, 10, 30, 100])
+    ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+    ax.get_xaxis().set_minor_formatter(matplotlib.ticker.NullFormatter())
     ax.set_xlabel("points in a system")
     ax.set_ylabel("systems")
     ax.set_title("System sizes", fontsize=10)

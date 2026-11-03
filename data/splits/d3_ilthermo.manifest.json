@@ -1,0 +1,25 @@
+{
+  "split": "d3_ilthermo",
+  "source": "ilthermo_activity",
+  "property_key": "OeGx",
+  "max_abs_ln_gamma": 6.0,
+  "min_points_per_system": 3,
+  "n_descriptors_per_component": 20,
+  "n_entries": 10683,
+  "n_entries_unusable": 116,
+  "n_rows_raw": 54008,
+  "n_rows": 52595,
+  "n_systems": 8881,
+  "n_solutes": 188,
+  "n_ionic_liquids": 242,
+  "n_molecules": 430,
+  "n_missing_smiles": 0,
+  "n_from_activity_variant": 1330,
+  "n_rows_infinite_dilution": 50908,
+  "dropped": {
+    "not_downloaded": 1,
+    "abs_ln_gamma_above_6": 994,
+    "system_below_min_points": 419,
+    "missing_descriptors": 0
+  }
+}
