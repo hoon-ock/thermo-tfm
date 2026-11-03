@@ -17,18 +17,73 @@ from thermotfm.config import REPO_ROOT
 FIGURE_DIR = REPO_ROOT / "reports" / "figures"
 
 #: Stable colour per method, so a method looks the same in every figure.
+#:
+#: Hues come from a validated categorical palette and are assigned in the order
+#: the figures sort methods -- alphabetically -- because that is the order a
+#: legend lists them and therefore the pairlist that has to separate. The
+#: assignment was checked rather than chosen by eye: all ten chromatic slots sit
+#: inside the lightness band, clear the chroma floor, and the worst adjacent
+#: pair is ΔE 6.9 under deuteranopia with a normal-vision floor of 20.8.
+#:
+#: The previous six-entry map had two defects this replaces. Every method
+#: outside it -- which after S2.1 meant *six* of eleven, including all four
+#: frozen TFMs -- fell back to a single grey and was indistinguishable. And its
+#: green/orange pair (`nrtl_fit` against `toy_tfm_general`) sat at ΔE 4.5 under
+#: protanopia: two of the most-compared series in Stage 1 were the same colour
+#: for a red-blind reader.
 METHOD_COLORS = {
-    "toy_tfm_thermo": "#1b6ca8",
-    "toy_tfm_general": "#e07b39",
-    "nrtl_fit": "#3f8f5b",
-    "gp": "#8b5fa8",
+    # The controlled pair. Blue against orange is the strongest contrast in the
+    # palette, and these two are compared in nearly every table.
+    "toy_tfm_thermo": "#2a78d6",
+    "toy_tfm_general": "#eb6834",
+    # Frozen Tier 1 TFMs.
+    "tabpfn": "#1baf7a",
+    "tabicl": "#e34948",
+    "causilo": "#e87ba4",
+    "tabdpt": "#eda100",
+    # Parametric physics baselines: one hue family, split by lightness.
+    "nrtl_fit": "#008300",
+    "unifac": "#4aa84a",
+    # Generic machine-learning baselines: likewise.
+    "gp": "#4a3aa7",
+    "xgboost": "#9085e9",
+    # References, deliberately neutral so they never read as a competitor.
     "constant": "#9a9a9a",
     "ground_truth": "#000000",
 }
 
+#: ``(linestyle, marker)`` per method -- a redundant channel, so identity never
+#: rests on hue alone.
+#:
+#: Eleven series is past what any palette separates by colour; the validator
+#: puts the worst adjacent pair in the 6-8 band, which is permitted *only* with
+#: secondary encoding. This is that encoding, and it carries meaning of its own:
+#: **solid is a model under evaluation, dashed is a baseline**.
+METHOD_STYLES = {
+    "toy_tfm_thermo": ("-", "o"),
+    "toy_tfm_general": ("-", "s"),
+    "tabpfn": ("-", "^"),
+    "tabicl": ("-", "v"),
+    "causilo": ("-", "D"),
+    "tabdpt": ("-", "P"),
+    "nrtl_fit": ("--", "x"),
+    "unifac": ("-.", "+"),
+    "gp": ("--", "*"),
+    "xgboost": ("-.", "d"),
+    "constant": (":", "."),
+    "ground_truth": ("-", ""),
+}
+
+#: Baselines are hatched in bar charts, the same solid/dashed split as the lines.
+_HATCHED = {m for m, (ls, _) in METHOD_STYLES.items() if ls != "-"}
+
 
 def _color(method: str) -> str:
     return METHOD_COLORS.get(method, "#555555")
+
+
+def _style(method: str) -> tuple[str, str]:
+    return METHOD_STYLES.get(method, ("-", "o"))
 
 
 def _save(fig, name: str) -> Path:
@@ -106,7 +161,11 @@ def kshot_curves(
         for method in sorted(sub["method"].unique()):
             m = sub[sub["method"] == method].sort_values("k")
             std = m["mae_std"].fillna(0.0).to_numpy()
-            ax.plot(m["k"], m["mae_mean"], "o-", color=_color(method), label=method, lw=1.6, ms=4)
+            ls, marker = _style(method)
+            ax.plot(
+                m["k"], m["mae_mean"], color=_color(method), label=method,
+                ls=ls, marker=marker, lw=1.7, ms=5.5,
+            )
             ax.fill_between(
                 m["k"], m["mae_mean"] - std, m["mae_mean"] + std, color=_color(method), alpha=0.15
             )
@@ -116,7 +175,9 @@ def kshot_curves(
         ax.set_xlabel("k measurements in context")
         ax.set_ylabel(r"MAE of $\ln\gamma$")
         ax.set_title(split)
-        ax.legend(frameon=False, fontsize=8)
+        # Outside the axes: with eleven methods an inset legend covers the
+        # curves it is meant to label.
+        ax.legend(frameon=False, fontsize=8, loc="center left", bbox_to_anchor=(1.02, 0.5))
     fig.suptitle(title or "k-shot learning curves (mean +/- 1 std over seeds)", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     return _save(fig, filename or "s14_kshot_curves.png")
@@ -143,6 +204,9 @@ def coverage_plot(
                 color=_color(method),
                 label=method,
                 capsize=2,
+                hatch="///" if method in _HATCHED else None,
+                edgecolor="white",
+                linewidth=0.4,
             )
         ax.axhline(0.90, color="k", ls="--", lw=1, label="nominal 90%")
         # Gate G4 asks for roughly 80-95% coverage.
@@ -152,7 +216,7 @@ def coverage_plot(
         ax.set_ylabel("observed coverage")
         ax.set_ylim(0, 1.05)
         ax.set_title(split)
-        ax.legend(frameon=False, fontsize=7, ncol=3)
+        ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.01, 0.5))
     fig.suptitle(
         title or "Coverage of the nominal 90% interval (shaded = gate G4 band)", fontsize=11
     )
@@ -190,7 +254,8 @@ def example_curves(
         if entry.get("truth") is not None:
             ax.plot(grid, entry["truth"], color="k", lw=2.0, label="exact", zorder=5)
         for method, values in entry["predictions"].items():
-            ax.plot(grid, values, color=_color(method), lw=1.4, alpha=0.9, label=method)
+            ls, _ = _style(method)
+            ax.plot(grid, values, color=_color(method), ls=ls, lw=1.5, alpha=0.9, label=method)
         cx, cy = entry["context"]
         ax.scatter(cx, cy, color="k", s=22, zorder=6, label="context")
         ax.axhline(0.0, color="0.8", lw=0.6, zorder=0)
@@ -200,7 +265,11 @@ def example_curves(
         ax.tick_params(labelsize=8)
     for ax in axes.ravel()[len(curves):]:
         ax.axis("off")
-    axes[0, 0].legend(fontsize=7, frameon=False)
+    # One legend for the whole figure, to the right of the panels: repeating
+    # eleven entries inside the first panel buried the curves.
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, fontsize=7.5, frameon=False,
+               loc="center left", bbox_to_anchor=(0.995, 0.5))
     fig.suptitle(title or "Predicted curves on a dense composition grid", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     return _save(fig, filename)

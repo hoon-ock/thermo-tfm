@@ -373,3 +373,50 @@ def test_crossover_requires_the_advantage_to_persist() -> None:
     assert crossover_k(frame({1: 1.5, 2: 1.2, 3: 0.9, 5: 0.8, 10: 0.7}), "x") == 3
     # Never wins.
     assert crossover_k(frame({1: 1.5, 2: 1.4, 3: 1.3, 5: 1.2, 10: 1.1}), "x") is None
+
+
+def test_every_registered_method_has_its_own_colour_and_style() -> None:
+    """A method with no entry used to fall back to a single grey, silently.
+
+    After S2.1 that meant *six* of eleven methods -- including all four frozen
+    TFMs, the subject of the run -- were drawn in the same colour, and the only
+    symptom was a figure that looked fine at a glance. Registering a method and
+    forgetting to give it a colour must fail here instead.
+    """
+    from thermotfm.models.registry import BUILDERS
+    from thermotfm.reports.figures import METHOD_COLORS, METHOD_STYLES
+
+    # `toy_tfm` is a checkpoint loader: its config `name` picks the arm, so the
+    # two arms rather than the type carry the colour.
+    expected = (set(BUILDERS) - {"toy_tfm"}) | {"toy_tfm_thermo", "toy_tfm_general"}
+    assert expected <= set(METHOD_COLORS), (
+        f"no colour for {sorted(expected - set(METHOD_COLORS))}"
+    )
+    assert expected <= set(METHOD_STYLES), (
+        f"no line style for {sorted(expected - set(METHOD_STYLES))}"
+    )
+
+
+def test_method_colours_are_distinct() -> None:
+    """Two methods sharing a colour is the same failure wearing a disguise."""
+    from thermotfm.reports.figures import METHOD_COLORS
+
+    seen: dict[str, str] = {}
+    for method, colour in METHOD_COLORS.items():
+        assert colour not in seen, f"{method} and {seen[colour]} share {colour}"
+        seen[colour] = method
+
+
+def test_baselines_are_dashed_and_models_are_solid() -> None:
+    """Line style is a redundant channel, and it carries meaning.
+
+    Eleven series is past what hue alone separates safely -- the palette's worst
+    adjacent pair sits in the band that is only legal *with* secondary encoding.
+    This is that encoding, so it has to actually hold.
+    """
+    from thermotfm.reports.figures import METHOD_STYLES
+
+    for model in ("toy_tfm_thermo", "tabpfn", "tabicl", "causilo", "tabdpt"):
+        assert METHOD_STYLES[model][0] == "-", f"{model} should be solid"
+    for baseline in ("nrtl_fit", "unifac", "gp", "xgboost", "constant"):
+        assert METHOD_STYLES[baseline][0] != "-", f"{baseline} should not be solid"

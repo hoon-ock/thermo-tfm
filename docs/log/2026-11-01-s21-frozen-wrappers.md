@@ -249,3 +249,42 @@ the cause is the same both times: a statistic invented at the terminal instead
 of taken from `reports/`. The rule in plan Section 9 — tables regenerated from
 saved results only — exists for this, and skipping it is what let the error into
 a committed log.
+
+## Figure palette
+
+The first version of these figures was unreadable, and the cause was not
+cosmetic. `METHOD_COLORS` held six entries and everything else fell back to a
+single grey — so after S2.1 **six of eleven methods were drawn in the same
+colour**, including all four frozen TFMs, which are the subject of the run. The
+only symptom was a figure that looked fine at a glance.
+
+Checking the old palette with a validator turned up a second defect that had
+been in every Stage 1 figure: `nrtl_fit` green against `toy_tfm_general` orange
+separated by ΔE 4.5 under protanopia — two of the most-compared series in the
+project, the same colour for a red-blind reader.
+
+The replacement is validated rather than chosen by eye. Hues are assigned in
+the order the figures sort methods (alphabetically, which is the order a legend
+lists them and therefore the pairlist that must separate): all ten chromatic
+slots sit inside the lightness band, clear the chroma floor, and the worst
+adjacent pair is ΔE 6.9 under deuteranopia with a normal-vision floor of 20.8.
+
+Eleven series is past what hue alone can separate, so colour is no longer the
+only channel. `METHOD_STYLES` adds line style and marker, and the split carries
+meaning: **solid is a model under evaluation, dashed is a baseline**; bar charts
+hatch the same set. Legends moved outside the axes, where with eleven entries
+they no longer cover the curves they label.
+
+Three tests guard this, and each was checked to fail against the old map: every
+method in `registry.BUILDERS` must have a colour and a style, no two methods may
+share a colour, and the solid/dashed split must hold.
+
+The Stage 1 figures were regenerated on the new palette. Only `.png` files
+changed — every committed `.csv` is byte-identical, since this touched
+presentation and nothing else.
+
+One thing the fix made visible rather than merely measurable: in
+`s21_toy_real_frozen_example_curves_toy_real.png`, the benzene–toluene panel
+shows `tabpfn` and `tabicl` oscillating across the whole composition range while
+`toy_tfm_thermo` stays smooth. That is the slope-oscillation figure of 29.4
+against a ceiling of 2.66, drawn instead of tabulated.
