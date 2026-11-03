@@ -111,12 +111,18 @@ class UNIFACRegressor(TFMRegressor):
         """
         import chemicals
 
-        try:
-            cas1 = chemicals.search_chemical(comp1).CASs
-            cas2 = chemicals.search_chemical(comp2).CASs
-        except Exception as exc:
-            raise UNIFACUnavailable(f"cannot resolve {comp1!r}/{comp2!r} to CAS") from exc
-        return self.set_components(cas1, cas2)
+        def to_cas(name: str) -> str:
+            # Framing B identifies components by SMILES, Framing A by name.
+            # `chemicals` wants the SMILES prefixed; try that first, then the
+            # bare string, so one wrapper serves both framings.
+            for query in (f"SMILES={name}", name):
+                try:
+                    return chemicals.search_chemical(query).CASs
+                except Exception:  # noqa: BLE001 - try the next form
+                    continue
+            raise UNIFACUnavailable(f"cannot resolve {name!r} to a CAS number")
+
+        return self.set_components(to_cas(comp1), to_cas(comp2))
 
     def fit(self, X_ctx: np.ndarray, y_ctx: np.ndarray) -> UNIFACRegressor:
         """Ignores the context entirely -- that is the point of this baseline."""

@@ -66,7 +66,15 @@ def _predict_rows(
     t_index: int = 0,
     x_index: int = 1,
 ) -> list[dict[str, Any]]:
-    """Fit on the context and emit one record per query point."""
+    """Fit on the context and emit one record per query point.
+
+    ``t_index``/``x_index`` default to Framing A's layout but are overridden by
+    the task's own metadata: Framing B puts the conditions *after* 40 descriptor
+    columns, and reading positions 0 and 1 there would log descriptor values as
+    temperature and composition.
+    """
+    t_index = int(inst.meta.get("t_index", t_index))
+    x_index = int(inst.meta.get("x_index", x_index))
     model.set_system(inst.meta.get("comp1", ""), inst.meta.get("comp2", ""))
     model.fit(inst.X_ctx, inst.y_ctx)
     dist = model.predict_dist(inst.X_qry)
@@ -105,6 +113,7 @@ def run_predictions(
     *,
     max_systems: int | None = None,
     verbose: bool = True,
+    unavailable_out: list[dict[str, Any]] | None = None,
 ) -> pd.DataFrame:
     """Run every method on every task, split and seed.
 
@@ -118,11 +127,17 @@ def run_predictions(
             "mean +/- std over seeds" should report.
         max_systems: cap on systems per split, counting both orderings. ``None``
             uses all of them. Any cap is logged, never silent.
+        unavailable_out: if given, every (method, system) cell a method could
+            not serve is appended here. UNIFAC has no groups for an ionic
+            liquid, and that is a finding worth recording rather than a crash
+            or a silent gap.
 
     Returns:
         The raw prediction table.
     """
     records: list[dict[str, Any]] = []
+    # (method, system) cells a method could not serve, recorded rather than lost.
+    unavailable: list[dict[str, Any]] = unavailable_out if unavailable_out is not None else []
     for split_name in split_names:
         df = load_split(split_name)
         if max_systems is not None:
@@ -140,18 +155,40 @@ def run_predictions(
                 for method in methods:
                     t0 = time.time()
                     model = method.factory(seed)
+                    n_unavailable = 0
                     for inst in instances:
-                        records.extend(
-                            _predict_rows(
-                                model, inst, method=method.label, seed=seed, split=split_name
+                        try:
+                            records.extend(
+                                _predict_rows(
+                                    model, inst, method=method.label, seed=seed,
+                                    split=split_name,
+                                )
                             )
-                        )
+                        except Exception as exc:  # noqa: BLE001
+                            # A method that cannot serve a system is absent from
+                            # that row, not fatal to the sweep. UNIFAC has no
+                            # groups for an ionic liquid, which is a finding
+                            # rather than a crash -- and a 12-hour run must not
+                            # die on row 40,000.
+                            n_unavailable += 1
+                            unavailable.append(
+                                {
+                                    "method": method.label, "seed": seed,
+                                    "split": split_name, "task": inst.task,
+                                    "system_id": inst.system_id,
+                                    "reason": f"{type(exc).__name__}: {exc}"[:160],
+                                }
+                            )
                     if verbose:
+                        miss = f" ({n_unavailable} unavailable)" if n_unavailable else ""
                         print(
                             f"  [{split_name}] {task.name:20s} seed {seed} "
                             f"{method.label:18s} {len(instances):4d} systems "
-                            f"{time.time() - t0:6.1f}s"
+                            f"{time.time() - t0:6.1f}s{miss}",
+                            flush=True,
                         )
+    if unavailable and verbose:
+        print(f"\n  {len(unavailable):,} (method, system) cells unavailable", flush=True)
     return pd.DataFrame.from_records(records)
 
 

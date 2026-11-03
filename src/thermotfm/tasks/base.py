@@ -106,6 +106,7 @@ class Task(ABC):
                 "comp2": str(table[schema.COMP2].iloc[0]),
                 "n_context": int(ctx_idx.size),
                 "n_query": int(qry_idx.size),
+                **self.featurizer.condition_indices(),
                 **self.meta(table),
             },
         )

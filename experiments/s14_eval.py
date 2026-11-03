@@ -130,7 +130,11 @@ def main() -> None:
 
     t0 = time.time()
     print("\n-- predictions")
-    predictions = run_predictions(methods, tasks, splits, seeds, max_systems=max_systems)
+    unavailable: list[dict] = []
+    predictions = run_predictions(
+        methods, tasks, splits, seeds, max_systems=max_systems,
+        unavailable_out=unavailable,
+    )
 
     import pandas as pd
 
@@ -183,9 +187,13 @@ def main() -> None:
     write_results(out_dir, predictions, consistency, resolved, curves=curves)
     (out_dir / "prior_difficulty.json").write_text(json.dumps(difficulty, indent=2))
     (out_dir / "cross_prior.json").write_text(json.dumps(cross, indent=2, default=str))
+    # Cells a method could not serve. Written always, even when empty, so its
+    # absence never has to be interpreted.
+    pd.DataFrame(unavailable).to_csv(out_dir / "unavailable.csv", index=False)
 
-    print(f"\nwrote {len(predictions):,} prediction rows and {len(consistency):,} "
-          f"consistency rows to {out_dir.relative_to(REPO_ROOT)} in {time.time() - t0:.0f}s")
+    print(f"\nwrote {len(predictions):,} prediction rows, {len(consistency):,} "
+          f"consistency rows and {len(unavailable):,} unavailable cells to "
+          f"{out_dir.relative_to(REPO_ROOT)} in {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

@@ -278,6 +278,7 @@ class CrossSystemTask(Task):
                 # of -- the report must not read 50 systems as 50 of 50.
                 "n_systems_held_out": int(n_held_out),
                 "n_systems_eligible_for_k": int(n_eligible),
+                **self.featurizer.condition_indices(),
                 "c1_family": str(table["c1_family"].iloc[0]),
                 "c2_family": str(table["c2_family"].iloc[0]),
             },

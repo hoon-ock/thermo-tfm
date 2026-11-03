@@ -45,6 +45,22 @@ class Featurizer(ABC):
         y = df.loc[:, self.target_name].to_numpy(dtype=float)
         return X, y
 
+    def condition_indices(self) -> dict[str, int]:
+        """Positions of ``T_K`` and ``x1`` in the feature matrix.
+
+        The runner records temperature and composition alongside every
+        prediction, and their position is **not** fixed across framings:
+        Framing A puts them first, Framing B puts them last after 40 descriptor
+        columns. Reading position 0 and 1 regardless would silently log
+        descriptor values as temperatures.
+        """
+        names = self.feature_names
+        out = {}
+        for key, column in (("t_index", schema.T_K), ("x_index", schema.X1)):
+            if column in names:
+                out[key] = names.index(column)
+        return out
+
     def transform_features(self, df: pd.DataFrame) -> np.ndarray:
         """Features only -- for dense query grids that carry no target."""
         return df.loc[:, list(self.feature_names)].to_numpy(dtype=float)
