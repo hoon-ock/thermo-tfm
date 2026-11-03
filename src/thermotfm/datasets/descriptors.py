@@ -75,14 +75,24 @@ DESCRIPTOR_NAMES: tuple[str, ...] = tuple(sorted(_descriptor_functions()))
 #: Chemical family -> SMARTS, tried **in order**; first match wins.
 #:
 #: Order encodes specificity, not preference: water before alcohol (it would
-#: match a hydroxyl), acid before ester, ionic liquids before anything else
-#: since they are a charge pattern rather than a functional group. Molecules
-#: matching nothing are labelled ``"other"`` and counted, never silently
-#: folded into a neighbouring family.
+#: match a hydroxyl), acid before ester, nitro before the generic classes.
+#: Molecules matching nothing are labelled ``"other"`` and counted, never
+#: silently folded into a neighbouring family.
+#:
+#: Ionic liquids are **not** in this list. They were, as ``[+1,+2,-1,-2]``, and
+#: that was wrong in a way nothing caught until D3 arrived: a nitro group is a
+#: neutral functional group written with charge-separated nitrogen, so every
+#: nitroalkane, nitroarene and nitrate ester matched it. All 14 molecules
+#: labelled ``ionic_liquid`` in D1 and all 3 in D2 were nitro compounds, and
+#: neither dataset contained a single ionic liquid. An ionic liquid is a
+#: *salt* -- see :func:`is_ionic_liquid`, which tests for that directly.
 FAMILY_SMARTS: tuple[tuple[str, str], ...] = (
-    ("ionic_liquid", "[+1,+2,-1,-2]"),
     ("water", "[OX2H2]"),
     ("carboxylic_acid", "[CX3](=O)[OX2H1]"),
+    # Before amine: the generic amine pattern matches a nitro nitrogen, which
+    # is how nitroalkanes would otherwise be labelled amines. These compounds
+    # are also what the old ionic-liquid pattern was really matching.
+    ("nitro", "[$([NX3](=O)=O),$([NX3+](=O)[O-])][#6,#8]"),
     ("amine", "[NX3;H2,H1,H0;!$(NC=O);!$(N[a])]"),
     ("amide", "[CX3](=[OX1])[NX3]"),
     ("nitrile", "[NX1]#[CX2]"),
@@ -118,10 +128,30 @@ def _canonical(smiles: str):
     return Chem.MolFromSmiles(smiles)
 
 
-def family_of(mol) -> str:
-    """First matching family in :data:`FAMILY_SMARTS`, else ``"other"``."""
+def is_ionic_liquid(mol) -> bool:
+    """True when the molecule is a salt: separate ions of opposite charge.
+
+    The property that actually defines an ionic liquid, and the one the old
+    atom-level charge SMARTS did not test. A nitro group carries a formal ``+``
+    on nitrogen and a ``-`` on oxygen *within one covalent fragment*, so it
+    matched that pattern while being a neutral molecule; splitting into
+    fragments and summing formal charges separates the two cases exactly.
+    """
     from rdkit import Chem
 
+    fragments = Chem.GetMolFrags(mol, asMols=True, sanitizeFrags=False)
+    if len(fragments) < 2:
+        return False
+    charges = [Chem.GetFormalCharge(f) for f in fragments]
+    return any(c > 0 for c in charges) and any(c < 0 for c in charges)
+
+
+def family_of(mol) -> str:
+    """Chemical family: a salt test first, then :data:`FAMILY_SMARTS`, else ``"other"``."""
+    from rdkit import Chem
+
+    if is_ionic_liquid(mol):
+        return "ionic_liquid"
     for name, smarts in FAMILY_SMARTS:
         pattern = Chem.MolFromSmarts(smarts)
         if pattern is not None and mol.HasSubstructMatch(pattern):

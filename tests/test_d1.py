@@ -61,6 +61,46 @@ def test_describe_rejects_unparsable_smiles() -> None:
 
 @rdkit_required
 @pytest.mark.parametrize(
+    "smiles",
+    ["C[N+](=O)[O-]", "C1=CC=C(C=C1)[N+](=O)[O-]", "CCCCCCCCO[N+](=O)[O-]", "CC(C)N(=O)=O"],
+)
+def test_nitro_compounds_are_not_ionic_liquids(smiles: str) -> None:
+    """The bug D3 exposed, pinned.
+
+    The family test used to be the atom-level SMARTS ``[+1,+2,-1,-2]``, and a
+    nitro group is a *neutral* functional group written with charge-separated
+    nitrogen. Every molecule labelled ``ionic_liquid`` in D1 (14) and D2 (3)
+    was a nitro compound; neither dataset held a single ionic liquid.
+    """
+    described = desc.describe(smiles)
+    assert described is not None
+    assert described.family == "nitro"
+
+
+@rdkit_required
+@pytest.mark.parametrize(
+    "smiles", ["CC[n+]1ccn(C)c1.[Cl-]", "CCCCn1cc[n+](C)c1.[B-](F)(F)(F)F"]
+)
+def test_salts_are_ionic_liquids(smiles: str) -> None:
+    assert desc.is_ionic_liquid(desc._canonical(smiles))
+    assert desc.describe(smiles).family == "ionic_liquid"
+
+
+@rdkit_required
+@pytest.mark.parametrize(
+    "smiles", ["CCO", "O", "c1ccccc1", "C[N+](=O)[O-]", "CC(=O)[O-]", "CC[NH3+]"]
+)
+def test_a_single_fragment_is_never_an_ionic_liquid(smiles: str) -> None:
+    """Including charged ions: one fragment cannot be a salt.
+
+    An ionic liquid needs both a cation and an anion. A lone acetate or
+    ammonium ion is not one, and neither is any neutral molecule.
+    """
+    assert not desc.is_ionic_liquid(desc._canonical(smiles))
+
+
+@rdkit_required
+@pytest.mark.parametrize(
     "smiles, family",
     [
         ("O", "water"),          # before alcohol, which its hydroxyl would match
@@ -71,7 +111,6 @@ def test_describe_rejects_unparsable_smiles() -> None:
         ("CC(=O)OC", "ester"),
         ("CC(=O)C", "ketone"),
         ("CCN", "amine"),
-        ("[C+]", "ionic_liquid"),        # a charge pattern, tried first
     ],
 )
 def test_family_assignment_respects_specificity_order(smiles: str, family: str) -> None:
