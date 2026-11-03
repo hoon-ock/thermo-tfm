@@ -161,14 +161,22 @@ def load_params(name: str, split_dir: Path | None = None) -> dict[str, dict]:
 
 
 def load_split(name: str, split_dir: Path | None = None) -> pd.DataFrame:
-    """Load a frozen split by name, validating it against the shared schema."""
+    """Load a frozen split by name, validating it against the shared schema.
+
+    Missing targets are permitted. A frozen split was already validated at
+    build time under whatever strictness its own data warrants -- D1 and D3
+    legitimately carry ``ln_gamma2`` as NaN, since at infinite dilution the
+    second component is pure or non-volatile -- so re-validating here more
+    strictly than the builder did would reject correct data. Build time is
+    where the strictness belongs.
+    """
     path = Path(split_dir or SPLIT_DIR) / f"{name}.parquet"
     if not path.exists():
         raise FileNotFoundError(
             f"{path} not found. Build the frozen splits first:\n"
             f"    python experiments/s14_build_splits.py"
         )
-    return schema.validate_table(pd.read_parquet(path))
+    return schema.validate_table(pd.read_parquet(path), allow_nan_targets=True)
 
 
 def iter_systems(df: pd.DataFrame, *, base_only: bool = False):

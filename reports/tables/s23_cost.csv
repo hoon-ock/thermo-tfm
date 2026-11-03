@@ -1,0 +1,8 @@
+method,seconds_per_system,grid_hours,status
+constant,0.0,0.0,ok
+xgboost,0.37,0.19,ok
+tabdpt,3.26,1.63,ok
+causilo,3.55,1.78,ok
+tabicl,4.66,2.33,ok
+tabpfn,12.03,6.01,ok
+gp,114.21,57.1,ok

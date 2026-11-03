@@ -1,0 +1,46 @@
+# S2.3: do the Framing B cross-system tasks run end-to-end on D1-D3?
+#
+# PIPELINE VALIDATION, NOT A BENCHMARK. Three seeds, 50 query systems per
+# hold-out, one context size. S2.4 is the sweep; this establishes that the
+# cross-system tasks feed every wrapper through the unchanged runner and that
+# the hold-out axes behave the same on all three datasets.
+#
+# The tasks are listed in increasing difficulty: `pair` keeps both components
+# available in other mixtures, `component` removes both from the context
+# entirely, and `family` removes a whole chemistry. The k series asks the RQ5
+# question cross-system -- k=0 is zero-shot prediction for an unseen mixture.
+base: s16_toy_real.yaml
+run_name: s23_cross_system
+
+seeds: [0, 1, 2]
+
+splits:
+  - d1_brouwer
+  - d2_thermoml
+  - d3_ilthermo
+
+max_systems: null
+max_systems_consistency: null
+
+methods:
+  - {type: tabpfn,  name: tabpfn,  device: cpu}
+  - {type: tabicl,  name: tabicl,  device: cpu}
+  - {type: causilo, name: causilo, device: cpu}
+  - {type: tabdpt,  name: tabdpt,  device: cpu}
+  - {type: gp, name: gp}
+  - {type: xgboost, name: xgboost}
+  - {type: constant, name: constant}
+
+tasks:
+  - {type: cross_system, holdout: pair,      k: 0}
+  - {type: cross_system, holdout: pair,      k: 5}
+  - {type: cross_system, holdout: component, k: 0}
+  - {type: cross_system, holdout: family,    k: 0}
+
+# Consistency needs a dense composition grid and both activity coefficients;
+# only D2 has them, and the dense-grid task is within-system. S2.4 runs it
+# there separately rather than pretending it applies to D1 and D3.
+dense_grid: null
+
+cross_prior: null
+prior_difficulty: null

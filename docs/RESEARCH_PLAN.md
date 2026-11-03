@@ -416,7 +416,17 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
       3 in D2 were nitro compounds. Fixed, both datasets regenerated (counts
       unchanged), data cards corrected.
     - Cross-dataset summary: `reports/tables/s22_datasets_comparison.csv`.
-- [ ] **S2.3 Framing B tasks**: cross-system splits (unseen pairs/components/families) on top of the Stage 1 task module
+- [x] **S2.3 Framing B tasks**: `CrossSystemTask` with `pair` / `component` / `family`
+  hold-outs and a cross-system `k`, on the unchanged runner.
+  `docs/log/2026-11-03-s23-cross-system-tasks.md`
+  - **`component` means both components unseen**: query systems have both
+    withheld, the context neither, and the one-sided middle is dropped. The
+    first version leaked 103 molecules on D2.
+  - **k-shot on D1/D3 is measured on their largest systems** — at k=10 only
+    20 of 642 (D1) and 36 of 888 (D3) held-out systems are eligible, against
+    86 of 96 on D2. Recorded per instance, must be stated in any result.
+  - **Cost measured**: four TFMs + cheap baselines ≈ 12 h for the S2.4 grid;
+    the GP alone is ≈ 57 h and needs an explicit decision in S2.4.
 - [ ] **S2.4 Benchmark runs**: all Tier 1 TFMs and baselines × D1–D3 × all splits and metrics
 - [ ] **S2.5 Diagnosis report**: failure modes per architecture; decide the paper direction
   - Large consistency violations → proceed to Stage 3 as planned

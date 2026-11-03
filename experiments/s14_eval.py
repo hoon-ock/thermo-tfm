@@ -134,7 +134,11 @@ def main() -> None:
 
     import pandas as pd
 
-    if args.skip_consistency:
+    if args.skip_consistency or cfg.dense_grid is None:
+        # A null dense_grid means the split has no composition curve to score:
+        # the consistency metrics need both activity coefficients on a dense
+        # grid, which D1 and D3 do not have (they sit at x1 -> 0). Skipping is
+        # correct there; pretending otherwise would report zeros as passes.
         consistency = curves = pd.DataFrame()
     else:
         print("\n-- consistency (dense grid)")

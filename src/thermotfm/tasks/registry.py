@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from thermotfm.tasks.base import Task
+from thermotfm.tasks.cross_system import CrossSystemTask
 from thermotfm.tasks.dense_grid import DenseGridTask
 from thermotfm.tasks.extrapolate_T import TemperatureExtrapolationTask
 from thermotfm.tasks.extrapolate_x import CompositionExtrapolationTask
@@ -18,6 +19,8 @@ BUILDERS = {
     "extrap_x": CompositionExtrapolationTask,
     "extrap_T": TemperatureExtrapolationTask,
     "dense_grid": DenseGridTask,
+    # Framing B (Stage 2): context from other systems, query from a held-out one.
+    "cross_system": CrossSystemTask,
 }
 
 

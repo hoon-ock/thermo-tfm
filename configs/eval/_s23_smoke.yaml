@@ -1,0 +1,21 @@
+# S2.3 end-to-end smoke: does the cross-system task reach predictions.parquet?
+# Five query systems, one seed, D2 only. The real sweep is S2.4.
+base: s16_toy_real.yaml
+run_name: s23_smoke
+seeds: [0]
+splits: [d2_thermoml]
+max_systems: null
+max_systems_consistency: null
+methods:
+  - {type: tabpfn,  name: tabpfn,  device: cpu}
+  - {type: causilo, name: causilo, device: cpu}
+  - {type: xgboost, name: xgboost}
+  - {type: constant, name: constant}
+tasks:
+  - {type: cross_system, holdout: pair,      k: 0, n_query_systems: 5}
+  - {type: cross_system, holdout: pair,      k: 5, n_query_systems: 5}
+  - {type: cross_system, holdout: component, k: 0, n_query_systems: 5}
+  - {type: cross_system, holdout: family,    k: 0, n_query_systems: 5}
+dense_grid: null
+cross_prior: null
+prior_difficulty: null

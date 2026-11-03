@@ -1,13 +1,19 @@
 """Context/query construction.
 
-A :class:`Task` turns one system's table into a context set and a query set.
-Models never see a task -- they see arrays -- so adding a Stage 2 split type
-means adding a ``Task`` subclass and nothing else.
+A :class:`Task` turns a split frame into ``(context, query)`` pairs. Models
+never see a task -- they see arrays -- so adding a split type means adding a
+``Task`` subclass and nothing else.
+
+Two shapes. **Within-system** tasks (Stage 1) draw context and query from one
+system and implement :meth:`Task.split_indices`. **Cross-system** tasks
+(Framing B, Stage 2) draw the context from *other* systems and override
+:meth:`Task.instances`. The runner calls only ``instances``, so it needs no
+knowledge of which kind it has.
 """
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from abc import ABC
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -53,15 +59,26 @@ class Task(ABC):
     def __init__(self, featurizer: Featurizer = DEFAULT_FEATURIZER) -> None:
         self.featurizer = featurizer
 
-    @abstractmethod
     def split_indices(
         self, table: pd.DataFrame, rng: np.random.Generator
     ) -> tuple[np.ndarray, np.ndarray]:
         """Return ``(context_positions, query_positions)`` as positional indices.
 
+        The extension point for **within-system** tasks, where context and query
+        are drawn from the same table. Cross-system tasks (Framing B) take their
+        context from *other* systems entirely, so they override
+        :meth:`instances` instead and never implement this.
+
+        The real contract a task owes the runner is :meth:`instances`; this is
+        the convenience that covers the within-system case.
+
         Raises:
             InsufficientRows: if this system cannot support the task.
         """
+        raise NotImplementedError(
+            f"{type(self).__name__} does not split within a system; "
+            "it should override instances() instead"
+        )
 
     def meta(self, table: pd.DataFrame) -> dict[str, Any]:
         """Extra fields recorded with every prediction from this task."""
