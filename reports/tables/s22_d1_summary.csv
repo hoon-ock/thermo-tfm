@@ -1,0 +1,2 @@
+n_rows,n_systems,n_solutes,n_solvents,n_molecules,T_min_K,T_max_K,ln_gamma_min,ln_gamma_max,ln_gamma_median,points_per_system_median,points_per_system_max,n_systems_single_point,n_systems_supports_kshot,n_systems_supports_extrap_T,n_families,noise_sigma_median
+20870,6416,373,349,596,250.0,555.6,-3.297,16.556,0.806,3,148,2566,53,3227,18,0.0338
