@@ -176,6 +176,52 @@ that the consistency metrics discriminate sharply between methods on real
 data — so S2.4 is worth running, and `eval/consistency.py` does not need
 rebuilding first.
 
+### What this does **not** show
+
+`toy_tfm_thermo` wins every k-shot task, and the obvious reading — "our toy TFM
+is the best TFM here" — is one this run cannot support. Ranking the six
+TFM-class methods by MAE and sorting the tasks by **context size** shows why:
+
+| task | median context rows | best method | `toy_tfm_thermo` |
+|---|---|---|---|
+| `interpolation_50` | 59 | `tabdpt` 0.0236 | 0.0345 — **last of six** |
+| `extrap_T` | 82 | `tabdpt` 0.0860 | 0.0904 ± 0.0089 — a tie |
+| `extrap_x_50` | 63 | `tabdpt` 0.0731 | 0.0830 |
+| `kshot_10` | 10 | `toy_tfm_thermo` | 0.0453 |
+| `kshot_5` | 5 | `toy_tfm_thermo` | 0.0577 (next 0.0890) |
+| `kshot_3` | 3 | `toy_tfm_thermo` | 0.0757 (next 0.1248) |
+
+The split is by **rows available, not by model quality**. Given tens of rows the
+frozen models win; starved of rows the thermodynamic prior carries the toy
+model. The crossover sits somewhere between 10 and ~59 context rows.
+
+`kshot_1` is not evidence at all: all four frozen models return an identical
+0.4220 ± 0.0649, which is *our* degenerate-context fallback rather than anything
+they predicted.
+
+Three structural reasons the comparison is tilted:
+
+1. **Only `toy_tfm_thermo` against `toy_tfm_general` is controlled** — same
+   architecture, compute, seeds and table shapes, differing only in the prior.
+   Against TabPFN every variable moves at once, so that comparison licenses no
+   causal claim about the prior, which is the claim this project makes.
+2. **This is the toy model's home turf.** It was pretrained on Framing A tables
+   with exactly these two columns. The frozen models have never seen a
+   thermodynamic table.
+3. **It is the frozen models' worst case** — two feature columns and 1–10
+   context rows, against models documented for 2–100 columns and benchmarked at
+   tens of thousands of rows.
+
+Point 3 applies to the consistency table above as well: those violations are
+measured where the frozen models are weakest, which makes them **suggestive of
+RQ1 rather than a test of it**. S2.2 and S2.3 are what make the question fair.
+
+What the data does support is narrower and already the project's stated
+position: **the prior buys the few-measurement regime.** That is what RQ5 asks
+and what Section 10's risk table commits to ("focus on the few-measurement
+regime + uncertainty"). It is not a claim about beating production models, and
+the `interpolation_50` row is why — given a real context, all four beat us.
+
 `xgboost` is weak everywhere, for the reason it was included: boosting fits
 piecewise-constant functions and `ln gamma` is smooth in `x1`. Its 0.191
 coverage on composition extrapolation is the clearest single illustration in
