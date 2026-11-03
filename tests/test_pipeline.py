@@ -167,6 +167,45 @@ def test_report_is_regenerable_from_saved_results_alone(tmp_path) -> None:
     assert json.loads((run_dir / "config.json").read_text())["seeds_run"] == [0, 1]
 
 
+def test_report_survives_a_run_with_no_prior_diagnostics(tmp_path) -> None:
+    """A frozen-TFM run has no toy-TFM arms, so both prior diagnostics are null.
+
+    `configs/eval/s21_toy_real_frozen.yaml` sets `cross_prior: null` and
+    `prior_difficulty: null`, which reach disk as JSON `null`. The report loader
+    must turn that into "nothing to report" rather than crash, or -- worse --
+    render an empty section as though the diagnostic had run and found nothing.
+    """
+    import importlib.util
+
+    methods = [Method(*build_method({"type": "constant"}))]
+    tasks = build_tasks([{"type": "interpolation", "context_frac": 0.5}])
+    predictions = run_predictions(
+        methods, tasks, ["synth_id"], [0], max_systems=2, verbose=False
+    )
+
+    from thermotfm.eval.runner import write_results
+
+    run_dir = tmp_path / "results" / "eval" / "null_diag_run"
+    write_results(run_dir, predictions, pd.DataFrame(), {"seeds_run": [0]})
+    # What experiments/s14_eval.py writes when the blocks are null.
+    (run_dir / "cross_prior.json").write_text("null")
+    (run_dir / "prior_difficulty.json").write_text("null")
+
+    spec = importlib.util.spec_from_file_location(
+        "s17_report", REPO_ROOT / "experiments" / "s17_report.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    # Point the script's lookup at the temporary run rather than the repo's.
+    module.EVAL_DIR = run_dir.parent
+    data = module._load("null_diag_run")
+
+    # Both must be falsy, which is what the markdown sections branch on.
+    assert not data["prior_difficulty"]
+    assert not (data.get("cross_prior") or {}).get("summary")
+
+
 @pytest.mark.slow
 def test_pretraining_refuses_an_uncontrolled_comparison(tmp_path) -> None:
     """If the two arms' configs drift, the run must stop rather than mislead."""

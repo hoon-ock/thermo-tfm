@@ -142,25 +142,31 @@ wrong** — the Stage 1 finding, reproduced against production models.
 
 ### The one pattern too large to leave unmentioned
 
-Thermodynamic consistency, averaged over systems and seeds, lower better:
+Thermodynamic consistency — **median over systems within a seed, then mean over
+seeds**, which is the summary every Stage 1 table uses. Lower is better.
 
-| method | roughness | slope oscillation | Gibbs–Duhem (norm) | pure-limit |
+| method | roughness (norm) | slope oscillation | Gibbs–Duhem (norm) | pure-limit |
 |---|---|---|---|---|
-| `unifac` | 4.1 | 1.01 | 0.000 | 0.000 |
-| `nrtl_fit` | 4.8 | 1.00 | 0.143 | 0.000 |
-| **`toy_tfm_thermo`** | **6.9** | **2.23** | **0.264** | **0.066** |
-| `toy_tfm_general` | 32.0 | 4.90 | 0.809 | 0.097 |
-| `tabdpt` | 18.6 | 3.74 | 0.611 | 0.119 |
-| `causilo` | 54.1 | 6.55 | 0.867 | 0.123 |
-| `tabicl` | 58.4 | 5.38 | 1.204 | 0.118 |
-| `tabpfn` | 148.4 | **27.6** | 1.909 | 0.094 |
-| `xgboost` | 93.2 | 4.16 | 2.408 | 0.237 |
+| `unifac` | 2.2 | 1.00 | 0.000 | 0.000 |
+| `nrtl_fit` | 3.0 | 1.00 | 0.113 | 0.000 |
+| `gp` | 8.5 | 1.99 | 0.398 | 0.046 |
+| **`toy_tfm_thermo`** | **8.9** | **2.25** | **0.199** | **0.039** |
+| `tabdpt` | 51.8 | 3.69 | 0.490 | 0.067 |
+| `toy_tfm_general` | 53.1 | 4.73 | 0.540 | 0.041 |
+| `xgboost` | 439.3 | 4.07 | 2.552 | 0.100 |
+| `tabicl` | 136.3 | 5.29 | 1.139 | 0.071 |
+| `causilo` | 74.9 | 5.94 | 0.837 | 0.058 |
+| `tabpfn` | 292.1 | **29.4** | 0.834 | 0.047 |
 
 Slope oscillation has an analytic ceiling of 2.66 over ~8,900 generated systems
-(`eval/consistency.py`); `tabpfn` sits at **27.6**, an order of magnitude past
+(`eval/consistency.py`); `tabpfn` sits at **29.4**, an order of magnitude past
 anything a real excess-Gibbs-energy curve does. The toy TFM with the
 thermodynamic prior — 368k parameters — beats all four production models on
 **every** consistency column.
+
+Note `gp` is marginally *smoother* than the thermo arm (8.5 against 8.9) while
+being far worse on Gibbs–Duhem (0.398 against 0.199). Smoothness alone is not
+consistency, which is why the columns are reported separately.
 
 This is what RQ1 predicts, and the architectures do fail differently, which is
 the other half of RQ1. **It is not yet the diagnosis.** Framing A gives these
@@ -198,3 +204,48 @@ the table of what "no physics" costs.
   taken: it reaches into package internals, is version-fragile, and would make
   two of the four structurally different from the others. Worth revisiting only
   if the quantile grid is shown to cost accuracy.
+
+## Where these numbers come from
+
+Regenerated from the saved predictions alone, never from a model:
+
+```
+python experiments/s17_report.py --run s21_toy_real_frozen
+```
+
+| table above | file |
+|---|---|
+| accuracy | `reports/tables/s21_toy_real_frozen_accuracy.csv` |
+| coverage, NLL | `reports/tables/s21_toy_real_frozen_calibration.csv` |
+| consistency | `reports/tables/s21_toy_real_frozen_consistency.csv` |
+| k-shot curve | `reports/tables/s21_toy_real_frozen_kshot.csv` |
+| component-ordering gap | `reports/tables/s21_toy_real_frozen_ordering_gap.csv` |
+| readable summary | `reports/tables/s21_toy_real_frozen.md` |
+
+Figures: `reports/figures/s21_toy_real_frozen_{kshot_curves,coverage,accuracy_heatmap,example_curves_toy_real}.png`.
+The raw predictions stay in `results/eval/s21_toy_real_frozen/` (18 MB), which
+is gitignored like every other run; re-running the report reproduces the tables
+and figures byte for byte.
+
+### Correction to the consistency table
+
+**The consistency numbers first written in this log were the wrong statistic.**
+They were a flat mean over every (system, seed) row of the raw `roughness`
+column, computed in a throwaway snippet. Every Stage 1 table instead reports the
+**median over systems within a seed, then mean over seeds**, on the
+size-normalised `roughness_norm`. The table above has been replaced with the
+generated values.
+
+The ordering and the conclusion are unchanged, but several figures moved enough
+to matter: `tabpfn`'s Gibbs–Duhem residual 1.909 → 0.834, `gp`'s 0.853 → 0.398,
+`toy_tfm_thermo`'s pure-limit 0.066 → 0.039, and every roughness value, since
+the raw and normalised columns are different quantities. Accuracy and
+calibration were unaffected — coverage is an average of an average, so pooling
+and per-seed averaging agree there.
+
+This is the second time in this project that a hand-computed aggregate
+disagreed with the pipeline's own summary (the first was `pooled` in S1.7c), and
+the cause is the same both times: a statistic invented at the terminal instead
+of taken from `reports/`. The rule in plan Section 9 — tables regenerated from
+saved results only — exists for this, and skipping it is what let the error into
+a committed log.
