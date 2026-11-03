@@ -396,7 +396,17 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
     - **D1 cannot test thermodynamic consistency** — no composition axis, so
       pure-component limits, Gibbs–Duhem and slope oscillation are undefined
       rather than passed. The RQ1 consistency diagnosis rides on D2.
-  - [ ] **S2.2b D2** (ThermoML, ~1,495 binary VLE systems), **S2.2c D3** (ILThermo)
+  - [x] **S2.2b D2**: 956 systems / 26,093 rows (52,186 with both orderings) / 302
+    molecules / 94.9–542.9 K, swept from all 11,923 archive files.
+    `docs/log/2026-11-03-s22b-d2.md`, `docs/data_cards/d2.md`
+    - **This is where RQ1 can be asked**: all 956 systems support Gibbs–Duhem,
+      909 composition extrapolation, 537 within-system k-shot.
+    - **The S1.5 negative-deviation gap closes**: 120 negative-deviation systems,
+      most negative mean `GE/RT` −1.23 against −0.022 in Stage 1. The Section 6
+      "negative deviation" family row now has data behind it.
+    - **`toy_real` is a subset of D2**, so a D2 result is not an independent
+      replication of a Stage 1 toy-real number.
+  - [ ] **S2.2c D3** (ILThermo) — the chemical-family stress test; can follow S2.3
 - [ ] **S2.3 Framing B tasks**: cross-system splits (unseen pairs/components/families) on top of the Stage 1 task module
 - [ ] **S2.4 Benchmark runs**: all Tier 1 TFMs and baselines × D1–D3 × all splits and metrics
 - [ ] **S2.5 Diagnosis report**: failure modes per architecture; decide the paper direction
