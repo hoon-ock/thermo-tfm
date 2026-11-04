@@ -38,6 +38,16 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 #: The benchmark runs one dataset at a time, so a laptop sleeping mid-sweep
 #: costs one dataset rather than all three. The report merges them back.
 DEFAULT_RUNS = ("s24_d1", "s24_d2", "s24_d3")
+
+#: UNIFAC is taken from its own run, not from the per-dataset sweeps.
+#:
+#: The D1 and D2 sweeps ran before UNIFAC was taught where ``T_K`` and ``x1``
+#: sit in a Framing B feature matrix, so their UNIFAC rows evaluate an
+#: activity-coefficient model at a descriptor value and are discarded rather
+#: than averaged in. ``s24_unifac`` re-runs it across all three datasets, which
+#: costs seconds because UNIFAC ignores its context.
+UNIFAC_RUN = "s24_unifac"
+REPLACED_METHODS = ("unifac",)
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s24"
 
@@ -186,8 +196,17 @@ def main() -> None:
         if not path.exists():
             missing.append(run)
             continue
-        frames.append(pd.read_parquet(path))
+        frame = pd.read_parquet(path)
+        frame = frame[~frame.method.isin(REPLACED_METHODS)]
+        frames.append(frame)
         avails.append(availability(run_dir))
+
+    unifac_dir = EVAL_DIR / UNIFAC_RUN
+    if (unifac_dir / "predictions.parquet").exists():
+        frames.append(pd.read_parquet(unifac_dir / "predictions.parquet"))
+        avails.append(availability(unifac_dir))
+    else:
+        print(f"  [absent] {UNIFAC_RUN} -- UNIFAC excluded from this report")
     if missing:
         # Named, not silently skipped: a merged table missing a dataset must
         # not look like a complete one.
