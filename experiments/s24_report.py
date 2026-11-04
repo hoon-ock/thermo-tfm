@@ -1,6 +1,7 @@
 """S2.4 report: the Stage 2 benchmark, from saved predictions only.
 
-    python experiments/s24_report.py [--run s24_benchmark]
+    python experiments/s24_report.py                      # merges s24_d1/d2/d3
+    python experiments/s24_report.py --runs s24_d2        # one dataset
 
 The generic accuracy and calibration tables come from
 :mod:`thermotfm.reports.tables` unchanged -- they already key on
@@ -33,6 +34,10 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
+
+#: The benchmark runs one dataset at a time, so a laptop sleeping mid-sweep
+#: costs one dataset rather than all three. The report merges them back.
+DEFAULT_RUNS = ("s24_d1", "s24_d2", "s24_d3")
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s24"
 
@@ -171,22 +176,35 @@ def to_markdown(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", default="s24_benchmark")
+    parser.add_argument("--runs", nargs="*", default=list(DEFAULT_RUNS))
     args = parser.parse_args()
 
-    run_dir = EVAL_DIR / args.run
-    path = run_dir / "predictions.parquet"
-    if not path.exists():
+    frames, avails, missing = [], [], []
+    for run in args.runs:
+        run_dir = EVAL_DIR / run
+        path = run_dir / "predictions.parquet"
+        if not path.exists():
+            missing.append(run)
+            continue
+        frames.append(pd.read_parquet(path))
+        avails.append(availability(run_dir))
+    if missing:
+        # Named, not silently skipped: a merged table missing a dataset must
+        # not look like a complete one.
+        print(f"  [absent] {', '.join(missing)} -- not yet run")
+    if not frames:
         raise SystemExit(
-            f"{path} not found. Run:\n"
-            f"    python experiments/s14_eval.py --config configs/eval/{args.run}.yaml"
+            "no predictions found. Run:\n"
+            "    python experiments/s14_eval.py --config configs/eval/s24_d1.yaml"
         )
-    predictions = pd.read_parquet(path)
+    predictions = pd.concat(frames, ignore_index=True)
 
     seeded = per_seed(predictions)
     diff = holdout_difficulty(seeded)
     keff = k_effect(seeded)
-    avail = availability(run_dir)
+    avail = (
+        pd.concat(avails, ignore_index=True) if avails else pd.DataFrame()
+    )
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     tables.accuracy_table(predictions).to_csv(TABLE_DIR / f"{PREFIX}_accuracy.csv", index=False)
