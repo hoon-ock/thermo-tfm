@@ -25,6 +25,10 @@ FIGURE_DIR = REPO_ROOT / "reports" / "figures"
 #: inside the lightness band, clear the chroma floor, and the worst adjacent
 #: pair is ΔE 6.9 under deuteranopia with a normal-vision floor of 20.8.
 #:
+#: **Validate the subset, not just the whole set.** Which pairs are adjacent
+#: depends on which methods a figure contains, and a palette that passes for ten
+#: can fail for six -- see the `unifac` note below for the case that caught it.
+#:
 #: The previous six-entry map had two defects this replaces. Every method
 #: outside it -- which after S2.1 meant *six* of eleven, including all four
 #: frozen TFMs -- fell back to a single grey and was indistinguishable. And its
@@ -41,9 +45,15 @@ METHOD_COLORS = {
     "tabicl": "#e34948",
     "causilo": "#e87ba4",
     "tabdpt": "#eda100",
-    # Parametric physics baselines: one hue family, split by lightness.
+    # Parametric physics baselines. They were one green hue family split by
+    # lightness, which read nicely and failed: in a figure where `nrtl_fit` is
+    # absent -- S2.4, where it is a category error -- `unifac` becomes adjacent
+    # to `tabpfn`'s aqua, and the pair separates by only dE 5.4 to *normal*
+    # vision. That is a hard failure no secondary encoding excuses, so `unifac`
+    # moved to a hue that collides with nothing. The two are still marked as a
+    # family by their line styles, which is the channel that survives a subset.
     "nrtl_fit": "#008300",
-    "unifac": "#4aa84a",
+    "unifac": "#a0522d",
     # Generic machine-learning baselines: likewise.
     "gp": "#4a3aa7",
     "xgboost": "#9085e9",

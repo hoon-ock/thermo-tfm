@@ -27,11 +27,16 @@ from __future__ import annotations
 
 import argparse
 
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
+from thermotfm.reports.figures import FIGURE_DIR, _color, _style
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 
@@ -64,6 +69,15 @@ HOLDOUT_ORDER = ("pair", "component", "family")
 OVERCONFIDENT_LOG_PROB = -1e6
 
 DATASET_LABEL = {"d1_brouwer": "D1", "d2_thermoml": "D2", "d3_ilthermo": "D3"}
+
+#: Dataset is encoded by **marker shape**, method by colour.
+#:
+#: Colour already means "which method" in every figure in this project, so
+#: spending it on the dataset too would make one channel carry two meanings.
+#: Shape is the free channel.
+DATASET_MARKER = {"D1": "o", "D2": "s", "D3": "^"}
+
+INK = "#52514e"
 
 
 def _holdout(task: str) -> str:
@@ -138,6 +152,137 @@ def availability(run_dir) -> pd.DataFrame:
         .agg(n_cells=("system_id", "size"), example_reason=("reason", "first"))
         .reset_index()
     )
+
+
+def figures(seeded: pd.DataFrame, diff: pd.DataFrame, keff: pd.DataFrame) -> None:
+    """Three figures, one per question the benchmark answers.
+
+    Forms are chosen by the job, not by habit. Hold-out difficulty is an
+    *ordered* progression, so it gets connected lines over an ordered
+    categorical axis. What k buys is a ratio against 1, so it gets a dot plot
+    with that reference drawn. Calibration is deviation from a target, so it
+    gets a dot plot with the target and the gate band -- the same form S1.4 and
+    S1.6 used, because the question has not changed.
+    """
+    datasets = [d for d in ("D1", "D2", "D3") if d in set(diff.dataset)]
+    methods = sorted(diff.method.unique())
+
+    # -- 1. hold-out difficulty ------------------------------------------- #
+    present = [h for h in HOLDOUT_ORDER if h in diff.columns]
+    fig, axes = plt.subplots(1, len(datasets), figsize=(4.6 * len(datasets), 4.0),
+                             squeeze=False, sharey=True)
+    for ax, dataset in zip(axes[0], datasets, strict=True):
+        sub = diff[diff.dataset == dataset]
+        for method in methods:
+            row = sub[sub.method == method]
+            if row.empty:
+                continue
+            values = row[present].to_numpy()[0].astype(float)
+            if not np.isfinite(values).all():
+                continue
+            ls, marker = _style(method)
+            ax.plot(range(len(present)), values, color=_color(method), label=method,
+                    ls=ls, marker=marker, lw=1.8, ms=6)
+        ax.set_xticks(range(len(present)))
+        ax.set_xticklabels(present)
+        ax.set_yscale("log")
+        ax.set_xlabel("held out")
+        ax.set_title(dataset, fontsize=10)
+        ax.grid(axis="y", alpha=0.25, lw=0.6)
+        ax.set_axisbelow(True)
+    axes[0][0].set_ylabel(r"MAE of $\ln\gamma$  (k = 0)")
+    # Figure-level and collected across panels. Drawing it from the last axis
+    # dropped `unifac`, which has no D3 line because UNIFAC serves none of D3 --
+    # and that absence is a result, so the legend has to name it rather than
+    # quietly omit it.
+    handles: dict[str, object] = {}
+    for ax in axes[0]:
+        for handle, label in zip(*ax.get_legend_handles_labels(), strict=True):
+            handles.setdefault(label, handle)
+    fig.legend(
+        [handles[k] for k in sorted(handles)], sorted(handles),
+        frameon=False, fontsize=8, loc="center left", bbox_to_anchor=(0.995, 0.5),
+    )
+    fig.suptitle("S2.4  Harder hold-outs cost more — except on D2's component axis",
+                 fontsize=11)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    fig.savefig(FIGURE_DIR / f"{PREFIX}_holdout_difficulty.png", dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+    # -- 2. what k buys ---------------------------------------------------- #
+    if "k5_over_k0" in keff.columns:
+        fig, ax = plt.subplots(figsize=(8.2, 4.2))
+        ax.axvline(1.0, color="k", lw=1.2, zorder=2)
+        offsets = np.linspace(-0.24, 0.24, num=len(datasets))
+        for off, dataset in zip(offsets, datasets, strict=True):
+            sub = keff[keff.dataset == dataset].set_index("method")
+            for i, method in enumerate(methods):
+                if method not in sub.index:
+                    continue
+                value = float(sub.loc[method, "k5_over_k0"])
+                if not np.isfinite(value):
+                    continue
+                ax.scatter(value, i + off, s=62, zorder=3,
+                           color=_color(method), marker=DATASET_MARKER[dataset],
+                           edgecolors="white", linewidths=0.8)
+        ax.set_yticks(range(len(methods)))
+        ax.set_yticklabels(methods)
+        ax.invert_yaxis()
+        ax.set_xlabel("MAE at k = 5  /  MAE at k = 0      (left of the line = the 5 points helped)")
+        ax.grid(axis="x", alpha=0.25, lw=0.6)
+        ax.set_axisbelow(True)
+        shape_legend = [
+            plt.Line2D([], [], marker=DATASET_MARKER[d], color=INK, ls="none", ms=7,
+                       markerfacecolor="none", label=d)
+            for d in datasets
+        ]
+        ax.legend(handles=shape_legend, frameon=False, fontsize=8, title="dataset",
+                  title_fontsize=8, loc="center left", bbox_to_anchor=(1.02, 0.5))
+        fig.suptitle("S2.4  What five measurements on the target mixture buy", fontsize=11)
+        fig.tight_layout(rect=(0, 0, 1, 0.94))
+        fig.savefig(FIGURE_DIR / f"{PREFIX}_k_effect.png", dpi=150, bbox_inches="tight")
+        plt.close(fig)
+
+    # -- 3. calibration ----------------------------------------------------- #
+    cov = seeded.copy()
+    cov["dataset"] = cov.split.map(DATASET_LABEL).fillna(cov.split)
+    grid = cov.pivot_table(index="method", columns="dataset", values="coverage_90")
+    fig, ax = plt.subplots(figsize=(8.2, 4.2))
+    ax.axvspan(0.80, 0.95, color="0.90", zorder=0, label="_band")
+    ax.axvline(0.90, color="k", ls="--", lw=1.1, zorder=1)
+    for off, dataset in zip(np.linspace(-0.24, 0.24, num=len(datasets)), datasets, strict=True):
+        if dataset not in grid.columns:
+            continue
+        for i, method in enumerate(methods):
+            value = grid[dataset].get(method, np.nan)
+            if not np.isfinite(value):
+                continue
+            ax.scatter(value, i + off, s=62, zorder=3, color=_color(method),
+                       marker=DATASET_MARKER[dataset], edgecolors="white", linewidths=0.8)
+    ax.set_yticks(range(len(methods)))
+    ax.set_yticklabels(methods)
+    ax.invert_yaxis()
+    ax.set_xlim(0.68, 0.97)
+    ax.set_xlabel("observed coverage of the nominal 90% interval")
+    # Above the axes, not inside them: the previous version put this label on the
+    # band edge and the legend on top of unifac's D1 point.
+    ax.annotate("target 0.90", xy=(0.90, 1.0), xycoords=("data", "axes fraction"),
+                xytext=(0, 4), textcoords="offset points", ha="center",
+                fontsize=8, color=INK)
+    ax.grid(axis="x", alpha=0.25, lw=0.6)
+    ax.set_axisbelow(True)
+    shape_legend = [
+        plt.Line2D([], [], marker=DATASET_MARKER[d], color=INK, ls="none", ms=7,
+                   markerfacecolor="none", label=d)
+        for d in datasets
+    ]
+    ax.legend(handles=shape_legend, frameon=False, fontsize=8, title="dataset",
+              title_fontsize=8, loc="center left", bbox_to_anchor=(1.02, 0.5))
+    fig.suptitle("S2.4  Frozen TFMs are roughly calibrated out of the box "
+                 "(shaded = gate G4's 0.80-0.95 band)", fontsize=11)
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.savefig(FIGURE_DIR / f"{PREFIX}_calibration.png", dpi=150, bbox_inches="tight")
+    plt.close(fig)
 
 
 def to_markdown(
@@ -272,6 +417,7 @@ def main() -> None:
     keff.to_csv(TABLE_DIR / f"{PREFIX}_k_effect.csv", index=False)
     avail.to_csv(TABLE_DIR / f"{PREFIX}_unavailable.csv", index=False)
     (TABLE_DIR / f"{PREFIX}.md").write_text(to_markdown(seeded, diff, keff, avail))
+    figures(seeded, diff, keff)
 
     print(diff.to_string(index=False))
     print()
