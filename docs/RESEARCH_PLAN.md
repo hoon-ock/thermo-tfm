@@ -427,7 +427,21 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
     86 of 96 on D2. Recorded per instance, must be stated in any result.
   - **Cost measured**: four TFMs + cheap baselines ≈ 12 h for the S2.4 grid;
     the GP alone is ≈ 57 h and needs an explicit decision in S2.4.
-- [ ] **S2.4 Benchmark runs**: all Tier 1 TFMs and baselines × D1–D3 × all splits and metrics
+- [x] **S2.4 Benchmark runs** *(accuracy and calibration; consistency outstanding)*:
+  122,931 predictions, 7 methods × 4 hold-outs × 3 seeds × D1–D3, 9 h 53 min.
+  `docs/log/2026-11-04-s24-benchmark.md`, `reports/tables/s24*.csv`
+  - **GP excluded by decision** (57 h against 12 h for everything else);
+    `nrtl_fit` excluded as a category error in a cross-system context.
+  - **UNIFAC serves 0 of 542 D3 systems** — so "TFMs beat UNIFAC on unseen
+    chemistry" is not a comparison that exists there. On D1 it serves 22%.
+  - **Frozen TFMs are roughly calibrated out of the box** (0.85–0.90 against a
+    0.90 target on all three datasets), but `tabdpt` and `tabpfn` rule the
+    truth out on 22 and 21 D1 family-holdout rows.
+  - **Five target measurements halve to quarter every TFM's error**; XGBoost
+    barely moves, which is the in-context learning contrast.
+  - [ ] **Consistency not yet run**: needs both activity coefficients on a dense
+    composition grid, so D2 only, within-system. **Required before S2.5** — it
+    is the half of RQ1 the reframed Stage 1 claim rests on.
 - [ ] **S2.5 Diagnosis report**: failure modes per architecture; decide the paper direction
   - Large consistency violations → proceed to Stage 3 as planned
   - Frozen TFMs already pass most checks → consider an evaluation/benchmark paper

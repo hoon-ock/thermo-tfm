@@ -1,2 +1,7 @@
 method,split,n_cells,example_reason
 unifac,d1_brouwer,469,UNIFACUnavailable: cannot resolve 'O=Cc1sccc1' to a CAS number
+unifac,d2_thermoml,64,UNIFACUnavailable: no MODIFIED_UNIFAC group assignment for CAS 7791-25-5
+unifac,d3_ilthermo,557,UNIFACUnavailable: cannot resolve 'COCCOS(=O)(=O)[O-].Cn1cc[n+](C)c1' to a CAS number
+unifac,d1_brouwer,469,UNIFACUnavailable: cannot resolve 'O=Cc1sccc1' to a CAS number
+unifac,d2_thermoml,64,UNIFACUnavailable: no MODIFIED_UNIFAC group assignment for CAS 7791-25-5
+unifac,d3_ilthermo,557,UNIFACUnavailable: cannot resolve 'COCCOS(=O)(=O)[O-].Cn1cc[n+](C)c1' to a CAS number

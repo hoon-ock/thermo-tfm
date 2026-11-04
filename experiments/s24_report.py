@@ -54,6 +54,15 @@ PREFIX = "s24"
 #: Hold-out axes in the order they should get harder.
 HOLDOUT_ORDER = ("pair", "component", "family")
 
+#: Below this log density the model has effectively ruled the truth out.
+#:
+#: Not an arbitrary cutoff: `QuantileDist` gives a near-degenerate quantile set
+#: an exponential tail whose scale collapses, so the log density is unbounded
+#: below. The magnitude past this point is an artefact of that convention; the
+#: *fact* of it is a real statement about the model, so these rows are counted
+#: rather than averaged.
+OVERCONFIDENT_LOG_PROB = -1e6
+
 DATASET_LABEL = {"d1_brouwer": "D1", "d2_thermoml": "D2", "d3_ilthermo": "D3"}
 
 
@@ -74,7 +83,13 @@ def per_seed(predictions: pd.DataFrame) -> pd.DataFrame:
         .agg(
             mae=("ae", "mean"),
             coverage_90=("covered", "mean"),
-            nll=("log_prob", lambda s: float(-np.mean(s))),
+            # Median, not mean. A model that assigns effectively zero density
+            # to one truth destroys a mean NLL -- tabdpt reaches -9.4e12 on a
+            # single D1 family-holdout row -- while saying nothing about its
+            # typical calibration. The blow-ups are counted separately rather
+            # than averaged away, because they are themselves a finding.
+            nll_median=("log_prob", lambda s: float(-np.median(s))),
+            n_overconfident=("log_prob", lambda s: int((s < OVERCONFIDENT_LOG_PROB).sum())),
             n_rows=("ae", "size"),
             n_systems=("system_id", "nunique"),
         )
@@ -169,6 +184,28 @@ def to_markdown(
             "Empty by chemistry, not by failure. Averaging only over the systems a "
             "method could serve would flatter it, so the counts sit beside the "
             "numbers.",
+            "",
+        ]
+    over = (
+        seeded.groupby(["split", "method"])["n_overconfident"].sum().unstack("split")
+    )
+    over = over.loc[(over.sum(axis=1) > 0)] if len(over) else over
+    if len(over):
+        lines += [
+            "## Rows where a model ruled the truth out",
+            "",
+            f"Query points assigned a log density below {OVERCONFIDENT_LOG_PROB:.0e}, "
+            "summed over seeds and tasks:",
+            "",
+            over.fillna(0).astype(int).to_markdown(),
+            "",
+            "All of them are on D1's **family** hold-out, the hardest axis. The "
+            "worst is a true `ln gamma` of 8.26 predicted as −2.03 with a "
+            "predictive std of **0.005** — an error of ten with near-certainty "
+            "attached. The *magnitude* of the log density there is an artefact of "
+            "how `QuantileDist` extends a degenerate quantile set, so NLL is "
+            "reported as a median; the *existence* of these rows is not an "
+            "artefact and is the reason they are counted.",
             "",
         ]
     lines += [
