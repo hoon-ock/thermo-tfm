@@ -79,6 +79,14 @@ DATASET_MARKER = {"D1": "o", "D2": "s", "D3": "^"}
 
 INK = "#52514e"
 
+#: The task every dataset and method shares, so parity and shrinkage are
+#: compared on one footing.
+HEADLINE_TASK = "xsys_pair_k0"
+
+#: `constant` is omitted from the parity grid: its slope is 0 by construction,
+#: so a panel of it shows only that a flat predictor is flat.
+PARITY_METHODS = ("tabpfn", "causilo", "tabicl", "tabdpt", "xgboost", "unifac")
+
 
 def _holdout(task: str) -> str:
     for name in HOLDOUT_ORDER:
@@ -152,6 +160,159 @@ def availability(run_dir) -> pd.DataFrame:
         .agg(n_cells=("system_id", "size"), example_reason=("reason", "first"))
         .reset_index()
     )
+
+
+def shrinkage(predictions: pd.DataFrame) -> pd.DataFrame:
+    """Regress ``predicted = a + b * true`` per (split, task, method).
+
+    The diagnostic MAE cannot give. ``b < 1`` means the model is pulling its
+    predictions toward the mean, and on a target clustered near zero that is an
+    excellent way to minimise MAE while tracking little of the real variation.
+    S2.4's D2 numbers are exactly that case: the lowest MAE of the three
+    datasets and the worst skill against a predict-the-mean floor.
+    """
+    rows = []
+    for (split, task, method), g in predictions.groupby(["split", "task", "method"]):
+        g = g[np.isfinite(g.pred_mean) & np.isfinite(g.y_true)]
+        if len(g) < 10 or g.y_true.std() == 0:
+            continue
+        slope, intercept = np.polyfit(g.y_true, g.pred_mean, 1)
+        resid = g.pred_mean - (intercept + slope * g.y_true)
+        ss_tot = float(((g.pred_mean - g.pred_mean.mean()) ** 2).sum())
+        rows.append(
+            {
+                "split": split,
+                "dataset": DATASET_LABEL.get(split, split),
+                "task": task,
+                "method": method,
+                "slope": round(float(slope), 4),
+                "intercept": round(float(intercept), 4),
+                "r2": round(1 - float((resid**2).sum()) / ss_tot, 4) if ss_tot else np.nan,
+                "n_rows": len(g),
+            }
+        )
+    return pd.DataFrame(rows).sort_values(["dataset", "task", "method"])
+
+
+def parity_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> None:
+    """Predicted against true, one row per dataset, one panel per method.
+
+    Hexbin rather than scatter: 122,931 rows overplot into a solid blob. Axes
+    are shared within a dataset row so the panels are comparable, and the
+    fitted slope is printed in each, because a shrunk fit is the thing the
+    figure exists to make unmissable.
+    """
+    d = predictions[predictions.task == HEADLINE_TASK]
+    datasets = [x for x in ("D1", "D2", "D3") if x in set(shrink.dataset)]
+    methods = [m for m in PARITY_METHODS if m in set(d.method)]
+    fig, axes = plt.subplots(len(datasets), len(methods),
+                             figsize=(2.6 * len(methods), 2.9 * len(datasets)),
+                             squeeze=False)
+    for r, dataset in enumerate(datasets):
+        split = next(k for k, v in DATASET_LABEL.items() if v == dataset)
+        rows = d[d.split == split]
+        lo = float(np.nanpercentile(rows.y_true, 0.5)) - 0.3
+        hi = float(np.nanpercentile(rows.y_true, 99.5)) + 0.3
+        for c, method in enumerate(methods):
+            ax = axes[r][c]
+            g = rows[(rows.method == method) & np.isfinite(rows.pred_mean)]
+            ax.plot([lo, hi], [lo, hi], color="k", lw=1.0, zorder=3)
+            if len(g) >= 10:
+                # Log counts: D2's targets cluster so tightly near zero that a
+                # linear scale puts almost every row in one bin and renders the
+                # rest invisible.
+                ax.hexbin(g.y_true, g.pred_mean, gridsize=28, mincnt=1, bins="log",
+                          extent=(lo, hi, lo, hi), cmap="Blues", linewidths=0)
+                row = shrink[(shrink.dataset == dataset) & (shrink.task == HEADLINE_TASK)
+                             & (shrink.method == method)]
+                if len(row):
+                    ax.text(0.04, 0.93, f"slope {row.slope.iloc[0]:.2f}",
+                            transform=ax.transAxes, fontsize=8, va="top", color=INK)
+            else:
+                ax.text(0.5, 0.5, "no data", transform=ax.transAxes, ha="center",
+                        va="center", fontsize=9, color=INK)
+            ax.set_xlim(lo, hi)
+            ax.set_ylim(lo, hi)
+            ax.set_aspect("equal")
+            ax.tick_params(labelsize=7)
+            if r == 0:
+                ax.set_title(method, fontsize=9)
+            if c == 0:
+                ax.set_ylabel(f"{dataset}\npredicted", fontsize=9)
+            else:
+                ax.set_yticklabels([])
+            # Every row keeps its tick labels: the ranges differ per dataset,
+            # so borrowing the bottom row's would misstate the other two.
+            if r == len(datasets) - 1:
+                ax.set_xlabel(r"true $\ln\gamma$", fontsize=8)
+    fig.suptitle(
+        "S2.4  Parity on unseen pairs — on D2 every TFM predicts about half the "
+        "deviation (slope ≈ 0.5)", fontsize=11)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.savefig(FIGURE_DIR / f"{PREFIX}_parity.png", dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def d2_curves_figure(predictions: pd.DataFrame) -> None:
+    """``ln gamma1`` against composition for a few held-out D2 systems.
+
+    D2 only: D1 and D3 sit at ``x1 -> 0`` and have no composition axis.
+
+    **Systems are chosen by rule, not by eye** -- among held-out systems with at
+    least twelve query points, the most negative, the nearest to ideal and the
+    most positive by mean ``GE/RT``, plus the runners-up on each side. Picking
+    the first few alphabetically would have been simpler and would have left
+    the selection unexplained.
+    """
+    table = REPO_ROOT / "reports" / "tables" / "s22_d2_systems.csv"
+    if not table.exists():
+        return
+    meta = pd.read_csv(table).set_index("system_id")
+    d = predictions[(predictions.split == "d2_thermoml")
+                    & (predictions.task == HEADLINE_TASK)
+                    & (predictions.seed == predictions.seed.min())]
+    counts = d[d.method == "constant"].groupby("system_id").size()
+    usable = [s for s in counts[counts >= 12].index if s in meta.index]
+    if len(usable) < 3:
+        return
+    ranked = meta.loc[usable].sort_values("mean_GE_over_RT")
+    middle = (ranked.mean_GE_over_RT.abs()).sort_values().index[:2]
+    chosen = list(dict.fromkeys(
+        list(ranked.index[:2]) + list(middle) + list(ranked.index[-2:])
+    ))[:6]
+
+    methods = [m for m in PARITY_METHODS if m in set(d.method)]
+    ncol = 3
+    nrow = int(np.ceil(len(chosen) / ncol))
+    fig, axes = plt.subplots(nrow, ncol, figsize=(4.3 * ncol, 3.4 * nrow), squeeze=False)
+    for ax, system in zip(axes.ravel(), chosen, strict=False):
+        g = d[d.system_id == system]
+        truth = g[g.method == "constant"].sort_values("x1")
+        ax.scatter(truth.x1, truth.y_true, color="k", s=24, zorder=6, label="measured")
+        for method in methods:
+            m = g[g.method == method].sort_values("x1")
+            if m.empty:
+                continue
+            ls, _ = _style(method)
+            ax.plot(m.x1, m.pred_mean, color=_color(method), ls=ls, lw=1.5,
+                    alpha=0.9, label=method)
+        ax.axhline(0.0, color="0.8", lw=0.6, zorder=0)
+        info = meta.loc[system]
+        ax.set_title(f"{str(info.comp1)[:20]} + {str(info.comp2)[:20]}\n"
+                     f"mean $G^E/RT$ = {info.mean_GE_over_RT:+.3f}", fontsize=8)
+        ax.set_xlabel(r"$x_1$", fontsize=9)
+        ax.set_ylabel(r"$\ln\gamma_1$", fontsize=9)
+        ax.tick_params(labelsize=8)
+    for ax in axes.ravel()[len(chosen):]:
+        ax.axis("off")
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, fontsize=8, frameon=False,
+               loc="center left", bbox_to_anchor=(0.995, 0.5))
+    fig.suptitle("S2.4  Predicted composition curves on held-out D2 systems "
+                 "(spanning the deviation range)", fontsize=11)
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.savefig(FIGURE_DIR / f"{PREFIX}_d2_curves.png", dpi=150, bbox_inches="tight")
+    plt.close(fig)
 
 
 def figures(seeded: pd.DataFrame, diff: pd.DataFrame, keff: pd.DataFrame) -> None:
@@ -416,8 +577,12 @@ def main() -> None:
     diff.to_csv(TABLE_DIR / f"{PREFIX}_holdout_difficulty.csv", index=False)
     keff.to_csv(TABLE_DIR / f"{PREFIX}_k_effect.csv", index=False)
     avail.to_csv(TABLE_DIR / f"{PREFIX}_unavailable.csv", index=False)
+    shrink = shrinkage(predictions)
+    shrink.to_csv(TABLE_DIR / f"{PREFIX}_shrinkage.csv", index=False)
     (TABLE_DIR / f"{PREFIX}.md").write_text(to_markdown(seeded, diff, keff, avail))
     figures(seeded, diff, keff)
+    parity_figure(predictions, shrink)
+    d2_curves_figure(predictions)
 
     print(diff.to_string(index=False))
     print()
