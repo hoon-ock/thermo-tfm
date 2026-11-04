@@ -101,6 +101,12 @@ class UNIFACRegressor(TFMRegressor):
         self.cas1, self.cas2 = cas1, cas2
         return self
 
+    def set_feature_layout(self, t_index: int, x_index: int) -> UNIFACRegressor:
+        """Honour the task's layout: this model reads T and x1 by position."""
+        self.t_index = int(t_index)
+        self.x_index = int(x_index)
+        return self
+
     def set_system(self, comp1: str, comp2: str) -> UNIFACRegressor:
         """Resolve component names to CAS and point the model at them.
 

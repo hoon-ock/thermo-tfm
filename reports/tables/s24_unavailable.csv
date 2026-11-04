@@ -1,0 +1,2 @@
+method,split,n_cells,example_reason
+unifac,d1_brouwer,469,UNIFACUnavailable: cannot resolve 'O=Cc1sccc1' to a CAS number

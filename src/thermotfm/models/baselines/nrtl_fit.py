@@ -122,6 +122,12 @@ class NRTLFitRegressor(TFMRegressor):
 
     # -- TFMRegressor interface -------------------------------------------- #
 
+    def set_feature_layout(self, t_index: int, x_index: int) -> NRTLFitRegressor:
+        """Honour the task's layout: this model reads T and x1 by position."""
+        self.t_index = int(t_index)
+        self.x_index = int(x_index)
+        return self
+
     def fit(self, X_ctx: np.ndarray, y_ctx: np.ndarray) -> NRTLFitRegressor:
         X_ctx, y_ctx = check_context(X_ctx, y_ctx)
         T = X_ctx[:, self.t_index]

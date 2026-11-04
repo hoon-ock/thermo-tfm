@@ -82,6 +82,23 @@ class TFMRegressor(ABC):
         """
         return self
 
+    def set_feature_layout(self, t_index: int, x_index: int) -> TFMRegressor:
+        """Tell the model where ``T_K`` and ``x1`` sit in the feature matrix.
+
+        A no-op for every data-driven method: they treat the columns as opaque
+        and never need to know which is which. The physics baselines do --
+        UNIFAC evaluates an activity-coefficient model at a temperature and a
+        composition, so it has to read them out by position.
+
+        That position is **not fixed across framings**. Framing A puts the
+        conditions first; Framing B puts them last, after 40 descriptor
+        columns. A model holding the Framing A default while being fed Framing B
+        reads two descriptors as a temperature and a mole fraction, and returns
+        numbers that look like predictions. Called by the evaluation runner
+        before ``set_system``.
+        """
+        return self
+
     def pretrain(self, prior: Iterable[dict[str, Any]], **kwargs: Any) -> TFMRegressor:
         """Optional: pretrain on a prior. Models that cannot are left untouched."""
         raise NotImplementedError(f"{type(self).__name__} does not support pretraining")

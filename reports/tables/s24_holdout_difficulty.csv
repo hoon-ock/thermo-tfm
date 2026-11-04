@@ -1,0 +1,8 @@
+dataset,method,pair,component,family,family_over_pair
+D1,causilo,0.1992,0.7969,1.3225,6.641
+D1,constant,1.5168,1.8014,2.3706,1.563
+D1,tabdpt,0.2401,0.8267,1.4121,5.881
+D1,tabicl,0.2201,0.8469,1.3212,6.003
+D1,tabpfn,0.1944,0.7977,1.3866,7.133
+D1,unifac,inf,107.8942,166.1884,0.0
+D1,xgboost,0.9238,1.2119,1.8522,2.005

@@ -75,6 +75,7 @@ def _predict_rows(
     """
     t_index = int(inst.meta.get("t_index", t_index))
     x_index = int(inst.meta.get("x_index", x_index))
+    model.set_feature_layout(t_index, x_index)
     model.set_system(inst.meta.get("comp1", ""), inst.meta.get("comp2", ""))
     model.fit(inst.X_ctx, inst.y_ctx)
     dist = model.predict_dist(inst.X_qry)
