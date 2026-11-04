@@ -181,3 +181,44 @@ def test_factory_caches_per_seed(kind: str) -> None:
         pytest.skip("baselines are cheap to construct and are not cached")
     assert factory(0) is factory(0)
     assert factory(0) is not factory(1)
+
+
+# --------------------------------------------------------------------------- #
+# UNIFAC's component resolution
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "identifier, cas",
+    [
+        ("c1ccccc1", "71-43-2"),       # aromatic SMILES: the form that failed
+        ("Cc1ccccc1", "108-88-3"),
+        ("ClC(Cl)Cl", "67-66-3"),
+        ("CCC(C)=O", "78-93-3"),
+        ("CCO", "64-17-5"),
+        ("ethanol", "64-17-5"),        # Framing A still identifies by name
+    ],
+)
+def test_unifac_resolves_aromatic_smiles(identifier: str, cas: str) -> None:
+    """The bug that under-served the physics baseline, pinned.
+
+    `chemicals` does not accept `SMILES=c1ccccc1`, and that was the only form
+    tried. On D1 it resolved 50% of molecules, and the S2.4 log reported the
+    shortfall as UNIFAC lacking group assignments -- a claim about UNIFAC's
+    coverage rather than about a lookup. With the Kekulé and InChI forms, 95%
+    resolve.
+    """
+    pytest.importorskip("chemicals")
+    pytest.importorskip("rdkit")
+    from thermotfm.models.baselines.unifac import _to_cas
+
+    assert _to_cas(identifier) == cas
+
+
+def test_unifac_still_refuses_a_non_molecule() -> None:
+    """Broadening the search must not make it guess."""
+    pytest.importorskip("chemicals")
+    from thermotfm.models.baselines.unifac import UNIFACUnavailable, _to_cas
+
+    with pytest.raises(UNIFACUnavailable):
+        _to_cas("not-a-molecule")

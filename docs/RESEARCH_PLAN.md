@@ -432,8 +432,12 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
   `docs/log/2026-11-04-s24-benchmark.md`, `reports/tables/s24*.csv`
   - **GP excluded by decision** (57 h against 12 h for everything else);
     `nrtl_fit` excluded as a category error in a cross-system context.
-  - **UNIFAC serves 0 of 542 D3 systems** — so "TFMs beat UNIFAC on unseen
-    chemistry" is not a comparison that exists there. On D1 it serves 22%.
+  - **UNIFAC serves 6 of 574 D3 systems (1.0%)** — modified UNIFAC has groups
+    for 2 of D3's 242 ionic liquids — so "TFMs beat UNIFAC on unseen chemistry"
+    barely exists as a comparison there. On D1 it serves 77%.
+    *(Corrected 2026-11-04: first recorded as 0 of 542 and 22% on D1, which was
+    an aromatic-SMILES lookup bug under-serving the physics baseline, not a
+    property of UNIFAC.)*
   - **Frozen TFMs are roughly calibrated out of the box** (0.85–0.90 against a
     0.90 target on all three datasets), but `tabdpt` and `tabpfn` rule the
     truth out on 22 and 21 D1 family-holdout rows.

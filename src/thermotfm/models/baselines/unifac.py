@@ -61,6 +61,56 @@ def group_assignment(cas: str, version: int = UNIFAC_DORTMUND_VERSION) -> dict[i
     return groups
 
 
+def _to_cas(identifier: str) -> str:
+    """Resolve a component identifier to a CAS number, trying several forms.
+
+    Framing B identifies components by SMILES and Framing A by name, so one
+    wrapper has to serve both. The forms are tried in order because
+    ``chemicals`` does not accept them interchangeably:
+
+    ``SMILES=<s>``   the direct form, which **fails for aromatic SMILES** --
+                     ``SMILES=c1ccccc1`` does not resolve, and benzene is not an
+                     exotic molecule.
+    Kekulé           the same structure written with explicit alternating bonds,
+                     which does resolve. This one line is what the S2.4 run was
+                     missing.
+    InChI            catches the remainder.
+    bare string      a plain common name, for Framing A.
+
+    The gap this closes was not small. On D1 the first form alone resolved 50%
+    of molecules, and the S2.4 log reported the shortfall as *UNIFAC lacking
+    group assignments* -- a claim about UNIFAC's coverage. With the Kekulé and
+    InChI forms, 95% resolve and 84% have DDBST groups. The physics baseline was
+    being under-served by a lookup, in the direction that flatters the models it
+    is there to check.
+    """
+    import chemicals
+    from rdkit import Chem, RDLogger
+
+    RDLogger.DisableLog("rdApp.*")
+    candidates = [f"SMILES={identifier}"]
+    mol = Chem.MolFromSmiles(identifier)
+    if mol is not None:
+        try:
+            candidates.append("SMILES=" + Chem.MolToSmiles(mol, kekuleSmiles=True))
+        except Exception:  # noqa: BLE001 - the next form may still work
+            pass
+        try:
+            inchi = Chem.MolToInchi(mol)
+            if inchi:
+                candidates.append(inchi)
+        except Exception:  # noqa: BLE001
+            pass
+    candidates.append(identifier)
+
+    for query in candidates:
+        try:
+            return chemicals.search_chemical(query).CASs
+        except Exception:  # noqa: BLE001 - try the next form
+            continue
+    raise UNIFACUnavailable(f"cannot resolve {identifier!r} to a CAS number")
+
+
 class UNIFACRegressor(TFMRegressor):
     """Predicts ``ln gamma1`` from functional groups, ignoring the context.
 
@@ -115,20 +165,7 @@ class UNIFACRegressor(TFMRegressor):
                 component fails loudly instead of silently predicting the
                 wrong molecule.
         """
-        import chemicals
-
-        def to_cas(name: str) -> str:
-            # Framing B identifies components by SMILES, Framing A by name.
-            # `chemicals` wants the SMILES prefixed; try that first, then the
-            # bare string, so one wrapper serves both framings.
-            for query in (f"SMILES={name}", name):
-                try:
-                    return chemicals.search_chemical(query).CASs
-                except Exception:  # noqa: BLE001 - try the next form
-                    continue
-            raise UNIFACUnavailable(f"cannot resolve {name!r} to a CAS number")
-
-        return self.set_components(to_cas(comp1), to_cas(comp2))
+        return self.set_components(_to_cas(comp1), _to_cas(comp2))
 
     def fit(self, X_ctx: np.ndarray, y_ctx: np.ndarray) -> UNIFACRegressor:
         """Ignores the context entirely -- that is the point of this baseline."""
