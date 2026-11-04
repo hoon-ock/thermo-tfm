@@ -117,6 +117,23 @@ class CrossSystemTask(Task):
         suffix = f"_{family}" if family else ""
         self.name = f"xsys_{holdout}{suffix}_k{self.k}"
 
+    @property
+    def stream_key(self) -> str:
+        """Shared across k, so the k effect is a **paired** comparison.
+
+        The runner seeds one stream per task. Keying it on the task name would
+        put k in it, and the partition is drawn before anything k-dependent --
+        so k = 0 and k = 5 would hold out entirely different systems. Measured
+        on the S2.4 run, which did exactly that, they shared **1 of 50** query
+        systems, and the `constant` baseline moved by 37% on D1 from the sample
+        change alone.
+
+        Dropping k from the key makes k = 0 and k = 5 share the held-out set
+        *and* the context pool; only which rows become the shots differs.
+        """
+        suffix = f"_{self.family}" if self.family else ""
+        return f"xsys_{self.holdout}{suffix}"
+
     # -- partitioning ------------------------------------------------------ #
 
     def _partition(

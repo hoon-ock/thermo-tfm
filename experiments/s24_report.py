@@ -147,6 +147,15 @@ def k_effect(seeded: pd.DataFrame) -> pd.DataFrame:
     )
     if {0, 5} <= set(out.columns):
         out["k5_over_k0"] = (out[5] / out[0]).round(3)
+        # `constant` ignores k, so its ratio is the pure effect of the k=0 and
+        # k=5 runs having drawn *different held-out systems* -- 1 of 50 shared
+        # on the S2.4 run. Dividing by it isolates what the five measurements
+        # actually bought. On D1 the k=5 sample was 37% harder, so the raw
+        # ratio understates the benefit. Later runs are paired by construction
+        # (Task.stream_key) and this column should converge on the raw one.
+        floor = out[out.method == "constant"].set_index("dataset")["k5_over_k0"]
+        out["sample_effect"] = out.dataset.map(floor).round(3)
+        out["k5_over_k0_controlled"] = (out.k5_over_k0 / out.sample_effect).round(3)
     return out.round(4)
 
 
@@ -194,7 +203,9 @@ def shrinkage(predictions: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows).sort_values(["dataset", "task", "method"])
 
 
-def parity_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> None:
+def parity_figure(
+    predictions: pd.DataFrame, shrink: pd.DataFrame, *, task: str = HEADLINE_TASK
+) -> None:
     """Predicted against true, one row per dataset, one panel per method.
 
     Hexbin rather than scatter: 122,931 rows overplot into a solid blob. Axes
@@ -202,7 +213,9 @@ def parity_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> None:
     fitted slope is printed in each, because a shrunk fit is the thing the
     figure exists to make unmissable.
     """
-    d = predictions[predictions.task == HEADLINE_TASK]
+    d = predictions[predictions.task == task]
+    k = task.rsplit("_k", 1)[-1]
+    label = f"k = {k}"
     datasets = [x for x in ("D1", "D2", "D3") if x in set(shrink.dataset)]
     methods = [m for m in PARITY_METHODS if m in set(d.method)]
     fig, axes = plt.subplots(len(datasets), len(methods),
@@ -223,7 +236,7 @@ def parity_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> None:
                 # rest invisible.
                 ax.hexbin(g.y_true, g.pred_mean, gridsize=28, mincnt=1, bins="log",
                           extent=(lo, hi, lo, hi), cmap="Blues", linewidths=0)
-                row = shrink[(shrink.dataset == dataset) & (shrink.task == HEADLINE_TASK)
+                row = shrink[(shrink.dataset == dataset) & (shrink.task == task)
                              & (shrink.method == method)]
                 if len(row):
                     ax.text(0.04, 0.93, f"slope {row.slope.iloc[0]:.2f}",
@@ -245,11 +258,15 @@ def parity_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> None:
             # so borrowing the bottom row's would misstate the other two.
             if r == len(datasets) - 1:
                 ax.set_xlabel(r"true $\ln\gamma$", fontsize=8)
-    fig.suptitle(
-        "S2.4  Parity on unseen pairs — on D2 every TFM predicts about half the "
-        "deviation (slope ≈ 0.5)", fontsize=11)
+    headline = (
+        "on D2 every TFM predicts about half the deviation"
+        if k == "0"
+        else "five measurements on the target restore every TFM to slope 0.95-1.00"
+    )
+    fig.suptitle(f"S2.4  Parity on unseen pairs, {label}  —  {headline}", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
-    fig.savefig(FIGURE_DIR / f"{PREFIX}_parity.png", dpi=150, bbox_inches="tight")
+    suffix = "" if task == HEADLINE_TASK else f"_k{k}"
+    fig.savefig(FIGURE_DIR / f"{PREFIX}_parity{suffix}.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -308,8 +325,8 @@ def d2_curves_figure(predictions: pd.DataFrame) -> None:
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, fontsize=8, frameon=False,
                loc="center left", bbox_to_anchor=(0.995, 0.5))
-    fig.suptitle("S2.4  Predicted composition curves on held-out D2 systems "
-                 "(spanning the deviation range)", fontsize=11)
+    fig.suptitle("S2.4  Predicted composition curves on held-out D2 systems, "
+                 "k = 0  (spanning the deviation range)", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     fig.savefig(FIGURE_DIR / f"{PREFIX}_d2_curves.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -582,6 +599,10 @@ def main() -> None:
     (TABLE_DIR / f"{PREFIX}.md").write_text(to_markdown(seeded, diff, keff, avail))
     figures(seeded, diff, keff)
     parity_figure(predictions, shrink)
+    # The other half of the finding: five measurements take every TFM from
+    # slope ~0.5 to ~0.95. Kept as a second figure because 3 datasets x 2 k
+    # values x 6 methods is 36 panels and unreadable in one grid.
+    parity_figure(predictions, shrink, task="xsys_pair_k5")
     d2_curves_figure(predictions)
 
     print(diff.to_string(index=False))

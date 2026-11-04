@@ -205,3 +205,32 @@ def test_family_argument_is_rejected_on_other_axes() -> None:
 def test_component_default_fraction_is_larger_than_pair() -> None:
     """Both-components-unseen is quadratic; 10% of molecules is ~1% of systems."""
     assert CrossSystemTask("component").holdout_frac > CrossSystemTask("pair").holdout_frac
+
+
+def test_k_variants_hold_out_the_same_systems() -> None:
+    """k = 0 and k = 5 must be a **paired** comparison.
+
+    The runner seeds one stream per task. Keying it on the task name puts k in
+    it, and the partition is drawn before anything k-dependent -- so the two
+    tasks held out entirely different systems. On the S2.4 run they shared
+    **1 of 50** query systems, and `constant`, which ignores k, moved 37% on D1
+    from the sample change alone. Any k effect measured that way is confounded
+    with which systems were drawn.
+    """
+    df = _frame(PAIRS, n_points=10)
+    a, b = CrossSystemTask("pair", k=0), CrossSystemTask("pair", k=5)
+    assert a.stream_key == b.stream_key, "k must not appear in the stream key"
+    assert a.name != b.name, "but the tasks are still named apart in results"
+
+    pa = a._partition(df, rng_for(0, f"task/{a.stream_key}/x"))
+    pb = b._partition(df, rng_for(0, f"task/{b.stream_key}/x"))
+    assert pa == pb
+
+
+def test_different_holdouts_still_get_independent_streams() -> None:
+    """Sharing a stream across k must not collapse the axes into each other."""
+    assert CrossSystemTask("pair").stream_key != CrossSystemTask("family").stream_key
+    assert (
+        CrossSystemTask("family", family="water").stream_key
+        != CrossSystemTask("family", family="alcohol").stream_key
+    )

@@ -151,7 +151,9 @@ def run_predictions(
             for seed in seeds:
                 # Task stream is independent of the method, so every method
                 # gets exactly the same context and query rows.
-                rng = rng_for(seed, f"task/{task.name}/{split_name}")
+                # stream_key, not task.name: tasks meant to be compared share
+                # a stream so their splits are paired (see Task.stream_key).
+                rng = rng_for(seed, f"task/{task.stream_key}/{split_name}")
                 instances = list(task.instances(df, rng))
                 for method in methods:
                     t0 = time.time()

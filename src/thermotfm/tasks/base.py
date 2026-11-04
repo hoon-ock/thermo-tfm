@@ -80,6 +80,19 @@ class Task(ABC):
             "it should override instances() instead"
         )
 
+    @property
+    def stream_key(self) -> str:
+        """Name of the random stream this task draws from.
+
+        Defaults to the task's own name, so every task is independent. A task
+        family that should be **compared** rather than merely run together
+        overrides it to share one stream -- see
+        :class:`~thermotfm.tasks.cross_system.CrossSystemTask`, where k = 0 and
+        k = 5 must hold out the same systems or the k effect is confounded with
+        which systems were drawn.
+        """
+        return self.name
+
     def meta(self, table: pd.DataFrame) -> dict[str, Any]:
         """Extra fields recorded with every prediction from this task."""
         return {}
