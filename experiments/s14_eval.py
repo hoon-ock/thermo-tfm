@@ -146,12 +146,24 @@ def main() -> None:
         consistency = curves = pd.DataFrame()
     else:
         print("\n-- consistency (dense grid)")
+        grid_cfg = cfg.dense_grid.to_dict()
+        # `framing_b: true` runs the consistency grid with descriptor columns
+        # and a cross-system context, which is what makes the question fair --
+        # S2.1 measured the violations on Framing A's worst case.
+        cross = None
+        if grid_cfg.pop("framing_b", False):
+            from thermotfm.tasks.cross_system import CrossSystemTask
+            from thermotfm.tasks.featurize import FramingBFeaturizer
+
+            grid_cfg["featurizer"] = FramingBFeaturizer()
+            cross = CrossSystemTask(**(cfg.to_dict().get("cross_system_context") or {}))
         consistency, curves = run_consistency(
             methods,
             splits,
             seeds,
-            task=DenseGridTask(**cfg.dense_grid.to_dict()),
+            task=DenseGridTask(**grid_cfg),
             max_systems=max_consistency,
+            cross_system=cross,
         )
 
     print("\n-- prior difficulty diagnostic")

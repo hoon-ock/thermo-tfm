@@ -112,6 +112,7 @@ class DenseGridTask(Task):
         temperature: float | None = None,
         grid: np.ndarray | None = None,
         mirror_grid: bool = False,
+        context: tuple[np.ndarray, np.ndarray] | None = None,
     ) -> TaskInstance:
         """Build the dense-grid instance for one system.
 
@@ -124,6 +125,13 @@ class DenseGridTask(Task):
             grid: force the query grid. Used to mirror the twin's grid.
             mirror_grid: if True, query at ``1 - grid`` (what the swapped twin
                 needs so its predictions align with the base system's grid).
+            context: replace the within-system context with a supplied
+                ``(X, y)``. This is what makes a **cross-system** consistency
+                measurement possible: S2.1 found the frozen TFMs violating every
+                consistency column, but on a Framing A context of 1-10 rows from
+                the system itself, which is their worst case. Handing them a
+                thousand rows from other mixtures removes that excuse and asks
+                whether the violations survive it.
         """
         table = table.reset_index(drop=True)
         T = temperature if temperature is not None else self.pick_temperature(table)
@@ -143,22 +151,36 @@ class DenseGridTask(Task):
 
         base_grid = composition_grid(self.n_grid) if grid is None else np.asarray(grid, float)
         query_x = 1.0 - base_grid if mirror_grid else base_grid
-        X_qry = np.column_stack([np.full(query_x.size, T), query_x])
+
+        # Built through the featurizer rather than as two hardcoded columns.
+        # Framing A's query really is ``[T, x1]``, but Framing B's is 40
+        # descriptor columns and then the conditions, and a grid assembled by
+        # hand would silently feed a 42-column model a 2-column query. The
+        # descriptors are properties of the pair, so they are held at the
+        # system's own values while T and x1 are swept.
+        query_frame = table.iloc[[0]].copy()
+        query_frame = query_frame.loc[query_frame.index.repeat(query_x.size)].reset_index(drop=True)
+        query_frame[schema.T_K] = T
+        query_frame[schema.X1] = query_x
+        X_qry = self.featurizer.transform_features(query_frame)
+
+        X_ctx, y_ctx = (X[ctx_idx], y[ctx_idx]) if context is None else context
 
         return TaskInstance(
             system_id=system_id,
             task=self.name,
-            X_ctx=X[ctx_idx],
-            y_ctx=y[ctx_idx],
+            X_ctx=X_ctx,
+            y_ctx=y_ctx,
             X_qry=X_qry,
             y_qry=None,  # the grid has no measurements; consistency only
             meta={
                 "model_name": str(table[schema.MODEL_NAME].iloc[0]),
                 "comp1": str(table[schema.COMP1].iloc[0]),
                 "comp2": str(table[schema.COMP2].iloc[0]),
+                **self.featurizer.condition_indices(),
                 "T_K": T,
                 "temperature_window_K": window_K,
-                "n_context": int(ctx_idx.size),
+                "n_context": int(X_ctx.shape[0]),
                 "n_query": int(query_x.size),
                 "grid": base_grid,
                 "mirrored": mirror_grid,
@@ -197,13 +219,20 @@ def paired_dense_grid(
     base_table: pd.DataFrame,
     swapped_table: pd.DataFrame,
     rng: np.random.Generator,
+    context: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> PairedDenseGrid:
-    """Build the aligned dense-grid pair needed by the Gibbs-Duhem metrics."""
+    """Build the aligned dense-grid pair needed by the Gibbs-Duhem metrics.
+
+    ``context``, when given, replaces the within-system context on **both**
+    halves -- the same cross-system pool conditions the base system and its
+    swapped twin, so the two curves remain comparable.
+    """
     T = task.pick_temperature(base_table)
     grid = composition_grid(task.n_grid)
-    base = task.build(system_id, base_table, rng, temperature=T, grid=grid)
+    base = task.build(system_id, base_table, rng, temperature=T, grid=grid, context=context)
     swapped = task.build(
-        f"{system_id}_swapped", swapped_table, rng, temperature=T, grid=grid, mirror_grid=True
+        f"{system_id}_swapped", swapped_table, rng, temperature=T, grid=grid,
+        mirror_grid=True, context=context,
     )
     return PairedDenseGrid(
         system_id=system_id,

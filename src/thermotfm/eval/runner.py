@@ -42,6 +42,7 @@ from thermotfm.generators.registry import analytic_ln_gammas
 from thermotfm.models.base import TFMRegressor
 from thermotfm.models.registry import MethodFactory
 from thermotfm.tasks.base import Task
+from thermotfm.tasks.cross_system import CrossSystemTask
 from thermotfm.tasks.dense_grid import DenseGridTask, paired_dense_grid
 from thermotfm.utils.seeding import rng_for
 
@@ -204,6 +205,7 @@ def run_consistency(
     max_systems: int | None = None,
     n_curve_systems: int = 8,
     curve_seed: int | None = None,
+    cross_system: CrossSystemTask | None = None,
     verbose: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Score the thermodynamic consistency of each method's predicted curves.
@@ -222,6 +224,16 @@ def run_consistency(
             curves for. Those rows are what the qualitative curve figure is
             drawn from, so that the report never has to re-run a model.
         curve_seed: which seed's curves to keep. Defaults to the first seed.
+        cross_system: if given, the context comes from **other systems** via
+            this task's partition, and only its held-out systems are scored.
+
+            This is what makes the consistency question fair. S2.1 found the
+            frozen TFMs violating every column -- TabPFN at slope oscillation
+            29.4 against an analytic ceiling of 2.66 -- but on Framing A with a
+            context of 1-10 rows from the system itself, which is their worst
+            case. With a thousand rows from other mixtures and 40 descriptor
+            columns, the excuse is gone and the violations either survive or
+            they do not.
 
     Returns:
         ``(consistency_scores, sampled_curves)``.
@@ -234,7 +246,10 @@ def run_consistency(
     for split_name in split_names:
         df = load_split(split_name)
         systems = list(iter_systems(df, base_only=True))
-        if max_systems is not None:
+        if max_systems is not None and cross_system is None:
+            # With a cross-system context the cap is applied *after* the
+            # held-out filter instead; capping first would spend it on systems
+            # that are in the context rather than the query set.
             systems = systems[:max_systems]
             if verbose:
                 print(f"  [{split_name}] consistency capped at {len(systems)} base systems")
@@ -258,32 +273,74 @@ def run_consistency(
 
         for seed in seeds:
             rng = rng_for(seed, f"task/dense_grid/{split_name}")
+            context = None
+            scored = systems
+            if cross_system is not None:
+                # Same partition the accuracy sweep used, so the consistency
+                # numbers describe the same held-out systems.
+                pool_rng = rng_for(seed, f"task/{cross_system.stream_key}/{split_name}")
+                base_rows = df[~df[schema.SYSTEM_ID].str.endswith("_swapped")]
+                train_ids, held_out = cross_system._partition(base_rows, pool_rng)
+                train = base_rows[base_rows[schema.SYSTEM_ID].isin(train_ids)]
+                take = min(cross_system.n_context, len(train))
+                pool = train.iloc[np.sort(pool_rng.choice(len(train), size=take, replace=False))]
+                context = cross_system.featurizer.transform(pool)
+                scored = [(sid, t) for sid, t in systems if sid in held_out]
+                if max_systems is not None:
+                    scored = scored[:max_systems]
+                if verbose:
+                    print(f"  [{split_name}] seed {seed}: cross-system context "
+                          f"{context[0].shape}, {len(scored)} of {len(held_out)} "
+                          f"held-out systems scored", flush=True)
+
             pairs = []
-            curve_ids = {sid for sid, _ in systems[:n_curve_systems]}
-            for system_id, base_table in systems:
+            curve_ids = {sid for sid, _ in scored[:n_curve_systems]}
+            for system_id, base_table in scored:
                 twin = by_id.get(swapped_id(system_id))
                 if twin is None:
                     continue
                 child = np.random.default_rng(rng.bit_generator.seed_seq.spawn(1)[0])
-                pairs.append(paired_dense_grid(task, system_id, base_table, twin, child))
+                pairs.append(
+                    paired_dense_grid(task, system_id, base_table, twin, child, context=context)
+                )
 
             for method in methods:
                 t0 = time.time()
                 model = method.factory(seed)
+                n_unavailable = 0
                 for pair in pairs:
-                    model.set_system(
-                        pair.base.meta.get("comp1", ""), pair.base.meta.get("comp2", "")
-                    )
-                    model.fit(pair.base.X_ctx, pair.base.y_ctx)
-                    ln_g1 = model.predict_dist(pair.base.X_qry).mean
-                    model.set_system(
-                        pair.swapped.meta.get("comp1", ""), pair.swapped.meta.get("comp2", "")
-                    )
-                    model.fit(pair.swapped.X_ctx, pair.swapped.y_ctx)
-                    # The twin is queried at 1 - grid, so its predictions are
-                    # already aligned with `grid` index by index.
-                    ln_g2 = model.predict_dist(pair.swapped.X_qry).mean
-
+                    try:
+                        # Same handshake _predict_rows performs. Without it UNIFAC
+                        # reads two descriptor columns as temperature and
+                        # composition and returns a flat curve, which then scores a
+                        # perfect roughness of 0 -- a consistency pass earned by a
+                        # bug.
+                        layout = (
+                            pair.base.meta.get("t_index", 0),
+                            pair.base.meta.get("x_index", 1),
+                        )
+                        model.set_feature_layout(*layout)
+                        model.set_system(
+                            pair.base.meta.get("comp1", ""), pair.base.meta.get("comp2", "")
+                        )
+                        model.fit(pair.base.X_ctx, pair.base.y_ctx)
+                        ln_g1 = model.predict_dist(pair.base.X_qry).mean
+                        model.set_feature_layout(*layout)
+                        model.set_system(
+                            pair.swapped.meta.get("comp1", ""), pair.swapped.meta.get("comp2", "")
+                        )
+                        model.fit(pair.swapped.X_ctx, pair.swapped.y_ctx)
+                        # The twin is queried at 1 - grid, so its predictions are
+                        # already aligned with `grid` index by index.
+                        ln_g2 = model.predict_dist(pair.swapped.X_qry).mean
+                    except Exception as exc:  # noqa: BLE001
+                        # A method that cannot serve a system is absent
+                        # from that row, not fatal to the run -- UNIFAC
+                        # has no groups for some D2 components. The same
+                        # handling run_predictions already has.
+                        n_unavailable += 1
+                        del exc
+                        continue
                     records.append(
                         {
                             "method": method.label,
