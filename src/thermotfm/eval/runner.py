@@ -41,7 +41,7 @@ from thermotfm.eval import consistency as consistency_metrics
 from thermotfm.generators.registry import analytic_ln_gammas
 from thermotfm.models.base import TFMRegressor
 from thermotfm.models.registry import MethodFactory
-from thermotfm.tasks.base import Task
+from thermotfm.tasks.base import InsufficientRows, Task
 from thermotfm.tasks.cross_system import CrossSystemTask
 from thermotfm.tasks.dense_grid import DenseGridTask, paired_dense_grid
 from thermotfm.utils.seeding import rng_for
@@ -294,15 +294,31 @@ def run_consistency(
                           f"held-out systems scored", flush=True)
 
             pairs = []
+            n_skipped = 0
             curve_ids = {sid for sid, _ in scored[:n_curve_systems]}
             for system_id, base_table in scored:
                 twin = by_id.get(swapped_id(system_id))
                 if twin is None:
                     continue
                 child = np.random.default_rng(rng.bit_generator.seed_seq.spawn(1)[0])
-                pairs.append(
-                    paired_dense_grid(task, system_id, base_table, twin, child, context=context)
-                )
+                try:
+                    pairs.append(
+                        paired_dense_grid(
+                            task, system_id, base_table, twin, child, context=context
+                        )
+                    )
+                except InsufficientRows:
+                    # The pair is built on one isotherm, so a system whose
+                    # swapped twin has fewer than two rows near that
+                    # temperature cannot support the grid. `instances()` skips
+                    # such systems; this loop calls paired_dense_grid directly
+                    # and did not, so one unusable system aborted the whole run
+                    # after two of three seeds had already finished.
+                    n_skipped += 1
+
+            if verbose and n_skipped:
+                print(f"  [{split_name}] seed {seed}: {n_skipped} systems skipped "
+                      "(twin has too few rows on the chosen isotherm)", flush=True)
 
             for method in methods:
                 t0 = time.time()
