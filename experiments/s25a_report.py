@@ -30,6 +30,7 @@ rewritten, so the S2.5 and S2.5a numbers are the same statistic.
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 
 import matplotlib
@@ -43,6 +44,8 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import deviation
 from thermotfm.reports import tables
 from thermotfm.reports.figures import FIGURE_DIR, _color
+from thermotfm.tasks.registry import build_task
+from thermotfm.utils.seeding import rng_for
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -154,18 +157,43 @@ def query_pairing(preds: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def context_composition(preds: pd.DataFrame) -> pd.DataFrame:
-    """The manipulation check: what the context actually contained.
+def context_composition() -> pd.DataFrame:
+    """The manipulation check: what each arm's context actually contained.
 
-    Read before anything else. The quotas are what was asked for; a short
-    class is topped up from elsewhere, so this is what was delivered.
+    Read before anything else. The quotas are what was *asked for*; a short
+    class is topped up from elsewhere, so only this says what was delivered.
+
+    Rebuilt by replaying the sampler rather than read from the predictions
+    file, because ``runner._predict_rows`` writes a fixed schema and does not
+    pass task meta through. The replay runs the **real** code path --
+    ``task.instances`` on the same split with the same seeded stream -- so it
+    cannot drift from what the sweep did; ``s24b_report.sample_coverage``
+    re-derives its partition the same way. No model is called.
     """
-    cols = [c for c in preds.columns if c.startswith("context_")]
-    if not cols:
-        raise AssertionError("no context_* meta columns in the predictions")
-    grouped = (
-        preds.groupby(["arm", "seed"], sort=True)[cols].first().reset_index()
-    )
+    arm_of = dict(ARMS)
+    rows = []
+    for run in RUNS:
+        cfg_path = EVAL_DIR / run / "config.json"
+        if not cfg_path.exists():
+            continue
+        cfg = json.loads(cfg_path.read_text())
+        for split_name in cfg["splits"]:
+            df = pd.read_parquet(
+                REPO_ROOT / "data" / "splits" / f"{split_name}.parquet"
+            )
+            for spec in cfg["tasks"]:
+                task = build_task(dict(spec))
+                for seed in cfg["seeds_run"]:
+                    rng = rng_for(seed, f"task/{task.stream_key}/{split_name}")
+                    # Consuming one instance is what builds the shared pool.
+                    next(iter(task.instances(df, rng)))
+                    rows.append(
+                        {"arm": arm_of[task.name], "seed": int(seed)}
+                        | task.pool_composition()
+                    )
+    if not rows:
+        raise SystemExit("no S2.5a configs found to replay")
+    grouped = pd.DataFrame(rows)
     grouped["negative_fraction"] = (
         grouped["context_rows_negative"] / grouped["context_rows"]
     )
@@ -212,7 +240,7 @@ def deviation_bias(per_seed: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values(["band", "method", "arm"]).reset_index(drop=True)
 
 
-def paired_delta(per_seed: pd.DataFrame) -> pd.DataFrame:
+def paired_delta(per_seed: pd.DataFrame, comp: pd.DataFrame | None = None) -> pd.DataFrame:
     """Change from the natural arm, per seed, net of the mean-shift control.
 
     The deltas are formed **within a seed** before being summarised across
@@ -241,8 +269,49 @@ def paired_delta(per_seed: pd.DataFrame) -> pd.DataFrame:
     merged = merged.merge(control, on=["arm", "band", "seed"], how="left")
     merged["d_bias_net"] = merged["d_bias"] - merged["d_bias_constant"]
 
+    # How much of the prediction is just the context mean.
+    #
+    # `d_bias_net` alone is the wrong headline and it would have misled: a
+    # model that was *already* unbiased has d_bias ~ 0 and so scores the
+    # worst net value, which inverts the ranking. Shrinkage gives the right
+    # statistic instead. If a model predicts a weighted blend of the context
+    # mean and the signal, bias ~ w * (context mean - truth mean), so moving
+    # the context mean by a known amount and watching the bias follow
+    # measures w directly: w = 1 means the output *is* the context mean,
+    # w = 0 means the context mean is ignored.
+    #
+    # This is a causal measurement of the shrinkage S2.4 could only infer
+    # from a parity slope, and the two agree -- see `s25a.md`.
+    if comp is not None:
+        mu = (
+            comp.groupby(["arm", "seed"], observed=True)["context_mean_y"]
+            .mean()
+            .rename("context_mean")
+            .reset_index()
+        )
+        base_mu = mu[mu["arm"] == BASELINE_ARM][["seed", "context_mean"]].rename(
+            columns={"context_mean": "context_mean_base"}
+        )
+        mu = mu.merge(base_mu, on="seed", how="left")
+        mu["d_context_mean"] = mu["context_mean"] - mu["context_mean_base"]
+        merged = merged.merge(
+            mu[["arm", "seed", "d_context_mean"]], on=["arm", "seed"], how="left"
+        )
+        # Undefined on the baseline arm, where the denominator is zero.
+        merged["context_mean_sensitivity"] = np.where(
+            merged["d_context_mean"].abs() > 1e-9,
+            merged["d_bias"] / merged["d_context_mean"],
+            np.nan,
+        )
+    else:
+        merged["context_mean_sensitivity"] = np.nan
+
     group = ["arm", "band", "method"]
-    metrics = [f"d_{m}" for m in METRICS] + ["d_bias_net", "d_bias_constant"]
+    metrics = [f"d_{m}" for m in METRICS] + [
+        "d_bias_net",
+        "d_bias_constant",
+        "context_mean_sensitivity",
+    ]
     out = tables._summarise(merged, metrics, group)
     arm_order = pd.CategoricalDtype([a for _, a in ARMS], ordered=True)
     band_order = pd.CategoricalDtype(BANDS, ordered=True)
@@ -384,14 +453,21 @@ def to_markdown(pairing, comp, bias, delta, invariance) -> str:
             "change is the pure mean-shift effect; what is left is what the "
             "in-context learning did.",
             "",
-            "| band | method | arm | Δbias | Δbias net | Δslope | Δsign err |",
+            "`w` is the context-mean sensitivity: the bias change divided by "
+            "the change in the context's own mean. **w = 1 means the output is "
+            "the context mean; w = 0 means the context mean is ignored.** It is "
+            "the statistic a mean shift cannot hide behind, and `constant` "
+            "sitting at 1.00 is what validates it.",
+            "",
+            "| band | method | arm | Δbias | w | Δslope | Δsign err |",
             "|---|---|---|---|---|---|---|"]
     for r in delta[delta["arm"] != BASELINE_ARM].itertuples():
         if r.method not in TFMS + (MEAN_SHIFT_CONTROL,):
             continue
         out.append(
             f"| {r.band} | `{r.method}` | {r.arm} | {r.d_bias_mean:+.3f} ± {r.d_bias_std:.3f} "
-            f"| {r.d_bias_net_mean:+.3f} | {r.d_slope_mean:+.2f} "
+            f"| {'' if not np.isfinite(r.context_mean_sensitivity_mean) else f'{r.context_mean_sensitivity_mean:.2f}'} "
+            f"| {r.d_slope_mean:+.2f} "
             f"| {'' if not np.isfinite(r.d_sign_error_rate_mean) else f'{r.d_sign_error_rate_mean:+.2f}'} |"
         )
     out += ["", "### How to read this", "",
@@ -406,11 +482,11 @@ def to_markdown(pairing, comp, bias, delta, invariance) -> str:
 def main() -> None:
     preds = load()
     pairing = query_pairing(preds)
-    comp = context_composition(preds)
+    comp = context_composition()
     bands, _ = S25.system_bands()
     per_seed = _per_seed(preds, bands)
     bias = deviation_bias(per_seed)
-    delta = paired_delta(per_seed)
+    delta = paired_delta(per_seed, comp)
     invariance = invariance_check(delta)
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
