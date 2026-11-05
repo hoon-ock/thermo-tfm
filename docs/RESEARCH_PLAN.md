@@ -475,9 +475,50 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
     and gets **negative-deviation systems wrong, sign included**. Six panels,
     not a measurement — but it sharpens S2.4's shrinkage result and is worth
     testing in S2.5.
-- [ ] **S2.5 Diagnosis report**: failure modes per architecture; decide the paper direction
+- [ ] **S2.5 Diagnosis report** *(evidence complete 2026-11-05; direction
+  decision pending)*: failure modes per architecture; decide the paper direction.
+  `docs/log/2026-11-05-s25-diagnosis-report.md`, `reports/tables/s25*.csv`
   - Large consistency violations → proceed to Stage 3 as planned
   - Frozen TFMs already pass most checks → consider an evaluation/benchmark paper
+  - **Both branch conditions are satisfied at once, so the rule does not
+    decide.** Gibbs–Duhem fails by ~10⁴ on every architecture (toward Stage 3);
+    limits and order symmetry pass, calibration is inside the G4 band out of the
+    box, and two of four put ~two thirds of curves inside the attainable band
+    (toward the benchmark reading).
+  - **The architecture split is the strongest novel Stage 2 result**: curve-shape
+    pass rates 0.69 / 0.64 against 0.00 / 0.00 on the same data and context.
+    `tabicl` and `causilo` share a published column-then-row design and land at
+    0.69 and 0.11, so these are properties of trained models, not architecture
+    families. Of 15 pairs, 10 separate on curve shape at 2× pooled seed std but
+    only **5** on negative-band bias — orderings beyond the two-group split are
+    not established at 3 seeds (`s25_architecture_separation.csv`).
+  - **Component-order symmetry measured for the first time, and it passes.**
+    Signed asymmetry 8.7e-05 to 1.0e-03 against each model's own ~5e-03 limit
+    violation (`s25_order_symmetry.csv`). RQ1's four constraints now all have
+    committed numbers.
+  - **The S2.4b hypothesis: phenomenon confirmed, mechanism refuted.** On D2 the
+    TFMs are biased +0.196…+0.227 on negative-deviation systems (≈ half the
+    predict-the-mean floor), track **none** of the within-band variation (slope
+    −0.04…0.21 against 0.53–0.57 positive) and get the **sign wrong on 39–58%**
+    of rows. But D1 and D3 are equally positive-dominated (37/11, 37/6, 40/9
+    systems) and do **not** fail, so "shrinks toward the dominant
+    positive-deviation behaviour" is not a sufficient explanation. The
+    composition-axis candidate is untested → Option E.
+  - **Five in-context measurements remove it**: bias → −0.003…+0.007, slope →
+    0.76–0.88, sign error → 0.044–0.050, against a `constant`-measured sample
+    effect of 0.87.
+  - **Consistency is measurable only on D2, on 40 of 956 systems.** On D1 and D3
+    the four composition-axis constraints are *undefined, not passed*
+    (`s25_rq1_coverage.csv`).
+  - **A third partition confound found and documented, not fixed** (user,
+    2026-11-05): UNIFAC was scored on a near-disjoint sample from the TFMs —
+    0 of 50 shared systems on D1, 2–4 on D2 — so every UNIFAC-vs-TFM cell in
+    Stage 2 is cross-sample. `s25_overlap_audit.csv`; addendum on the S2.4 log.
+    The same split makes a per-system consistency-vs-accuracy correlation
+    uncomputable (1–3 overlapping systems per seed).
+  - Direction decision: **pending (user)**. Options A–F with costs are in §8 of
+    the S2.5 log; the recommendation on record is **E then A**, with C as the
+    fallback if S3.1 fails.
 - Done when: benchmark tables for all models × datasets + a recorded direction decision (made by the user)
 
 ## Stage 3: Comparison and remedy (Tier 2 TFMs × D1–D5; RQ2–RQ5)
