@@ -443,9 +443,26 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
     truth out on 22 and 21 D1 family-holdout rows.
   - **Five target measurements halve to quarter every TFM's error**; XGBoost
     barely moves, which is the in-context learning contrast.
-  - [ ] **Consistency not yet run**: needs both activity coefficients on a dense
-    composition grid, so D2 only, within-system. **Required before S2.5** — it
-    is the half of RQ1 the reframed Stage 1 claim rests on.
+- [x] **S2.4b Consistency** (2026-11-04): 818 curves, 3 seeds x 7 methods x ~40
+  held-out D2 systems on a 201-point grid, Framing B with a 1,000-row
+  cross-system context. `docs/log/2026-11-04-s24b-consistency.md`,
+  `reports/tables/s24b*.csv`
+  - **S2.1 overstated the severity.** Every frozen TFM improves on every
+    consistency column in Framing B — TabPFN's slope oscillation 29.4 -> 13.5,
+    roughness 292 -> 67, Gibbs-Duhem 0.83 -> 0.20. S2.1's Framing A really was
+    their worst case, as its own log said. The comparison is not a clean
+    ablation: features, context and system set all change (1 of 108 scored
+    systems is a `toy_real` system).
+  - **The violations survive, and architectures differ sharply.** Against the
+    analytic ceiling of 2.66, `tabicl` 0.69 and `tabdpt` 0.64 of curves fall
+    inside the band; `causilo` 0.11; **`tabpfn` and `xgboost` 0.00**. XGBoost
+    is the only method made *worse* by Framing B (2.36x) — a tree answers with
+    a staircase. This is the per-architecture failure-mode split RQ1 asks for.
+  - **Gibbs-Duhem is still violated by ~10^4 relative to a parametric model**
+    (TFMs 0.14-0.20 against UNIFAC's 1.7e-05), and Framing B does not rescue it.
+  - **No toy-TFM arm**: the Stage 1 thermo-prior model cannot consume 42
+    descriptor columns, so this shows the problem, not the prior fixing it.
+    That is S3.2.
 - [ ] **S2.5 Diagnosis report**: failure modes per architecture; decide the paper direction
   - Large consistency violations → proceed to Stage 3 as planned
   - Frozen TFMs already pass most checks → consider an evaluation/benchmark paper

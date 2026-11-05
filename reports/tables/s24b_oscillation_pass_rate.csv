@@ -1,0 +1,7 @@
+split,method,pass_rate_mean,pass_rate_std,n_systems,n_seeds
+d2_thermoml,causilo,0.10964912280701755,0.12779651126608302,40.0,3
+d2_thermoml,tabdpt,0.6425438596491229,0.09984695120905447,40.0,3
+d2_thermoml,tabicl,0.6907894736842106,0.2389489624338207,40.0,3
+d2_thermoml,tabpfn,0.0,0.0,40.0,3
+d2_thermoml,unifac,1.0,0.0,37.0,3
+d2_thermoml,xgboost,0.0,0.0,40.0,3

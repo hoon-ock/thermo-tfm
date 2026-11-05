@@ -267,9 +267,18 @@ def example_curves(
             ls, _ = _style(method)
             ax.plot(grid, values, color=_color(method), ls=ls, lw=1.5, alpha=0.9, label=method)
         cx, cy = entry["context"]
-        ax.scatter(cx, cy, color="k", s=22, zorder=6, label="context")
+        # A Framing B context is 1,000 rows from *other* systems, so there is
+        # nothing to mark on this system's composition axis. Skipping the call
+        # also keeps "context" out of the legend, which would otherwise key a
+        # marker that was never drawn.
+        if len(cx):
+            ax.scatter(cx, cy, color="k", s=22, zorder=6, label="context")
         ax.axhline(0.0, color="0.8", lw=0.6, zorder=0)
-        ax.set_title(f"{entry['system_id']}  ({entry.get('model_name', '')})", fontsize=8)
+        # Real data has no generating model, so an empty `model_name` must not
+        # leave a bare "()" hanging after every title.
+        model_name = entry.get("model_name", "")
+        suffix = f"  ({model_name})" if model_name else ""
+        ax.set_title(f"{entry['system_id']}{suffix}", fontsize=8)
         ax.set_xlabel(r"$x_1$", fontsize=9)
         ax.set_ylabel(r"$\ln\gamma_1$", fontsize=9)
         ax.tick_params(labelsize=8)

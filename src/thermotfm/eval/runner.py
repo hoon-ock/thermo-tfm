@@ -376,7 +376,10 @@ def run_consistency(
                 if verbose:
                     print(
                         f"  [{split_name}] dense_grid seed {seed} {method.label:18s} "
-                        f"{len(pairs):4d} systems {time.time() - t0:6.1f}s"
+                        f"{len(pairs):4d} systems {time.time() - t0:6.1f}s",
+                        # Without this the dense-grid progress is invisible
+                        # under redirection, and a long run looks stalled.
+                        flush=True,
                     )
 
             # Reference row: the generator's exact curves on the same grid.
