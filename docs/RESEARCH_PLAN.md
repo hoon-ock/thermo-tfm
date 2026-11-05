@@ -378,198 +378,46 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
 
 ## Stage 2: Benchmark (Tier 1 TFMs × D1–D3; RQ1)
 
-- [x] **S2.0 Environment** (added): verify the Tier 1 packages install and run on the
-  available hardware, and inventory their distribution APIs before designing the wrapper.
-  `docs/log/2026-11-01-s20-env-smoke.md`
-- [x] **S2.1 Wrappers** *(partial, by scope decision)*: wrappers for the four verified
-  Tier 1 TFMs (TabPFN, TabICL, Causilo, TabDPT) plus XGBoost, all behind
-  `TFMRegressor`; `QuantileDist` reconstructs a predictive distribution from the
-  quantiles they return. UNIFAC, NRTL fit and GP already existed from Stage 1.
-  `docs/log/2026-11-01-s21-frozen-wrappers.md`
+Results live in `docs/log/`; this is a checklist. Each item names its log and
+its `reports/` artifacts, which are the only place its numbers are quoted from.
+
+- [x] **S2.0 Environment** (added): verify the Tier 1 packages install and run on
+  the available hardware; inventory their distribution APIs.
+  `docs/log/2026-11-01-s20-env-smoke.md`, `reports/tables/s20_env_smoke.csv`
+- [x] **S2.1 Wrappers** *(partial, by scope decision)*: TabPFN, TabICL, Causilo,
+  TabDPT and XGBoost behind `TFMRegressor`, with `QuantileDist` for predictive
+  distributions. `docs/log/2026-11-01-s21-frozen-wrappers.md`,
+  `reports/tables/s21_*.csv`
   - [ ] Deferred wrappers: **Mitra** (needs its own `autogluon` environment),
     **TabFM**, **HANNA**, **GH-GNN**, **SPT-NRTL**, matrix completion
-- [x] **S2.2 Datasets** *(D1–D3 complete)*: D1 loader first (already curated), then D2 (ThermoML curation, extends the toy-real extraction), then D3; descriptors with one shared pipeline; chemical-family labels; frozen splits; overlap checks and data cards
-  - [x] **S2.2a D1**: 20,870 points / 6,416 systems / 373 × 349 / 250–556 K, all matching
-    this section and asserted in the build. One shared RDKit descriptor pipeline
-    (20 per component), 18 SMARTS chemical families, `FramingBFeaturizer`.
-    `docs/log/2026-11-03-s22a-d1.md`, `docs/data_cards/d1.md`
-    - **D1 cannot test thermodynamic consistency** — no composition axis, so
-      pure-component limits, Gibbs–Duhem and slope oscillation are undefined
-      rather than passed. The RQ1 consistency diagnosis rides on D2.
-  - [x] **S2.2b D2**: 956 systems / 26,093 rows (52,186 with both orderings) / 302
-    molecules / 94.9–542.9 K, swept from all 11,923 archive files.
-    `docs/log/2026-11-03-s22b-d2.md`, `docs/data_cards/d2.md`
-    - **This is where RQ1 can be asked**: all 956 systems support Gibbs–Duhem,
-      909 composition extrapolation, 537 within-system k-shot.
-    - **The S1.5 negative-deviation gap closes**: 120 negative-deviation systems,
-      most negative mean `GE/RT` −1.23 against −0.022 in Stage 1. The Section 6
-      "negative deviation" family row now has data behind it.
-    - **`toy_real` is a subset of D2**, so a D2 result is not an independent
-      replication of a Stage 1 toy-real number.
-  - [x] **S2.2c D3**: 8,881 systems / 52,595 rows / 430 molecules / **242 distinct
-    ionic liquids**, 288–458 K. `docs/log/2026-11-03-s22c-d3.md`,
-    `docs/data_cards/d3.md`
-    - **96.8% of rows are at x₁ = 0** — structurally D1, not D2. Consistency
-      metrics stay undefined; D3 does not broaden the RQ1 diagnosis.
-    - **D3 found that D1 and D2 contained no ionic liquids at all.** The family
-      SMARTS `[+1,+2,-1,-2]` matched nitro groups; all 14 such labels in D1 and
-      3 in D2 were nitro compounds. Fixed, both datasets regenerated (counts
-      unchanged), data cards corrected.
-    - Cross-dataset summary: `reports/tables/s22_datasets_comparison.csv`.
-- [x] **S2.3 Framing B tasks**: `CrossSystemTask` with `pair` / `component` / `family`
-  hold-outs and a cross-system `k`, on the unchanged runner.
-  `docs/log/2026-11-03-s23-cross-system-tasks.md`
-  - **`component` means both components unseen**: query systems have both
-    withheld, the context neither, and the one-sided middle is dropped. The
-    first version leaked 103 molecules on D2.
-  - **k-shot on D1/D3 is measured on their largest systems** — at k=10 only
-    20 of 642 (D1) and 36 of 888 (D3) held-out systems are eligible, against
-    86 of 96 on D2. Recorded per instance, must be stated in any result.
-  - **Cost measured**: four TFMs + cheap baselines ≈ 12 h for the S2.4 grid;
-    the GP alone is ≈ 57 h and needs an explicit decision in S2.4.
-- [x] **S2.4 Benchmark runs** *(accuracy and calibration; consistency outstanding)*:
-  122,931 predictions, 7 methods × 4 hold-outs × 3 seeds × D1–D3, 9 h 53 min.
-  `docs/log/2026-11-04-s24-benchmark.md`, `reports/tables/s24*.csv`
-  - **GP excluded by decision** (57 h against 12 h for everything else);
-    `nrtl_fit` excluded as a category error in a cross-system context.
-  - **UNIFAC serves 6 of 574 D3 systems (1.0%)** — modified UNIFAC has groups
-    for 2 of D3's 242 ionic liquids — so "TFMs beat UNIFAC on unseen chemistry"
-    barely exists as a comparison there. On D1 it serves 77%.
-    *(Corrected 2026-11-04: first recorded as 0 of 542 and 22% on D1, which was
-    an aromatic-SMILES lookup bug under-serving the physics baseline, not a
-    property of UNIFAC.)*
-  - **Frozen TFMs are roughly calibrated out of the box** (0.85–0.90 against a
-    0.90 target on all three datasets), but `tabdpt` and `tabpfn` rule the
-    truth out on 22 and 21 D1 family-holdout rows.
-  - **Five target measurements halve to quarter every TFM's error**; XGBoost
-    barely moves, which is the in-context learning contrast.
-- [x] **S2.4b Consistency** (2026-11-04): 818 curves, 3 seeds x 7 methods x ~40
-  held-out D2 systems on a 201-point grid, Framing B with a 1,000-row
-  cross-system context. `docs/log/2026-11-04-s24b-consistency.md`,
-  `reports/tables/s24b*.csv`
-  - **S2.1 overstated the severity.** Every frozen TFM improves on every
-    consistency column in Framing B — TabPFN's slope oscillation 29.4 -> 13.5,
-    roughness 292 -> 67, Gibbs-Duhem 0.83 -> 0.20. S2.1's Framing A really was
-    their worst case, as its own log said. The comparison is not a clean
-    ablation: features, context and system set all change (1 of 108 scored
-    systems is a `toy_real` system).
-  - **The violations survive, and architectures differ sharply.** Against the
-    analytic ceiling of 2.66, `tabicl` 0.69 and `tabdpt` 0.64 of curves fall
-    inside the band; `causilo` 0.11; **`tabpfn` and `xgboost` 0.00**. XGBoost
-    is the only method made *worse* by Framing B (2.36x) — a tree answers with
-    a staircase. This is the per-architecture failure-mode split RQ1 asks for.
-  - **Gibbs-Duhem is still violated by ~10^4 relative to a parametric model**
-    (TFMs 0.14-0.20 against UNIFAC's 1.7e-05), and Framing B does not rescue it.
-  - **No toy-TFM arm**: the Stage 1 thermo-prior model cannot consume 42
-    descriptor columns, so this shows the problem, not the prior fixing it.
-    That is S3.2.
-  - **The 40 scored systems are a cluster sample** — `scored[:40]` takes them
-    in `system_id` = `INCHIKEY1|INCHIKEY2` order, so systems sharing component
-    1 are adjacent. They cover 8/8/12 chemical families against 15/14/14 for
-    the 56 the cap dropped, at comparable median non-ideality
-    (`s24b_sample_coverage.csv`). Narrower chemistry, not easier chemistry.
-    Scoring all 96 would cost ~82 min/seed against 34; **user decided not to
-    re-run (2026-11-04)**.
-  - **The qualitative curves point past consistency**: with held-out
-    measurements plotted, every TFM tracks positive-deviation systems closely
-    and gets **negative-deviation systems wrong, sign included**. Six panels,
-    not a measurement — but it sharpens S2.4's shrinkage result and is worth
-    testing in S2.5.
-- [x] **S2.5 Diagnosis report**: failure modes per architecture; decide the paper direction.
-  `docs/log/2026-11-05-s25-diagnosis-report.md`, `reports/tables/s25*.csv`
-  - Large consistency violations → proceed to Stage 3 as planned
-  - Frozen TFMs already pass most checks → consider an evaluation/benchmark paper
-  - **Both branch conditions are satisfied at once, so the rule does not
-    decide.** Gibbs–Duhem fails by ~10⁴ on every architecture (toward Stage 3);
-    limits and order symmetry pass, calibration is inside the G4 band out of the
-    box, and two of four put ~two thirds of curves inside the attainable band
-    (toward the benchmark reading).
-  - **The architecture split is the strongest novel Stage 2 result**: curve-shape
-    pass rates 0.69 / 0.64 against 0.00 / 0.00 on the same data and context.
-    `tabicl` and `causilo` share a published column-then-row design and land at
-    0.69 and 0.11, so these are properties of trained models, not architecture
-    families. Of 15 pairs, 10 separate on curve shape at 2× pooled seed std but
-    only **5** on negative-band bias — orderings beyond the two-group split are
-    not established at 3 seeds (`s25_architecture_separation.csv`).
-  - **Component-order symmetry measured for the first time, and it passes.**
-    Signed asymmetry 8.7e-05 to 1.0e-03 against each model's own ~5e-03 limit
-    violation (`s25_order_symmetry.csv`). RQ1's four constraints now all have
-    committed numbers.
-  - **The S2.4b hypothesis: phenomenon confirmed, mechanism refuted.** On D2 the
-    TFMs are biased +0.196…+0.227 on negative-deviation systems (≈ half the
-    predict-the-mean floor), track **none** of the within-band variation (slope
-    −0.04…0.21 against 0.53–0.57 positive) and get the **sign wrong on 39–58%**
-    of rows. But D1 and D3 are equally positive-dominated (37/11, 37/6, 40/9
-    systems) and do **not** fail, so "shrinks toward the dominant
-    positive-deviation behaviour" is not a sufficient explanation. The
-    composition-axis candidate is untested → Option E.
-  - **Five in-context measurements remove it**: bias → −0.003…+0.007, slope →
-    0.76–0.88, sign error → 0.044–0.050, against a `constant`-measured sample
-    effect of 0.87.
-  - **Consistency is measurable only on D2, on 40 of 956 systems.** On D1 and D3
-    the four composition-axis constraints are *undefined, not passed*
-    (`s25_rq1_coverage.csv`).
-  - **A third partition confound found and documented, not fixed** (user,
-    2026-11-05): UNIFAC was scored on a near-disjoint sample from the TFMs —
-    0 of 50 shared systems on D1, 2–4 on D2 — so every UNIFAC-vs-TFM cell in
-    Stage 2 is cross-sample. `s25_overlap_audit.csv`; addendum on the S2.4 log.
-    The same split makes a per-system consistency-vs-accuracy correlation
-    uncomputable (1–3 overlapping systems per seed).
-  - **Direction decision: Option E, then A (user, 2026-11-05).** Test the
-    deviation-class mechanism first, then proceed to Stage 3. Recorded in §8 of
-    the S2.5 log with what each outcome of E would mean. B (full benchmark
-    paper) and F (undecided) declined for now; **D deferred, not dropped** —
-    its two questions (per-system consistency vs accuracy; the `tabicl`/`tabdpt`
-    ordering) stay open and neither blocks Stage 3.
-- Done when: benchmark tables for all models × datasets + a recorded direction decision (made by the user)
-
-- [x] **S2.5a Deviation-class mechanism** (added 2026-11-05 by the S2.5
-  direction decision): one D2 `xsys_pair_k0` run with a **deviation-balanced**
-  cross-system context, against the unbalanced S2.4 baseline. D2 is 684
-  positive / 152 near-ideal / 120 negative, and §4.3 of the S2.5 log refuted
-  prevalence as a *sufficient* explanation for the negative-band failure; this
-  tests whether it is **necessary**. ~1 h model time, ~2 h for a
-  separately-named stratified context sampler so the main results stay
-  comparable.
-  - Bias removed by balancing → the failure is a property of the context
-    distribution, and Stage 3's prior has a smaller job than S2.5 suggests
-  - Bias survives → the failure is in the model and the prior is the right
-    remedy; Stage 3 proceeds with a sharper target
-  - Bias worsens → record it; a balanced context shrinks the effective sample
-  - Done when: `reports/tables/s25a*.csv` + a dated log, read against the
-    committed `s25_deviation_bias.csv` numbers
-  - **Answer: the model, not the context** (2026-11-05).
-    `docs/log/2026-11-05-s25a-deviation-mechanism.md`, `reports/tables/s25a*.csv`,
-    `reports/figures/s25a_relocation.png` (the conclusion) and
-    `s25a_dose_response.png` (the dose-response)
-  - **Prevalence is causally implicated** — rebalancing the context halves the
-    negative-band bias (+0.169…+0.183 → +0.093…+0.114) — **but fixing it buys
-    nothing.** The positive band regresses in lockstep (−0.007…−0.020 →
-    −0.032…−0.057) and **overall MAE does not move** (+0.000…+0.010); the
-    `neg_enriched` arm is worse (+0.011…+0.017). Error is relocated from 8
-    systems to 35, not removed.
-  - **The mechanism is shrinkage toward the context mean, measured causally.**
-    `w = Δbias/Δcontext_mean` is 0.32–0.46 for the four TFMs, against exactly
-    1.000 for `constant` and 0.000 for `unifac`. It agrees in point estimate
-    with S2.4's observational `1 − parity slope` (0.442–0.502) for every TFM,
-    upgrading that finding from a correlation to a causal statement — **about
-    half of what these models emit on this band is the context mean.** At 3
-    seeds the TFM stds are 0.22–0.45, so `w` is established in sign and rough
-    magnitude only and supports no ordering.
-  - **The three arms were necessary.** `constant` and `xgboost` fall
-    monotonically toward zero bias; the TFMs bottom out at balance and rebound.
-    A two-arm design would have read the first half of that as coverage.
-  - **Guards all passed**: the arms scored identical query systems at every
-    seed (50/50, 9/9 cells), `unifac` moved by exactly 0.0, and the
-    manipulation landed at 0.105 → 0.333 → 0.700 negative rows.
-  - Carried, not fixed: 8 negative systems per seed; row-level balancing cuts
-    positive-system diversity 389 → 231 → 127, so the enriched arm's
-    regression is partly a diversity effect; this `natural` arm is a fresh
-    partition and is **not** comparable to `s25_deviation_bias.csv`.
-  - **Stage 3 target sharpened**: not "TFMs are biased on negative-deviation
-    systems" but "TFMs resolve roughly half of this band's signal and fill the
-    rest in with the context mean, and no rebalancing of the context changes
-    that." → proceed to S3.1 (Option A).
+- [x] **S2.2 Datasets**: loaders to the shared schema, one descriptor pipeline,
+  chemical-family labels, frozen splits, overlap checks and data cards.
+  `reports/tables/s22_*.csv`
+  - [x] **S2.2a D1**: `docs/log/2026-11-03-s22a-d1.md`, `docs/data_cards/d1.md`
+  - [x] **S2.2b D2**: `docs/log/2026-11-03-s22b-d2.md`, `docs/data_cards/d2.md`
+  - [x] **S2.2c D3**: `docs/log/2026-11-03-s22c-d3.md`, `docs/data_cards/d3.md`
+- [x] **S2.3 Framing B tasks**: `CrossSystemTask` with `pair` / `component` /
+  `family` hold-outs and a cross-system `k`.
+  `docs/log/2026-11-03-s23-cross-system-tasks.md`, `reports/tables/s23_*.csv`
+- [x] **S2.4 Benchmark runs**: accuracy and calibration, 7 methods × 4 hold-outs ×
+  3 seeds × D1–D3. `docs/log/2026-11-04-s24-benchmark.md`,
+  `reports/tables/s24_*.csv`
+  - GP excluded and `nrtl_fit` excluded, both by recorded decision (see the log)
+- [x] **S2.4b Consistency**: dense-grid consistency curves on held-out D2 systems,
+  Framing B. `docs/log/2026-11-04-s24b-consistency.md`,
+  `reports/tables/s24b_*.csv`
+- [x] **S2.5 Diagnosis report**: failure modes per architecture; the paper-direction
+  decision. `docs/log/2026-11-05-s25-diagnosis-report.md`,
+  `reports/tables/s25_*.csv`
+  - **Direction decision: Option E, then A (user, 2026-11-05).** Options and
+    reasoning in §8 of the log. B and F declined; **D deferred, not dropped.**
+- [x] **S2.5a Deviation-class mechanism** (added by the S2.5 direction decision):
+  one D2 `xsys_pair_k0` run per arm with a deviation-stratified cross-system
+  context. `docs/log/2026-11-05-s25a-deviation-mechanism.md`,
+  `reports/tables/s25a_*.csv`, `reports/figures/s25a_relocation.png`
+  - Outcome: the failure is in the model, not the context → **proceed to S3.1**
+- Done when: benchmark tables for all models × datasets + a recorded direction
+  decision (made by the user). **Stage 2 complete (2026-11-05).**
 
 ## Stage 3: Comparison and remedy (Tier 2 TFMs × D1–D5; RQ2–RQ5)
 
