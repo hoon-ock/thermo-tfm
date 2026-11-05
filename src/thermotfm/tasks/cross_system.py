@@ -47,6 +47,7 @@ import numpy as np
 import pandas as pd
 
 from thermotfm import schema
+from thermotfm.datasets import deviation
 from thermotfm.tasks.base import InsufficientRows, Task, TaskInstance
 from thermotfm.tasks.featurize import FramingBFeaturizer
 
@@ -215,9 +216,20 @@ class CrossSystemTask(Task):
             raise InsufficientRows(f"{self.name}: nothing left to train on")
 
         # One shared context pool per seed; see the module docstring.
-        take = min(self.n_context, len(train))
-        pool = train.iloc[np.sort(rng.choice(len(train), size=take, replace=False))]
+        #
+        # Drawn from a *spawned* sub-stream, not from `rng` directly, so that
+        # how the pool is sampled cannot move which systems get queried.
+        # `rng` is consumed `_partition` -> pool -> targets, so a sampler that
+        # draws a different number of values would shift the target draw and
+        # two context variants would score different systems -- which is
+        # exactly the confound `stream_key` exists to avoid for k. `spawn`
+        # does not advance `rng`, so the target draw below is independent of
+        # everything the pool does. This is what makes S2.5a's arms paired.
+        rng_pool = np.random.default_rng(rng.bit_generator.seed_seq.spawn(1)[0])
+        pool = self._context_pool(train, rng_pool)
         X_pool, y_pool = self.featurizer.transform(pool)
+        self._last_pool = pool
+        self._last_train = train
 
         # Eligibility before the cap, not after. A system with k or fewer rows
         # cannot support this task, and D1's median system has 3 points -- so
@@ -248,6 +260,54 @@ class CrossSystemTask(Task):
             except InsufficientRows:
                 if not skip_unusable:
                     raise
+
+    def _context_pool(
+        self, train: pd.DataFrame, rng: np.random.Generator
+    ) -> pd.DataFrame:
+        """``n_context`` rows drawn uniformly at row level, in original order.
+
+        The extension point for a stratified context: a subclass overriding
+        this changes *what is in* the context without touching the partition
+        or the query set. See :class:`StratifiedCrossSystemTask`.
+        """
+        take = min(self.n_context, len(train))
+        return train.iloc[np.sort(rng.choice(len(train), size=take, replace=False))]
+
+    def pool_composition(self) -> dict[str, Any]:
+        """Realised class mix of the pool the last ``instances()`` call built.
+
+        Reported for the uniform sampler too, not just the stratified one: the
+        unstratified arm is S2.5a's control, and a dose-response needs its
+        realised negative fraction on the same footing as the others. It is a
+        measurement of what the context turned out to contain, never a
+        restatement of what was requested -- a short class is topped up from
+        elsewhere, so those two differ.
+
+        Bands are taken from the **training frame**, not from the pool: a
+        system's deviation class is the mean over all its measurements, and
+        recomputing it from whichever rows were sampled would give a different
+        label for the same system in different arms.
+        """
+        pool = getattr(self, "_last_pool", None)
+        train = getattr(self, "_last_train", None)
+        if pool is None or train is None:
+            return {}
+        out: dict[str, Any] = {"context_rows": int(len(pool))}
+        bands = deviation.label_rows(train).loc[pool.index]
+        if bands.isna().all():
+            # No composition axis (D1, almost all of D3): report the size and
+            # say nothing about classes that do not exist here.
+            return out
+        out["context_mean_y"] = float(
+            pd.to_numeric(pool[schema.LN_GAMMA1], errors="coerce").mean()
+        )
+        ids = pool[schema.SYSTEM_ID].to_numpy()
+        values = bands.to_numpy()
+        for band in deviation.BANDS:
+            mask = values == band
+            out[f"context_rows_{band}"] = int(mask.sum())
+            out[f"context_systems_{band}"] = int(pd.unique(ids[mask]).size)
+        return out
 
     def _build_one(
         self,
@@ -290,6 +350,7 @@ class CrossSystemTask(Task):
                 "holdout": self.holdout,
                 "k": self.k,
                 "n_context_from_other_systems": int(X_pool.shape[0]),
+                **self.pool_composition(),
                 "n_train_rows_available": int(n_train_rows),
                 # How much of the held-out set this k could actually be asked
                 # of -- the report must not read 50 systems as 50 of 50.
@@ -312,3 +373,106 @@ class CrossSystemTask(Task):
             "family": self.family,
             "featurizer": self.featurizer.name,
         }
+
+
+class StratifiedCrossSystemTask(CrossSystemTask):
+    """Framing B with the context balanced by deviation class.
+
+    S2.5 measured that every frozen TFM is biased by about +0.20 on D2's
+    negative-deviation systems, tracks none of the within-band variation, and
+    gets the sign wrong on 39-58% of rows. S2.4b proposed that they shrink
+    toward the positive-deviation behaviour that dominates the data; S2.5
+    refuted that as *sufficient*, because D1 and D3 are equally
+    positive-dominated and do not fail. This task tests whether it is
+    **necessary**, by changing the one thing the hypothesis names: the class
+    mix of the context.
+
+    **Row-level, not system-level.** The hypothesis is about what the model
+    sees, and the model sees rows. The price is chemical diversity -- on D2 a
+    third of the context drawn from ~108 negative systems is less diverse than
+    a third drawn from ~616 positive ones -- so :meth:`pool_composition`
+    reports realised rows *and* distinct systems per class. That cost is a
+    candidate explanation if balancing makes things worse, which is one of the
+    three outcomes S2.5a is prepared to record.
+
+    **The partition is deliberately shared with the plain task.**
+    ``stream_key`` is inherited unchanged, so at a given seed this holds out
+    the same systems and -- because the base class draws its pool from a
+    spawned sub-stream -- queries the same ones. Only ``name`` differs, so the
+    arms can coexist in one predictions file while remaining paired per
+    system. Getting this wrong is the confound recorded in
+    :attr:`CrossSystemTask.stream_key`.
+
+    Systems with no usable ``GE/RT`` -- every D1 row, 96.8% of D3 -- have no
+    deviation class, so this task refuses those splits rather than quietly
+    falling back to uniform sampling.
+    """
+
+    def __init__(
+        self,
+        holdout: str = "pair",
+        *,
+        quotas: dict[str, float] | None = None,
+        label: str = "bal",
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(holdout, **kwargs)
+        self.quotas = dict(quotas) if quotas else {b: 1.0 for b in deviation.BANDS}
+        # Validate early: a typo in a config should fail at build time, not
+        # three hours into a sweep.
+        deviation.quota_counts(self.quotas, self.n_context)
+        self.label = str(label)
+        suffix = f"_{self.family}" if self.family else ""
+        self.name = f"xsys_{holdout}{suffix}_{self.label}_k{self.k}"
+
+    def _context_pool(
+        self, train: pd.DataFrame, rng: np.random.Generator
+    ) -> pd.DataFrame:
+        bands = deviation.label_rows(train)
+        if bands.isna().all():
+            raise InsufficientRows(
+                f"{self.name}: no row has a deviation class -- this split has no "
+                "composition axis, so a deviation-stratified context is undefined"
+            )
+        take = min(self.n_context, len(train))
+        wanted = deviation.quota_counts(self.quotas, take)
+
+        picked: list[np.ndarray] = []
+        shortfall = 0
+        available = {}
+        for band in deviation.BANDS:
+            idx = np.flatnonzero((bands == band).to_numpy())
+            available[band] = idx
+            want = wanted.get(band, 0)
+            if idx.size <= want:
+                # Short class: take all of it and record the gap rather than
+                # silently returning a pool smaller than n_context.
+                picked.append(idx)
+                shortfall += want - idx.size
+            else:
+                picked.append(rng.choice(idx, size=want, replace=False))
+
+        if shortfall:
+            chosen = np.concatenate(picked) if picked else np.array([], dtype=int)
+            rest = np.setdiff1d(np.arange(len(train)), chosen)
+            rest = rest[~pd.isna(bands.to_numpy()[rest])]
+            top_up = rng.choice(rest, size=min(shortfall, rest.size), replace=False)
+            picked.append(top_up)
+
+        rows = np.sort(np.concatenate([p for p in picked if p.size]))
+        pool = train.iloc[rows]
+        self._last_shortfall = int(shortfall)
+        return pool
+
+    def pool_composition(self) -> dict[str, Any]:
+        out = super().pool_composition()
+        if out:
+            out["context_quota_shortfall"] = int(getattr(self, "_last_shortfall", 0))
+        return out
+
+    def describe(self) -> dict[str, Any]:
+        out = super().describe()
+        out["task"] = self.name
+        out["quotas"] = dict(self.quotas)
+        out["label"] = self.label
+        return out
