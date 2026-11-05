@@ -444,6 +444,36 @@ the strongest Stage 2 result — on a paper that cannot say whether the failures
 are fixable. If S3.1 fails for most architectures, B and C become the live
 options and the Stage 2 material is still there.
 
+> **Option E taken, then A (user, 2026-11-05).**
+>
+> Recorded here because the branch rule in the plan did not decide it: both of
+> its antecedents hold (§8), so this is a judgement on top of the evidence
+> rather than a reading of it.
+>
+> **E becomes its own step, `S2.5a`, with its own log** — the pattern `s17a`–
+> `s17d` established, and what later let the S1.7 options table be annotated
+> with a result. It is the first experiment in Stage 2 to run a model since
+> S2.4b, and it needs a stratified context sampler under its own name so the
+> main results stay comparable.
+>
+> **What E can return, and what each answer means.** If a deviation-balanced
+> context removes the D2 negative-band bias, the failure is a property of the
+> context distribution and Stage 3's prior has a smaller job than §4 suggests —
+> and the finding becomes a statement about how to *use* a frozen TFM. If the
+> bias survives balancing, the failure is in the model, the prior is the right
+> remedy, and A proceeds with a sharper target. **Both answers are publishable
+> and both are useful; that is why it is worth 3 h before committing to Stage 3.**
+>
+> A third outcome is possible and must not be explained away: balancing could
+> make it *worse*, by shrinking the context's effective sample. If so, record
+> it as the measurement it is.
+>
+> **D is deferred, not dropped.** Its two questions stay open and are carried
+> on the Stage 2 entry; neither blocks Stage 3. **B and F are declined for now**
+> — B's cost is dominated by baselines nobody has run, and if S3.1 fails for
+> most architectures, B and C become live again with this report's material
+> intact.
+
 ### A note on these recommendations
 
 This project has now had four causal explanations reach a committed artifact
@@ -479,6 +509,6 @@ not.
 | Accuracy and calibration | `docs/log/2026-11-04-s24-benchmark.md` |
 | Consistency | `docs/log/2026-11-04-s24b-consistency.md` |
 
-**Status: S2.5's evidence is complete; the direction decision is open and is
-the user's to record.** Until it is recorded the S2.5 checkbox stays unticked,
-per the plan's "done when" clause.
+**Status: S2.5 complete.** Evidence above; direction decision recorded in §8
+(Option E then A, user, 2026-11-05). The next step is `S2.5a`, which tests the
+deviation-class mechanism; Stage 3 follows it.

@@ -475,8 +475,7 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
     and gets **negative-deviation systems wrong, sign included**. Six panels,
     not a measurement — but it sharpens S2.4's shrinkage result and is worth
     testing in S2.5.
-- [ ] **S2.5 Diagnosis report** *(evidence complete 2026-11-05; direction
-  decision pending)*: failure modes per architecture; decide the paper direction.
+- [x] **S2.5 Diagnosis report**: failure modes per architecture; decide the paper direction.
   `docs/log/2026-11-05-s25-diagnosis-report.md`, `reports/tables/s25*.csv`
   - Large consistency violations → proceed to Stage 3 as planned
   - Frozen TFMs already pass most checks → consider an evaluation/benchmark paper
@@ -516,10 +515,29 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
     Stage 2 is cross-sample. `s25_overlap_audit.csv`; addendum on the S2.4 log.
     The same split makes a per-system consistency-vs-accuracy correlation
     uncomputable (1–3 overlapping systems per seed).
-  - Direction decision: **pending (user)**. Options A–F with costs are in §8 of
-    the S2.5 log; the recommendation on record is **E then A**, with C as the
-    fallback if S3.1 fails.
+  - **Direction decision: Option E, then A (user, 2026-11-05).** Test the
+    deviation-class mechanism first, then proceed to Stage 3. Recorded in §8 of
+    the S2.5 log with what each outcome of E would mean. B (full benchmark
+    paper) and F (undecided) declined for now; **D deferred, not dropped** —
+    its two questions (per-system consistency vs accuracy; the `tabicl`/`tabdpt`
+    ordering) stay open and neither blocks Stage 3.
 - Done when: benchmark tables for all models × datasets + a recorded direction decision (made by the user)
+
+- [ ] **S2.5a Deviation-class mechanism** (added 2026-11-05 by the S2.5
+  direction decision): one D2 `xsys_pair_k0` run with a **deviation-balanced**
+  cross-system context, against the unbalanced S2.4 baseline. D2 is 684
+  positive / 152 near-ideal / 120 negative, and §4.3 of the S2.5 log refuted
+  prevalence as a *sufficient* explanation for the negative-band failure; this
+  tests whether it is **necessary**. ~1 h model time, ~2 h for a
+  separately-named stratified context sampler so the main results stay
+  comparable.
+  - Bias removed by balancing → the failure is a property of the context
+    distribution, and Stage 3's prior has a smaller job than S2.5 suggests
+  - Bias survives → the failure is in the model and the prior is the right
+    remedy; Stage 3 proceeds with a sharper target
+  - Bias worsens → record it; a balanced context shrinks the effective sample
+  - Done when: `reports/tables/s25a*.csv` + a dated log, read against the
+    committed `s25_deviation_bias.csv` numbers
 
 ## Stage 3: Comparison and remedy (Tier 2 TFMs × D1–D5; RQ2–RQ5)
 
