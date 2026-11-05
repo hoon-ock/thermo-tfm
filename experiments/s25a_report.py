@@ -399,8 +399,55 @@ def dose_response_figure(bias: pd.DataFrame, comp: pd.DataFrame) -> None:
         bias["method"].unique(),
         key=lambda m: (m == MEAN_SHIFT_CONTROL, m == INVARIANT_CONTROL, m),
     )
-    fig, axes = plt.subplots(1, len(BANDS), figsize=(13, 3.8), sharey=True)
-    for ax, band in zip(axes, BANDS):
+    # Two rows on purpose. The top shares one y-axis across bands, which is
+    # honest about the TFMs moving far less than the mean-trackers -- that
+    # comparison is part of the result. But it also squeezes the TFM
+    # positive-band regression into about 6% of the axis, and that regression
+    # is what makes the negative-band gain a relocation rather than a fix. So
+    # the bottom row rescales to the TFMs alone, labelled so the scale change
+    # cannot be mistaken for a bigger effect.
+    # sharey="row": the top row keeps one scale across bands, so the TFMs
+    # visibly move less than the mean-trackers; the bottom row gets its own.
+    fig, grid = plt.subplots(
+        2, len(BANDS), figsize=(13, 7.0), sharex="col", sharey="row"
+    )
+    for row, keep in enumerate((methods, list(TFMS))):
+        axes = grid[row]
+        for ax, band in zip(axes, BANDS):
+            _dose_panel(ax, bias, x, band, keep)
+            if row == 0:
+                ax.set_title(f"{band} deviation", fontsize=10)
+            else:
+                ax.set_xlabel("negative rows in context (fraction)", fontsize=9)
+        axes[0].set_ylabel(
+            "mean signed residual\n(all methods, shared scale)"
+            if row == 0
+            else "mean signed residual\n(TFMs only, rescaled)",
+            fontsize=9,
+        )
+    handles = [
+        plt.Line2D([], [], color=_color(m), linestyle="--" if m in
+                   (MEAN_SHIFT_CONTROL, INVARIANT_CONTROL) else "-",
+                   marker="o", markersize=5, label=m)
+        for m in methods
+    ]
+    grid[0][-1].legend(handles=handles, fontsize=8, loc="upper left",
+                       bbox_to_anchor=(1.02, 1.0), frameon=False)
+    fig.suptitle(
+        "S2.5a — does balancing the context remove the negative-deviation bias? "
+        "(dashed: controls)",
+        fontsize=10,
+    )
+    fig.tight_layout()
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    fig.savefig(FIGURE_DIR / f"{PREFIX}_dose_response.png", dpi=150,
+                bbox_inches="tight")
+    plt.close(fig)
+
+
+def _dose_panel(ax, bias, x, band, methods) -> None:
+    """One band's dose-response for the named methods."""
+    if True:
         for method in methods:
             sub = (
                 bias[(bias["band"] == band) & (bias["method"] == method)]
@@ -423,21 +470,132 @@ def dose_response_figure(bias: pd.DataFrame, comp: pd.DataFrame) -> None:
                 label=method,
             )
         ax.axhline(0.0, color="#52514e", linewidth=1.2, zorder=1)
-        ax.set_title(f"{band} deviation", fontsize=10)
-        ax.set_xlabel("negative rows in context (fraction)", fontsize=9)
         ax.grid(alpha=0.25, linewidth=0.5)
         ax.set_axisbelow(True)
-    axes[0].set_ylabel("mean signed residual", fontsize=9)
-    axes[-1].legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.02, 1.0),
-                    frameon=False)
+
+
+#: Offsets so three markers share one method row, as `s25_report` does.
+_ROW_OFFSET = {"negative": 0.24, "overall": 0.0, "positive": -0.24}
+_ROW_MARKER = {"negative": "v", "overall": "o", "positive": "^"}
+HEADLINE_ARM = "balanced"
+
+
+def relocation_figure(
+    bias: pd.DataFrame, delta: pd.DataFrame, overall: pd.DataFrame
+) -> None:
+    """The three things the dose-response plot cannot show.
+
+    ``s25a_dose_response.png`` plots signed bias and only that. It shows the
+    negative band improving, which read alone says the intervention worked --
+    the opposite of the conclusion. What it cannot show is that the gain is
+    paid for: the positive-band regression occupies about 6% of a y-axis that
+    `constant` and `xgboost` stretch to +-0.4, and the weighting that makes
+    the two cancel (8 negative systems against 35 positive) is not a bias
+    quantity at all.
+
+    So these are the panels the conclusion actually rests on, and they map
+    onto the discriminator written down before the run:
+
+    A  Is the error removed, or moved? Delta-MAE per band *and* overall.
+    B  What is the mechanism? `w`, between its two controls.
+    C  Did anything get learned? Delta within-band slope, which a mean shift
+       cannot move.
+
+    The balanced arm only; the enriched arm's dose-response is the other
+    figure's job.
+    """
+    methods = sorted(
+        bias["method"].unique(),
+        key=lambda m: (m == MEAN_SHIFT_CONTROL, m == INVARIANT_CONTROL, m),
+    )
+    y = {m: i for i, m in enumerate(methods)}
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4.0), sharey=True)
+
+    def _band_delta(frame, column, band):
+        sub = frame[frame["band"] == band].set_index("method")
+        base = sub[sub["arm"] == BASELINE_ARM][column]
+        arm = sub[sub["arm"] == HEADLINE_ARM][column]
+        return (arm - base).dropna()
+
+    # -- A: relocated or removed -------------------------------------- #
+    ax = axes[0]
+    series = {
+        "negative": _band_delta(bias, "mae_mean", "negative"),
+        "positive": _band_delta(bias, "mae_mean", "positive"),
+        "overall": overall[overall["arm"] == HEADLINE_ARM].set_index("method")[
+            "mae_vs_natural"
+        ],
+    }
+    for label, values in series.items():
+        for method, value in values.items():
+            if method not in y or not np.isfinite(value):
+                continue
+            ax.scatter(
+                value, y[method] + _ROW_OFFSET[label], s=66,
+                marker=_ROW_MARKER[label], color=_color(method),
+                edgecolor="white", linewidth=0.7, zorder=3,
+            )
+    ax.axvline(0.0, color="#52514e", linewidth=1.2, zorder=1)
+    ax.set_title("A  error moved, not removed\n(ΔMAE vs natural)", fontsize=9)
+    ax.set_xlabel("ΔMAE   ← better        worse →", fontsize=8)
+
+    # -- B: the mechanism ---------------------------------------------- #
+    ax = axes[1]
+    w = delta[(delta["arm"] == HEADLINE_ARM) & (delta["band"] == "negative")]
+    for r in w.itertuples():
+        if r.method not in y or not np.isfinite(r.context_mean_sensitivity_mean):
+            continue
+        ax.errorbar(
+            r.context_mean_sensitivity_mean, y[r.method],
+            xerr=0 if not np.isfinite(r.context_mean_sensitivity_std)
+            else r.context_mean_sensitivity_std,
+            fmt="o", markersize=7, color=_color(r.method), capsize=3,
+            elinewidth=1.1, markeredgecolor="white", markeredgewidth=0.7, zorder=3,
+        )
+    for xpos, note in ((0.0, "ignores\ncontext mean"), (1.0, "output IS the\ncontext mean")):
+        ax.axvline(xpos, color="#52514e", linestyle=":", linewidth=1.2, zorder=1)
+        ax.annotate(note, (xpos, len(methods) - 0.35), fontsize=7, ha="center",
+                    color="#52514e")
+    ax.set_title("B  mechanism: shrinkage toward\nthe context mean (w)", fontsize=9)
+    ax.set_xlabel("w = Δbias / Δcontext mean   (bars: 3 seeds)", fontsize=8)
+
+    # -- C: did it learn ------------------------------------------------ #
+    ax = axes[2]
+    for band in ("negative", "positive"):
+        for method, value in _band_delta(bias, "slope_mean", band).items():
+            if method not in y or not np.isfinite(value):
+                continue
+            ax.scatter(
+                value, y[method] + _ROW_OFFSET[band], s=66,
+                marker=_ROW_MARKER[band], color=_color(method),
+                edgecolor="white", linewidth=0.7, zorder=3,
+            )
+    ax.axvline(0.0, color="#52514e", linewidth=1.2, zorder=1)
+    ax.set_title("C  did it learn?\n(Δwithin-band slope)", fontsize=9)
+    ax.set_xlabel("Δslope   ← worse        better →", fontsize=8)
+
+    for ax in axes:
+        ax.grid(axis="x", alpha=0.25, linewidth=0.5)
+        ax.set_axisbelow(True)
+    axes[0].set_yticks(range(len(methods)))
+    axes[0].set_yticklabels(methods, fontsize=9)
+    axes[0].set_ylim(-0.7, len(methods) - 0.1)
+    handles = [
+        plt.Line2D([], [], marker=_ROW_MARKER[k], color="#52514e", linestyle="",
+                   markersize=6, label=k)
+        for k in ("negative", "overall", "positive")
+    ]
+    axes[2].legend(handles=handles, fontsize=8, loc="upper left",
+                   bbox_to_anchor=(1.02, 1.0), frameon=False, title="band",
+                   title_fontsize=8)
     fig.suptitle(
-        "S2.5a — does balancing the context remove the negative-deviation bias? "
-        "(dashed: controls)",
+        "S2.5a — balancing the context relocates the error and does not remove it "
+        "(balanced arm vs natural)",
         fontsize=10,
     )
     fig.tight_layout()
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    fig.savefig(FIGURE_DIR / f"{PREFIX}_dose_response.png", dpi=150, bbox_inches="tight")
+    fig.savefig(FIGURE_DIR / f"{PREFIX}_relocation.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -550,6 +708,8 @@ def main() -> None:
 
     dose_response_figure(bias, comp)
     print(f"wrote reports/figures/{PREFIX}_dose_response.png")
+    relocation_figure(bias, delta, overall)
+    print(f"wrote reports/figures/{PREFIX}_relocation.png")
 
 
 if __name__ == "__main__":

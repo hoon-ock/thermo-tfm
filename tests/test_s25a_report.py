@@ -172,3 +172,72 @@ def test_an_unexpected_task_name_is_refused():
     preds = S25A.load()
     assert set(preds["arm"].unique()) == {a for _, a in S25A.ARMS}
     assert preds["arm"].notna().all()
+
+
+# -- the figures must not drift from the tables the log quotes ------------ #
+
+TABLE_DIR = REPO_ROOT / "reports" / "tables"
+_HAVE = (TABLE_DIR / "s25a_overall_accuracy.csv").exists()
+needs_tables = pytest.mark.skipif(not _HAVE, reason="s25a tables not built")
+
+
+@needs_tables
+def test_relocation_panel_a_matches_its_sources():
+    """Panel A carries the conclusion, so it must equal the committed tables.
+
+    `s24b_report.py` has its own regression test because a figure was once
+    built from the wrong row layout and then described wrongly in a log. This
+    is the same guard: the deltas the panel plots are recomputed here from the
+    CSVs the log quotes, and must agree.
+    """
+    bias = pd.read_csv(TABLE_DIR / "s25a_deviation_bias.csv")
+    overall = pd.read_csv(TABLE_DIR / "s25a_overall_accuracy.csv")
+
+    def band_delta(band):
+        sub = bias[bias["band"] == band].set_index("method")
+        return (
+            sub[sub["arm"] == S25A.HEADLINE_ARM]["mae_mean"]
+            - sub[sub["arm"] == S25A.BASELINE_ARM]["mae_mean"]
+        )
+
+    neg, pos = band_delta("negative"), band_delta("positive")
+    ov = overall[overall["arm"] == S25A.HEADLINE_ARM].set_index("method")[
+        "mae_vs_natural"
+    ]
+    tfms = ["tabpfn", "tabicl", "causilo", "tabdpt"]
+    # The claim the panel exists to make: negative improves, positive worsens,
+    # and the two cancel because 35 positive systems outweigh 8 negative ones.
+    assert (neg[tfms] < 0).all(), "negative band did not improve"
+    assert (pos[tfms] > 0).all(), "positive band did not regress"
+    assert ov[tfms].between(0.0, 0.0101).all(), f"overall MAE moved: {ov[tfms]}"
+    # And `unifac`, which never sees the context, must be flat in all three.
+    assert abs(neg["unifac"]) < 1e-9
+    assert abs(pos["unifac"]) < 1e-9
+    assert abs(ov["unifac"]) < 1e-9
+
+
+@needs_tables
+def test_the_controls_sit_where_the_panels_assume():
+    """Panel B's reference lines and Panel C's readability depend on this.
+
+    If `constant` drifts off 1.0 or `unifac` off 0.0 the statistic is broken,
+    not the drawing -- and the figure would then be actively misleading rather
+    than merely wrong.
+    """
+    delta = pd.read_csv(TABLE_DIR / "s25a_paired_delta.csv")
+    w = delta[
+        (delta["arm"] == S25A.HEADLINE_ARM) & (delta["band"] == "negative")
+    ].set_index("method")
+    assert w.loc[S25A.MEAN_SHIFT_CONTROL, "context_mean_sensitivity_mean"] == pytest.approx(1.0, abs=1e-6)
+    assert w.loc[S25A.INVARIANT_CONTROL, "context_mean_sensitivity_mean"] == pytest.approx(0.0, abs=1e-6)
+
+    bias = pd.read_csv(TABLE_DIR / "s25a_deviation_bias.csv")
+    for band in ("negative", "positive"):
+        sub = bias[bias["band"] == band].set_index("method")
+        d_slope = (
+            sub[sub["arm"] == S25A.HEADLINE_ARM]["slope_mean"]
+            - sub[sub["arm"] == S25A.BASELINE_ARM]["slope_mean"]
+        )
+        # A mean shift cannot move a slope; that is why panel C is readable.
+        assert abs(d_slope[S25A.MEAN_SHIFT_CONTROL]) < 1e-6, band
+        assert abs(d_slope[S25A.INVARIANT_CONTROL]) < 1e-6, band

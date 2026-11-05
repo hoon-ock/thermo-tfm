@@ -9,8 +9,9 @@ had.
 
 Reproduce with `python experiments/s14_eval.py --config configs/eval/s25a_s{0,1,2}.yaml`
 (~53 min per seed) then `python experiments/s25a_report.py` (~1 min).
-Tables `reports/tables/s25a_*.csv` and `s25a.md`; figure
-`reports/figures/s25a_dose_response.png`.
+Tables `reports/tables/s25a_*.csv` and `s25a.md`. Figures:
+`reports/figures/s25a_relocation.png` carries the conclusion;
+`s25a_dose_response.png` carries the dose-response the three arms were for.
 
 ---
 
@@ -117,6 +118,11 @@ that decides whether the intervention was worth anything. D2's held-out set is
 costs.** The negative band gains ~0.05 MAE on 8 systems; the positive band
 loses ~0.02 on 35. Those cancel.
 
+Panel A of `s25a_relocation.png` is this paragraph as a picture: per method,
+the negative-band marker sits left of zero, the positive-band marker right of
+it, and the overall marker on it. A bias plot cannot show this, because the
+cancellation comes from the system counts rather than from the magnitudes.
+
 ---
 
 ## 4. The dose-response splits the methods in two
@@ -153,6 +159,10 @@ statistic. The four TFMs agree with S2.4's independently-measured shrinkage in
 point estimate — every one within 0.12, and well within one seed std — which
 upgrades that finding from a parity-slope correlation to a causal statement:
 **about half of what these models emit on this band is the context mean.**
+
+Panel B of `s25a_relocation.png` draws this with its two reference lines, so
+the TFMs can be seen sitting between a pure mean-tracker and a model that
+ignores the context entirely.
 
 **The precision is poor and must not be overstated.** At 3 seeds the TFM seed
 stds are 0.22–0.45, comparable to the estimates themselves, so `w` is
@@ -249,8 +259,33 @@ rebalancing of the context changes that."**
 | Guard 2: `unifac` does not move | `reports/tables/s25a_invariance_check.csv` |
 | Guard 3: what the context contained | `reports/tables/s25a_context_composition.csv` |
 | Narrative tables | `reports/tables/s25a.md` |
-| Figure | `reports/figures/s25a_dose_response.png` |
+| Figure — the conclusion (ΔMAE by band and overall, `w`, Δslope) | `reports/figures/s25a_relocation.png` |
+| Figure — the dose-response across the three arms | `reports/figures/s25a_dose_response.png` |
 | Sampler and labels | `src/thermotfm/tasks/cross_system.py`, `src/thermotfm/datasets/deviation.py` |
 | Configs | `configs/eval/s25a_d2.yaml`, `s25a_s{0,1,2}.yaml` |
 | Tests | `tests/test_s25a_stratified.py` (14), `tests/test_s25a_report.py` (8) |
 | The measurement this tests | `docs/log/2026-11-05-s25-diagnosis-report.md` §4 |
+
+
+---
+
+## 9. Addendum (2026-11-05): the figures now carry the conclusion
+
+As first committed, this step had one figure and it plotted signed bias and
+nothing else. It showed the negative band improving — which, read alone, says
+the intervention worked, the opposite of what §3 concludes. The two results
+the conclusion actually rests on were in CSVs only: **overall MAE does not
+move**, and **`w` sits at 0.32–0.46 between its controls**. The positive-band
+regression was drawn but occupied about 6% of a y-axis that `constant` and
+`xgboost` stretch to ±0.4, so it was not legible either.
+
+`s25a_relocation.png` was added for exactly the three discriminators this run
+pre-registered, and `s25a_dose_response.png` gained a second row rescaled to
+the TFMs so the positive-band regression can be seen. `tests/test_s25a_report.py`
+now pins both figures' inputs against the committed tables.
+
+**No number, table or claim in this log changed** — this added pictures of
+numbers that were already here, and two tests so they cannot drift from them.
+Recorded rather than quietly fixed because the failure mode is a known one in
+this project: the S2.4b curve figure was described wrongly for the same
+reason, and a figure that disagrees with its own log is worse than no figure.

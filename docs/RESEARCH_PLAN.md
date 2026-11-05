@@ -539,7 +539,9 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
   - Done when: `reports/tables/s25a*.csv` + a dated log, read against the
     committed `s25_deviation_bias.csv` numbers
   - **Answer: the model, not the context** (2026-11-05).
-    `docs/log/2026-11-05-s25a-deviation-mechanism.md`, `reports/tables/s25a*.csv`
+    `docs/log/2026-11-05-s25a-deviation-mechanism.md`, `reports/tables/s25a*.csv`,
+    `reports/figures/s25a_relocation.png` (the conclusion) and
+    `s25a_dose_response.png` (the dose-response)
   - **Prevalence is causally implicated** — rebalancing the context halves the
     negative-band bias (+0.169…+0.183 → +0.093…+0.114) — **but fixing it buys
     nothing.** The positive band regresses in lockstep (−0.007…−0.020 →
