@@ -162,8 +162,13 @@ def test_identical_arms_pass_the_pairing_check():
 
 def test_an_unexpected_task_name_is_refused():
     """A renamed arm must fail loudly, not land in the table as NaN."""
-    path = REPO_ROOT / "results" / "eval" / "s25a_d2" / "predictions.parquet"
-    if not path.exists():
-        pytest.skip("s25a run absent")
+    present = [
+        r
+        for r in S25A.RUNS
+        if (REPO_ROOT / "results" / "eval" / r / "predictions.parquet").exists()
+    ]
+    if not present:
+        pytest.skip("s25a runs absent")
     preds = S25A.load()
     assert set(preds["arm"].unique()) == {a for _, a in S25A.ARMS}
+    assert preds["arm"].notna().all()
