@@ -1,0 +1,43 @@
+dataset,seed,task,comparison,n_set_a,n_set_b,n_overlap,n_swapped_rows_stripped,n_unmatched_metadata
+D1,0,xsys_pair_k0 vs xsys_pair_k5,pair_k0_vs_pair_k5,50,50,0,0,0
+D1,0,xsys_component_k0,tfm_vs_unifac_query_set,50,42,0,0,0
+D1,0,xsys_family_k0,tfm_vs_unifac_query_set,50,41,0,0,0
+D1,0,xsys_pair_k0,tfm_vs_unifac_query_set,50,42,0,0,0
+D1,0,xsys_pair_k5,tfm_vs_unifac_query_set,50,39,2,0,0
+D1,1,xsys_pair_k0 vs xsys_pair_k5,pair_k0_vs_pair_k5,50,50,1,0,0
+D1,1,xsys_component_k0,tfm_vs_unifac_query_set,50,36,1,0,0
+D1,1,xsys_family_k0,tfm_vs_unifac_query_set,50,49,0,0,0
+D1,1,xsys_pair_k0,tfm_vs_unifac_query_set,50,41,0,0,0
+D1,1,xsys_pair_k5,tfm_vs_unifac_query_set,50,43,2,0,0
+D1,2,xsys_pair_k0 vs xsys_pair_k5,pair_k0_vs_pair_k5,50,50,0,0,0
+D1,2,xsys_component_k0,tfm_vs_unifac_query_set,50,42,0,0,0
+D1,2,xsys_family_k0,tfm_vs_unifac_query_set,50,9,0,0,0
+D1,2,xsys_pair_k0,tfm_vs_unifac_query_set,50,37,0,0,0
+D1,2,xsys_pair_k5,tfm_vs_unifac_query_set,50,41,1,0,0
+D2,0,xsys_pair_k0 vs xsys_pair_k5,pair_k0_vs_pair_k5,50,50,1,0,0
+D2,0,xsys_component_k0,tfm_vs_unifac_query_set,50,46,2,0,0
+D2,0,xsys_family_k0,tfm_vs_unifac_query_set,50,44,4,0,0
+D2,0,xsys_pair_k0,tfm_vs_unifac_query_set,50,46,3,0,0
+D2,0,xsys_pair_k5,tfm_vs_unifac_query_set,50,46,3,0,0
+D2,1,xsys_pair_k0 vs xsys_pair_k5,pair_k0_vs_pair_k5,50,50,0,0,0
+D2,1,xsys_component_k0,tfm_vs_unifac_query_set,50,48,1,0,0
+D2,1,xsys_family_k0,tfm_vs_unifac_query_set,10,50,0,0,0
+D2,1,xsys_pair_k0,tfm_vs_unifac_query_set,50,46,2,0,0
+D2,1,xsys_pair_k5,tfm_vs_unifac_query_set,50,46,7,0,0
+D2,2,xsys_pair_k0 vs xsys_pair_k5,pair_k0_vs_pair_k5,50,50,1,0,0
+D2,2,xsys_component_k0,tfm_vs_unifac_query_set,50,44,4,0,0
+D2,2,xsys_family_k0,tfm_vs_unifac_query_set,50,46,3,0,0
+D2,2,xsys_pair_k0,tfm_vs_unifac_query_set,50,48,4,0,0
+D2,2,xsys_pair_k5,tfm_vs_unifac_query_set,50,48,0,0,0
+D3,0,xsys_pair_k0 vs xsys_pair_k5,pair_k0_vs_pair_k5,50,50,0,0,0
+D3,0,xsys_pair_k0,tfm_vs_unifac_query_set,50,1,0,0,0
+D3,1,xsys_pair_k0 vs xsys_pair_k5,pair_k0_vs_pair_k5,50,50,0,0,0
+D3,1,xsys_component_k0,tfm_vs_unifac_query_set,50,1,0,0,0
+D3,1,xsys_pair_k5,tfm_vs_unifac_query_set,50,2,0,0,0
+D3,2,xsys_pair_k0 vs xsys_pair_k5,pair_k0_vs_pair_k5,50,50,0,0,0
+D3,2,xsys_component_k0,tfm_vs_unifac_query_set,50,1,0,0,0
+D3,2,xsys_pair_k0,tfm_vs_unifac_query_set,50,1,0,0,0
+D3,2,xsys_pair_k5,tfm_vs_unifac_query_set,50,1,0,0,0
+D2,0,xsys_pair_k0,consistency_vs_query_set,40,50,3,0,0
+D2,1,xsys_pair_k0,consistency_vs_query_set,40,50,2,0,0
+D2,2,xsys_pair_k0,consistency_vs_query_set,38,50,1,0,0
