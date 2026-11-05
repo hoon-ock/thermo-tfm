@@ -273,6 +273,18 @@ def example_curves(
         # marker that was never drawn.
         if len(cx):
             ax.scatter(cx, cy, color="k", s=22, zorder=6, label="context")
+        # Measurements of the system itself, which are *not* context when the
+        # context came from other systems -- they are held-out truth, and the
+        # only observed quantity a real-data panel can show (there is no exact
+        # curve to draw). Hollow, so they never read as the filled context
+        # marker above.
+        observations = entry.get("observations")
+        if observations is not None and len(observations[0]):
+            ox, oy = observations
+            ax.scatter(
+                ox, oy, facecolors="none", edgecolors="k", s=28, lw=1.1,
+                zorder=7, label="measured (held out)",
+            )
         ax.axhline(0.0, color="0.8", lw=0.6, zorder=0)
         # Real data has no generating model, so an empty `model_name` must not
         # leave a bare "()" hanging after every title.

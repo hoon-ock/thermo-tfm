@@ -37,6 +37,7 @@ import pandas as pd
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
+from thermotfm.datasets.synthetic_splits import iter_systems, load_split
 from thermotfm.reports import figures, tables
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
@@ -174,6 +175,57 @@ def toy_real_overlap(consistency: pd.DataFrame) -> dict:
     }
 
 
+def sample_coverage(consistency: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """What the 40-system cap actually sampled, against what it left out.
+
+    The cap takes ``scored[:max_systems]``, and ``scored`` is ordered by
+    ``system_id`` = ``INCHIKEY1|INCHIKEY2``. That makes it a **cluster sample**
+    -- systems sharing component 1 are adjacent -- not a random 40 of the 96
+    held-out. Whether that matters is an empirical question, so it is measured
+    rather than argued: chemical-family coverage and median non-ideality for
+    the scored systems and for the ones the cap dropped.
+    """
+    from thermotfm.tasks.cross_system import CrossSystemTask
+    from thermotfm.utils.seeding import rng_for
+
+    block = cfg.get("cross_system_context") or {}
+    split_name = "d2_thermoml"
+    df = load_split(split_name)
+    base = df[~df[schema.SYSTEM_ID].str.endswith("_swapped")]
+    ordered = [sid for sid, _ in iter_systems(df, base_only=True)]
+    nonideal = base.groupby(schema.SYSTEM_ID)[schema.LN_GAMMA1].apply(
+        lambda s: s.abs().mean()
+    )
+    family = base.groupby(schema.SYSTEM_ID)["c1_family"].first()
+    cap = cfg.get("max_systems_consistency")
+
+    task = CrossSystemTask(
+        holdout=block.get("holdout", "pair"),
+        k=block.get("k", 0),
+        n_context=block.get("n_context", 1000),
+    )
+    rows = []
+    for seed in sorted(int(s) for s in consistency["seed"].unique()):
+        rng = rng_for(seed, f"task/{task.stream_key}/{split_name}")
+        _, held_out = task._partition(base, rng)
+        ho = [s for s in ordered if s in held_out]
+        groups = {"scored": ho[:cap], "dropped_by_cap": ho[cap:]}
+        for label, ids in groups.items():
+            if not ids:
+                continue
+            rows.append(
+                {
+                    "seed": seed,
+                    "group": label,
+                    "n_systems": len(ids),
+                    "n_chemical_families": len(set(family[ids])),
+                    "n_distinct_comp1": len({i.split("::")[-1].split("|")[0] for i in ids}),
+                    "median_abs_ln_gamma1": float(np.median(nonideal[ids])),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
 def _system_names() -> dict[str, str]:
     """``system_id`` -> "comp1 + comp2".
 
@@ -192,7 +244,86 @@ def _system_names() -> dict[str, str]:
     }
 
 
-def _curve_entries(curves: pd.DataFrame, n: int) -> list[dict]:
+#: Half-width of the temperature window the measured points are gathered from,
+#: matching the ``max_window_K`` the dense grid itself was built with.
+OBSERVATION_WINDOW_K = 8.0
+
+
+def measured_ge_over_rt() -> pd.Series:
+    """Measured ``GE/RT ~ mean(x1 ln g1 + x2 ln g2)`` per D2 system.
+
+    The non-ideality axis the curve panels are stratified along. Computed from
+    the measurements, not from any model, so the strata do not depend on what
+    is being judged.
+    """
+    d2 = pd.read_parquet(REPO_ROOT / "data/splits/d2_thermoml.parquet")
+    base = d2[~d2[schema.SYSTEM_ID].str.endswith("_swapped")]
+    base = base.dropna(subset=[schema.LN_GAMMA1, schema.LN_GAMMA2])
+    ge = base[schema.X1] * base[schema.LN_GAMMA1] + (
+        1.0 - base[schema.X1]
+    ) * base[schema.LN_GAMMA2]
+    return ge.groupby(base[schema.SYSTEM_ID]).mean()
+
+
+def stratified_curve_systems(curves: pd.DataFrame, n_per_band: int = 2) -> pd.DataFrame:
+    """Pick panel systems spanning the non-ideality range, not the id alphabet.
+
+    ``iter_systems`` sorts by ``system_id`` = ``INCHIKEY1|INCHIKEY2``, so the
+    saved curves -- ``scored[:n_curve_systems]`` -- are the alphabetically
+    first held-out systems, and systems sharing component 1 sit next to each
+    other. Taking the first six gave six panels with two distinct first
+    components. Ranking by measured ``GE/RT`` instead guarantees a
+    negative-deviation panel, which is the family D2 is the only dataset to
+    have and where the S2.4 shrinkage failure shows most clearly.
+
+    Returns one row per chosen system, ordered most negative to most positive.
+    """
+    ge = measured_ge_over_rt()
+    # One seed per system: a system scored in two seeds has its curves
+    # concatenated, and sorting the result by x1 interleaves the two seeds into
+    # a zigzag that reads as oscillation. This is the bug the figure had.
+    chosen_seed = curves.groupby("system_id")["seed"].min()
+    table = pd.DataFrame(
+        {
+            "system_id": chosen_seed.index,
+            "seed": chosen_seed.to_numpy(),
+            "ge_over_rt": [float(ge.get(s, np.nan)) for s in chosen_seed.index],
+        }
+    ).dropna(subset=["ge_over_rt"])
+    table = table.sort_values("ge_over_rt").reset_index(drop=True)
+    if table.empty:
+        return table
+
+    middle = (table["ge_over_rt"].abs()).nsmallest(n_per_band).index
+    picked = pd.concat(
+        [
+            table.head(n_per_band).assign(band="negative deviation"),
+            table.loc[middle].assign(band="near ideal"),
+            table.tail(n_per_band).assign(band="positive deviation"),
+        ]
+    )
+    # A short table could take the same system into two bands.
+    picked = picked.drop_duplicates(subset=["system_id"])
+    return picked.sort_values("ge_over_rt").reset_index(drop=True)
+
+
+def _observations(system_id: str, T_K: float) -> tuple[np.ndarray, np.ndarray]:
+    """The system's own measured ``(x1, ln gamma1)`` near the grid isotherm.
+
+    These are the only observed quantities the figure can show: real splits
+    carry no exact curve, and the runner deliberately refuses to fake one by
+    interpolating noisy measurements. With ``k = 0`` and a context drawn from
+    other systems, the model never saw these points -- they are held-out truth,
+    not context.
+    """
+    d2 = pd.read_parquet(REPO_ROOT / "data/splits/d2_thermoml.parquet")
+    own = d2[(d2[schema.SYSTEM_ID] == system_id)]
+    near = own[(own[schema.T_K] - T_K).abs() <= OBSERVATION_WINDOW_K]
+    near = near.dropna(subset=[schema.LN_GAMMA1]).sort_values(schema.X1)
+    return near[schema.X1].to_numpy(), near[schema.LN_GAMMA1].to_numpy()
+
+
+def _curve_entries(curves: pd.DataFrame, picked: pd.DataFrame) -> list[dict]:
     """Saved curve rows -> what ``figures.example_curves`` expects.
 
     **No context points are drawn.** ``_curve_rows`` stores them as
@@ -200,19 +331,24 @@ def _curve_entries(curves: pd.DataFrame, n: int) -> list[dict]:
     Framing B -- and the context here is 1,000 rows from *other* systems, so
     there is nothing on this system's composition axis to mark anyway. Plotting
     them would put descriptor values on an ``x1`` axis, which is the same class
-    of mistake as the runner's feature-layout bug.
+    of mistake as the runner's feature-layout bug. The measured points of the
+    system itself are drawn instead, which is a different thing entirely.
     """
     names = _system_names()
     entries = []
-    for system_id in sorted(curves["system_id"].unique())[:n]:
-        system = curves[curves["system_id"] == system_id]
+    for row in picked.itertuples(index=False):
+        system = curves[
+            (curves["system_id"] == row.system_id) & (curves["seed"] == row.seed)
+        ]
         methods = sorted(system["method"].unique())
         if not methods:
             continue
         anchor = system[system["method"] == methods[0]].sort_values("x1")
+        T_K = float(anchor["T_K"].iloc[0])
         entries.append(
             {
-                "system_id": names.get(system_id, system_id),
+                "system_id": f"{names.get(row.system_id, row.system_id)}"
+                f"  [GE/RT {row.ge_over_rt:+.3f}]",
                 # Real data has no generating model, so the Framing A habit of
                 # labelling the panel with one says only "(experiment)".
                 "model_name": "",
@@ -223,6 +359,7 @@ def _curve_entries(curves: pd.DataFrame, n: int) -> list[dict]:
                     for m in methods
                 },
                 "context": (np.array([]), np.array([])),
+                "observations": _observations(row.system_id, T_K),
             }
         )
     return entries
@@ -237,6 +374,9 @@ def main() -> None:
 
     pass_rate = oscillation_pass_rate(consistency)
     pass_rate.to_csv(TABLE_DIR / "s24b_oscillation_pass_rate.csv", index=False)
+
+    coverage = sample_coverage(consistency, configs[0])
+    coverage.to_csv(TABLE_DIR / "s24b_sample_coverage.csv", index=False)
 
     comparison = framing_comparison(table)
     overlap = toy_real_overlap(consistency)
@@ -297,6 +437,24 @@ def main() -> None:
         "",
     ]
 
+    lines += [
+        "## What the 40-system cap sampled",
+        "",
+        "`scored[:max_systems]` takes systems in `system_id` order, and `system_id` is "
+        "`INCHIKEY1|INCHIKEY2` -- so systems sharing component 1 are adjacent and the cap "
+        "is a **cluster sample**, not a random 40 of the held-out systems. Measured rather "
+        "than argued:",
+        "",
+        coverage.to_markdown(index=False),
+        "",
+        "Median non-ideality is comparable between the two groups, so the sample is not "
+        "systematically easier or harder -- but it covers **fewer chemical families** than "
+        "the half the cap dropped. The pass rates above therefore describe a chemically "
+        "narrower slice than \"D2 held-out\". Removing this would mean scoring all 96 "
+        "systems (~82 min/seed against 34); it was not done.",
+        "",
+    ]
+
     if not comparison.empty:
         lines += [
             "## Framing A (S2.1, toy-real) vs Framing B (S2.4b, D2)",
@@ -329,20 +487,29 @@ def main() -> None:
     written = [
         TABLE_DIR / "s24b_consistency.csv",
         TABLE_DIR / "s24b_oscillation_pass_rate.csv",
+        TABLE_DIR / "s24b_sample_coverage.csv",
         TABLE_DIR / "s24b.md",
     ]
     if not comparison.empty:
         written.append(TABLE_DIR / "s24b_framing_a_vs_b.csv")
 
     if not curves.empty:
-        entries = _curve_entries(curves, n=6)
+        picked = stratified_curve_systems(curves)
+        names = _system_names()
+        picked.assign(system=[names.get(s, s) for s in picked["system_id"]]).to_csv(
+            TABLE_DIR / "s24b_curve_systems.csv", index=False
+        )
+        written.append(TABLE_DIR / "s24b_curve_systems.csv")
+        entries = _curve_entries(curves, picked)
         if entries:
             written.append(
                 figures.example_curves(
                     entries,
                     filename="s24b_d2_consistency_curves.png",
-                    title="S2.4b: predicted ln gamma1 on held-out D2 systems "
-                          "(Framing B, k = 0, 1000-row cross-system context)",
+                    title="S2.4b: predicted ln gamma1 on held-out D2 systems, "
+                          "stratified by measured non-ideality\n"
+                          "(Framing B, k = 0, 1000-row context from other systems "
+                          "-- the plotted measurements are held out, not context)",
                 )
             )
 

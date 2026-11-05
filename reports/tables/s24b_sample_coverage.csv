@@ -1,0 +1,7 @@
+seed,group,n_systems,n_chemical_families,n_distinct_comp1,median_abs_ln_gamma1
+0,scored,40,8,20,0.12923908743058113
+0,dropped_by_cap,56,15,40,0.1421927657656589
+1,scored,40,8,22,0.1581702566804867
+1,dropped_by_cap,56,14,38,0.16508971371636116
+2,scored,40,12,28,0.19777258052929575
+2,dropped_by_cap,56,14,47,0.14188980207223445

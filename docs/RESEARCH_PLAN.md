@@ -463,6 +463,18 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
   - **No toy-TFM arm**: the Stage 1 thermo-prior model cannot consume 42
     descriptor columns, so this shows the problem, not the prior fixing it.
     That is S3.2.
+  - **The 40 scored systems are a cluster sample** — `scored[:40]` takes them
+    in `system_id` = `INCHIKEY1|INCHIKEY2` order, so systems sharing component
+    1 are adjacent. They cover 8/8/12 chemical families against 15/14/14 for
+    the 56 the cap dropped, at comparable median non-ideality
+    (`s24b_sample_coverage.csv`). Narrower chemistry, not easier chemistry.
+    Scoring all 96 would cost ~82 min/seed against 34; **user decided not to
+    re-run (2026-11-04)**.
+  - **The qualitative curves point past consistency**: with held-out
+    measurements plotted, every TFM tracks positive-deviation systems closely
+    and gets **negative-deviation systems wrong, sign included**. Six panels,
+    not a measurement — but it sharpens S2.4's shrinkage result and is worth
+    testing in S2.5.
 - [ ] **S2.5 Diagnosis report**: failure modes per architecture; decide the paper direction
   - Large consistency violations → proceed to Stage 3 as planned
   - Frozen TFMs already pass most checks → consider an evaluation/benchmark paper

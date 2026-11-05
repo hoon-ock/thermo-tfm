@@ -114,18 +114,59 @@ of them by predicting nothing.
 
 ## What the curves show that the table cannot
 
-`reports/figures/s24b_d2_consistency_curves.png`, 6 held-out systems:
+> **Corrected 2026-11-04, after the figure was rebuilt.** The first version of
+> this section read:
+>
+> > *"**2-methylpentane + 3-methylthiophene**: every TFM draws a fuzzy band
+> > rather than a line. At curve scale the oscillation is visible without any
+> > metric — this is what an oscillation of 13 looks like."*
+>
+> **That was a plotting artifact, not a result.** The report concatenated
+> `curves.parquet` from all three per-seed runs and grouped by `system_id`
+> alone; that system was scored in seeds 0 *and* 1, so the panel held 402 rows
+> per method instead of 201, and sorting by `x1` interleaved the two seeds into
+> a zigzag. On that system the recorded metrics are **tabicl 1.44 and tabdpt
+> 2.02 — both smooth, both inside the 2.66 band**; only tabpfn (14.82) and
+> xgboost (16.68) genuinely oscillate there.
+>
+> **No table changed.** `consistency_table` groups by `['split','method','seed']`
+> before aggregating, and recomputing `smoothness()` from a single seed's saved
+> curve reproduces the recorded value exactly for all five methods checked. The
+> figure was wrong; the numbers were not. `tests/test_s24b_report.py` now fails
+> against the old grouping with exactly the 402-vs-201 shape.
 
-- **2-methylpentane + 3-methylthiophene**: every TFM draws a *fuzzy band*
-  rather than a line. At curve scale the oscillation is visible without any
-  metric — this is what an oscillation of 13 looks like.
-- **1-pentanol + propionic acid** is a negative-deviation system. UNIFAC dips
-  to −0.11; every TFM predicts a near-flat ≈ 0. This is the S2.4 shrinkage
-  failure reappearing exactly where the physics is most distinctive — and on
-  the *same* condition: `s24_shrinkage.csv` gives D2 `xsys_pair_k0` slopes of
-  0.498–0.558, this grid's hold-out and `k` exactly. D2 is also the only one of
-  the three datasets that contains negative-deviation systems at all.
-- **XGBoost** is a staircase in all six panels.
+`reports/figures/s24b_d2_consistency_curves.png`, rebuilt: 6 systems chosen by
+**stratified sampling on measured `GE/RT`** (two per band, listed with their
+values in `s24b_curve_systems.csv`) rather than the first six in `system_id`
+order, which had given six panels with two distinct first components. Each
+panel now also carries the system's **own measured points within 8 K of the
+grid isotherm** — with `k = 0` and the context drawn from other systems, those
+are held-out truth the model never saw. They are the only observed quantity a
+real-data panel can show: there is no exact curve, and the runner deliberately
+refuses to fake one by interpolating noisy measurements.
+
+With the measurements visible the figure says something the consistency table
+cannot, and it is **not** about consistency:
+
+- **Positive deviation (`GE/RT` +0.322, +0.354 — 1-pentanol + 1-hexene,
+  1-propanol + dodecane): every TFM tracks the measurements closely**, and
+  does so better than UNIFAC, which overshoots at low `x1`.
+- **Negative deviation is where they fail, and the failure includes the sign.**
+  At `GE/RT` −0.142 (1-methoxy-2-propanol + amylamine) the measurements reach
+  ln γ₁ ≈ −0.78 at low `x1`; every TFM predicts between 0 and +0.35. At
+  −0.015 the measurements sit slightly positive and the TFMs predict −0.25 to
+  −0.45. UNIFAC is closer in both.
+- **XGBoost is a visible staircase in all six panels**, which is the same
+  property its oscillation score reports.
+
+This is a qualitative reading of six panels, not a measurement — accuracy is
+S2.4's job and was measured there properly. But it points the same way as
+S2.4's shrinkage finding on the identical condition (`s24_shrinkage.csv`,
+D2 `xsys_pair_k0` slopes 0.498–0.558), and D2 is the only one of the three
+datasets with negative-deviation systems at all. **If it holds up under
+measurement it is a sharper statement than "the models shrink": they shrink
+toward the positive-deviation behaviour that dominates the data.** Worth
+testing properly in S2.5.
 
 ## Bugs fixed on the way
 
@@ -147,7 +188,12 @@ of them by predicting nothing.
 5. The curve figure drew context points from `X_ctx[:, 1]` — `x1` in Framing A,
    a **descriptor** in Framing B. Dropped rather than mislabelled: the context
    here is 1,000 rows from other mixtures, so there is nothing to mark on this
-   system's composition axis.
+   system's composition axis. The system's own held-out measurements are drawn
+   instead, which is a different thing and is labelled as such.
+6. **The figure overlaid seeds** (see the correction above): curves from the
+   three per-seed runs were grouped by `system_id` alone, so a system scored
+   twice was drawn as a zigzag between its two seeds. Found only because the
+   selection question was asked. Now one seed per panel, with a test.
 
 ## Status and what this does not settle
 
@@ -156,8 +202,26 @@ here. Ready for the **S2.5 direction decision, which is the user's to make**.
 
 Carried forward, unresolved:
 
-- **40 of 96 held-out systems**, capped for cost (~34 min/seed as it is). The
-  median is over a capped sample, not over D2.
+- **40 of 96 held-out systems, and the 40 are a cluster sample, not a random
+  one.** `scored[:max_systems]` takes systems in `system_id` order, and
+  `system_id` is `INCHIKEY1|INCHIKEY2`, so systems sharing component 1 sit
+  adjacent. Measured in `s24b_sample_coverage.csv`:
+
+  | seed | group | systems | chemical families | distinct comp-1 | median \|ln γ₁\| |
+  |---|---|---|---|---|---|
+  | 0 | scored | 40 | 8 | 20 | 0.129 |
+  | 0 | dropped by cap | 56 | 15 | 40 | 0.142 |
+  | 1 | scored | 40 | 8 | 22 | 0.158 |
+  | 1 | dropped by cap | 56 | 14 | 38 | 0.165 |
+  | 2 | scored | 40 | 12 | 28 | 0.198 |
+  | 2 | dropped by cap | 56 | 14 | 47 | 0.142 |
+
+  Median non-ideality is comparable, so the sample is not systematically
+  easier or harder — but it covers **roughly half the chemical families** the
+  cap dropped. The pass rates above describe a chemically narrower slice than
+  "D2 held-out". Removing this would mean scoring all 96 systems (~82 min/seed
+  against 34); **the user decided on 2026-11-04 not to re-run**, so it is
+  recorded rather than fixed.
 - **3 seeds**, and TabICL's pass-rate std of 0.24 is large against the gap it
   would need to beat TabDPT.
 - **No toy-TFM arm.** The Stage 1 thermo-prior model scored 2.25 oscillation on
