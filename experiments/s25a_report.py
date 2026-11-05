@@ -240,6 +240,47 @@ def deviation_bias(per_seed: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values(["band", "method", "arm"]).reset_index(drop=True)
 
 
+def overall_accuracy(preds: pd.DataFrame, bands: pd.DataFrame) -> pd.DataFrame:
+    """MAE over *all* query rows per arm, not split by band.
+
+    The band tables can both improve and worsen at once -- that is exactly
+    what happens here -- and a reader looking only at the negative band would
+    conclude the intervention helped. D2's held-out set is roughly 37 positive
+    to 6 negative systems, so the pooled number is what says whether
+    rebalancing the context was worth doing at all.
+
+    Per seed first, then across seeds, like every other table here.
+    """
+    joined = preds.merge(bands[["base_id", "band"]], on="base_id", how="left")
+    rows = []
+    for (arm, method, seed), g in joined.groupby(["arm", "method", "seed"], sort=True):
+        resid = g["pred_mean"].to_numpy(dtype=float) - g["y_true"].to_numpy(dtype=float)
+        resid = resid[np.isfinite(resid)]
+        if resid.size == 0:
+            continue
+        rows.append(
+            {
+                "arm": arm,
+                "method": method,
+                "seed": seed,
+                "mae": float(np.mean(np.abs(resid))),
+                "bias": float(np.mean(resid)),
+                "n_rows": int(resid.size),
+            }
+        )
+    per_seed = pd.DataFrame(rows)
+    out = tables._summarise(per_seed, ["mae", "bias"], ["arm", "method"])
+    base = (
+        out[out["arm"] == BASELINE_ARM][["method", "mae_mean"]]
+        .rename(columns={"mae_mean": "mae_natural"})
+    )
+    out = out.merge(base, on="method", how="left")
+    out["mae_vs_natural"] = out["mae_mean"] - out["mae_natural"]
+    order = pd.CategoricalDtype([a for _, a in ARMS], ordered=True)
+    out["arm"] = out["arm"].astype(order)
+    return out.sort_values(["method", "arm"]).reset_index(drop=True)
+
+
 def paired_delta(per_seed: pd.DataFrame, comp: pd.DataFrame | None = None) -> pd.DataFrame:
     """Change from the natural arm, per seed, net of the mean-shift control.
 
@@ -487,6 +528,7 @@ def main() -> None:
     per_seed = _per_seed(preds, bands)
     bias = deviation_bias(per_seed)
     delta = paired_delta(per_seed, comp)
+    overall = overall_accuracy(preds, bands)
     invariance = invariance_check(delta)
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
@@ -496,6 +538,7 @@ def main() -> None:
         "deviation_bias": bias,
         "paired_delta": delta,
         "invariance_check": invariance,
+        "overall_accuracy": overall,
     }.items():
         path = TABLE_DIR / f"{PREFIX}_{name}.csv"
         frame.to_csv(path, index=False)

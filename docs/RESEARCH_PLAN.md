@@ -523,7 +523,7 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
     ordering) stay open and neither blocks Stage 3.
 - Done when: benchmark tables for all models × datasets + a recorded direction decision (made by the user)
 
-- [ ] **S2.5a Deviation-class mechanism** (added 2026-11-05 by the S2.5
+- [x] **S2.5a Deviation-class mechanism** (added 2026-11-05 by the S2.5
   direction decision): one D2 `xsys_pair_k0` run with a **deviation-balanced**
   cross-system context, against the unbalanced S2.4 baseline. D2 is 684
   positive / 152 near-ideal / 120 negative, and §4.3 of the S2.5 log refuted
@@ -538,6 +538,36 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
   - Bias worsens → record it; a balanced context shrinks the effective sample
   - Done when: `reports/tables/s25a*.csv` + a dated log, read against the
     committed `s25_deviation_bias.csv` numbers
+  - **Answer: the model, not the context** (2026-11-05).
+    `docs/log/2026-11-05-s25a-deviation-mechanism.md`, `reports/tables/s25a*.csv`
+  - **Prevalence is causally implicated** — rebalancing the context halves the
+    negative-band bias (+0.169…+0.183 → +0.093…+0.114) — **but fixing it buys
+    nothing.** The positive band regresses in lockstep (−0.007…−0.020 →
+    −0.032…−0.057) and **overall MAE does not move** (+0.000…+0.010); the
+    `neg_enriched` arm is worse (+0.011…+0.017). Error is relocated from 8
+    systems to 35, not removed.
+  - **The mechanism is shrinkage toward the context mean, measured causally.**
+    `w = Δbias/Δcontext_mean` is 0.32–0.46 for the four TFMs, against exactly
+    1.000 for `constant` and 0.000 for `unifac`. It agrees in point estimate
+    with S2.4's observational `1 − parity slope` (0.442–0.502) for every TFM,
+    upgrading that finding from a correlation to a causal statement — **about
+    half of what these models emit on this band is the context mean.** At 3
+    seeds the TFM stds are 0.22–0.45, so `w` is established in sign and rough
+    magnitude only and supports no ordering.
+  - **The three arms were necessary.** `constant` and `xgboost` fall
+    monotonically toward zero bias; the TFMs bottom out at balance and rebound.
+    A two-arm design would have read the first half of that as coverage.
+  - **Guards all passed**: the arms scored identical query systems at every
+    seed (50/50, 9/9 cells), `unifac` moved by exactly 0.0, and the
+    manipulation landed at 0.105 → 0.333 → 0.700 negative rows.
+  - Carried, not fixed: 8 negative systems per seed; row-level balancing cuts
+    positive-system diversity 389 → 231 → 127, so the enriched arm's
+    regression is partly a diversity effect; this `natural` arm is a fresh
+    partition and is **not** comparable to `s25_deviation_bias.csv`.
+  - **Stage 3 target sharpened**: not "TFMs are biased on negative-deviation
+    systems" but "TFMs resolve roughly half of this band's signal and fill the
+    rest in with the context mean, and no rebalancing of the context changes
+    that." → proceed to S3.1 (Option A).
 
 ## Stage 3: Comparison and remedy (Tier 2 TFMs × D1–D5; RQ2–RQ5)
 

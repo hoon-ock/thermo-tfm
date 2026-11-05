@@ -1,0 +1,10 @@
+arm,band,d_bias_mean,d_bias_std,d_mae_mean,within_tolerance
+natural,negative,0.0,0.0,0.0,True
+balanced,negative,0.0,0.0,0.0,True
+neg_enriched,negative,0.0,0.0,0.0,True
+natural,near_ideal,0.0,0.0,0.0,True
+balanced,near_ideal,0.0,0.0,0.0,True
+neg_enriched,near_ideal,0.0,0.0,0.0,True
+natural,positive,0.0,0.0,0.0,True
+balanced,positive,0.0,0.0,0.0,True
+neg_enriched,positive,0.0,0.0,0.0,True
