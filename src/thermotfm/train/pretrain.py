@@ -37,6 +37,11 @@ class TrainConfig:
     grad_clip: float = 1.0
     steps_per_eval: int = 100
     log_every: int = 25
+    #: Also write the weights at each evaluation. Off by default (Stage 1 runs
+    #: finish in minutes), on for cluster runs: a SLURM wall-clock limit sends
+    #: SIGTERM, which the KeyboardInterrupt handler below does not catch, so
+    #: without this a run cancelled at 5h59m leaves nothing at all.
+    checkpoint_at_eval: bool = False
 
     @classmethod
     def from_mapping(cls, data: Any) -> TrainConfig:
@@ -180,6 +185,20 @@ def pretrain(
                 optimizer.train()
                 history.eval_steps.append(step)
                 history.eval_loss.append(eval_loss)
+                if cfg.checkpoint_at_eval and output_dir is not None:
+                    # Inside the optimizer.eval() bracket on purpose: that is
+                    # where the schedule-free averaged iterate is in the
+                    # weights, which is what `save` must capture. Written to a
+                    # temporary name and renamed, so a kill mid-write cannot
+                    # leave a truncated checkpoint behind.
+                    out = Path(output_dir)
+                    out.mkdir(parents=True, exist_ok=True)
+                    tmp = out / "model.pt.partial"
+                    regressor.save(tmp)
+                    tmp.replace(out / "model.pt")
+                    (out / "history.json").write_text(
+                        json.dumps(history.as_dict(), indent=2)
+                    )
                 if verbose:
                     print(
                         f"  step {step + 1:5d}/{len(prior)} | {train_time:6.1f}s | "

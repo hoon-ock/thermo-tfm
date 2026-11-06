@@ -50,6 +50,11 @@ train:
   grad_clip: 1.0
   steps_per_eval: 250
   log_every: 250
+  # Cluster runs only. A SLURM time limit sends SIGTERM, which the loop's
+  # KeyboardInterrupt handler does not catch, so without this a task
+  # cancelled near the end leaves nothing -- which is exactly what the first
+  # S3.3 array did at its 6 h limit.
+  checkpoint_at_eval: true
 
 pretrain:
   # 8, not Stage 1's 32, for the rows^2 reason above. Each arm therefore sees

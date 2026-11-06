@@ -1,8 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=tfm_s33
 #SBATCH --partition=ock
-#SBATCH --cpus-per-task=4
-#SBATCH --time=06:00:00
+#SBATCH --cpus-per-task=8
+#SBATCH --time=24:00:00
 #SBATCH --mem=32G
 # 6 prior arms x 3 seeds.
 #SBATCH --array=0-17
@@ -19,6 +19,18 @@
 #
 # Each task is one (arm, seed). Checkpoints land under $THERMO_RESULTS on
 # scratch; pull them with rsync afterwards.
+#
+# SIZING, AND WHY IT CHANGED. The first array was 4 cpus / 6 h, from a local
+# measurement of 1.51 s/step. Tasks hit the limit. Two causes, both mine:
+# the preamble capped MKL to one thread, which is invisible on the dev
+# machine (its torch is built against Accelerate) but throttles every
+# training matmul on a Linux node; and 6 h had no headroom for a node slower
+# than a laptop. MKL is now uncapped, cpus doubled, and the limit raised --
+# check `sinfo -p ock -o "%l"` for the partition maximum and lower this if
+# 24 h is above it.
+#
+# A task that still runs out of time is no longer a total loss: the config
+# sets checkpoint_at_eval, so model.pt is rewritten every 250 steps.
 
 source "${THERMO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}/scripts/_preamble.inc" || exit 1
 

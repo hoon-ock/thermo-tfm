@@ -9,7 +9,7 @@ every figure, the whole test suite — runs locally in seconds to minutes.
 |---|---|
 | `make_env.sh` | builds the conda env on `/work`, then verifies it imports |
 | `_preamble.inc` | sourced by every job: env, repo root, thread caps, `$THERMO_RESULTS` |
-| `s33_ablations.sbatch` | S3.3 prior ablations — 6 arms × 3 seeds, **CPU**, ~1.7 h each |
+| `s33_ablations.sbatch` | S3.3 prior ablations — 6 arms × 3 seeds, **CPU** |
 | `s34_bench.sbatch` | S3.4 stage 0 — **GPU**, measures s/step so `max_steps` is chosen, not guessed |
 | `s34_prior.sbatch` | S3.4 stage 1 — CPU array, writes the 6 prior directories |
 | `s34_pretrain.sbatch` | S3.4 stage 2 — **GPU** array, continued pretraining, 2 arms × 3 seeds |
@@ -127,3 +127,32 @@ of steps, differing only in which prior directory they read. Against the
 released model alone, any difference could be the extra training rather than
 the prior; against each other it cannot. Stage 2's frozen TabICL numbers then
 give a third reference for free.
+
+
+## If a job hits its time limit
+
+The first S3.3 array did. Two things were wrong and both are fixed, but the
+diagnosis is worth keeping because the same shape recurs.
+
+**Check the thread diagnostic first.** Every job now prints
+`threads: torch=N` and a 2048² matmul timing before it starts. If `torch=1`
+or the GFLOP/s is far below what the node should manage, the job is
+compute-throttled rather than genuinely slow — that was the original cause,
+a `MKL_NUM_THREADS=1` carried over from a numpy job. It was invisible on the
+dev machine, whose torch is built against Accelerate and ignores the
+variable.
+
+**Then read the real rate from the log**, rather than re-estimating:
+
+```bash
+for f in logs/slurm-s33-*.out; do echo "$(basename $f): $(grep 'step ' $f | tail -1)"; done
+```
+
+Each line is `step N/TOTAL | Ts | ...`, so `T/N` is the true seconds per
+step on that node. Size `--time` from that, not from a laptop.
+
+**A timeout is no longer fatal.** `checkpoint_at_eval` rewrites `model.pt`
+every 250 steps, inside the bracket where the schedule-free averaged iterate
+is in the weights, via a temporary file and a rename so a kill mid-write
+cannot truncate it. A cancelled task leaves a usable model at its last
+evaluation instead of nothing.

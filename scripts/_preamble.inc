@@ -43,11 +43,35 @@ python -c "import thermotfm, torch" || {
   exit 1; }
 
 # Compute nodes cap per-user threads (RLIMIT_NPROC) and OpenBLAS blows past
-# it. Load-bearing, not decoration. torch gets the cores via --cpus-per-task.
+# it, so numpy's backend stays at one thread. That part is load-bearing.
+#
+# MKL is NOT capped, and that is a correction. These caps were copied from a
+# numpy-heavy inference job, where throttling every BLAS was right. torch on
+# Linux ships linked against MKL, so MKL_NUM_THREADS=1 throttled the training
+# matmuls to a single thread -- and it was invisible on the dev machine,
+# whose torch is built against Accelerate (BLAS_INFO=accelerate) and ignores
+# the variable entirely. The S3.3 array hitting its 6 h limit is the symptom.
 export OPENBLAS_NUM_THREADS=1
-export MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1
+export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
+
+# Self-report, so a slow node says so in its own log instead of being
+# inferred from a wall-clock timeout three hours later.
+python - <<'PYDIAG'
+import time
+
+import torch
+
+x = torch.randn(2048, 2048)
+torch.mm(x, x)                       # warm up
+t0 = time.perf_counter()
+for _ in range(5):
+    torch.mm(x, x)
+dt = (time.perf_counter() - t0) / 5
+print(f"  threads: torch={torch.get_num_threads()} interop={torch.get_num_interop_threads()}")
+print(f"  2048^2 matmul: {dt*1e3:.0f} ms  ({2*2048**3/dt/1e9:.1f} GFLOP/s)")
+PYDIAG
 
 TASK_ID="${SLURM_ARRAY_TASK_ID:-0}"
 
