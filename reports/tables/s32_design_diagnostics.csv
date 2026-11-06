@@ -1,0 +1,8 @@
+diagnostic,setting,value,unit,is_the_shipped_design,role
+oracle_r2_from_true_latents,models mixed within a table,-0.2064,r2,False,replaced
+oracle_r2_from_true_latents,one model per table,0.6094,r2,True,shipped
+oracle_r2_from_true_latents,"one model per table, alpha and a_ij fixed too",0.5393,r2,False,ablation
+held_out_system_r2_with_descriptors,law redrawn per system,-0.3842,r2,False,replaced
+held_out_system_r2_with_descriptors,one law per table,0.4814,r2,True,shipped
+appearances_per_molecule_per_table,one pool for the run (512),1.199,count,False,replaced
+appearances_per_molecule_per_table,a cast sized per table,6.061,count,True,shipped

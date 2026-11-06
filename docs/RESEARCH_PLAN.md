@@ -433,7 +433,8 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
   - **Narrows the claim**: "the same prior helps ≥2 architectures" now rests on
     TabICLv2 + the toy TFM, and the toy TFM needs S3.2 first.
 - [x] **S3.2 Prior at scale**: Framing B generators (descriptors from latent properties) for NRTL, UNIQUAC, Wilson.
-  `docs/log/2026-11-05-s32-framing-b-prior.md`, `reports/tables/s32_*.csv`
+  `docs/log/2026-11-05-s32-framing-b-prior.md`, `reports/tables/s32_*.csv`,
+  `reports/figures/s32_design_corrections.png`, `s32_prior_vs_d2.png`
   - **Built and verified**: Gibbs–Duhem residual 1.8e-05 median (100% inside the
     analytic threshold), descriptors give **+0.50 R² lift** on held-out systems,
     molecules recur 6× per table, ~260 systems/s per core.
@@ -441,8 +442,8 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
     that is per-system in Framing A carried into Framing B, where a table is a
     population. The parameter law, the component pool and the thermodynamic
     model must each be **per table**; mixing models within a table scored an
-    oracle R² of −0.08 against +0.59 for one model. A table is one world;
-    diversity lives across tables.
+    oracle R² of −0.21 against +0.61 for one model. A table is one world;
+    diversity lives across tables. Ablation in `s32_design_diagnostics.csv`.
   - **Diagnostics vs D2, reported not corrected** (leakage rule): the prior is
     2.7× D2's negative-deviation share — the band Stage 2 failed on, so it is
     well covered — and its molecules are ~half D2's size. Both stand; both are

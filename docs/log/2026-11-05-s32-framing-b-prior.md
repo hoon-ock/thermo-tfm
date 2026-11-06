@@ -10,7 +10,9 @@ plausible-looking tables that no model could have learned anything from. The
 verification is the result of this step as much as the generator is.
 
 Reproduce with `python experiments/s32_prior_report.py` (~3 min, CPU, no GPU).
-Tables: `reports/tables/s32_*.csv`.
+Tables: `reports/tables/s32_*.csv`. Figures:
+`reports/figures/s32_design_corrections.png` (the three errors and their fixes)
+and `s32_prior_vs_d2.png` (the two diagnostics against real data).
 
 ---
 
@@ -51,20 +53,38 @@ system, so the distinction is invisible — carried unchanged into Framing B,
 where one table is a population. Each produced a table that ran, validated, and
 was unlearnable.
 
-| # | what was per-system | why it breaks Framing B | measured |
-|---|---|---|---|
-| 1 | the latents→parameters law (`ParamMap`) | every system follows its own random law, so the context says nothing about the query | descriptors predicted a system's mean `GE/RT` at **R² = 0.011** |
-| 2 | the component pool | a 512-molecule cast fixed for the whole run means molecules essentially never recur, and `holdout="component"` is vacuous | **1.99** appearances per molecule |
-| 3 | the thermodynamic model | the same molecule pair maps to a different curve on a coin flip the model cannot see — unlearnable noise, not diversity | oracle given the **true latents** scored **R² = −0.08** |
+All three are now an ablation in `s32_design_diagnostics.csv`, each arm run
+against the shipped one:
 
-Error 3 is the sharpest, because an oracle test isolates it from everything
-else. Given the exact latent properties of both components:
+| # | what was per-system | why it breaks Framing B | replaced → shipped |
+|---|---|---|---|
+| 1 | the latents→parameters law (`ParamMap`) | every system follows its own random law, so the context says nothing about the query | held-out-system R² **−0.384 → +0.481** |
+| 2 | the component pool | a 512-molecule cast fixed for the whole run means molecules essentially never recur, and `holdout="component"` is vacuous | **1.20 → 6.06** appearances per molecule |
+| 3 | the thermodynamic model | the same molecule pair maps to a different curve on a coin flip the model cannot see — unlearnable noise, not diversity | oracle R² **−0.206 → +0.609** |
+
+Error 3 is the sharpest, because an oracle isolates it: feeding a model the
+**true latent properties** removes descriptor noise from the question and
+leaves only "is the mapping well defined within a table at all".
 
 | within-table setup | oracle R² |
 |---|---|
-| NRTL + Wilson mixed | **−0.079** |
-| NRTL only | **+0.588** |
-| NRTL only, α and a_ij also fixed | +0.738 |
+| NRTL + Wilson mixed | **−0.206** |
+| NRTL only | **+0.609** |
+| NRTL only, α and a_ij also fixed | +0.539 |
+
+> **Corrected (2026-11-05, when these became a committed artifact).** This
+> section first quoted −0.08 / +0.59 / **+0.74**, R² = 0.011 for the
+> per-system law, and 1.99 appearances. Those came from ad-hoc measurements
+> taken while debugging and were written straight into the log — which the
+> project's own rule forbids, and this is why. Re-run from
+> `experiments/s32_prior_report.py` the two headline numbers hold (**mixed is
+> negative, one model is ≈ +0.6**) but the third arm does **not**: fixing α
+> and a_ij gives **+0.539**, slightly *worse* than leaving them free, not the
+> +0.74 improvement claimed. **So per-system variation in α and a_ij is not
+> what limited learnability — the model mixture was**, and the earlier
+> ordering was noise from a single ad-hoc run. The other two numbers differ
+> only in their definition: 0.011 was a ridge on mean `GE/RT`, and 1.99 was
+> measured over a run rather than within a table.
 
 Plan Section 7 asks for a mixture of thermodynamic models so the prior carries
 model-form uncertainty. That mixture belongs **across** tables, and a test now
@@ -72,9 +92,9 @@ pins both halves: one model within a table, both models across tables.
 
 **The fix is one sentence: a table is one self-contained world** — one cast of
 molecules, one parameter law, one physics — and diversity lives between tables.
-α and the NRTL `a_ij` offsets stay per-system deliberately; real chemistry does
-vary that way, and the oracle shows it costs 0.59 against 0.74 rather than
-destroying the signal.
+α and the NRTL `a_ij` offsets stay per-system deliberately: real chemistry does
+vary that way, and the ablation shows fixing them would not help anyway
+(+0.539 against +0.609).
 
 ---
 
@@ -200,7 +220,9 @@ system — whether the control needs a matched quirk is open.
 | Component pool, multi-system tables | `src/thermotfm/generators/framing_b.py` |
 | 42-feature prior loader, `kind: thermo_b` | `src/thermotfm/train/thermo_prior.py`, `train/build.py` |
 | Descriptor-aware swap | `src/thermotfm/generators/base.py` |
-| The five checks | `reports/tables/s32_*.csv` |
+| The design ablation | `reports/tables/s32_design_diagnostics.csv` |
+| The other checks | `reports/tables/s32_*.csv` |
+| Figures | `reports/figures/s32_design_corrections.png`, `s32_prior_vs_d2.png` |
 | Report script | `experiments/s32_prior_report.py` |
 | Tests (13) | `tests/test_framing_b_prior.py` |
 | The gate this follows | `docs/log/2026-11-05-s31-pretraining-access.md` |
