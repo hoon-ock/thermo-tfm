@@ -58,6 +58,13 @@ TASK_ID="${SLURM_ARRAY_TASK_ID:-0}"
 export THERMO_RESULTS="${THERMO_RESULTS:-$THERMO_ROOT/results}"
 mkdir -p "$THERMO_RESULTS" || exit 1
 
+# The released TabICL checkpoint is ~1.4 GB and HuggingFace caches to
+# $HOME/.cache by default. S3.1 never hit this because the dev machine
+# already had it; on a cluster it downloads into a home quota. Park it beside
+# the env instead, so every stage shares one copy.
+export HF_HOME="${HF_HOME:-$(dirname "$THERMO_ENV_PATH")/hf_cache}"
+mkdir -p "$HF_HOME" || exit 1
+
 check_array_size () {  # expected
   local want="$1" have
   [ -z "${SLURM_ARRAY_TASK_MAX:-}" ] && return 0

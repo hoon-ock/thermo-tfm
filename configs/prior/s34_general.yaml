@@ -1,0 +1,16 @@
+# S3.4 control arm: the same architecture and the same number of steps, on a
+# general random-MLP prior at the same 42 columns.
+#
+# This is the comparison RQ2 actually needs. Against the released checkpoint
+# alone a difference could be extra training rather than the prior; against
+# this it cannot. Stage 1 built its whole design around the same point.
+#
+# Nothing here is a placeholder: the control must NOT inherit S3.3's tuning,
+# or it stops being a control.
+kind: mixed
+thermo_frac: 0.00
+thermo:
+  weights: {nrtl: 0.5, wilson: 0.5}
+  pool_size: 256
+  swap_prob: 0.5
+general: {}

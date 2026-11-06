@@ -10,6 +10,10 @@ every figure, the whole test suite — runs locally in seconds to minutes.
 | `make_env.sh` | builds the conda env on `/work`, then verifies it imports |
 | `_preamble.inc` | sourced by every job: env, repo root, thread caps, `$THERMO_RESULTS` |
 | `s33_ablations.sbatch` | S3.3 prior ablations — 6 arms × 3 seeds, **CPU**, ~1.7 h each |
+| `s34_bench.sbatch` | S3.4 stage 0 — **GPU**, measures s/step so `max_steps` is chosen, not guessed |
+| `s34_prior.sbatch` | S3.4 stage 1 — CPU array, writes the 6 prior directories |
+| `s34_pretrain.sbatch` | S3.4 stage 2 — **GPU** array, continued pretraining, 2 arms × 3 seeds |
+| `s34_eval.sbatch` | S3.4 stage 3 — CPU, the unchanged Stage 2 harness over the new checkpoints |
 
 ## First time
 
@@ -87,3 +91,39 @@ rsync -a --partial swan:/work/<group>/$USER/thermo-tfm/results/ results/
 `TABPFN_TOKEN` — but only when a TabPFN model is *constructed* and weights are
 fetched, never to install. S3.3 never constructs one. Set the token before
 S3.4 or a Stage 2 re-run.
+
+
+## S3.4 running order
+
+Each stage gates the next; do not skip ahead.
+
+```bash
+sbatch scripts/s34_bench.sbatch           # read s/step from the log
+# choose max_steps from a wall-clock budget, then export it for both stages:
+export MAX_STEPS=2000
+sbatch scripts/s34_prior.sbatch           # CPU array, ~5.5 GB per prior dir
+# CONFIRM every directory is complete before spending a GPU:
+for d in results/s34_prior/*/; do echo "$(ls $d/batch_*.pt | wc -l) $d"; done
+sbatch --array=0 scripts/s34_pretrain.sbatch   # ONE task first
+sbatch scripts/s34_pretrain.sbatch             # then all six
+sbatch scripts/s34_eval.sbatch
+```
+
+**Why the file-count check matters.** `LoadPriorDataset` indexes batch files
+by position and *waits, then times out* on a missing one — it does not wrap.
+A short prior directory therefore does not fail fast; it hangs partway
+through a GPU allocation and looks like a stall. `s34_train.py` refuses up
+front for the same reason, but checking after stage 1 is cheaper still.
+
+**`max_steps` is deliberately not defaulted to something plausible.** TabICL's
+own recipe is batch 512 × 60k steps, far out of reach on one GPU here, and a
+guess dressed up as a default is how a run silently becomes meaningless.
+Stage 0 exists to replace it with a measurement.
+
+### What the two arms are for
+
+Both start from the **same** released checkpoint and take the **same** number
+of steps, differing only in which prior directory they read. Against the
+released model alone, any difference could be the extra training rather than
+the prior; against each other it cannot. Stage 2's frozen TabICL numbers then
+give a third reference for free.
