@@ -72,8 +72,23 @@ class ComponentPool:
                 )
             )
 
+        # Precomputed once: attaching descriptors row by row cost 62% of
+        # generation time (42 pandas __setitem__ calls per system). With a
+        # matrix the whole table is two array lookups.
+        self._index = {c.name: i for i, c in enumerate(self.components)}
+        self._matrix = np.array(
+            [[c.descriptors[name] for name in DESCRIPTOR_NAMES] for c in self.components],
+            dtype=float,
+        )
+        self._families = np.array([c.family for c in self.components], dtype=object)
+
     def __len__(self) -> int:
         return len(self.components)
+
+    def blocks_for(self, names) -> tuple[np.ndarray, np.ndarray]:
+        """``(descriptors, families)`` for a sequence of molecule names."""
+        idx = np.fromiter((self._index[n] for n in names), dtype=int, count=len(names))
+        return self._matrix[idx], self._families[idx]
 
     def sample_pair(self, rng: np.random.Generator) -> tuple[PooledComponent, PooledComponent]:
         """Two distinct molecules from the pool."""
@@ -87,21 +102,31 @@ class ComponentPool:
         return out
 
 
-def attach_descriptors(
-    df: pd.DataFrame, c1: PooledComponent, c2: PooledComponent
-) -> pd.DataFrame:
-    """Add the ``c1_*`` / ``c2_*`` blocks and the two family columns.
+def attach_descriptors(df: pd.DataFrame, pool: ComponentPool) -> pd.DataFrame:
+    """Add the ``c1_*``/``c2_*`` blocks for a whole table, by molecule name.
+
+    Attached **after** any component swap and for the whole table at once, not
+    per system. Both matter:
+
+    * doing it by name means a swapped row automatically gets the right
+      molecule's descriptors, so the Framing B half of the swap trap cannot
+      recur in this path at all;
+    * doing it once per table replaces ~42 pandas column assignments per
+      system with two array lookups, which was 62% of generation time.
 
     Column names match `descriptors.descriptor_columns`, which is what
-    `FramingBFeaturizer` selects by, so the output is consumable by the
-    evaluation harness without translation.
+    `FramingBFeaturizer` selects by.
     """
-    out = df.copy()
-    for prefix, comp in (("c1", c1), ("c2", c2)):
-        for name in DESCRIPTOR_NAMES:
-            out[f"{prefix}_{name}"] = comp.descriptors[name]
-        out[f"{prefix}_family"] = comp.family
-    return out
+    pieces = [df.reset_index(drop=True)]
+    for prefix, col in (("c1", schema.COMP1), ("c2", schema.COMP2)):
+        block, families = pool.blocks_for(df[col].to_numpy())
+        pieces.append(
+            pd.DataFrame(
+                block, columns=[f"{prefix}_{name}" for name in DESCRIPTOR_NAMES]
+            )
+        )
+        pieces.append(pd.DataFrame({f"{prefix}_family": families}))
+    return pd.concat(pieces, axis=1)
 
 
 class FramingBMixture:
@@ -182,10 +207,12 @@ class FramingBMixture:
             model_name=model_name,
             source=cfg.source,
         )
-        df = attach_descriptors(df, c1, c2)
         df = base.finalize(base.add_noise(rng, df, cfg), cfg)
         if rng.random() < self.swap_prob:
-            # Descriptor-aware since S3.2; see base.swap_components.
+            # Schema-only here on purpose: descriptors are attached by name
+            # once the whole table is assembled, so they follow the swap for
+            # free. `base.swap_components` is still descriptor-aware for every
+            # other caller.
             df = base.swap_components(df)
         return base.SystemDraw(
             table=df, model_name=model_name, params=params, components=(c1.latent, c2.latent)
@@ -278,4 +305,4 @@ class FramingBMixture:
         out = pd.concat(frames, ignore_index=True)
         if len(out) != n_rows:
             raise AssertionError(f"built {len(out)} rows, wanted {n_rows}")
-        return out
+        return attach_descriptors(out, pool)
