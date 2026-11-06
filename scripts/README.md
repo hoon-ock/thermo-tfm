@@ -151,6 +151,13 @@ for f in logs/slurm-s33-*.out; do echo "$(basename $f): $(grep 'step ' $f | tail
 Each line is `step N/TOTAL | Ts | ...`, so `T/N` is the true seconds per
 step on that node. Size `--time` from that, not from a laptop.
 
+**Check for oversubscription.** If most tasks produced no step line at all
+while a couple finished normally, they were taking cores from each other,
+not running slowly. `--array=0-17%4` caps how many run at once; the first
+S3.3 array had no cap, ran all 18, and 13 never reached their first
+250-step log line in six hours. `sacct -j JOBID --format=JobID%18,State%12,Elapsed,NCPUS,NodeList%16`
+distinguishes "never started" from "started and crawled".
+
 **A timeout is no longer fatal.** `checkpoint_at_eval` rewrites `model.pt`
 every 250 steps, inside the bracket where the schedule-free averaged iterate
 is in the weights, via a temporary file and a rename so a kill mid-write

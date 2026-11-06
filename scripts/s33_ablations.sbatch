@@ -4,8 +4,15 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --time=24:00:00
 #SBATCH --mem=32G
-# 6 prior arms x 3 seeds.
-#SBATCH --array=0-17
+# 6 prior arms x 3 seeds. The %4 caps how many run at once.
+#
+# THE CAP IS LOAD-BEARING. The first array ran all 18 at once and 13 of them
+# never reached even their first 250-step log line in six hours, while the
+# two that did finish took 5.84 h each. 18 tasks x 4 threads is far more
+# threads than the partition has cores, so they spent the allocation taking
+# cores from each other. Fewer at a time finishes sooner in wall clock, not
+# later. Raise it only after checking the partition with `sinfo -p ock`.
+#SBATCH --array=0-17%4
 #SBATCH --output=logs/slurm-s33-%A_%a.out
 #
 # S3.3: prior ablations on the toy TFM. Deliberately NOT a GPU job.
@@ -28,6 +35,10 @@
 # than a laptop. MKL is now uncapped, cpus doubled, and the limit raised --
 # check `sinfo -p ock -o "%l"` for the partition maximum and lower this if
 # 24 h is above it.
+#
+# Measured on the cluster, from the first array's own logs: 21019 s for 4000
+# steps = 5.25 s/step, against 1.51 s/step here. The MKL fix should close
+# much of that gap; 24 h is headroom until a log says otherwise.
 #
 # A task that still runs out of time is no longer a total loss: the config
 # sets checkpoint_at_eval, so model.pt is rewritten every 250 steps.
