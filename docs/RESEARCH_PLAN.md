@@ -421,7 +421,17 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
 
 ## Stage 3: Comparison and remedy (Tier 2 TFMs × D1–D5; RQ2–RQ5)
 
-- [ ] **S3.1 Pretraining access**: confirm continued pretraining runs for TabICLv2; check Causilo (arXiv:2609.22866, repository, or collaboration) and TabPFN
+- [x] **S3.1 Pretraining access**: confirm continued pretraining runs for TabICLv2; check Causilo and TabPFN.
+  `docs/log/2026-11-05-s31-pretraining-access.md`, `reports/tables/s31_*.csv`
+  - **Gate passed on TabICLv2 only** (verified end to end: strict 347-tensor
+    load, custom prior read by TabICL's own loader, steps run, checkpoint
+    reloads into the Stage 2 wrapper). **TabPFN has no prior module; Causilo
+    and TabDPT ship no training code at all** — S3.4's "and Causilo if
+    possible" is answered: not possible from the wheel.
+  - **S3.4 needs a GPU.** Measured 0.89 s/step at batch 2 on 8 CPU cores
+    against TabICL's own 512×60k recipe.
+  - **Narrows the claim**: "the same prior helps ≥2 architectures" now rests on
+    TabICLv2 + the toy TFM, and the toy TFM needs S3.2 first.
 - [ ] **S3.2 Prior at scale**: Framing B generators (descriptors from latent properties) for NRTL, UNIQUAC, Wilson → millions of tables
 - [ ] **S3.3 Prior ablations on the toy model** (cheap): domain ratio, single vs. multi-model, random vs. distilled parameters
 - [ ] **S3.4 Continued pretraining** of TabICLv2 (and Causilo if possible) with the best settings; evaluate on D1–D3; re-evaluate on TabArena

@@ -23,6 +23,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Continued pretraining (Stage 3, S3.1+). `tabicl.train` imports both of these
+# at module top level and declares neither, so `python -m tabicl.train` fails
+# with ModuleNotFoundError without them. Installed into the same environment as
+# `frozen` by decision (2026-11-05) after checking that torch stays at 2.15.0
+# and the full test suite still passes -- that env produced every committed
+# Stage 2 number. Runs set WANDB_MODE=disabled.
+pretrain = [
+    "wandb>=0.31",
+    "transformers>=5.22",
+]
+
 dev = ["pytest>=8.0", "ruff>=0.6"]
 # Tier 1 TFMs, evaluated frozen in Stage 2. Verified to install together on
 # Apple Silicon with torch 2.15 unchanged; see docs/log/2026-11-01-s20-env-smoke.md.
