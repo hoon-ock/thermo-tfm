@@ -169,3 +169,34 @@ every 250 steps, inside the bracket where the schedule-free averaged iterate
 is in the weights, via a temporary file and a rename so a kill mid-write
 cannot truncate it. A cancelled task leaves a usable model at its last
 evaluation instead of nothing.
+
+
+## Bringing S3.3 back
+
+Only the checkpoints come home; the analysis runs here.
+
+```bash
+rsync -a --partial swan:/work/ock/hoon/thermo-tfm/results/pretrain/ results/pretrain/
+rsync -a --partial swan:/work/ock/hoon/thermo-tfm/logs/ logs/
+```
+
+About 31 MB: `model.pt` is 1.5 MB per run and `history.json` 228 KB, across
+18 runs. The logs come too, because the real seconds-per-step and the thread
+diagnostic live in them and are the provenance for anything said about
+cluster cost.
+
+Then locally:
+
+```bash
+python -m pytest tests/ -q
+python experiments/s14_eval.py --config configs/eval/s33_ablation.yaml
+```
+
+The `toy_tfm` method resolves each arm's weights at
+`results/pretrain/<run_name>_seed<N>/model.pt`, which is exactly where the
+rsync puts them, so nothing needs rewiring.
+
+**Why analysis is local.** The six hours on the cluster were *training*.
+Scoring is inference with a 368k-parameter model, and every report and
+figure tool already lives here. The same split the reference scripts make:
+the cluster does what needs a cluster, and nothing else.
