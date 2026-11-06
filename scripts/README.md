@@ -158,6 +158,12 @@ S3.3 array had no cap, ran all 18, and 13 never reached their first
 250-step log line in six hours. `sacct -j JOBID --format=JobID%18,State%12,Elapsed,NCPUS,NodeList%16`
 distinguishes "never started" from "started and crawled".
 
+**Resubmitting is safe.** `s13_pretrain.py` writes a `COMPLETE` marker last,
+after every artifact is on disk, and the job skips any (arm, seed) that has
+one. `model.pt` on its own no longer proves completion — `checkpoint_at_eval`
+rewrites it mid-run — which is why the marker exists. So after a partial
+array, just resubmit the whole thing: finished runs are skipped in seconds.
+
 **A timeout is no longer fatal.** `checkpoint_at_eval` rewrites `model.pt`
 every 250 steps, inside the bracket where the schedule-free averaged iterate
 is in the weights, via a temporary file and a rename so a kill mid-write

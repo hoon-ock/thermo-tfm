@@ -36,9 +36,11 @@
 # check `sinfo -p ock -o "%l"` for the partition maximum and lower this if
 # 24 h is above it.
 #
-# Measured on the cluster, from the first array's own logs: 21019 s for 4000
-# steps = 5.25 s/step, against 1.51 s/step here. The MKL fix should close
-# much of that gap; 24 h is headroom until a log says otherwise.
+# The first array logged 21019 s for 4000 steps, but that is NOT this
+# machine's speed and must not be quoted as one: sacct shows all 18 tasks
+# landed on the single node c0615, four threads each, so 5.25 s/step is a
+# 72-thread contention figure. The uncontended rate is unknown and will be
+# whatever the first capped run reports. 24 h is headroom until then.
 #
 # A task that still runs out of time is no longer a total loss: the config
 # sets checkpoint_at_eval, so model.pt is rewritten every 250 steps.
@@ -54,6 +56,17 @@ SEED="${SEEDS[$(( TASK_ID % ${#SEEDS[@]} ))]}"
 
 echo "=== task=$TASK_ID arm=$ARM seed=$SEED cpus=${SLURM_CPUS_PER_TASK:-?} ==="
 echo "    results -> $THERMO_RESULTS"
+
+# Skip work that already succeeded. The first array left two completed runs
+# behind when the rest timed out, and a resubmission that redid them would
+# waste hours on this node. The marker is written last by s13_pretrain, so
+# it means "every artifact is on disk" -- model.pt by itself no longer does,
+# because checkpoint_at_eval rewrites it mid-run.
+DONE="$THERMO_RESULTS/pretrain/${ARM}_seed${SEED}/COMPLETE"
+if [ -f "$DONE" ]; then
+  echo "SUMMARY: skipped (already complete)  $ARM seed $SEED"
+  exit 0
+fi
 
 if python experiments/s13_pretrain.py \
      --config "configs/pretrain/${ARM}.yaml" --seeds "$SEED"; then

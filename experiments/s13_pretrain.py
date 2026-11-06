@@ -154,6 +154,12 @@ def run_one_seed(cfg: Config, seed: int, *, verbose: bool = True) -> Path:
     resolved["final_eval_loss"] = history.eval_loss[-1] if history.eval_loss else None
     resolved["total_train_seconds"] = history.wall_clock_s[-1] if history.wall_clock_s else None
     save_config(resolved, out_dir)
+    # Written last, after every artifact is on disk. `model.pt` alone no
+    # longer proves completion: checkpoint_at_eval rewrites it every
+    # evaluation, so a task killed by a wall-clock limit leaves one too. A
+    # resubmitted array needs to tell "finished" from "got partway", or it
+    # redoes hours of work that already succeeded.
+    (out_dir / "COMPLETE").write_text(f"{cfg.run_name} seed {seed}\n")
 
     if verbose and history.eval_loss:
         print(
