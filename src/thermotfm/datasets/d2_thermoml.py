@@ -269,20 +269,14 @@ def build(archive_dir: Path | None = None, *, verbose: bool = True, limit: int |
 def _swap_with_descriptors(table: pd.DataFrame) -> pd.DataFrame:
     """Swap components, carrying the descriptor columns across with them.
 
-    :func:`~thermotfm.generators.base.swap_components` predates Framing B and
-    knows only the schema columns, so the ``c1_*``/``c2_*`` blocks would keep
-    pointing at the old components and silently describe the wrong molecule.
+    Kept as a named wrapper because the D2 build reads better for it, but the
+    behaviour now lives in :func:`~thermotfm.generators.base.swap_components`
+    itself (S3.2). It used to be here because that function knew only the
+    schema columns and would leave the ``c1_*``/``c2_*`` blocks pointing at the
+    old molecules; fixing it at the source means the Framing B prior cannot
+    reintroduce the same bug.
     """
-    swapped = swap_components(table)
-    for name in [*desc.DESCRIPTOR_NAMES, "family"]:
-        c1, c2 = f"c1_{name}", f"c2_{name}"
-        if c1 in table.columns:
-            swapped[c1] = table[c2].to_numpy()
-            swapped[c2] = table[c1].to_numpy()
-    if "comp1_name" in table.columns:
-        swapped["comp1_name"] = table["comp2_name"].to_numpy()
-        swapped["comp2_name"] = table["comp1_name"].to_numpy()
-    return swapped
+    return swap_components(table)
 
 
 def write_split(table: pd.DataFrame, report: BuildReport, *, split_dir: Path = SPLIT_DIR) -> Path:

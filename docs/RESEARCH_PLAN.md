@@ -432,7 +432,24 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
     against TabICL's own 512×60k recipe.
   - **Narrows the claim**: "the same prior helps ≥2 architectures" now rests on
     TabICLv2 + the toy TFM, and the toy TFM needs S3.2 first.
-- [ ] **S3.2 Prior at scale**: Framing B generators (descriptors from latent properties) for NRTL, UNIQUAC, Wilson → millions of tables
+- [x] **S3.2 Prior at scale**: Framing B generators (descriptors from latent properties) for NRTL, UNIQUAC, Wilson.
+  `docs/log/2026-11-05-s32-framing-b-prior.md`, `reports/tables/s32_*.csv`
+  - **Built and verified**: Gibbs–Duhem residual 1.8e-05 median (100% inside the
+    analytic threshold), descriptors give **+0.50 R² lift** on held-out systems,
+    molecules recur 6× per table, ~260 systems/s per core.
+  - **The verification caught three design errors**, all the same one: a choice
+    that is per-system in Framing A carried into Framing B, where a table is a
+    population. The parameter law, the component pool and the thermodynamic
+    model must each be **per table**; mixing models within a table scored an
+    oracle R² of −0.08 against +0.59 for one model. A table is one world;
+    diversity lives across tables.
+  - **Diagnostics vs D2, reported not corrected** (leakage rule): the prior is
+    2.7× D2's negative-deviation share — the band Stage 2 failed on, so it is
+    well covered — and its molecules are ~half D2's size. Both stand; both are
+    sim-to-real risks for S3.4.
+  - Millions of tables are **streamed, not stored**: 168 GB/million makes disk
+    infeasible, and `LoadPriorDataset(delete_after_load=True)` is the designed
+    path.
 - [ ] **S3.3 Prior ablations on the toy model** (cheap): domain ratio, single vs. multi-model, random vs. distilled parameters
 - [ ] **S3.4 Continued pretraining** of TabICLv2 (and Causilo if possible) with the best settings; evaluate on D1–D3; re-evaluate on TabArena
 - [ ] **S3.5 OOD (RQ3, RQ4)**: composition, temperature, chemical-family extrapolation; add PR and PC-SAFT generators → leave-one-family-out; inter-model distance vs. performance; D4 and D5 as extension targets

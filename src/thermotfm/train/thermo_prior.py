@@ -15,9 +15,11 @@ import numpy as np
 import torch
 
 from thermotfm.generators import base
+from thermotfm.generators.framing_b import ComponentPool, FramingBMixture
 from thermotfm.generators.mixture_prior import MixtureGenerator, mixture_from_config
-from thermotfm.tasks.featurize import DEFAULT_FEATURIZER, Featurizer
+from thermotfm.tasks.featurize import DEFAULT_FEATURIZER, Featurizer, FramingBFeaturizer
 from thermotfm.train.priors import PriorLoader, TableSpec
+from thermotfm.utils.seeding import rng_for
 
 
 class ThermoPrior(PriorLoader):
@@ -103,4 +105,124 @@ def build_thermo_prior(
         num_steps=num_steps,
         seed=seed,
         device=device,
+    )
+
+
+#: Molecules in the prior's cast. Large enough that a model cannot memorise the
+#: pool, small enough that each one recurs in many mixtures -- which is the
+#: whole point of Framing B. D2 has 302 molecules across 956 systems, so this
+#: is the same order; it is a structural choice, not a fit to that number.
+DEFAULT_POOL_SIZE = 512
+
+#: Conditions per system inside a Framing B table. D2's median system has 21
+#: points; this is deliberately smaller so that one table holds many systems.
+DEFAULT_ROWS_PER_SYSTEM = 10
+
+
+class FramingBThermoPrior(PriorLoader):
+    """Framing B: many systems per table, descriptors as features.
+
+    The Framing A prior puts one binary system in a table and gives the model
+    ``(T_K, x1)``. That cannot pose the question Stage 2 evaluates -- predict an
+    unseen mixture from measurements on other mixtures -- because there are no
+    other mixtures in the table and no way to tell one molecule from another.
+
+    Here each table is a population of systems drawn from a fixed
+    :class:`~thermotfm.generators.framing_b.ComponentPool`, and the 42 columns
+    are the same ones `FramingBFeaturizer` builds from real data, in the same
+    order. What the model sees from the prior and what it sees at evaluation
+    differ in their content, not their shape.
+    """
+
+    name = "thermo_b"
+
+    def __init__(
+        self,
+        mixture: FramingBMixture,
+        table_spec: TableSpec,
+        *,
+        batch_size: int,
+        num_steps: int,
+        seed: int,
+        device: torch.device | str = "cpu",
+        rows_per_system: int = DEFAULT_ROWS_PER_SYSTEM,
+        featurizer: Featurizer | None = None,
+    ) -> None:
+        featurizer = featurizer or FramingBFeaturizer()
+        if table_spec.n_features != featurizer.n_features:
+            raise ValueError(
+                f"table_spec.n_features={table_spec.n_features} but "
+                f"{featurizer.name} produces {featurizer.n_features} features"
+            )
+        super().__init__(
+            table_spec, batch_size=batch_size, num_steps=num_steps, seed=seed, device=device
+        )
+        self.mixture = mixture
+        self.featurizer = featurizer
+        self.rows_per_system = int(rows_per_system)
+
+    def sample_table(
+        self, rng: np.random.Generator, n_rows: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        df = self.mixture.sample_table(
+            rng, n_rows=n_rows, rows_per_system=self.rows_per_system
+        )
+        return self.featurizer.transform(df)
+
+    def describe(self) -> dict[str, Any]:
+        out = super().describe()
+        out.update(
+            {
+                "kind": "thermo_b",
+                "weights": dict(
+                    zip(self.mixture.model_names, self.mixture.model_probs.tolist(), strict=True)
+                ),
+                "swap_prob": self.mixture.swap_prob,
+                "featurizer": self.featurizer.name,
+                "pool_size": len(self.mixture.pool),
+                "pool_families": self.mixture.pool.families(),
+                "rows_per_system": self.rows_per_system,
+                "generation_stats": self.mixture.stats.as_dict(),
+            }
+        )
+        return out
+
+
+def build_framing_b_prior(
+    cfg: Mapping[str, Any],
+    table_spec: TableSpec,
+    *,
+    batch_size: int,
+    num_steps: int,
+    seed: int,
+    device: torch.device | str = "cpu",
+) -> FramingBThermoPrior:
+    """Build a :class:`FramingBThermoPrior` from a ``configs/prior/*.yaml`` block.
+
+    The component pool is drawn from its own seeded stream, so the cast of
+    molecules is reproducible and independent of how many tables are later
+    drawn from it.
+    """
+    weights = {str(k): float(v) for k, v in dict(cfg.get("weights", {})).items()}
+    if not weights:
+        raise KeyError("framing_b prior config needs a non-empty 'weights' block")
+    generator_cfg = base.GeneratorConfig.from_mapping(
+        {**dict(cfg.get("generator", {})), "n_rows": table_spec.n_rows[0]}
+    )
+    pool_rng = rng_for(seed, "prior/thermo_b/pool")
+    pool = ComponentPool(pool_rng, int(cfg.get("pool_size", DEFAULT_POOL_SIZE)))
+    mixture = FramingBMixture(
+        pool,
+        weights,
+        config=generator_cfg,
+        swap_prob=float(cfg.get("swap_prob", 0.5)),
+    )
+    return FramingBThermoPrior(
+        mixture,
+        table_spec,
+        batch_size=batch_size,
+        num_steps=num_steps,
+        seed=seed,
+        device=device,
+        rows_per_system=int(cfg.get("rows_per_system", DEFAULT_ROWS_PER_SYSTEM)),
     )

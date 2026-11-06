@@ -435,6 +435,14 @@ def swap_components(df: pd.DataFrame) -> pd.DataFrame:
     This is the component-order symmetry operation of plan Section 4: used as
     prior augmentation during pretraining, and as the second ordering needed by
     the symmetry and Gibbs-Duhem consistency metrics.
+
+    **The descriptor blocks move with their components.** This function
+    predates Framing B, and for a while handled only the schema columns -- so
+    on a table carrying ``c1_*``/``c2_*`` it swapped the labels while leaving
+    the descriptors pointing at the old molecules, silently describing the
+    wrong chemistry. The D2 loader worked around it with a private wrapper;
+    doing it here instead means no caller can forget. Blocks absent from the
+    table are skipped, so Framing A tables are unaffected.
     """
     out = df.copy()
     out[schema.COMP1] = df[schema.COMP2].to_numpy()
@@ -445,4 +453,16 @@ def swap_components(df: pd.DataFrame) -> pd.DataFrame:
     out[schema.SYSTEM_ID] = df[schema.SYSTEM_ID].astype(str) + "_swapped"
     if schema.Y1 in out.columns:
         out[schema.Y1] = 1.0 - df[schema.Y1].to_numpy()
+
+    from thermotfm.datasets.descriptors import DESCRIPTOR_NAMES
+
+    for name in (*DESCRIPTOR_NAMES, "family"):
+        c1, c2 = f"c1_{name}", f"c2_{name}"
+        if c1 in df.columns and c2 in df.columns:
+            out[c1] = df[c2].to_numpy()
+            out[c2] = df[c1].to_numpy()
+    for a, b in (("comp1_name", "comp2_name"),):
+        if a in df.columns and b in df.columns:
+            out[a] = df[b].to_numpy()
+            out[b] = df[a].to_numpy()
     return out
