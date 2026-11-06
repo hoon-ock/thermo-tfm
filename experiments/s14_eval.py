@@ -19,8 +19,9 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from pathlib import Path
 
-from thermotfm.config import REPO_ROOT, load_config
+from thermotfm.config import REPO_ROOT, Config, load_config
 from thermotfm.eval.cross_prior import cross_prior_losses, crossover_holds, summarise
 from thermotfm.eval.prior_difficulty import prior_difficulty
 from thermotfm.eval.runner import Method, run_consistency, run_predictions, write_results
@@ -106,15 +107,63 @@ def run_prior_difficulty(cfg) -> list[dict]:
     return out
 
 
+#: Method types whose weights `--model-path` may replace. Only the frozen
+#: TabICL wrapper takes a `model_path`; the others load fixed released
+#: weights or have none.
+MODEL_PATH_TYPES = ("tabicl",)
+
+
+def _with_model_path(cfg, model_path: str):
+    """Point the config's `tabicl` methods at a specific checkpoint.
+
+    Applied before the config is resolved and written beside the results, so
+    `config.json` records which weights produced the numbers.
+
+    **Refuses when it matches nothing.** If the override quietly applied to
+    no method, `tabicl` would fall back to the *released* checkpoint and the
+    run would finish, look healthy, and report the baseline under a label
+    saying it was the continued-pretrained model. That is the one failure
+    here that produces a wrong number instead of no number.
+    """
+    path = Path(model_path)
+    if not path.exists():
+        raise SystemExit(f"--model-path {path} does not exist")
+    data = cfg.to_dict()
+    methods = [dict(m) for m in data.get("methods", [])]
+    matched = 0
+    for spec in methods:
+        if str(spec.get("type")) in MODEL_PATH_TYPES:
+            spec["model_path"] = str(path)
+            matched += 1
+    if not matched:
+        raise SystemExit(
+            f"--model-path was given but no method in {cfg.get('run_name', '?')} has "
+            f"type in {list(MODEL_PATH_TYPES)}, so the checkpoint would have been "
+            "ignored and the released weights scored instead."
+        )
+    data["methods"] = methods
+    print(f"--model-path applied to {matched} method(s): {path}")
+    return Config(data)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="configs/eval/s14_toy_synth.yaml")
     parser.add_argument("--seeds", type=int, nargs="*", default=None)
     parser.add_argument("--max-systems", type=int, default=None, help="override the system cap")
     parser.add_argument("--skip-consistency", action="store_true")
+    parser.add_argument(
+        "--model-path",
+        default=None,
+        help="checkpoint for the `tabicl` methods in the config. S3.4 produces one "
+             "set of weights per (arm, seed) on the cluster, so the path cannot be "
+             "static in a config file.",
+    )
     args = parser.parse_args()
 
     cfg = load_config(REPO_ROOT / args.config)
+    if args.model_path is not None:
+        cfg = _with_model_path(cfg, args.model_path)
     seeds = args.seeds if args.seeds is not None else list(cfg.seeds)
     max_systems = args.max_systems if args.max_systems is not None else cfg.get("max_systems")
     max_consistency = (

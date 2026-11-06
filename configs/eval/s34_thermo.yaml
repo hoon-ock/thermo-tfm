@@ -1,0 +1,43 @@
+# S3.4 thermo arm: score the continued-pretrained TabICLv2 on D2.
+#
+# Shaped like configs/eval/s24_d2.yaml so these numbers sit beside Stage 2's
+# on the same footing -- same split, same hold-out, same consistency grid.
+# The frozen TabICL row in reports/tables/s24_*.csv is the untouched-model
+# reference, and `constant` is the floor every S2.5 statistic is normalised
+# against, so both arms can be read against what Stage 2 already measured.
+#
+# The weights are NOT named here. S3.4 produces one checkpoint per
+# (arm, seed) on the cluster, so the path arrives as
+# `s14_eval.py --model-path ...`, which records it in the saved config.json.
+base: s16_toy_real.yaml
+run_name: s34_thermo
+
+seeds: [0, 1, 2]
+splits:
+  - d2_thermoml
+
+max_systems: null
+max_systems_consistency: 40
+
+methods:
+  - {type: tabicl, name: tabicl_thermo, device: cpu}
+  - {type: constant, name: constant}
+
+tasks:
+  - {type: cross_system, holdout: pair, k: 0}
+
+# Gibbs-Duhem and curve shape are what the prior exists to fix, so the dense
+# grid is on. Same geometry as S2.4b, which is what makes the comparison a
+# comparison.
+dense_grid:
+  framing_b: true
+  n_context: 10
+  n_grid: 201
+  max_window_K: 8.0
+cross_system_context:
+  holdout: pair
+  k: 0
+  n_context: 1000
+
+cross_prior: null
+prior_difficulty: null

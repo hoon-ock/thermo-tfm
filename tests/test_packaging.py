@@ -94,3 +94,69 @@ def test_the_scan_sees_something() -> None:
     found = _imported_top_level()
     assert len(found) >= 5, found
     assert "numpy" in found and "torch" in found
+
+
+# -- the S3.4 eval override ------------------------------------------------ #
+
+
+def _eval_module():
+    """Import `experiments/s14_eval.py`; scripts are not a package."""
+    import importlib.util
+    import sys
+
+    path = REPO_ROOT / "experiments" / "s14_eval.py"
+    spec = importlib.util.spec_from_file_location("s14_eval", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["s14_eval"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_model_path_override_is_refused_when_it_matches_nothing(tmp_path):
+    """The one failure here that yields a wrong number rather than no number.
+
+    If `--model-path` silently applied to no method, `tabicl` would load the
+    *released* weights and the run would finish, look healthy, and report the
+    untouched baseline under a label saying it was continued-pretrained.
+    """
+    import pytest as _pytest
+
+    from thermotfm.config import Config
+
+    s14 = _eval_module()
+    ckpt = tmp_path / "w.ckpt"
+    ckpt.write_bytes(b"x")
+    cfg = Config({"run_name": "x", "methods": [{"type": "constant", "name": "constant"}]})
+    with _pytest.raises(SystemExit, match="would have been ignored"):
+        s14._with_model_path(cfg, str(ckpt))
+
+
+def test_model_path_override_reaches_every_tabicl_method(tmp_path):
+    from thermotfm.config import Config
+
+    s14 = _eval_module()
+    ckpt = tmp_path / "w.ckpt"
+    ckpt.write_bytes(b"x")
+    cfg = Config(
+        {
+            "run_name": "x",
+            "methods": [
+                {"type": "tabicl", "name": "a"},
+                {"type": "constant", "name": "constant"},
+                {"type": "tabicl", "name": "b"},
+            ],
+        }
+    )
+    out = s14._with_model_path(cfg, str(ckpt)).to_dict()["methods"]
+    assert [m.get("model_path") for m in out] == [str(ckpt), None, str(ckpt)]
+
+
+def test_model_path_override_refuses_a_missing_file(tmp_path):
+    import pytest as _pytest
+
+    from thermotfm.config import Config
+
+    s14 = _eval_module()
+    cfg = Config({"run_name": "x", "methods": [{"type": "tabicl", "name": "a"}]})
+    with _pytest.raises(SystemExit, match="does not exist"):
+        s14._with_model_path(cfg, str(tmp_path / "absent.ckpt"))
