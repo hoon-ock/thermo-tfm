@@ -40,6 +40,15 @@ conda activate /work/$USER/envs/thermo-tfm
 python -m pytest tests/ -q
 ```
 
+## After pulling changes
+
+If `pyproject.toml` changed, re-run the installer — an editable install does
+not pick up new *dependencies* on its own:
+
+```bash
+git pull && source scripts/make_env.sh
+```
+
 ## Submitting
 
 **One task before eighteen.** A full array against a broken env burns 18

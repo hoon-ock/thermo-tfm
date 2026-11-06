@@ -20,6 +20,16 @@ dependencies = [
     "thermo>=0.4",
     "chemicals>=1.2",
     "tabulate>=0.9",
+    # A runtime dependency, not a data-prep one: `datasets/descriptors.py`
+    # builds DESCRIPTOR_NAMES from RDKit's own function table at *import*
+    # time, so anything touching Framing B needs it -- including the purely
+    # synthetic generator, which uses RDKit only to learn the 20 names.
+    #
+    # It went undeclared until a clean environment on HCC refused to import
+    # anything; the dev machine had it installed by hand during S2.2a and
+    # `pip show rdkit` reported "Required-by:" empty. tests/test_packaging.py
+    # now fails if any src/ import is missing from this file.
+    "rdkit>=2023.3",
 ]
 
 [project.optional-dependencies]
