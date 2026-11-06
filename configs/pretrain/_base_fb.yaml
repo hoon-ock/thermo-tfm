@@ -1,0 +1,65 @@
+# Shared base for every S3.3 Framing B ablation arm.
+#
+# Each arm inherits this and overrides ONLY `run_name` and `prior_config`, so
+# experiments/s13_pretrain.py's assert_controlled() proves the arms differ in
+# the prior and nothing else. That is the same discipline Stage 1 used in
+# _base.yaml, and it is what makes an ablation an ablation.
+#
+# Every arm -- including the pure ones at thermo_frac 0 and 1 -- is built
+# through `kind: mixed`. Routing them all down one code path means the ratio
+# sweep and the model-count sweep are the same experiment with two knobs,
+# rather than three differently-constructed priors being compared.
+run_group: s33_fb_ablation
+
+model:
+  arch:
+    embedding_size: 96
+    num_attention_heads: 4
+    mlp_hidden_size: 192
+    num_layers: 3
+  head:
+    name: riemann
+    n_bins: 64
+    half_width: 4.0
+  default_sigma: 1.0
+
+table_spec:
+  # Framing B: 20 descriptors x 2 components + T_K + x1.
+  n_features: 42
+  # Wider than Stage 1's 40-200: a Framing B table has to hold a *population*
+  # of systems for a cross-system context to mean anything. At 10 rows per
+  # system this is 20-40 mixtures per table.
+  #
+  # Capped at 400 rather than 600 because nanoTabPFN attends over rows as
+  # well as features, so memory and time go as batch x rows^2. Measured on
+  # CPU: batch 32 x 600 rows is 20.9 s/step, which is 23 h for one 4000-step
+  # arm and 19 GB on MPS before it OOMs. The shape below is 1.52 s/step.
+  n_rows: [200, 400]
+  context_frac: [0.1, 0.8]
+  min_context: 1
+  min_query: 1
+  small_context_prob: 0.3
+  small_context_range: [1, 12]
+  max_abs_standardized_target: 20.0
+  max_resample_attempts: 20
+
+train:
+  lr: 4.0e-3
+  weight_decay: 0.0
+  warmup_steps: 50
+  grad_clip: 1.0
+  steps_per_eval: 250
+  log_every: 250
+
+pretrain:
+  # 8, not Stage 1's 32, for the rows^2 reason above. Each arm therefore sees
+  # 32k tables against Stage 1's 128k -- a real limitation, recorded rather
+  # than hidden, and acceptable because S3.3 compares its arms against each
+  # other and every arm sees the same budget.
+  batch_size: 8
+  num_steps: 4000
+  validation_batches: 16
+  validation_seed_offset: 1000000
+
+device: auto
+seeds: [0, 1, 2]

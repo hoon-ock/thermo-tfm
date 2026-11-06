@@ -1,0 +1,12 @@
+# S3.3 domain ratio 25%.
+#
+# Every S3.3 arm is `kind: mixed`, including the pure ones at thermo_frac 0
+# and 1, so the ratio sweep and the model-count sweep are one experiment with
+# two knobs rather than three differently-built priors.
+kind: mixed
+thermo_frac: 0.25
+thermo:
+  weights: {nrtl: 0.5, wilson: 0.5}
+  pool_size: 256
+  swap_prob: 0.5
+general: {}

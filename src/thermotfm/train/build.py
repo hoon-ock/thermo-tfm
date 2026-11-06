@@ -10,7 +10,7 @@ import torch
 from thermotfm.train.general_prior import build_general_prior
 from thermotfm.train.priors import PriorLoader, TableSpec
 
-BUILDERS = {"thermo": None, "thermo_b": None, "general": build_general_prior}
+BUILDERS = {"thermo": None, "thermo_b": None, "mixed": None, "general": build_general_prior}
 
 
 def build_prior(
@@ -43,6 +43,10 @@ def build_prior(
         from thermotfm.train.thermo_prior import build_framing_b_prior
 
         return build_framing_b_prior(cfg, table_spec, **kwargs)
+    if kind == "mixed":
+        from thermotfm.train.thermo_prior import build_mixed_prior
+
+        return build_mixed_prior(cfg, table_spec, **kwargs)
     if kind == "general":
         return build_general_prior(cfg, table_spec, **kwargs)
     raise KeyError(

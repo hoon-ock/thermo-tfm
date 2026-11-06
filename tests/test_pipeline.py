@@ -283,15 +283,51 @@ def test_controlled_guard_generalises_to_every_scale() -> None:
     import sys
 
     sys.path.insert(0, str(REPO_ROOT / "experiments"))
-    from s13_pretrain import assert_controlled, sibling_arm
+    from s13_pretrain import assert_controlled, sibling_arms
 
     for stem in ("toy", "scale2x", "scale4x"):
         path = REPO_ROOT / "configs" / "pretrain" / f"{stem}_thermo.yaml"
         if not path.exists():
             continue
-        other = sibling_arm(path)
-        assert other is not None and other.name == f"{stem}_general.yaml"
+        others = sibling_arms(path)
+        assert [o.name for o in others] == [f"{stem}_general.yaml"]
         assert_controlled(path)  # must not raise
+
+
+def test_the_guard_covers_a_sweep_not_just_a_pair() -> None:
+    """S3.3 is six arms, and the old filename-pairing rule found none of them.
+
+    Worse, it then *skipped* with a warning and let the run proceed, so an
+    uncontrolled ablation would have looked checked. Grouping by inherited
+    base covers a sweep of any size.
+    """
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / "experiments"))
+    from s13_pretrain import assert_controlled, sibling_arms
+
+    arms = sorted((REPO_ROOT / "configs" / "pretrain").glob("fb_*.yaml"))
+    if not arms:
+        return
+    for path in arms:
+        others = sibling_arms(path)
+        assert len(others) == len(arms) - 1, (path.name, [o.name for o in others])
+        assert_controlled(path)  # must not raise
+
+
+def test_an_arm_with_no_sibling_is_refused_not_skipped(tmp_path) -> None:
+    """A guard that quietly turns itself off is worse than no guard."""
+    import sys
+
+    import pytest as _pytest
+
+    sys.path.insert(0, str(REPO_ROOT / "experiments"))
+    from s13_pretrain import assert_controlled
+
+    lonely = tmp_path / "solo.yaml"
+    lonely.write_text("run_name: solo\nrun_group: g\nprior_config: x.yaml\n")
+    with _pytest.raises(SystemExit, match="no sibling arm"):
+        assert_controlled(lonely)
 
 
 def test_controlled_guard_catches_a_drifted_scaled_pair(tmp_path) -> None:

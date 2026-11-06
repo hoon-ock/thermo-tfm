@@ -1,0 +1,12 @@
+# S3.3 single model. Scored on Wilson data this is RQ4 (model-form OOD).
+#
+# Every S3.3 arm is `kind: mixed`, including the pure ones at thermo_frac 0
+# and 1, so the ratio sweep and the model-count sweep are one experiment with
+# two knobs rather than three differently-built priors.
+kind: mixed
+thermo_frac: 1.00
+thermo:
+  weights: {nrtl: 1.0}
+  pool_size: 256
+  swap_prob: 0.5
+general: {}

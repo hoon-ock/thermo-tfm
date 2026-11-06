@@ -226,3 +226,101 @@ def build_framing_b_prior(
         device=device,
         rows_per_system=int(cfg.get("rows_per_system", DEFAULT_ROWS_PER_SYSTEM)),
     )
+
+
+class MixedPrior(PriorLoader):
+    """A per-table blend of the thermodynamic prior and the general control.
+
+    Plan Section 8 asks for a domain-synthetic ratio ablation (0/25/50/100%),
+    and S3.4 has to pick one: continued pretraining on 100% domain data risks
+    overwriting what TabICL already knows, so the mixture is a real knob and
+    not a formality.
+
+    Every S3.3 arm is built through this class, including the pure ones at
+    ``thermo_frac`` 0 and 1. Routing them all through one code path is what
+    makes the ablation controlled -- the arms then differ only in the ratio
+    and the model weights, never in which loader they went through.
+
+    The coin flip uses the same per-table stream the draw itself uses, so a
+    run is reproducible from its seed.
+    """
+
+    name = "mixed"
+
+    def __init__(
+        self,
+        thermo: PriorLoader,
+        general: PriorLoader,
+        table_spec: TableSpec,
+        *,
+        thermo_frac: float,
+        batch_size: int,
+        num_steps: int,
+        seed: int,
+        device: torch.device | str = "cpu",
+    ) -> None:
+        if not 0.0 <= thermo_frac <= 1.0:
+            raise ValueError(f"thermo_frac must be in [0, 1], got {thermo_frac}")
+        super().__init__(
+            table_spec, batch_size=batch_size, num_steps=num_steps, seed=seed, device=device
+        )
+        self.thermo = thermo
+        self.general = general
+        self.thermo_frac = float(thermo_frac)
+        self.n_thermo_tables = 0
+        self.n_general_tables = 0
+
+    def sample_table(
+        self, rng: np.random.Generator, n_rows: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        if rng.random() < self.thermo_frac:
+            self.n_thermo_tables += 1
+            return self.thermo.sample_table(rng, n_rows)
+        self.n_general_tables += 1
+        return self.general.sample_table(rng, n_rows)
+
+    def describe(self) -> dict[str, Any]:
+        out = super().describe()
+        drawn = self.n_thermo_tables + self.n_general_tables
+        out.update(
+            {
+                "kind": "mixed",
+                "thermo_frac_requested": self.thermo_frac,
+                # What the coin actually delivered, so a short run cannot be
+                # reported as if it hit its nominal ratio.
+                "thermo_frac_realised": (self.n_thermo_tables / drawn) if drawn else None,
+                "n_thermo_tables": self.n_thermo_tables,
+                "n_general_tables": self.n_general_tables,
+                "thermo": self.thermo.describe(),
+                "general": self.general.describe(),
+            }
+        )
+        return out
+
+
+def build_mixed_prior(
+    cfg: Mapping[str, Any],
+    table_spec: TableSpec,
+    *,
+    batch_size: int,
+    num_steps: int,
+    seed: int,
+    device: torch.device | str = "cpu",
+) -> MixedPrior:
+    """Build a :class:`MixedPrior` from a ``configs/prior/*.yaml`` block."""
+    from thermotfm.train.general_prior import build_general_prior
+
+    kwargs: dict[str, Any] = {
+        "batch_size": batch_size,
+        "num_steps": num_steps,
+        "seed": seed,
+        "device": device,
+    }
+    thermo_cfg = {"kind": "thermo_b", **dict(cfg.get("thermo", {}))}
+    return MixedPrior(
+        build_framing_b_prior(thermo_cfg, table_spec, **kwargs),
+        build_general_prior(dict(cfg.get("general", {})), table_spec, **kwargs),
+        table_spec,
+        thermo_frac=float(cfg.get("thermo_frac", 1.0)),
+        **kwargs,
+    )

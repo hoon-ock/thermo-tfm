@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import argparse
 import json
+
+import yaml
 from pathlib import Path
 
 from thermotfm.config import REPO_ROOT, Config, controlled_diff, load_config, save_config
@@ -32,40 +34,64 @@ ALLOWED_DIFFERENCES = {"run_name", "prior_config"}
 RESULTS = REPO_ROOT / "results" / "pretrain"
 
 
-def sibling_arm(config_path: Path) -> Path | None:
-    """The other arm of the same controlled pair, found by filename.
+def sibling_arms(config_path: Path) -> list[Path]:
+    """Every other arm this one must be controlled against.
 
-    Arms are named ``<something>_thermo.yaml`` and ``<something>_general.yaml``.
-    Deriving the sibling rather than hardcoding one pair means every scale in a
-    scaling study is guarded by the same check, instead of only the original
-    1x configs being verified while larger runs quietly skip it.
+    Stage 1 paired arms by filename -- ``*_thermo.yaml`` against
+    ``*_general.yaml`` -- which worked while a comparison was exactly two
+    arms. S3.3 is a six-arm ablation, and under the old rule each of its arms
+    found no sibling and the check *silently skipped*, printing a warning and
+    running anyway. A guard that quietly turns itself off is worse than none,
+    because the run still looks checked.
+
+    Arms are now grouped by what they inherit: same directory, same ``base``,
+    same ``run_group``. That recovers the Stage 1 pairs unchanged (the two
+    ``_base.yaml`` arms are each other's only sibling) and extends to a sweep
+    of any size.
     """
-    name = config_path.name
-    for a, b in (("_thermo", "_general"), ("_general", "_thermo")):
-        if a in name:
-            candidate = config_path.with_name(name.replace(a, b))
-            return candidate if candidate.exists() else None
-    return None
+    try:
+        raw = yaml.safe_load(config_path.read_text()) or {}
+    except Exception:  # noqa: BLE001
+        return []
+    base, group = raw.get("base"), load_config(config_path).to_dict().get("run_group")
+    out = []
+    for other in sorted(config_path.parent.glob("*.yaml")):
+        if other == config_path or other.name.startswith("_"):
+            continue
+        try:
+            other_raw = yaml.safe_load(other.read_text()) or {}
+            if other_raw.get("base") != base:
+                continue
+            if load_config(other).to_dict().get("run_group") != group:
+                continue
+        except Exception:  # noqa: BLE001
+            continue
+        out.append(other)
+    return out
 
 
 def assert_controlled(config_path: Path) -> None:
-    """Refuse to run if the two arms differ anywhere but the prior."""
-    other = sibling_arm(config_path)
-    if other is None:
-        print(
-            f"  [warning] no sibling arm found for {config_path.name}; "
-            "the controlled-comparison check was skipped"
-        )
-        return
-    a, b = load_config(config_path), load_config(other)
-    diff = controlled_diff(a, b, allowed=ALLOWED_DIFFERENCES)
-    if diff:
+    """Refuse to run if any arm of the group differs anywhere but the prior."""
+    others = sibling_arms(config_path)
+    if not others:
         raise SystemExit(
-            f"{config_path.name} and {other.name} differ outside the prior, so the "
-            "thermo-vs-general comparison would not be controlled.\n"
-            f"Differing keys: {json.dumps(diff, indent=2, default=str)}\n"
-            "Put shared settings in the base config they both inherit."
+            f"{config_path.name} has no sibling arm to be controlled against. "
+            "An arm with nothing to compare to is not an ablation; give it a "
+            "sibling that shares its `base` and `run_group`, or run it as a "
+            "one-off outside this entry point."
         )
+    a = load_config(config_path)
+    for other in others:
+        diff = controlled_diff(a, load_config(other), allowed=ALLOWED_DIFFERENCES)
+        if diff:
+            raise SystemExit(
+                f"{config_path.name} and {other.name} differ outside the prior, so "
+                "the comparison would not be controlled.\n"
+                f"Differing keys: {json.dumps(diff, indent=2, default=str)}\n"
+                "Put shared settings in the base config they both inherit."
+            )
+    print(f"  controlled against {len(others)} sibling arm(s): "
+          + ", ".join(o.stem for o in others))
 
 
 def run_one_seed(cfg: Config, seed: int, *, verbose: bool = True) -> Path:
