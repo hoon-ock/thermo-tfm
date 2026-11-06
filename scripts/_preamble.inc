@@ -6,11 +6,23 @@
 set -o pipefail
 
 module load anaconda
-# The env must carry the `frozen` extra (tabicl/tabpfn/causilo/tabdpt) and
-# thermotfm installed editable. Override with THERMO_ENV if yours differs.
-conda activate "${THERMO_ENV:-thermo-tfm-frozen}" || {
-  echo "ERROR: could not activate conda env '${THERMO_ENV:-thermo-tfm-frozen}'."
-  echo "       Create it from pyproject.toml, or set THERMO_ENV."
+
+# Default to the on-/work env scripts/make_env.sh builds, since a full env is
+# several GB and a home quota is where that fails confusingly. Fall back to a
+# plain name so an existing named env still works, and let THERMO_ENV override
+# either way -- `conda activate` accepts a path or a name.
+if [ -n "${THERMO_ENV:-}" ]; then
+  _env="$THERMO_ENV"
+elif [ -d "/work/$USER/envs/thermo-tfm" ]; then
+  _env="/work/$USER/envs/thermo-tfm"
+else
+  _env="thermo-tfm-frozen"
+fi
+conda activate "$_env" || {
+  echo "ERROR: could not activate conda env '$_env'."
+  echo "       Build it on a LOGIN node (compute nodes have no network):"
+  echo "           bash scripts/make_env.sh"
+  echo "       Or point THERMO_ENV at an existing env."
   exit 1; }
 
 ROOT="${THERMO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}"
