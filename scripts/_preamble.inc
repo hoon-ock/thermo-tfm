@@ -1,44 +1,49 @@
 # Sourced by every SLURM job here, immediately after the #SBATCH block.
-# Not executable. Modelled on the fc_group_release preamble, which exists
-# because a SLURM job's $0 is a spooled copy: BASH_SOURCE cannot locate the
-# repo, SLURM_SUBMIT_DIR can, and THERMO_ROOT overrides it for a manual run.
+# Not executable. A SLURM job's $0 is a spooled copy, so BASH_SOURCE cannot
+# locate the repo; SLURM_SUBMIT_DIR can, and THERMO_ROOT overrides it.
 
 set -o pipefail
 
 module load anaconda
 
-# Default to the on-/work env scripts/make_env.sh builds, since a full env is
-# several GB and a home quota is where that fails confusingly. Fall back to a
-# plain name so an existing named env still works, and let THERMO_ENV override
-# either way -- `conda activate` accepts a path or a name.
-if [ -n "${THERMO_ENV:-}" ]; then
-  _env="$THERMO_ENV"
-elif [ -d "/work/$USER/envs/thermo-tfm" ]; then
-  _env="/work/$USER/envs/thermo-tfm"
-else
-  _env="thermo-tfm-frozen"
-fi
-conda activate "$_env" || {
-  echo "ERROR: could not activate conda env '$_env'."
-  echo "       Build it on a LOGIN node (compute nodes have no network):"
-  echo "           bash scripts/make_env.sh"
-  echo "       Or point THERMO_ENV at an existing env."
-  exit 1; }
+source "${THERMO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}/scripts/_env_path.inc"
 
-ROOT="${THERMO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}"
-[ -f "$ROOT/pyproject.toml" ] || {
-  echo "ERROR: $ROOT is not the repository root (no pyproject.toml)."
+[ -f "$THERMO_ROOT/pyproject.toml" ] || {
+  echo "ERROR: $THERMO_ROOT is not the repository root (no pyproject.toml)."
   echo "       Submit from the root, or set THERMO_ROOT=/path/to/repo."
   exit 1; }
-cd "$ROOT" || exit 1
+cd "$THERMO_ROOT" || exit 1
 
-python -c "import thermotfm, torch, numpy" || {
-  echo "ERROR: thermotfm not importable in this env (python=$(command -v python))"
+eval "$(conda shell.bash hook)" || exit 1
+conda activate "$THERMO_ENV_PATH" || {
+  echo "ERROR: could not activate the env at $THERMO_ENV_PATH"
+  echo "       Build it on a LOGIN node (compute nodes have no network):"
+  echo "           source scripts/make_env.sh"
+  echo "       Then:  bash scripts/check_env.sh"
+  exit 1; }
+
+# Assert the interpreter is really the env's. `conda activate` can land in
+# base without failing, and the job would then die many import errors later
+# instead of here with a usable message -- which is precisely how the first
+# attempt at this surfaced, as 19 pytest collection errors under the system
+# Python 3.9.
+_py="$(command -v python)"
+case "$_py" in
+  "$THERMO_ENV_PATH"/*) : ;;
+  *) echo "ERROR: python is $_py, which is not under $THERMO_ENV_PATH."
+     echo "       The env did not activate. Run: bash scripts/check_env.sh"
+     exit 1 ;;
+esac
+python -c 'import sys; assert sys.version_info[:2] >= (3, 10), sys.version' || {
+  echo "ERROR: python $(python -V 2>&1) is older than this project supports."
+  exit 1; }
+python -c "import thermotfm, torch" || {
+  echo "ERROR: thermotfm/torch not importable from $_py"
+  echo "       Re-run: source scripts/make_env.sh"
   exit 1; }
 
 # Compute nodes cap per-user threads (RLIMIT_NPROC) and OpenBLAS blows past
-# it. Load-bearing, not decoration -- the same note the reference scripts
-# carry. torch gets the cores instead, via --cpus-per-task.
+# it. Load-bearing, not decoration. torch gets the cores via --cpus-per-task.
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1
@@ -46,16 +51,17 @@ export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
 TASK_ID="${SLURM_ARRAY_TASK_ID:-0}"
 
-# Outputs go to scratch, never home: checkpoints across 18 tasks exceed a
-# typical home quota, and the failure mode is a job dying at 90% with a
-# confusing error. THERMO_RESULTS is read by the experiment scripts.
-export THERMO_RESULTS="${THERMO_RESULTS:-/work/$USER/thermo-tfm/results}"
+# Results go to the repo's own results/, which is gitignored. No special
+# scratch path: the checkout is expected to live on /work already, and the
+# earlier /work/$USER default was simply wrong for this cluster's
+# /work/<group>/<user> layout.
+export THERMO_RESULTS="${THERMO_RESULTS:-$THERMO_ROOT/results}"
 mkdir -p "$THERMO_RESULTS" || exit 1
 
 check_array_size () {  # expected
   local want="$1" have
-  have=$(( ${SLURM_ARRAY_TASK_MAX:-0} - ${SLURM_ARRAY_TASK_MIN:-0} + 1 ))
   [ -z "${SLURM_ARRAY_TASK_MAX:-}" ] && return 0
+  have=$(( SLURM_ARRAY_TASK_MAX - SLURM_ARRAY_TASK_MIN + 1 ))
   [ "$have" -eq "$want" ] && return 0
   echo "ERROR: this sweep is $want tasks, but '#SBATCH --array' declares $have."
   echo "       Update the --array line and the check together."

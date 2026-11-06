@@ -1,110 +1,111 @@
-#!/bin/bash
-# Build the conda environment this repo needs on HCC.
+# Build the conda environment this repo needs. SOURCE this, do not run it:
 #
-#   bash scripts/make_env.sh              # create or update, then verify
-#   bash scripts/make_env.sh --dry-run    # print the plan, touch nothing
+#   source scripts/make_env.sh              # create or update, then activate
+#   source scripts/make_env.sh --dry-run    # print the plan, touch nothing
+#
+# `bash scripts/make_env.sh` also works but cannot leave the env active in
+# your shell -- a script run that way is a subshell and its `conda activate`
+# dies with it. That is exactly how the first attempt here ended up running
+# pytest under the system Python 3.9 and seeing 19 missing modules, so the
+# script now detects which way it was started and says the right thing.
 #
 # Run on a LOGIN node: it downloads several GB and compute nodes have no
-# network. Idempotent -- re-running updates an existing env rather than
-# failing.
+# network. Idempotent -- re-running updates an existing env.
 #
-# WHERE IT INSTALLS, AND WHY NOT HOME. The env carries CUDA torch and four TFM
-# packages and runs to several GB. A home quota is exactly where that fails at
-# 90% with a confusing error, which is the same reason this project keeps
-# HF_HOME and the prior spill off home. `conda activate` takes a path, so
-# nothing downstream cares.
+#   THERMO_ENV   where to build   (default: see scripts/_env_path.inc)
+#   PYVER        python version   (default 3.11, matching the dev machine)
 #
-#   THERMO_ENV   where to build        (default /work/$USER/envs/thermo-tfm)
-#   PYVER        python version        (default 3.11, matching the dev machine)
-#
-# TWO NOTES FOR LATER, BOTH DELIBERATE:
-#
-#  * `tabpfn` needs a licence acceptance and a TABPFN_TOKEN, but only when a
-#    model is *instantiated* and weights are fetched -- never to install. S3.3
-#    does not construct one. Deal with the token when S3.4 or a Stage 2 re-run
-#    needs it.
-#  * pyproject documents an OpenMP collision for xgboost. That is an Apple
-#    Silicon problem. On Linux the pip wheel is fine; do not copy the macOS
-#    workaround here.
-set -o pipefail
+# TWO NOTES, BOTH DELIBERATE:
+#  * `tabpfn` needs a licence acceptance and TABPFN_TOKEN only when a model is
+#    *instantiated* and weights are fetched -- never to install. S3.3 never
+#    constructs one; deal with the token before S3.4.
+#  * pyproject documents an OpenMP workaround for xgboost. That is an Apple
+#    Silicon problem; on Linux the pip wheel is fine. Do not copy it here.
 
-DRY_RUN=0
-[ "${1:-}" = "--dry-run" ] && DRY_RUN=1
+_sourced=0
+(return 0 2>/dev/null) && _sourced=1
 
-ENV_PATH="${THERMO_ENV:-/work/$USER/envs/thermo-tfm}"
+if [ "$_sourced" = 1 ]; then
+  _this="${BASH_SOURCE[0]}"
+else
+  _this="$0"
+fi
+source "$(cd "$(dirname "$_this")" && pwd)/_env_path.inc"
+
+_dry=0
+[ "${1:-}" = "--dry-run" ] && _dry=1
 PYVER="${PYVER:-3.11}"
-ROOT="${THERMO_ROOT:-$PWD}"
 
-[ -f "$ROOT/pyproject.toml" ] || {
-  echo "ERROR: $ROOT is not the repository root (no pyproject.toml)."
-  echo "       Run this from the repo root, or set THERMO_ROOT."
-  exit 1; }
-
-say () { echo "  $*"; }
-run () {
-  if [ "$DRY_RUN" = 1 ]; then echo "  [dry-run] $*"; else
-    echo "  + $*"; "$@" || { echo "ERROR: command failed: $*"; exit 1; }
-  fi
+_die () { echo "ERROR: $*" >&2; if [ "$_sourced" = 1 ]; then return 1; else exit 1; fi; }
+_run () {
+  if [ "$_dry" = 1 ]; then echo "  [dry-run] $*"; return 0; fi
+  echo "  + $*"; "$@" || { _die "command failed: $*"; return 1; }
 }
 
 echo "=== thermo-tfm environment ==="
-say "repo        $ROOT"
-say "env path    $ENV_PATH"
-say "python      $PYVER"
-say "extras      frozen, pretrain, dev"
+echo "  repo        $THERMO_ROOT"
+echo "  env path    $THERMO_ENV_PATH"
+echo "  python      $PYVER"
+echo "  extras      frozen, pretrain, dev"
+echo "  started by  $([ "$_sourced" = 1 ] && echo 'source (env will stay active)' || echo 'bash (env will NOT stay active)')"
 echo
 
-command -v conda >/dev/null 2>&1 || {
-  echo "ERROR: conda not on PATH. Run 'module load anaconda' first."; exit 1; }
+[ -f "$THERMO_ROOT/pyproject.toml" ] || _die "no pyproject.toml at $THERMO_ROOT; run from the repo root or set THERMO_ROOT"
+command -v conda >/dev/null 2>&1 || _die "conda not on PATH -- run 'module load anaconda' first"
 
-# `conda run`/`activate` inside a non-interactive shell needs the hook.
-eval "$(conda shell.bash hook)" || exit 1
+eval "$(conda shell.bash hook)" || _die "could not initialise conda"
 
-if [ -d "$ENV_PATH" ]; then
-  say "env exists -- updating in place"
+if [ -d "$THERMO_ENV_PATH" ]; then
+  echo "  env exists -- updating in place"
 else
-  run conda create -y -p "$ENV_PATH" "python=$PYVER"
+  _run conda create -y -p "$THERMO_ENV_PATH" "python=$PYVER" || return 1 2>/dev/null || exit 1
 fi
+_run conda activate "$THERMO_ENV_PATH" || return 1 2>/dev/null || exit 1
+_run python -m pip install --upgrade pip
+# Everything from pyproject, so there is no second dependency list to drift.
+_run python -m pip install -e "$THERMO_ROOT[frozen,pretrain,dev]"
 
-run conda activate "$ENV_PATH"
-run python -m pip install --upgrade pip
-# Everything, from pyproject -- no second list to drift from it.
-run python -m pip install -e "$ROOT[frozen,pretrain,dev]"
-
-if [ "$DRY_RUN" = 1 ]; then
-  echo; echo "dry run complete; nothing was changed."; exit 0
-fi
-
-# Verify rather than assume. An install that "succeeded" but cannot import is
-# the failure this exists to catch, and it is silent otherwise.
-echo
-echo "=== verifying ==="
-python - <<'PY' || { echo "ERROR: environment does not import cleanly."; exit 1; }
+if [ "$_dry" = 1 ]; then
+  echo; echo "dry run complete; nothing was changed."
+else
+  echo
+  echo "=== verifying ==="
+  # An install that "succeeded" but cannot import is the silent failure this
+  # catches. Also assert the interpreter really came from the env.
+  python - "$THERMO_ENV_PATH" <<'PY'
 import importlib.metadata as md
+import sys
+
 import thermotfm, torch  # noqa: F401
 
-print(f"  thermotfm imports OK   (python {__import__('sys').version.split()[0]})")
-for pkg in ("torch", "numpy", "pandas", "pyarrow", "scipy", "scikit-learn", "rdkit",
-            "thermo", "chemicals", "schedulefree",
-            "tabpfn", "tabicl", "causilo", "tabdpt", "xgboost",
-            "wandb", "transformers", "pytest"):
+env = sys.argv[1]
+print(f"  python        {sys.executable}")
+print(f"  version       {sys.version.split()[0]}")
+print(f"  from env      {sys.executable.startswith(env)}")
+assert sys.executable.startswith(env), "interpreter is not from the env"
+for p in ("torch", "numpy", "pandas", "pyarrow", "scipy", "scikit-learn", "rdkit",
+          "thermo", "chemicals", "schedulefree", "tabpfn", "tabicl", "causilo",
+          "tabdpt", "xgboost", "wandb", "transformers", "pytest"):
     try:
-        print(f"  {pkg:14s} {md.version(pkg)}")
+        print(f"  {p:14s} {md.version(p)}")
     except Exception:
-        print(f"  {pkg:14s} MISSING")
-print(f"  cuda available         {torch.cuda.is_available()}")
+        print(f"  {p:14s} MISSING")
+print(f"  cuda available {torch.cuda.is_available()}")
 PY
+fi
 
-cat <<'MSG'
-
-=== next ===
-  conda activate ENVPATH
-  python -m pytest tests/ -q            # should match the dev machine
-  sbatch --array=0 scripts/s33_ablations.sbatch   # ONE task first
-  # only once that task reports "SUMMARY: ok":
-  sbatch scripts/s33_ablations.sbatch
-
-  tabpfn needs TABPFN_TOKEN only when a TabPFN model is constructed.
-  S3.3 never does; set it before S3.4 or a Stage 2 re-run.
-MSG
-echo "  (ENVPATH = $ENV_PATH)"
+echo
+echo "=== next ==="
+if [ "$_sourced" = 1 ]; then
+  echo "  the env is active in this shell. Continue with:"
+else
+  echo "  THIS SHELL HAS NO ENV ACTIVE -- you ran it with bash, not source."
+  echo "  Either re-run as 'source scripts/make_env.sh', or paste this line:"
+  echo
+  echo "      conda activate $THERMO_ENV_PATH"
+  echo
+fi
+echo "  bash scripts/check_env.sh"
+echo "  python -m pytest tests/ -q                       # expect 420 passed, 1 skipped"
+echo "  sbatch --array=0 scripts/s33_ablations.sbatch    # ONE task first"
+unset _sourced _this _dry
