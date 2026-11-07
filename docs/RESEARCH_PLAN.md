@@ -18,6 +18,25 @@ The claim is about TFMs as a model class, not about one specific model. Results 
 
 Consistency and calibration transfer from synthetic to real measurements essentially intact, and they are the prior's distinctive contribution. Parametric models get consistency free from their functional form but are rigid and poorly calibrated (`nrtl_fit` 1/8 tasks inside the calibration band, UNIFAC 0/8); flexible data-driven models are neither consistent nor calibrated (GP 3/8, general-prior TFM 6/8). The thermodynamic prior is the only route tested that delivers both at once (7/8).
 
+> **Corrected (2026-11-06).** The calibration half of the sentence above
+> over-reads two of its numbers. `nrtl_fit`'s 1/8 and UNIFAC's 0/8 are
+> properties of the **uncertainty models this project attached** to two
+> deterministic methods — a residual plug-in that ignores parameter
+> uncertainty, and a hand-set σ = 0.2 — not properties of parametric
+> thermodynamic models. A calibration comparison is only meaningful between
+> methods whose uncertainty is intrinsic to their own formulation: the toy TFMs
+> and the GP. Restricted to those, the finding **holds and strengthens**,
+> because sharpness can be read as well as coverage: thermo 7/8 tasks in band
+> at median interval width 0.359, general-prior TFM 6/8 at 0.763, GP 3/8 at
+> 0.418 — and only thermo is also consistent. What remains true of the
+> parametric baselines is narrower: *as commonly reported*, point estimate plus
+> residual scatter, they are overconfident at small k; a delta-method,
+> bootstrap or Bayesian interval on the same fit was not measured. Evidence and
+> the full re-derivation in `docs/log/2026-11-06-stage1-synthesis.md` §5 and
+> Appendix C;
+> the classification is committed in
+> `reports/tables/stage1_calibration_band.csv` (`uncertainty_source`).
+
 A **bound on what "few-shot" can mean in this domain**, which the accuracy reframing rests on: for roughly half of real low-pressure binary VLE systems a two-parameter excess-Gibbs-energy model already describes the data **to within its measurement scatter** (S1.7b). There, a three-point parametric fit sits at the noise floor and no model of any size or prior can meaningfully beat it. This is a property of the data, not of any method, and it limits how the question can be posed at all.
 
 > **Superseded (2026-11-01).** The original claim read:

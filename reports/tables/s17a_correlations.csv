@@ -1,0 +1,3 @@
+metric,column,spearman_r,p_value,n_systems
+absolute MAE,thermo_mae,0.9580419580419581,9.543581826838402e-07,12
+span-normalised MAE,thermo_mae_over_span,-0.5244755244755246,0.08001937592027474,12
