@@ -451,7 +451,32 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
   - Millions of tables are **streamed, not stored**: 168 GB/million makes disk
     infeasible, and `LoadPriorDataset(delete_after_load=True)` is the designed
     path.
-- [ ] **S3.3 Prior ablations on the toy model** (cheap): domain ratio, single vs. multi-model, random vs. distilled parameters
+- [x] **S3.3 Prior ablations on the toy model** (cheap): domain ratio and single
+  vs. multi-model, 6 arms × 3 seeds on D2.
+  `docs/log/2026-11-06-s33-prior-ablations.md`, `reports/tables/s33_*.csv`,
+  `reports/figures/s33_ratio_response.png`
+  - **Answer for S3.4: `thermo_frac` 1.00, three models** (`fb_three`), by a
+    rule fixed before the numbers were read (user, 2026-11-06): consistency and
+    coverage decide, MAE breaks ties. `fb_three` wins every consistency column,
+    has the narrowest intervals (0.732) and ties the accuracy-best arm to within
+    0.0007, inside both their seed stds. **The two knobs in
+    `configs/prior/s34_thermo.yaml` are the user's to set.**
+  - **A general prior at 42 features does not predict at all** on cross-system
+    D2: at `thermo_frac` 0.00 and 0.25 the model collapses to a constant —
+    prediction spread 4.3e-09 against the data's 0.1388 — and its MAE equals the
+    `constant` baseline's. 25% thermodynamic content does not rescue it; the
+    useful region begins somewhere in (0.25, 0.50), which four points cannot
+    locate.
+  - **The eligibility guard is what made the answer the right one.** The two
+    collapsed arms hold the *best* Gibbs–Duhem residual in the table (1.0e-05),
+    because a horizontal line satisfies Gibbs–Duhem exactly. Three of the five
+    consistency metrics are trivially satisfiable by collapse; only
+    `pure_limit_max` and `slope_oscillation` resist.
+  - **Random vs. distilled parameters was not measured** — no `*_distill`
+    generator exists. Scoped out by the user (2026-11-06); it carries forward as
+    its own step, and RQ4 model-form OOD stays with S3.5.
+  - Cost 21.8 CPU-hours. A Framing B rejection-counter bug was found and fixed on
+    the way; correction recorded in the S3.2 log. → **proceed to S3.4**
 - [ ] **S3.4 Continued pretraining** of TabICLv2 (and Causilo if possible) with the best settings; evaluate on D1–D3; re-evaluate on TabArena
 - [ ] **S3.5 OOD (RQ3, RQ4)**: composition, temperature, chemical-family extrapolation; add PR and PC-SAFT generators → leave-one-family-out; inter-model distance vs. performance; D4 and D5 as extension targets
 - [ ] **S3.6 Practical value (RQ5)**: k = 0–10 learning curves against all baselines; (optional) refit NRTL to TFM predictions for process simulators

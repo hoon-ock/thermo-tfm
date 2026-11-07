@@ -57,6 +57,21 @@ METHOD_COLORS = {
     # Generic machine-learning baselines: likewise.
     "gp": "#4a3aa7",
     "xgboost": "#9085e9",
+    # S3.3 prior-ablation arms. The hue encodes the knob: the four domain-ratio
+    # arms are an ordered ramp from warm (no thermodynamics) through to dark
+    # blue (all of it), echoing the orange/blue of the Stage 1 general/thermo
+    # pair without reusing either value -- `test_method_colours_are_distinct`
+    # forbids a shared hex, and rightly, since a shared colour is the same
+    # silent failure as a missing one. The two model-count arms sit outside the
+    # ramp because they are not points on it: `fb_ratio100` is the ramp's end
+    # *and* the sweep's 2-model arm, so only the arms either side of it need
+    # their own identity.
+    "fb_ratio000": "#c25018",
+    "fb_ratio025": "#a8c9ee",
+    "fb_ratio050": "#6098dd",
+    "fb_ratio100": "#1d5fae",
+    "fb_nrtl": "#7b3fa0",
+    "fb_three": "#0b7285",
     # References, deliberately neutral so they never read as a competitor.
     "constant": "#9a9a9a",
     "ground_truth": "#000000",
@@ -80,6 +95,14 @@ METHOD_STYLES = {
     "unifac": ("-.", "+"),
     "gp": ("--", "*"),
     "xgboost": ("-.", "d"),
+    # Every S3.3 arm is a model under evaluation, so all six are solid; the
+    # marker carries the ramp position where a reader needs it in print.
+    "fb_ratio000": ("-", "s"),
+    "fb_ratio025": ("-", "^"),
+    "fb_ratio050": ("-", "v"),
+    "fb_ratio100": ("-", "o"),
+    "fb_nrtl": ("-", "D"),
+    "fb_three": ("-", "P"),
     "constant": (":", "."),
     "ground_truth": ("-", ""),
 }
