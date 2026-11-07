@@ -1,0 +1,79 @@
+# S2.6: the GP baseline, in the setting Stage 2 actually used.
+#
+# The GP was excluded from S2.4 by decision (user, 2026-11-03) on cost: 114.21
+# s/system, 57.1 grid-hours against 12 for everything else combined
+# (reports/tables/s23_cost.csv). That decision stands for the full grid and is
+# not reversed here. What it left behind is the problem: no GP number exists in
+# Framing B at all, while plan Section 1's claim -- "flexible data-driven
+# models are neither consistent nor calibrated (GP 3/8)" -- leans on one, and
+# after the 2026-11-06 calibration correction the GP is one of only *three*
+# methods whose uncertainty is intrinsic enough to be compared at all. All of
+# that evidence is Framing A, on 12 toy-real systems.
+#
+# So: one cell, not a grid. D2, pair hold-out, k = 0 -- the cell the whole
+# consistency diagnosis lives on. 50 query systems x 3 seeds is 4.8 GP-hours
+# rather than 57.
+#
+# EVERY METHOD IS IN THIS RUN, AND THAT IS THE POINT. `CrossSystemTask`'s
+# stream_key stopped including k after the S2.4 sweeps ran, so a fresh run
+# today draws a different query sample than s24_d2 did -- the S2.4 log records
+# that its numbers predate the fix. A GP-only run would therefore be
+# cross-sample with the very TFM numbers it exists to be compared against,
+# which is exactly the UNIFAC confound S2.5 flagged and carried. The other
+# seven methods cost about an hour between them against the GP's five, and
+# they buy a comparison that is paired by construction.
+#
+# These rows are NOT poolable with S2.4's. Same statistic, different partition.
+# `reports/tables/s26_vs_s24.csv` carries both with `same_partition = False`.
+#
+# `nrtl_fit` stays absent for the reason S2.4 gives: fitting one NRTL parameter
+# set to a context drawn from a thousand rows of *other* binaries is a category
+# error, not a baseline.
+#
+# Split one config per seed because results are written only at the end of
+# main(), so a crash on seed 2 loses seeds 0 and 1 -- which is what happened to
+# S2.4b and is recorded as its bug 2.
+base: s16_toy_real.yaml
+run_name: s26_gp_s1
+
+seeds: [1]
+splits: [d2_thermoml]
+
+max_systems: null
+# The S2.4b cap, for the same reason: each system costs two conditionings x 201
+# grid points x 8 methods, and the GP is 114 s of that per system.
+max_systems_consistency: 40
+
+methods:
+  # The subject of this run.
+  - {type: gp, name: gp}
+  # Present so the cell is sample-matched, not to re-measure them.
+  - {type: tabpfn,  name: tabpfn,  device: cpu}
+  - {type: tabicl,  name: tabicl,  device: cpu}
+  - {type: causilo, name: causilo, device: cpu}
+  - {type: tabdpt,  name: tabdpt,  device: cpu}
+  - {type: xgboost, name: xgboost}
+  - {type: unifac,  name: unifac}
+  - {type: constant, name: constant}
+
+tasks:
+  - {type: cross_system, holdout: pair, k: 0}
+
+# Consistency on the same partition, so accuracy and consistency are finally
+# measurable on the *same* systems -- which S2.5 could not do (its two sweeps
+# shared 1-3 systems, so "do violations predict error" was not computable).
+dense_grid:
+  framing_b: true
+  n_context: 10          # ignored when a cross-system context is supplied
+  n_grid: 201
+  max_window_K: 8.0
+
+cross_system_context:
+  holdout: pair
+  k: 0
+  n_context: 1000
+
+# Explicit: both are inherited from S1.6 otherwise, and s14_eval.py always
+# invokes them.
+cross_prior: null
+prior_difficulty: null

@@ -10,6 +10,7 @@ every figure, the whole test suite — runs locally in seconds to minutes.
 | `make_env.sh` | builds the conda env on `/work`, then verifies it imports |
 | `_preamble.inc` | sourced by every job: env, repo root, thread caps, `$THERMO_RESULTS` |
 | `s33_ablations.sbatch` | S3.3 prior ablations — 6 arms × 3 seeds, **CPU** |
+| `s26_gp.sbatch` | S2.6 GP baseline — 3 seeds on one D2 cell, **CPU**, needs `TABPFN_TOKEN` |
 | `s34_bench.sbatch` | S3.4 stage 0 — **GPU**, measures s/step so `max_steps` is chosen, not guessed |
 | `s34_prior.sbatch` | S3.4 stage 1 — CPU array, writes the 6 prior directories |
 | `s34_pretrain.sbatch` | S3.4 stage 2 — **GPU** array, continued pretraining, 2 arms × 3 seeds |
@@ -84,6 +85,44 @@ checkout on `/work` and there is nothing further to arrange.
 ```bash
 rsync -a --partial swan:/work/<group>/$USER/thermo-tfm/results/ results/
 ```
+
+## S2.6: the GP baseline
+
+One D2 cell (`pair` hold-out, k = 0), three seeds, eight methods. CPU only.
+**Export `TABPFN_TOKEN` before submitting** — this run constructs a TabPFN
+model, the job refuses to start without it, and `sbatch` forwards the
+submitting environment so exporting it on the login node is enough.
+
+```bash
+export TABPFN_TOKEN="<key>"
+sbatch --array=0 scripts/s26_gp.sbatch     # ONE seed first, ~7 h
+# check the log for "SUMMARY: ok", then:
+sbatch scripts/s26_gp.sbatch               # all three
+```
+
+**Why it is here rather than on the laptop.** Measured in a local smoke: the
+dense consistency grid costs the GP **390 s/system**, not the 114 s
+`s23_cost.csv` reports — every system is conditioned twice, base and swapped
+component order, and each conditioning refits a 42-length-scale ARD kernel on
+1,000 rows. That is 13 h for the consistency stage alone and ~20.5 h in total.
+
+**Never pass `--max-systems` to this config.** It caps the dataset, which
+collapses the cross-system context with it: the smoke ran at 17 context rows
+against the configured 1,000 and scored one query system. `s26_report.py`
+reads `max_systems` out of the saved `config.json` and refuses such a
+directory, so a capped run cannot quietly become a result.
+
+### Bringing S2.6 back
+
+```bash
+rsync -a --partial swan:/work/ock/hoon/thermo-tfm/results/eval/s26_gp_s0/ results/eval/s26_gp_s0/
+rsync -a --partial swan:/work/ock/hoon/thermo-tfm/results/eval/s26_gp_s1/ results/eval/s26_gp_s1/
+rsync -a --partial swan:/work/ock/hoon/thermo-tfm/results/eval/s26_gp_s2/ results/eval/s26_gp_s2/
+rsync -a --partial swan:/work/ock/hoon/thermo-tfm/logs/ logs/
+```
+
+Then locally: `python experiments/s26_report.py`. Analysis stays here for the
+reason the S3.3 section gives — the cluster does what needs a cluster.
 
 ## TabPFN
 
