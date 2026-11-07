@@ -20,7 +20,8 @@ to the GP (0.204 against 0.157) and to every frozen TFM, while beating the GP
 Reproduce with `python experiments/s26_report.py` (seconds). Tables
 `reports/tables/s26_*.csv` and `s26.md`; figures
 `reports/figures/s26_consistency_dissociation.png` — which carries the first
-claim — and `s26_vs_s33_landscape.png`, which carries the second. The run
+claim — `s26_vs_s33_landscape.png`, which carries the second, and
+`s26_coverage_vs_width.png`. The run
 itself cost **27.1 h** across three cluster seeds (`s26_cost.csv`).
 
 ---
@@ -103,6 +104,21 @@ the split alone. The column `seed_varies_model` carries that distinction.
 | `tabdpt` | 0.883 | **0.450** | **−1.126** |
 | `xgboost` | 0.865 | 0.666 | −0.208 |
 | **`gp`** | **0.823** | 0.548 | −0.578 |
+
+`s26_coverage_vs_width.png` is the picture, and it is the first figure in this
+project to draw the two together. Every mark is inside the shaded G4 band; the
+result is the *vertical* spread inside it, from TabDPT's 0.450 to `constant`'s
+1.508.
+
+**That figure fills a gap that is not specific to S2.6.** Five calibration
+figures exist — four from `figures.coverage_plot` (S1.4, S1.5, S1.6, S2.1) and
+`s24_calibration.png`, which `s24_report.py` builds separately — and **none of
+them plots interval width**. Meanwhile the 2026-11-06 Stage 1 correction turns
+on reading width beside coverage, S3.3 found a collapsed arm posting 0.951
+coverage at width 1.768, and the Stage 2 synthesis notes `constant` holding the
+most in-band cells of any method. The principle is stated everywhere and drawn
+nowhere. Fixing that properly means changing `coverage_plot` and regenerating
+those five, which is its own change and not this one.
 
 Every method lands inside the band, which is why the band alone decides
 nothing — `constant` is in it too, at three times the GP's width. Read with
@@ -307,6 +323,9 @@ prints them — and no claim in this log rests on them beyond this paragraph.*
 
 - **Anything about a UNIFAC-mean GP**, the baseline the plan actually names.
 - Whether the GP's smoothness advantage survives on D1, D3, or other hold-outs.
+- Whether the four TFMs differ in calibration at all: their coverage error bars
+  overlap heavily in `s26_coverage_vs_width.png`, and this run does not
+  separate them.
 - Whether a thermodynamic prior at production scale beats any of this — S3.4.
 - Any ordering among the four frozen TFMs: they span 0.0033 in MAE here, well
   inside the 0.037 a change of partition produces.
@@ -317,7 +336,7 @@ prints them — and no claim in this log rests on them beyond this paragraph.*
 |---|---|
 | runs | `results/eval/s26_gp_s{0,1,2}/`, 31,192 prediction rows, 936 consistency rows |
 | tables | `reports/tables/s26_*.csv` (12), `s26.md` |
-| figures | `reports/figures/s26_consistency_dissociation.png`, `s26_vs_s33_landscape.png` |
+| figures | `reports/figures/s26_consistency_dissociation.png`, `s26_coverage_vs_width.png`, `s26_vs_s33_landscape.png` |
 | report | `experiments/s26_report.py` |
 | configs | `configs/eval/s26_gp_s{0,1,2}.yaml`, `s26_gp.yaml` |
 | cluster | `scripts/s26_gp.sbatch`, `logs/slurm-s26-18848018_*.out` |

@@ -719,6 +719,72 @@ def landscape_figure(joint: pd.DataFrame):
     return _save_fig(fig, f"{PREFIX}_vs_s33_landscape.png")
 
 
+def coverage_width_figure(cal: pd.DataFrame):
+    """Coverage against interval width — the pair this project keeps saying to read together.
+
+    Every recent log insists on it: the 2026-11-06 Stage 1 correction turns on
+    reading width beside coverage, S3.3 found a collapsed arm posting 0.951
+    coverage at width 1.77, and the Stage 2 synthesis notes that `constant`
+    holds the most in-band cells of any method. No figure in the project draws
+    the two together. The five calibration figures that exist -- four from
+    `figures.coverage_plot` and `s24_calibration.png` -- plot coverage alone.
+
+    This is the S2.6 instance of it. The shaded band is gate G4, and the point
+    is the vertical spread *inside* it: eight methods all pass, at interval
+    widths differing by more than 3x. Coverage is the x-axis; whether it means
+    anything is the y-axis.
+    """
+    df = cal.dropna(subset=["coverage_90_mean", "interval_width_90_mean"]).copy()
+    if df.empty:
+        return None
+
+    fig, ax = plt.subplots(figsize=(7.4, 5.0))
+    ax.axvspan(*BAND, color="#52514e", alpha=0.08, zorder=0)
+    ax.axvline(0.90, color="#8a8a8a", ls="--", lw=1.0, zorder=1)
+    for _, r in df.iterrows():
+        ax.errorbar(
+            r["coverage_90_mean"], r["interval_width_90_mean"],
+            xerr=r.get("coverage_90_std", 0.0) or 0.0,
+            ms=11, lw=0, elinewidth=1.0, ecolor=_color(r["method"]), capsize=2,
+            zorder=3, **_marker_kw(r["method"]),
+        )
+    # Limits before labels, always. `_place_labels` resolves to axes-fraction
+    # coordinates at call time, so changing a limit afterwards leaves every
+    # label pinned where the old scale put it -- which is how the first draft
+    # of this figure ended up with `gp` floating a third of a panel below its
+    # own marker.
+    ax.set_ylim(0, df["interval_width_90_mean"].max() * 1.18)
+    _place_labels(ax, list(zip(df["coverage_90_mean"], df["interval_width_90_mean"],
+                               df["method"])))
+
+    floor = df.loc[df["method"] == "constant", "interval_width_90_mean"]
+    if len(floor):
+        ax.axhline(float(floor.iloc[0]), color="#9a9a9a", ls=":", lw=1.2, zorder=1)
+        ax.text(
+            0.015, float(floor.iloc[0]), "`constant`: in band, and this wide",
+            fontsize=7, color="#52514e", va="bottom", transform=ax.get_yaxis_transform(),
+        )
+
+    ax.set_xlabel("observed coverage of the nominal 90% interval (shaded = gate G4)")
+    ax.set_ylabel("mean 90% interval width  " + chr(0x2192) + "  down is sharper")
+    ax.grid(alpha=0.25, lw=0.6)
+    ax.set_axisbelow(True)
+    ax.text(
+        0.015, 0.965,
+        "All eight methods are inside the band, at widths spanning 3.3x."
+        + "\n"
+        + "Coverage says whether an interval is honest; width says whether it is"
+        + " worth having.",
+        transform=ax.transAxes, fontsize=7, color="#52514e", va="top",
+    )
+    ax.set_title(
+        "S2.6 " + chr(0x00b7) + " coverage alone cannot rank a predictive distribution",
+        fontsize=10,
+    )
+    fig.tight_layout()
+    return _save_fig(fig, f"{PREFIX}_coverage_vs_width.png")
+
+
 def _save_fig(fig, name: str):
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / name
@@ -792,6 +858,7 @@ def main() -> None:
 
     for path in (
         dissociation_figure(frames["consistency"], frames["oscillation_pass_rate"]),
+        coverage_width_figure(frames["calibration"]),
         landscape_figure(frames["vs_s33"]),
     ):
         if path is not None:
