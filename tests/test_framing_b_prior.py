@@ -155,6 +155,31 @@ def test_sample_table_hits_the_row_count_exactly():
         assert len(mix.sample_table(rng, n_rows=n_rows, rows_per_system=10)) == n_rows
 
 
+def test_rejection_rate_has_a_denominator():
+    """`accepted` must count the same unit `record_rejection` does: systems.
+
+    Until 2026-11-06 it counted nothing. `sample_table` inlines what Framing A
+    gets from `base.sample_valid_table` -- which does both halves of the
+    accounting -- and only the reject half was carried over, so
+    `rejection_rate` was structurally 1.0 whenever anything was rejected and
+    0.0 when nothing was. Every S3.3 run reported exactly that and the number
+    went into `prior_stats.json`, which is why the rate is quoted from no log.
+
+    This is the Framing B twin of
+    `test_mixture_generator_covers_its_models_and_logs_rejections`. UNIQUAC at
+    this seed is used because it rejects: a test where nothing is rejected
+    passes at rate 0.0 without exercising the denominator at all.
+    """
+    mix = FramingBMixture(ComponentPool(rng_for(2, "test/pool"), 128), {"uniquac": 1.0})
+    rng = rng_for(2, "test/stats")
+    for _ in range(8):
+        mix.sample_table(rng, n_rows=200, rows_per_system=10)
+
+    assert mix.stats.accepted == 8 * (200 // 10)
+    assert mix.stats.rejected > 0, "pick a seed that rejects, or this proves nothing"
+    assert 0.0 < mix.stats.rejection_rate < 0.5
+
+
 def test_prior_builds_through_the_registry_and_batches():
     spec = TableSpec(n_features=42, n_rows=(200, 400))
     prior = build_prior(

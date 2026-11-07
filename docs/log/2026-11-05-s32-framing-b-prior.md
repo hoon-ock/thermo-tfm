@@ -35,6 +35,25 @@ Everything thermodynamic is reused untouched: each model's `ln_gammas` and
 `sample_params`, rejection accounting, `registry.analytic_ln_gammas`, every
 consistency metric, `FramingBFeaturizer`, and S3.1's `--prior_dir` writer.
 
+> **Corrected (2026-11-06, found while analysing S3.3).** "Rejection
+> accounting" was **not** reused. `FramingBMixture.sample_table` reimplements
+> the retry loop instead of delegating to `base.sample_valid_table`, and in
+> doing so carried over only the reject half: it called `record_rejection` but
+> never incremented `stats.accepted`. Since
+> `rejection_rate = rejected / (accepted + rejected)`, the rate was
+> structurally **1.0** whenever anything was rejected and 0.0 when nothing was
+> — it measured nothing. Every S3.3 run wrote that value into its
+> `prior_stats.json`, so the field is unusable in those 18 saved files and no
+> S3.3 number is quoted from it. **Nothing else in this log changes**: no
+> `reports/tables/s32_*.csv` has a rejection column, and
+> `experiments/s32_prior_report.py` never read these counters. The accept-side
+> increment is now in `generators/framing_b.py` and pinned by
+> `tests/test_framing_b_prior.py::test_rejection_rate_has_a_denominator`, the
+> Framing B twin of a Framing A test that has asserted
+> `0.0 <= rejection_rate < 1.0` since S1.1. A counter consumes no RNG draw, so
+> no generated table and no checkpoint is affected. The per-*reason* counts
+> were always sound, and S3.3 uses them.
+
 ### The swap trap, closed at the source
 
 `base.swap_components` predated Framing B and swapped only schema columns, so

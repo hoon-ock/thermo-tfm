@@ -298,6 +298,14 @@ class FramingBMixture:
             except base.RejectedTable as exc:
                 self.stats.record_rejection(str(exc))
                 continue
+            # Counted in *systems*, the same unit `record_rejection` counts, so
+            # `rejection_rate` has a denominator. This increment was missing
+            # until 2026-11-06: `sample_system` here inlines what Framing A
+            # gets from `base.sample_valid_table`, which does both halves of
+            # the accounting, and only the reject half was carried over. The
+            # rate was therefore structurally 1.0 whenever anything was
+            # rejected -- see the correction in the S3.2 log.
+            self.stats.accepted += 1
             table = draw.table.iloc[:want]
             frames.append(table)
             collected += len(table)
