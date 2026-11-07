@@ -337,6 +337,9 @@ Details and the full option table in S2.5 §8.
   systems), so `s24b_framing_a_vs_b.csv` is not a clean ablation.
 - **Nothing here is about a thermodynamic prior.** There is no Tier 2 arm in
   Stage 2. This diagnoses the problem; it does not show the remedy.
+- **The GP was absent from every table above**, by the cost decision in
+  Appendix C. S2.6 (2026-11-07) measured it on one cell; see the update there.
+  Its rows stay out of `stage2_*.csv` because they are a different partition.
 
 ## 11. How this connects to Stage 3
 
@@ -363,7 +366,19 @@ dataset:
 **These are not a paired comparison and `stage2_shrinkage_rollup.csv` marks
 every row accordingly.** Different runs, different code versions, different
 partitions, and a 368k-parameter model trained from scratch against production
-TFMs. What they share is a direction and a mechanism: a model with nothing to
+TFMs.
+
+> **Narrowed (2026-11-07).** The *partition* part of that caveat has since been
+> measured and is false for S3.3: S2.6 re-ran the frozen TFMs on D2
+> `xsys_pair_k0` and drew the **identical 50 query systems** as S3.3 in every
+> seed, both runs postdating the `stream_key` fix that S2.4 predates
+> (`s26_partition_match.csv`; `constant`'s row is identical across the two runs
+> on every column, which is the proof, since `constant` is the partition and
+> nothing else). So toy-arm-versus-production comparisons on that one cell are
+> sampling-fair. What still separates them — model scale and training regime —
+> is a narrower and more defensible caveat than "different samples", and the
+> comparison it licenses is in `s26_vs_s33.csv`. S2.4's rows remain
+> un-comparable: 0–3 of 50 systems shared. What they share is a direction and a mechanism: a model with nothing to
 generalise from emits the context mean, and Stage 2's frozen TFMs do half of
 that on the band where they are wrong.
 
@@ -536,7 +551,20 @@ calibration as a property of UNIFAC would be reading our own constant.
 
 **The two exclusions.** GP: 57 grid-hours against 12 for everything else, and a
 practitioner with 1,000 context rows would not fit a full GP either; it remains
-live if wanted, capped or budgeted. `nrtl_fit`: a category error in Framing B,
+live if wanted, capped or budgeted.
+
+> **Updated (2026-11-07).** The GP has since been measured on one cell — D2
+> `xsys_pair_k0`, three seeds, all eight methods on the same systems — in
+> `docs/log/2026-11-07-s26-gp-baseline.md`. It is **calibrated** in Framing B
+> (0.823, in band, width 0.548) and produces the **smoothest curves of any
+> learned method here** (99.2% inside the 2.66 ceiling against TabICL's 69%),
+> while being worse than every frozen TFM on accuracy (0.157 against
+> 0.112–0.115) and on both thermodynamic couplings. So plan §1's *"flexible
+> data-driven models are neither consistent nor calibrated"* is too strong for
+> the GP once it is given 42 descriptors and a 1,000-row context; the half that
+> survives is the coupling half. **S2.6's rows are not merged into
+> `stage2_*.csv`** — different partition — and the baseline plan §8 actually
+> names, a GP with UNIFAC as the mean function, is still unbuilt. `nrtl_fit`: a category error in Framing B,
 and still correct for the within-system k-shot where Stage 1 used it.
 
 **Six wrappers are deferred, not dropped** — Mitra (needs its own `autogluon`

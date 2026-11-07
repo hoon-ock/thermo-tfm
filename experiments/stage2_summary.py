@@ -98,6 +98,10 @@ UNCERTAINTY_SOURCE = {
     "causilo": "intrinsic",
     "tabdpt": "intrinsic",
     "xgboost": "intrinsic",   # quantile objectives are what this estimator fits
+    # Absent from every S2.4 table by the cost decision, so this entry never
+    # fires today -- it is here so that folding S2.6's cell in later cannot trip
+    # the fail-closed check below. The posterior variance is what a GP is.
+    "gp": "intrinsic",
     "constant": "attached",   # the context standard deviation
     "unifac": "attached",     # a hand-set sigma = 0.2, identical on every row
 }
