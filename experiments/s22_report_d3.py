@@ -74,8 +74,15 @@ def comparison() -> pd.DataFrame:
         g = base.groupby(schema.SYSTEM_ID)
         sizes = g.size()
         at_zero = (base[schema.X1] == 0.0).sum()
-        ils = base.loc[base["c2_family"] == "ionic_liquid", schema.COMP2].nunique()
-        ils += base.loc[base["c1_family"] == "ionic_liquid", schema.COMP1].nunique()
+        # Union, not a sum of two nuniques. Adding them double-counts any salt
+        # that appears in both component positions, which is exactly what
+        # happened: the committed table read 243 where the split holds 242, and
+        # the S2.2c/S2.4/S2.5 logs' "2 of 242" was right against a `reports/`
+        # artifact that was wrong. Found while building the Stage 2 synthesis.
+        ils = len(
+            set(base.loc[base["c2_family"] == "ionic_liquid", schema.COMP2])
+            | set(base.loc[base["c1_family"] == "ionic_liquid", schema.COMP1])
+        )
         rows.append(
             {
                 "dataset": name,

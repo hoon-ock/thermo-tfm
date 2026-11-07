@@ -1,4 +1,4 @@
 dataset,systems,rows,molecules,frac_infinite_dilution,has_both_ln_gamma,systems_gibbs_duhem,systems_kshot,systems_extrap_T,distinct_ionic_liquids,noise_sigma_median
 D1,6416,20870,596,1.0,False,0,53,3227,0,0.0338
 D2,956,26093,302,0.0,True,956,537,841,0,0.0
-D3,8881,52595,430,0.9679,False,0,44,8839,243,0.0685
+D3,8881,52595,430,0.9679,False,0,44,8839,242,0.0685

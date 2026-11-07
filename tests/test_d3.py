@@ -8,9 +8,11 @@ silently transpose temperature and composition on part of the archive.
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from thermotfm import schema
+from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import d3_ilthermo as d3
 from thermotfm.datasets import descriptors as desc
 from thermotfm.tasks.featurize import FramingBFeaturizer
@@ -153,6 +155,36 @@ def test_the_dataset_actually_contains_ionic_liquids() -> None:
     t = d3.load()
     ils = t.loc[t["c2_family"] == "ionic_liquid", schema.COMP2].nunique()
     assert ils >= 50, f"only {ils} distinct ionic liquids"
+
+
+@split_required
+def test_distinct_ionic_liquids_is_a_union_not_a_sum() -> None:
+    """`s22_datasets_comparison.csv` counted a salt twice if it appeared in both
+    component positions, because the report added two `nunique()` values
+    instead of unioning them. The committed table read 243 where the split
+    holds 242, so the logs' "2 of 242" was right and the `reports/` artifact it
+    should have been checkable against was wrong.
+
+    Pinned here rather than in the report's own test because the invariant is
+    about the data: a molecule is one molecule whichever column it lands in.
+    """
+    t = d3.load()
+    base = t[~t[schema.SYSTEM_ID].str.endswith("_swapped")]
+    as_union = len(
+        set(base.loc[base["c2_family"] == "ionic_liquid", schema.COMP2])
+        | set(base.loc[base["c1_family"] == "ionic_liquid", schema.COMP1])
+    )
+    as_sum = (
+        base.loc[base["c2_family"] == "ionic_liquid", schema.COMP2].nunique()
+        + base.loc[base["c1_family"] == "ionic_liquid", schema.COMP1].nunique()
+    )
+    assert as_union == 242
+    assert as_sum == 243, "the old double-count; if this moves, so did the data"
+
+    committed = REPO_ROOT / "reports" / "tables" / "s22_datasets_comparison.csv"
+    if committed.exists():
+        table = pd.read_csv(committed).set_index("dataset")
+        assert int(table.loc["D3", "distinct_ionic_liquids"]) == as_union
 
 
 @split_required
