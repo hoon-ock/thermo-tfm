@@ -397,6 +397,11 @@ small-k gap is therefore neither a toy-model artefact nor fully explained.
 
 ## Stage 2: Benchmark (Tier 1 TFMs × D1–D3; RQ1)
 
+**Synthesis: `docs/log/2026-11-06-stage2-synthesis.md`** — the RQ1 answer, the
+coverage ledger that bounds it, and the cross-stage link to S3.3, rolled across
+D1–D3 from `reports/tables/stage2_*.csv`. Read that first; the checklist below
+is the index to the steps behind it.
+
 Results live in `docs/log/`; this is a checklist. Each item names its log and
 its `reports/` artifacts, which are the only place its numbers are quoted from.
 

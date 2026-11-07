@@ -1,0 +1,25 @@
+constraint,dataset,status,verdict,verdict_rule,tfm_min,tfm_max,reference_method,reference_value,tfm_worst_over_reference,n_systems_scored,artifact
+accuracy,D1,measured,reported,"reported, not graded: skill against constant is in stage2_accuracy_*",0.8416977786698372,0.871845097117747,constant,0.0,,50,s24_accuracy.csv
+accuracy,D2,measured,reported,"reported, not graded: skill against constant is in stage2_accuracy_*",0.46971342287580575,0.508709602605002,constant,0.0,,50,s24_accuracy.csv
+accuracy,D3,measured,reported,"reported, not graded: skill against constant is in stage2_accuracy_*",0.811203190744582,0.8521564040869614,constant,0.0,,50,s24_accuracy.csv
+calibration,D1,measured,passed,passed if every TFM's mean coverage is inside the G4 band,0.9226850237052538,0.9477305610458733,G4 band,0.8,,50,s24_calibration.csv
+calibration,D2,measured,passed,passed if every TFM's mean coverage is inside the G4 band,0.8790639233871418,0.9145432114286765,G4 band,0.8,,50,s24_calibration.csv
+calibration,D3,measured,passed,passed if every TFM's mean coverage is inside the G4 band,0.9170144150310625,0.9497240949252878,G4 band,0.8,,50,s24_calibration.csv
+component_order_symmetry,D1,undefined,undefined,passed if every TFM asymmetry is below 1e-3,,,,,,0,
+component_order_symmetry,D2,measured,passed,passed if every TFM asymmetry is below 1e-3,8.659872898165149e-05,0.0008468883554691593,own pure_limit_max,0.007427343887530021,0.11402304353929596,40,s25_order_symmetry.csv
+component_order_symmetry,D3,not_measured,not_measured,passed if every TFM asymmetry is below 1e-3,,,,,,0,
+curve_shape_oscillation,D1,undefined,undefined,split if the TFM pass-rate range is at least 0.5,,,,,,0,
+curve_shape_oscillation,D2,measured,split_by_architecture,split if the TFM pass-rate range is at least 0.5,0.0,0.6907894736842106,unifac,1.0,0.6907894736842106,40,s24b_oscillation_pass_rate.csv
+curve_shape_oscillation,D3,undefined,undefined,split if the TFM pass-rate range is at least 0.5,,,,,,0,
+deviation_class_bias,D1,measured,control_only,failed if every TFM bias exceeds a quarter of the constant floor,0.16224613741700186,0.20963790063807172,constant,1.8517962869000204,0.08761554311603478,50,s25_deviation_bias.csv
+deviation_class_bias,D2,measured,failed,failed if every TFM bias exceeds a quarter of the constant floor,0.19622608764796534,0.2270893570735205,constant,0.43679601906470883,0.4492396429531002,50,s25_deviation_bias.csv
+deviation_class_bias,D3,measured,control_only,failed if every TFM bias exceeds a quarter of the constant floor,0.06417512886134043,0.0944795115635721,constant,1.9433172690328808,0.03302349538286051,50,s25_deviation_bias.csv
+gibbs_duhem,D1,undefined,undefined,failed if the worst TFM exceeds the parametric reference 1000x,,,,,,0,
+gibbs_duhem,D2,measured,failed,failed if the worst TFM exceeds the parametric reference 1000x,0.14002182795639473,0.20389028271530285,unifac,1.6820443191474786e-05,12121.576131753882,40,"s24b_consistency.csv, s25_consistency_by_deviation.csv"
+gibbs_duhem,D3,undefined,undefined,failed if the worst TFM exceeds the parametric reference 1000x,,,,,,0,
+pure_component_limits,D1,undefined,undefined,passed if every TFM is below the constant floor,,,,,,0,
+pure_component_limits,D2,measured,passed,passed if every TFM is below the constant floor,0.007427343887530021,0.00930677273384172,constant,0.21351007744288542,0.04358938390779849,40,"s24b_consistency.csv, s25_consistency_by_deviation.csv"
+pure_component_limits,D3,undefined,undefined,passed if every TFM is below the constant floor,,,,,,0,
+shrinkage_fidelity,D1,measured,passed,failed if any TFM parity slope is below 0.75,0.9423,1.0163,perfect fidelity,1.0,0.9423,50,s24_shrinkage.csv
+shrinkage_fidelity,D2,measured,failed,failed if any TFM parity slope is below 0.75,0.4976,0.5581,perfect fidelity,1.0,0.4976,50,s24_shrinkage.csv
+shrinkage_fidelity,D3,measured,passed,failed if any TFM parity slope is below 0.75,0.9227,0.9509,perfect fidelity,1.0,0.9227,50,s24_shrinkage.csv
