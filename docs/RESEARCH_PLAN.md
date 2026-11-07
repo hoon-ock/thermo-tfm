@@ -426,7 +426,9 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
 - [x] **S2.4 Benchmark runs**: accuracy and calibration, 7 methods × 4 hold-outs ×
   3 seeds × D1–D3. `docs/log/2026-11-04-s24-benchmark.md`,
   `reports/tables/s24_*.csv`
-  - GP excluded and `nrtl_fit` excluded, both by recorded decision (see the log)
+  - GP excluded and `nrtl_fit` excluded, both by recorded decision (see the log).
+    **GP since measured on one cell in S2.6**; `nrtl_fit` remains a category
+    error in Framing B.
 - [x] **S2.4b Consistency**: dense-grid consistency curves on held-out D2 systems,
   Framing B. `docs/log/2026-11-04-s24b-consistency.md`,
   `reports/tables/s24b_*.csv`
@@ -440,6 +442,25 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
   context. `docs/log/2026-11-05-s25a-deviation-mechanism.md`,
   `reports/tables/s25a_*.csv`, `reports/figures/s25a_relocation.png`
   - Outcome: the failure is in the model, not the context → **proceed to S3.1**
+- [x] **S2.6 GP baseline** (added 2026-11-07): the GP on one D2 cell
+  (`xsys_pair_k0`, 3 seeds), with all eight methods re-run on the same systems
+  so the comparison is paired. `docs/log/2026-11-07-s26-gp-baseline.md`,
+  `reports/tables/s26_*.csv`, `scripts/s26_gp.sbatch`
+  - **Plan §1 needs narrowing**: in Framing B the GP *is* calibrated (0.823, in
+    band, width 0.548) and produces the **smoothest curves of any learned
+    method** (99.2% inside the 2.66 ceiling against TabICL's 69%). It fails the
+    *couplings* — Gibbs–Duhem 0.338 and pure limits 0.0593 against the frozen
+    TFMs' 0.140–0.204 and 0.0074–0.0093. Smoothness is not consistency.
+  - Accuracy: mid-table at 0.157, behind every frozen TFM (0.112–0.115) and
+    UNIFAC (0.107), ahead of XGBoost (0.192).
+  - **A by-product worth more than the run**: S2.6 and S3.3 share the partition
+    exactly (50/50 systems, every seed), so the toy-prior-versus-production
+    comparison the Stage 2 synthesis forbade is now sampling-fair
+    (`s26_vs_s33.csv`). And run-to-run MAE movement from partition alone
+    reaches **0.045**, larger than the entire spread among the four frozen TFMs
+    (0.0033) — which retires cross-run TFM orderings at this granularity.
+  - **Still unbuilt: the baseline §8 actually names**, a GP with UNIFAC as the
+    mean function. Scoped out by the user (2026-11-07); recorded, not closed.
 - Done when: benchmark tables for all models × datasets + a recorded direction
   decision (made by the user). **Stage 2 complete (2026-11-05).**
 
