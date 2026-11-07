@@ -35,13 +35,21 @@ different from a TFM's, surfaced here rather than left to be discovered:
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
 
 import numpy as np
 import pandas as pd
 
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
+from thermotfm.reports.figures import FIGURE_DIR, _color, _style
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -309,6 +317,416 @@ def vs_s24(acc: pd.DataFrame, cal: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values("method").reset_index(drop=True)
 
 
+def availability() -> pd.DataFrame:
+    """Which systems a method could not serve, and why it says it could not.
+
+    `pairing_check` explains UNIFAC's shortfall by pointing at `unavailable.csv`,
+    which until now the report never opened -- so the explanation was a comment,
+    not a check. Shaped like `s24_report.py::availability`.
+    """
+    rows = []
+    for run in RUNS:
+        path = EVAL_DIR / run / "unavailable.csv"
+        if not path.exists() or path.stat().st_size <= 1:
+            continue
+        frame = pd.read_csv(path)
+        if frame.empty:
+            continue
+        frame["run"] = run
+        rows.append(frame)
+    if not rows:
+        return pd.DataFrame()
+    out = pd.concat(rows, ignore_index=True)
+    out["reason_class"] = out["reason"].str.split(":").str[0]
+    return (
+        out.groupby(["method", "reason_class"], sort=True)
+        .agg(n_cells=("system_id", "size"), example_reason=("reason", "first"))
+        .reset_index()
+    )
+
+
+def _script_module(stem: str):
+    """Import a sibling experiment script; `experiments/` is not a package."""
+    path = REPO_ROOT / "experiments" / f"{stem}.py"
+    spec = importlib.util.spec_from_file_location(stem, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[stem] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def prediction_spread(predictions: pd.DataFrame) -> pd.DataFrame:
+    """Is a method predicting, or has it stopped varying?
+
+    Imported from `s33_report.py` rather than rewritten, so the S2.6 and S3.3
+    spread columns are the same statistic and can sit in one table. S3.3 built
+    it because three of the five consistency metrics are satisfied for free by
+    collapse; here it is what stops the GP's 99% oscillation pass rate from
+    being read as smoothness when it might have been flatness.
+    """
+    return _script_module("s33_report").prediction_spread(predictions)
+
+
+def cost(configs: list[dict]) -> pd.DataFrame:
+    """What the run actually cost, from each seed's saved config.
+
+    The headline the plan under-estimated by a third: 20.5 h predicted from a
+    local smoke, against what the cluster spent. Per-method and per-system
+    rates live only in `logs/slurm-s26-*.out` and are marked as such wherever
+    they are quoted.
+    """
+    rows = [
+        {
+            "run": c.get("run_name", "?"),
+            "seeds_run": ";".join(str(s) for s in c.get("seeds_run", [])),
+            "elapsed_seconds": float(c.get("elapsed_seconds", 0.0)),
+            "elapsed_hours": float(c.get("elapsed_seconds", 0.0)) / 3600,
+            "max_systems_consistency": c.get("max_systems_consistency"),
+        }
+        for c in configs
+    ]
+    out = pd.DataFrame(rows)
+    out["total_hours"] = out["elapsed_hours"].sum()
+    return out
+
+
+def partition_match() -> pd.DataFrame:
+    """Which other runs drew the same query systems as this one?
+
+    Not a formality. `s26_vs_s24.csv` asserts the partitions differ and
+    :func:`vs_s33` asserts they match; both claims are checkable from the saved
+    predictions, and a claim about sampling that is asserted rather than
+    measured is how the UNIFAC cross-sample confound survived three logs.
+
+    Compares the `constant` rows, which are the partition and nothing else --
+    that method has no model to vary.
+    """
+    mine = _subject_systems(EVAL_DIR / RUNS[0], multi=RUNS)
+    rows = []
+    for other, label in ((EVAL_DIR / "s33_ablation", "s33_ablation"),
+                         (EVAL_DIR / "s24_d2", "s24_d2")):
+        theirs = _subject_systems(other)
+        if theirs is None:
+            continue
+        for seed in sorted(set(mine) & set(theirs)):
+            a, b = mine[seed], theirs[seed]
+            rows.append(
+                {
+                    "other_run": label,
+                    "seed": seed,
+                    "n_here": len(a),
+                    "n_there": len(b),
+                    "n_shared": len(a & b),
+                    "identical": a == b,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def _subject_systems(run_dir, multi=None) -> dict[int, set] | None:
+    """`{seed: set(system_id)}` for `constant`, the method that is pure partition."""
+    frames = []
+    for run in (multi or [run_dir.name]):
+        path = (EVAL_DIR / run if multi else run_dir) / "predictions.parquet"
+        if not path.exists():
+            continue
+        frames.append(pd.read_parquet(path))
+    if not frames:
+        return None
+    df = pd.concat(frames, ignore_index=True)
+    df = df[(df["method"] == "constant") & (df["task"] == TASK) & (df["split"] == SPLIT)]
+    if df.empty:
+        return None
+    return {int(s): set(g["system_id"]) for s, g in df.groupby("seed")}
+
+
+def vs_s33(acc: pd.DataFrame, cal: pd.DataFrame, cons: pd.DataFrame,
+           match: pd.DataFrame) -> pd.DataFrame:
+    """S2.6's eight methods beside S3.3's prior arms, on the same systems.
+
+    **This comparison was forbidden until this run measured that it is not.**
+    The Stage 2 synthesis says of the toy thermo-prior arm and the frozen TFMs:
+    *"different runs, code versions and partitions ... That is not a comparison
+    and must not be quoted as one."* The partition half of that is now checked
+    and false -- S2.6 and S3.3 drew the identical 50 query systems in every
+    seed, because both ran after `CrossSystemTask.stream_key` stopped including
+    `k`. What still separates them is model scale and training regime, which is
+    a narrower and more honest caveat than "different samples".
+
+    Emitted only when `partition_match` confirms it, so the table cannot
+    outlive the fact that licenses it.
+    """
+    s33 = match[(match["other_run"] == "s33_ablation") & match["identical"]]
+    if s33.empty:
+        return pd.DataFrame()
+
+    here = acc[["method", "mae_mean", "mae_std"]].merge(
+        cal[["method", "coverage_90_mean", "interval_width_90_mean"]], on="method"
+    )
+    if not cons.empty:
+        here = here.merge(
+            cons[["method", "gd_residual_norm_mean", "pure_limit_max_mean",
+                  "slope_oscillation_mean"]],
+            on="method", how="left",
+        )
+    here["run"] = "s26_gp"
+
+    there = pd.read_csv(TABLE_DIR / "s33_accuracy.csv")[["method", "mae_mean", "mae_std"]]
+    there = there.merge(
+        pd.read_csv(TABLE_DIR / "s33_calibration.csv")[
+            ["method", "coverage_90_mean", "interval_width_90_mean"]
+        ],
+        on="method",
+    ).merge(
+        pd.read_csv(TABLE_DIR / "s33_consistency.csv")[
+            ["method", "gd_residual_norm_mean", "pure_limit_max_mean",
+             "slope_oscillation_mean"]
+        ],
+        on="method", how="left",
+    )
+    there["run"] = "s33_ablation"
+    # `constant` is in both by construction and is the proof the join is sound:
+    # it must come out identical, because it is the partition and nothing else.
+    out = pd.concat([here, there], ignore_index=True)
+    out["same_partition"] = True
+    return out.sort_values(["mae_mean"]).reset_index(drop=True)
+
+
+# -- figures ---------------------------------------------------------------- #
+
+
+def _marker_kw(method: str, open_face: bool = False) -> dict:
+    """Marker styling that does not erase unfilled glyphs.
+
+    A white edge separates a filled mark from the grid, but `unifac`'s glyph is
+    `+` and `nrtl_fit`'s is `x` -- for those the edge *is* the mark, so a white
+    edge paints them out. The first version of this figure lost UNIFAC
+    entirely: its label was placed and its marker was not there.
+    """
+    from matplotlib.lines import Line2D
+
+    marker = _style(method)[1]
+    colour = _color(method)
+    filled = marker in Line2D.filled_markers
+    if not filled:
+        return dict(marker=marker, color=colour, markeredgecolor=colour,
+                    markeredgewidth=1.8)
+    if open_face:
+        return dict(marker=marker, color=colour, markerfacecolor="none",
+                    markeredgecolor=colour, markeredgewidth=1.6)
+    return dict(marker=marker, color=colour, markerfacecolor=colour,
+                markeredgecolor="white", markeredgewidth=0.8)
+
+
+def _place_labels(ax, points):
+    """Label points without letting the labels collide.
+
+    `points` is a list of `(x, y, text)` in data coordinates. Each label is
+    tried at eight positions around its mark and takes the first that overlaps
+    neither an already-placed label nor another mark. Done in axes-fraction
+    space so the log y-axis does not distort the spacing.
+
+    Labels rather than a legend because colour is not carrying identity here.
+    Run through the palette validator, the subsets these two figures draw do
+    not clear the categorical checks: `tabicl` and `causilo` sit at dE 13.2 to
+    *normal* vision, under the floor of 15, and the thirteen-series set below
+    fails lightness and chroma outright. Thirteen hues is past what hue alone
+    separates. The marks keep their project colours so a method looks the same
+    here as in every other figure, and the text is what identifies it.
+    """
+    x0, x1 = ax.get_xlim()
+    y0, y1 = ax.get_ylim()
+    log_y = ax.get_yscale() == "log"
+
+    def to_frac(x, y):
+        import numpy as _np
+        fx = (x - x0) / (x1 - x0)
+        fy = ((_np.log10(y) - _np.log10(y0)) / (_np.log10(y1) - _np.log10(y0))
+              if log_y else (y - y0) / (y1 - y0))
+        return fx, fy
+
+    marks = [to_frac(x, y) for x, y, _ in points]
+    placed, out = [], []
+    offsets = [(0.018, 0.0), (-0.018, 0.0), (0.014, 0.035), (0.014, -0.035),
+               (-0.014, 0.035), (-0.014, -0.035), (0.0, 0.045), (0.0, -0.045)]
+    for (fx, fy), (_, _, text) in zip(marks, points):
+        w, h = 0.0115 * len(text), 0.030
+        best = None
+        for dx, dy in offsets:
+            cx = fx + dx + (w / 2 if dx >= 0 else -w / 2)
+            cy = fy + dy
+            box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+            if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3]
+                   for b in placed):
+                continue
+            if any(box[0] < mx < box[2] and box[1] < my < box[3]
+                   for mx, my in marks):
+                continue
+            if not (0 <= box[0] and box[2] <= 1 and 0 <= box[1] and box[3] <= 1):
+                continue
+            best = (dx, dy, box)
+            break
+        if best is None:
+            best = (offsets[0][0], offsets[0][1],
+                    (fx, fy - 0.015, fx + w, fy + 0.015))
+        dx, dy, box = best
+        placed.append(box)
+        out.append(
+            ax.annotate(
+                text, (fx + dx, fy + dy), xycoords="axes fraction",
+                fontsize=7.5, color="#333333",
+                ha="left" if dx >= 0 else "right", va="center",
+            )
+        )
+    return out
+
+
+def _pad_log_axis(ax, values, pad=0.35):
+    """Give a log axis room so no mark sits on the frame.
+
+    UNIFAC is four decades below every learned method on both of these axes,
+    and matplotlib's autoscale put its marker exactly on the spine where only
+    its label was visible.
+    """
+    import numpy as _np
+    lo, hi = float(min(values)), float(max(values))
+    span = _np.log10(hi) - _np.log10(lo)
+    ax.set_ylim(10 ** (_np.log10(lo) - pad * span * 0.12),
+                10 ** (_np.log10(hi) + pad * span * 0.12))
+
+
+def dissociation_figure(cons: pd.DataFrame, rate: pd.DataFrame):
+    """Smoothness against coupling — the thing the tables do not show at a glance.
+
+    The GP is the best learned method in this project on curve shape and nearly
+    the worst on Gibbs-Duhem, and those two facts live in different columns of
+    different tables. On one pair of axes the dissociation is the picture:
+    right is smooth, down is consistent, and only the parametric model reaches
+    the bottom-right.
+    """
+    df = cons.merge(rate[["method", "pass_rate_mean"]], on="method", how="inner")
+    df = df.dropna(subset=["pass_rate_mean", "gd_residual_norm_mean"])
+    if df.empty:
+        return None
+
+    fig, ax = plt.subplots(figsize=(7.6, 5.0))
+    for _, r in df.iterrows():
+        ax.plot(
+            r["pass_rate_mean"], r["gd_residual_norm_mean"],
+            ms=11, lw=0, zorder=3, **_marker_kw(r["method"]),
+        )
+    ax.set_yscale("log")
+    ax.set_xlim(-0.12, 1.16)
+    _pad_log_axis(ax, df["gd_residual_norm_mean"])
+    ax.set_xlabel("fraction of curves inside the 2.66 oscillation ceiling  \u2192  smoother")
+    ax.set_ylabel("Gibbs\u2013Duhem residual (normalised)  \u2192  down is more consistent")
+    ax.grid(alpha=0.25, lw=0.6)
+    ax.set_axisbelow(True)
+    _place_labels(ax, list(zip(df["pass_rate_mean"], df["gd_residual_norm_mean"],
+                               df["method"])))
+
+    # The gap is the result, so it is drawn rather than left to be inferred.
+    learned = df[df["method"] != "unifac"]["gd_residual_norm_mean"].min()
+    ref = float(df.loc[df["method"] == "unifac", "gd_residual_norm_mean"].iloc[0])
+    ax.annotate(
+        "", xy=(1.08, ref), xytext=(1.08, learned),
+        arrowprops=dict(arrowstyle="<->", color="#8a8a8a", lw=1.0),
+    )
+    ax.text(1.10, (ref * learned) ** 0.5, f"{learned / ref:,.0f}\u00d7",
+            fontsize=8, color="#52514e", rotation=90, va="center")
+
+    ax.text(
+        0.015, 0.035,
+        "`constant` is absent by necessity: its oscillation is undefined and its GD"
+        + " residual is 3.0e-14." + "\n"
+        + "A flat prediction satisfies Gibbs\u2013Duhem exactly, so neither axis is a"
+        + " ranking on its own.",
+        transform=ax.transAxes, fontsize=7, color="#52514e", va="bottom",
+    )
+    ax.set_title(
+        "S2.6 \u00b7 smoothness is not consistency"
+        + "\n" + "D2 xsys_pair_k0, 3 seeds, the same 50 systems for every method",
+        fontsize=10,
+    )
+    fig.tight_layout()
+    return _save_fig(fig, f"{PREFIX}_consistency_dissociation.png")
+
+
+#: Points that sit on top of each other at this scale get one label between
+#: them. Labelling all thirteen produced illegible overlap, and these groups
+#: are genuinely coincident -- the four TFMs span 0.0033 in MAE, and the three
+#: collapsed rows span 0.0011.
+LANDSCAPE_GROUPS = (
+    (("tabpfn", "tabicl", "tabdpt", "causilo"), "4 frozen TFMs"),
+    (("constant", "fb_ratio000", "fb_ratio025"), "constant + the 2 collapsed arms"),
+)
+
+
+def landscape_figure(joint: pd.DataFrame):
+    """S2.6 and S3.3 on the same systems — the comparison that was forbidden.
+
+    Accuracy against the one consistency column a collapsed predictor cannot
+    fake. Lower-left is better on both. Filled marks are this run, open marks
+    are S3.3's prior arms; `constant` is drawn once because it is identical in
+    both runs, which is the evidence that the two share a partition.
+    """
+    if joint.empty or "pure_limit_max_mean" not in joint.columns:
+        return None
+    df = joint.dropna(subset=["mae_mean", "pure_limit_max_mean"]).copy()
+    df = df.drop_duplicates(subset=["method"], keep="first")
+
+    fig, ax = plt.subplots(figsize=(7.8, 5.2))
+    for _, r in df.iterrows():
+        ax.plot(
+            r["mae_mean"], r["pure_limit_max_mean"], ms=11, lw=0, zorder=3,
+            **_marker_kw(r["method"], open_face=r["run"] == "s33_ablation"),
+        )
+    ax.set_yscale("log")
+    _pad_log_axis(ax, df["pure_limit_max_mean"])
+    span = df["mae_mean"].max() - df["mae_mean"].min()
+    ax.set_xlim(df["mae_mean"].min() - 0.10 * span, df["mae_mean"].max() + 0.16 * span)
+    ax.set_xlabel("ln \u03b3 MAE  \u2192  left is more accurate")
+    ax.set_ylabel("pure-component limit violation  \u2192  down is more consistent")
+    ax.grid(alpha=0.25, lw=0.6)
+    ax.set_axisbelow(True)
+
+    grouped = {m for members, _ in LANDSCAPE_GROUPS for m in members}
+    points = [(r["mae_mean"], r["pure_limit_max_mean"], r["method"])
+              for _, r in df.iterrows() if r["method"] not in grouped]
+    for members, label in LANDSCAPE_GROUPS:
+        sub = df[df["method"].isin(members)]
+        if len(sub):
+            points.append((sub["mae_mean"].mean(), sub["pure_limit_max_mean"].mean(),
+                           label))
+    _place_labels(ax, points)
+
+    ax.plot([], [], "o", color="#52514e", label="S2.6 (this run)")
+    ax.plot([], [], "o", color="#52514e", mfc="none", label="S3.3 prior arms")
+    ax.legend(frameon=False, fontsize=8, loc="lower right")
+    ax.text(
+        0.015, 0.97,
+        "Same 50 query systems in every seed, verified in s26_partition_match.csv."
+        + "\n"
+        + "`pure_limit_max` because it is one of only two consistency columns a"
+        + " collapsed prediction cannot satisfy for free.",
+        transform=ax.transAxes, fontsize=7, color="#52514e", va="top",
+    )
+    ax.set_title(
+        "S2.6 + S3.3 on identical systems \u00b7 scale and training regime still differ",
+        fontsize=10,
+    )
+    fig.tight_layout()
+    return _save_fig(fig, f"{PREFIX}_vs_s33_landscape.png")
+
+
+def _save_fig(fig, name: str):
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = FIGURE_DIR / name
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
 def _markdown(frames: dict[str, pd.DataFrame], configs: list[dict]) -> str:
     elapsed = sum(float(c.get("elapsed_seconds", 0.0)) for c in configs)
     parts = [
@@ -318,13 +736,18 @@ def _markdown(frames: dict[str, pd.DataFrame], configs: list[dict]) -> str:
         "rows are **not** poolable with S2.4's, whose partition differs.\n",
     ]
     titles = {
+        "cost": "What the run cost",
         "pairing_check": "Guard: did every method see the same systems?",
+        "prediction_spread": "Guard: is each method still predicting?",
         "coverage_audit": "Guard: did the consistency grid score everything?",
         "accuracy": "Accuracy",
         "calibration": "Calibration, with width",
         "consistency": "Thermodynamic consistency",
         "oscillation_pass_rate": "Curve shape: fraction inside the 2.66 band",
+        "availability": "What UNIFAC could not serve, and why",
+        "partition_match": "Which runs share this one's query systems",
         "vs_s24": "Beside S2.4 — different partition, read as two runs",
+        "vs_s33": "Beside S3.3 — same partition, a comparison that is now allowed",
     }
     for name, title in titles.items():
         frame = frames.get(name)
@@ -338,14 +761,21 @@ def main() -> None:
     predictions, consistency, configs = load_runs()
     acc, cal = accuracy(predictions), calibration(predictions)
 
+    cons = consistency_rollup(consistency)
+    match = partition_match()
     frames = {
+        "cost": cost(configs),
         "pairing_check": pairing_check(predictions),
+        "prediction_spread": prediction_spread(predictions),
         "coverage_audit": coverage_audit(predictions, consistency),
+        "availability": availability(),
+        "partition_match": match,
         "accuracy": acc,
         "calibration": cal,
-        "consistency": consistency_rollup(consistency),
+        "consistency": cons,
         "oscillation_pass_rate": oscillation_pass_rate(consistency),
         "vs_s24": vs_s24(acc, cal),
+        "vs_s33": vs_s33(acc, cal, cons, match),
     }
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     for name, frame in frames.items():
@@ -359,6 +789,13 @@ def main() -> None:
     md = TABLE_DIR / f"{PREFIX}.md"
     md.write_text(_markdown(frames, configs))
     print(f"wrote {md.relative_to(REPO_ROOT)}")
+
+    for path in (
+        dissociation_figure(frames["consistency"], frames["oscillation_pass_rate"]),
+        landscape_figure(frames["vs_s33"]),
+    ):
+        if path is not None:
+            print(f"wrote {path.relative_to(REPO_ROOT)}")
 
     guard = frames["pairing_check"]
     if not guard["is_subset_of_subject"].all():
