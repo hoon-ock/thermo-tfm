@@ -522,7 +522,40 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
     its own step, and RQ4 model-form OOD stays with S3.5.
   - Cost 21.8 CPU-hours. A Framing B rejection-counter bug was found and fixed on
     the way; correction recorded in the S3.2 log. → **proceed to S3.4**
-- [ ] **S3.4 Continued pretraining** of TabICLv2 (and Causilo if possible) with the best settings; evaluate on D1–D3; re-evaluate on TabArena
+- [x] **S3.4 Continued pretraining** of TabICLv2 with S3.3's settings; evaluated
+  on D1–D3 × four hold-outs × three seeds against a matched control.
+  `docs/log/2026-11-08-s34-continued-pretraining.md`,
+  `reports/tables/s34_*.csv`, `reports/figures/s34_arm_contrast.png`
+  - **Negative result, and it is the central one so far.** The thermodynamic
+    arm has lower MAE in **1 of 12** cells and lower NLL in **1 of 12**; the
+    control wins beyond the larger seed std in 3. It covers more in all 12
+    cells and is wider in all 12 (median ratio 1.49) — coverage bought with
+    width. On D2 consistency, **the axis Stage 1 said the prior exists to
+    fix**, it is worse on Gibbs–Duhem, worse on pure limits and 4× rougher,
+    with 51.4% of curves inside the 2.66 ceiling against the control's 99.1%.
+  - **The comparison is sound, which is what makes the result mean something.**
+    All 12 cells are paired on identical query points, every cell scored the
+    checkpoint it names, and neither arm collapsed (spread 0.036 and 0.032
+    against the data's 0.054) — so the bad consistency is real, not the
+    artefact of a flat prediction that S3.3 caught.
+  - **Causilo is not in scope**: S3.1 established it ships no training code.
+  - **TabArena moved out** (user, 2026-11-08) → S3.4b.
+  - **The first attempt was discarded**: it trained on the placeholder
+    two-model prior (`fb_ratio100`) rather than S3.3's `fb_three`, and its eval
+    array overwrote its own seeds. Both are fixed; the prior each checkpoint
+    learned is now recorded in `_slice_*.json` and reported in
+    `reports/tables/s34_provenance.csv`, with the first attempt's evidence kept
+    in `s34_prior_discarded.csv`.
+  - **Open, and listed in §7 of the log**: equal steps are not equal
+    perturbation (64,000 tables against TabICL's own 512 × 60,000 recipe), the
+    two sim-to-real risks S3.2 recorded, and whether the architecture takes
+    this prior at all. The intermediate checkpoints (steps 250–2000) are kept,
+    so a step sweep on one D2 cell would separate the first reading from the
+    rest for ~8 CPU cells. **Direction decision pending (user).**
+- [ ] **S3.4b TabArena** (split out of S3.4 by user decision, 2026-11-08):
+  re-evaluate both arms on TabArena to price the cost of domain specialisation.
+  No harness exists in this repository yet; it needs a new dependency and
+  dataset downloads, which is why it is its own step rather than part of S3.4.
 - [ ] **S3.5 OOD (RQ3, RQ4)**: composition, temperature, chemical-family extrapolation; add PR and PC-SAFT generators → leave-one-family-out; inter-model distance vs. performance; D4 and D5 as extension targets
 - [ ] **S3.6 Practical value (RQ5)**: k = 0–10 learning curves against all baselines; (optional) refit NRTL to TFM predictions for process simulators
 - [ ] **S3.7 Paper**
