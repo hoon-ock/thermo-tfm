@@ -290,3 +290,31 @@ def test_coverage_audit_turns_a_short_table_into_a_failure() -> None:
 def test_oscillation_pass_rate_is_empty_without_a_dense_grid() -> None:
     assert S34.oscillation_pass_rate(pd.DataFrame()).empty
     assert S34.consistency_rollup(pd.DataFrame()).empty
+
+
+# -- the figure ------------------------------------------------------------- #
+
+
+def test_arm_contrast_figure_draws_and_survives_a_missing_seed_std(tmp_path, monkeypatch) -> None:
+    """A NaN std is the realistic single-seed case; it must not reach errorbar."""
+    monkeypatch.setattr(S34, "FIGURE_DIR", tmp_path)
+    contrast = pd.DataFrame(
+        [
+            {"split": SPLIT, "task": "xsys_pair_k0", "mae_thermo": 0.11,
+             "mae_std_thermo": 0.01, "mae_general": 0.19, "mae_std_general": float("nan"),
+             "coverage_thermo": 0.9, "coverage_general": 0.8,
+             "width_thermo": 0.5, "width_general": 0.9, "mae_constant": 0.30,
+             "paired": True},
+        ]
+    )
+    vs = pd.DataFrame(
+        [{"split": SPLIT, "task": "xsys_pair_k0", "method": "tabicl",
+          "run": "s24 (frozen)", "mae_mean": 0.14, "mae_std": 0.01,
+          "coverage_90_mean": 0.9, "interval_width_90_mean": 0.6}]
+    )
+    path = S34.arm_contrast_figure(contrast, vs)
+    assert path is not None and path.exists() and path.stat().st_size > 0
+
+
+def test_arm_contrast_figure_is_skipped_when_there_is_nothing_to_draw() -> None:
+    assert S34.arm_contrast_figure(pd.DataFrame(), pd.DataFrame()) is None

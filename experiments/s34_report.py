@@ -39,8 +39,14 @@ import sys
 
 import pandas as pd
 
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
+from thermotfm.reports.figures import FIGURE_DIR, _color, _style
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 PRIOR_DIR = REPO_ROOT / "results" / "s34_prior"
@@ -591,6 +597,124 @@ def checkpoint_match(cost_table: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# -- figure ----------------------------------------------------------------- #
+
+
+#: Hold-outs in the order S2.4 lists them, which is also easiest-to-hardest.
+TASK_ORDER = ("xsys_pair_k5", "xsys_pair_k0", "xsys_component_k0", "xsys_family_k0")
+
+TASK_LABEL = {
+    "xsys_pair_k5": "pair, k=5",
+    "xsys_pair_k0": "pair, k=0",
+    "xsys_component_k0": "unseen component",
+    "xsys_family_k0": "unseen family",
+}
+
+
+def _save_fig(fig, name: str):
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = FIGURE_DIR / name
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
+def arm_contrast_figure(contrast: pd.DataFrame, vs: pd.DataFrame):
+    """One row per cell: where the control lands, where the thermo arm lands.
+
+    A paired plot rather than two bar groups, because the question is not what
+    either arm scores -- it is whether the prior moved the same cell, and in
+    which direction. The arrow carries that; the floor and the frozen model
+    carry how much there was to move.
+
+    Twelve cells across three datasets whose target scales differ by an order
+    of magnitude (D1's `constant` floor is ~1.8 against D2's ~0.3), so the axis
+    is logarithmic. A linear axis would render D2 and D3 as a smudge at the
+    left edge.
+    """
+    if contrast.empty or "mae_thermo" not in contrast.columns:
+        return None
+    frozen = {}
+    if not vs.empty:
+        for r in vs[vs["run"] == "s24 (frozen)"].itertuples():
+            frozen[(r.split, r.task)] = float(r.mae_mean)
+
+    cells = []
+    for ds, split in DATASETS.items():
+        rows = contrast[contrast["split"] == split]
+        for task in TASK_ORDER:
+            row = rows[rows["task"] == task]
+            if len(row):
+                cells.append((ds, task, row.iloc[0]))
+    if not cells:
+        return None
+
+    height = 0.45 * len(cells) + 1.8
+    fig, ax = plt.subplots(figsize=(8.2, height))
+    ylabels = []
+    for i, (ds, task, row) in enumerate(cells):
+        y = len(cells) - 1 - i
+        ylabels.append((y, f"{ds.upper()}  ·  {TASK_LABEL.get(task, task)}"))
+        g, t = float(row["mae_general"]), float(row["mae_thermo"])
+
+        # The move, drawn as the move.
+        ax.annotate(
+            "", xy=(t, y), xytext=(g, y),
+            arrowprops={"arrowstyle": "-|>", "color": "#777777",
+                        "linewidth": 1.1, "shrinkA": 3.5, "shrinkB": 3.5},
+        )
+        for value, method in ((g, "tabicl_general"), (t, "tabicl_thermo")):
+            _, marker = _style(method)
+            raw = row.get(f"mae_std_{method.split('_')[-1]}")
+            # NaN is truthy, so `or 0.0` would have let it through to errorbar.
+            std = float(raw) if pd.notna(raw) else 0.0
+            ax.errorbar(
+                value, y, xerr=std, fmt=marker, color=_color(method),
+                markersize=7, elinewidth=1.0, capsize=2.5, zorder=3,
+            )
+        if "mae_constant" in row and pd.notna(row["mae_constant"]):
+            ax.plot(float(row["mae_constant"]), y, marker="|", markersize=11,
+                    color=_color("constant"), zorder=2)
+        if (row["split"], task) in frozen:
+            ax.plot(frozen[(row["split"], task)], y, marker="d", markersize=6,
+                    markerfacecolor="none", markeredgecolor=_color("tabicl"),
+                    markeredgewidth=1.2, zorder=2)
+
+    ax.set_yticks([y for y, _ in ylabels])
+    ax.set_yticklabels([lab for _, lab in ylabels], fontsize=9)
+    ax.set_xscale("log")
+    ax.set_xlabel("ln γ MAE  (log scale, lower is better)")
+    ax.set_ylim(-0.8, len(cells) - 0.2)
+    ax.grid(axis="x", alpha=0.25, which="both")
+    ax.set_axisbelow(True)
+    for spine in ("top", "right"):
+        ax.spines[spine].set_visible(False)
+
+    handles = [
+        plt.Line2D([], [], color=_color("tabicl_general"), marker=_style("tabicl_general")[1],
+                   linestyle="none", markersize=7, label="general prior (control)"),
+        plt.Line2D([], [], color=_color("tabicl_thermo"), marker=_style("tabicl_thermo")[1],
+                   linestyle="none", markersize=7, label="thermodynamic prior"),
+        plt.Line2D([], [], color=_color("constant"), marker="|", linestyle="none",
+                   markersize=11, label="constant floor"),
+        plt.Line2D([], [], color=_color("tabicl"), marker="d", linestyle="none",
+                   markerfacecolor="none", markersize=6, label="frozen TabICL (S2.4)"),
+    ]
+    ax.legend(handles=handles, loc="lower right", frameon=False, fontsize=8.5)
+    ax.set_title(
+        "S3.4 — continued pretraining moves each cell from the control to the "
+        "thermodynamic prior",
+        fontsize=10, loc="left", pad=10,
+    )
+    # The frozen marker comes from a different run, so it is a reference, not a
+    # paired comparison; `s34_partition_match.csv` says whether the samples met.
+    fig.text(0.0, -0.01,
+             "Frozen TabICL is from S2.4 and may be a different query sample "
+             "(see s34_partition_match.csv).",
+             fontsize=7.5, color="#666666")
+    return _save_fig(fig, "s34_arm_contrast.png")
+
+
 def _markdown(frames: dict[str, pd.DataFrame], configs: list[dict]) -> str:
     elapsed = sum(float(c.get("elapsed_seconds", 0.0)) for c in configs)
     parts = [
@@ -658,6 +782,10 @@ def main() -> None:
     md = TABLE_DIR / f"{PREFIX}.md"
     md.write_text(_markdown(frames, configs))
     print(f"wrote {md.relative_to(REPO_ROOT)}")
+
+    path = arm_contrast_figure(frames["arm_contrast"], frames["vs_s24"])
+    if path is not None:
+        print(f"wrote {path.relative_to(REPO_ROOT)}")
 
     # Guards speak up rather than leaving a reader to notice a False column.
     prov = frames["provenance"]
