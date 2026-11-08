@@ -159,11 +159,21 @@ def main() -> None:
              "set of weights per (arm, seed) on the cluster, so the path cannot be "
              "static in a config file.",
     )
+    parser.add_argument(
+        "--run-name",
+        default=None,
+        help="override the config's run_name, which is the output directory. "
+             "Required whenever an array runs several tasks against one config: "
+             "S3.4's first eval ran three seeds concurrently against a config "
+             "with a fixed run_name and they overwrote each other, leaving one "
+             "seed where there should have been three.",
+    )
     args = parser.parse_args()
 
     cfg = load_config(REPO_ROOT / args.config)
     if args.model_path is not None:
         cfg = _with_model_path(cfg, args.model_path)
+    run_name = args.run_name if args.run_name is not None else cfg.run_name
     seeds = args.seeds if args.seeds is not None else list(cfg.seeds)
     max_systems = args.max_systems if args.max_systems is not None else cfg.get("max_systems")
     max_consistency = (
@@ -174,8 +184,8 @@ def main() -> None:
     tasks = build_tasks([dict(t) for t in cfg.tasks])
     splits = list(cfg.splits)
 
-    print(f"S1.4 evaluation: {len(methods)} methods x {len(tasks)} tasks x "
-          f"{len(splits)} splits x {len(seeds)} seeds")
+    print(f"S1.4 evaluation [{run_name}]: {len(methods)} methods x {len(tasks)} "
+          f"tasks x {len(splits)} splits x {len(seeds)} seeds")
 
     t0 = time.time()
     print("\n-- predictions")
@@ -235,10 +245,11 @@ def main() -> None:
     else:
         print(f"  skipped: {cross.get('skipped')}")
 
-    out_dir = RESULTS / cfg.run_name
+    out_dir = RESULTS / run_name
     resolved = cfg.to_dict()
     resolved.update(
         {
+            "run_name": run_name,
             "seeds_run": seeds,
             "max_systems": max_systems,
             "max_systems_consistency": max_consistency,

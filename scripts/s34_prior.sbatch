@@ -6,6 +6,11 @@
 #SBATCH --mem=16G
 # 2 arms x 3 seeds x SLICES_PER_RUN slices. Keep --array in step with the
 # arithmetic below; check_array_size refuses to start on a mismatch.
+#
+# Re-running ONE arm is the common case -- the general control's prior does not
+# change when the thermo prior is corrected. Submit it as
+#   S34_ARMS=thermo sbatch --array=0-23 scripts/s34_prior.sbatch
+# and check_array_size verifies the two agree.
 #SBATCH --array=0-47
 #SBATCH --output=logs/slurm-s34prior-%A_%a.out
 #
@@ -26,7 +31,7 @@ source "${THERMO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}/scripts/_preamble.inc" || exit
 MAX_STEPS="${MAX_STEPS:-2000}"     # <- set from s34_bench
 BATCH="${BATCH:-32}"
 SLICES_PER_RUN="${SLICES_PER_RUN:-8}"
-ARMS=(thermo general)
+read -r -a ARMS <<< "${S34_ARMS:-thermo general}"
 SEEDS=(0 1 2)
 
 check_array_size $(( ${#ARMS[@]} * ${#SEEDS[@]} * SLICES_PER_RUN )) || exit 1

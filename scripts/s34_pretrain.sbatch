@@ -5,7 +5,8 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --time=14:00:00
 #SBATCH --mem=48G
-# 2 arms x 3 seeds.
+# 2 arms x 3 seeds. One arm only:
+#   S34_ARMS=thermo sbatch --array=0-2 scripts/s34_pretrain.sbatch
 #SBATCH --array=0-5
 #SBATCH --output=logs/slurm-s34-%A_%a.out
 #
@@ -25,7 +26,7 @@ source "${THERMO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}/scripts/_preamble.inc" || exit
 
 MAX_STEPS="${MAX_STEPS:-2000}"     # <- must match what s34_prior wrote
 BATCH="${BATCH:-32}"
-ARMS=(thermo general)
+read -r -a ARMS <<< "${S34_ARMS:-thermo general}"
 SEEDS=(0 1 2)
 check_array_size $(( ${#ARMS[@]} * ${#SEEDS[@]} )) || exit 1
 

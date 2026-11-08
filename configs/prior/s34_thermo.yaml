@@ -1,14 +1,23 @@
 # S3.4 proposed arm: TabICLv2 continued-pretrained on the thermodynamic prior.
 #
-# !!! thermo_frac AND weights ARE PLACEHOLDERS UNTIL S3.3 REPORTS !!!
-# Those two knobs are exactly what the S3.3 ablation measures. The values
-# below are the configured Stage 1/3.2 defaults so the pipeline can be
-# smoke-tested now; replace them with S3.3's answer before the real run, and
-# say in the S3.4 log which arm they came from.
+# Both knobs are S3.3's answer, not a default: `thermo_frac` 1.00 and all three
+# activity-coefficient models, i.e. the `fb_three` arm
+# (configs/prior/fb_three.yaml), chosen by the rule fixed before the numbers
+# were read -- consistency and coverage decide, MAE breaks ties
+# (docs/RESEARCH_PLAN.md, S3.3; docs/log/2026-11-06-s33-prior-ablations.md).
+#
+# The first S3.4 run was submitted while the placeholder values were still in
+# place and therefore trained on `fb_ratio100` (two models) instead. That is
+# not inferred from git: regenerating batch_000000.pt under each candidate
+# reproduces the two-model prior exactly and the three-model one not at all
+# (reports/tables/s34_prior_provenance.csv, max|dX| 0 against 1.4e+02). The run
+# was discarded and re-run. Changing these two lines changes which prior six
+# GPU allocations learn, so read the provenance table before trusting a
+# checkpoint.
 kind: mixed
-thermo_frac: 1.00          # <- from S3.3 domain-ratio sweep
+thermo_frac: 1.00          # <- S3.3 domain-ratio sweep
 thermo:
-  weights: {nrtl: 0.5, wilson: 0.5}   # <- from S3.3 model-count sweep
+  weights: {nrtl: 0.34, wilson: 0.33, uniquac: 0.33}   # <- S3.3 model-count sweep
   pool_size: 256
   swap_prob: 0.5
 general: {}

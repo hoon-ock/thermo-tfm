@@ -101,6 +101,13 @@ def main() -> None:
                 "count": written, "steps_total": args.steps_total,
                 "batch_size": args.batch_size, "rows": list(args.rows),
                 "prior_config": f"configs/prior/s34_{args.arm}.yaml",
+                # The path alone is not provenance. The first S3.4 run recorded
+                # only the path, the file's `weights` were still the
+                # placeholder, and answering "what did this train on?"
+                # afterwards took a byte-compare against regenerated tables
+                # (experiments/s34_verify_prior.py). Record the resolved values
+                # so the question is answered by the artifact.
+                "prior_config_resolved": cfg,
             },
             indent=2,
         )
