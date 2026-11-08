@@ -72,6 +72,23 @@ METHOD_COLORS = {
     "fb_ratio100": "#1d5fae",
     "fb_nrtl": "#7b3fa0",
     "fb_three": "#0b7285",
+    # S3.4's controlled pair at production scale. Separated by **lightness**
+    # along one hue, not by hue: under dichromacy the space collapses toward a
+    # blue-yellow axis plus lightness, so every hue-contrast candidate failed
+    # the pair that matters most. Teal against purple came out at dE 0.9 under
+    # deuteranopia; teal against amber cleared the pair but then collided with
+    # `unifac` at 4.5. This pair measures dE 45.7 (deuteranopia), 46.3 (normal)
+    # and 47.0 (protanopia), and in a figure holding these two plus every S2.4
+    # method the worst pair involving either is 11.9 -- above the floor and
+    # inside the band secondary encoding covers.
+    #
+    # Known non-overlap: `tabicl_general` sits at dE 5.5 from `fb_ratio025`
+    # under protanopia. That is below the floor and it is accepted, because the
+    # two cannot share a figure -- one is a toy-TFM ablation arm from S3.3, the
+    # other a production arm from S3.4. Re-measure with
+    # `experiments/palette_check.py` if that ever stops being true.
+    "tabicl_thermo": "#08414f",
+    "tabicl_general": "#7fb6d6",
     # References, deliberately neutral so they never read as a competitor.
     "constant": "#9a9a9a",
     "ground_truth": "#000000",
@@ -103,6 +120,10 @@ METHOD_STYLES = {
     "fb_ratio100": ("-", "o"),
     "fb_nrtl": ("-", "D"),
     "fb_three": ("-", "P"),
+    # Both S3.4 arms are models under evaluation, so both are solid; the
+    # markers mirror the Stage 1 pair they are the production-scale version of.
+    "tabicl_thermo": ("-", "o"),
+    "tabicl_general": ("-", "s"),
     "constant": (":", "."),
     "ground_truth": ("-", ""),
 }
