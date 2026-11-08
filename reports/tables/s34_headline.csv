@@ -1,0 +1,14 @@
+statistic,value,meaning
+cells,12.0,cells (dataset x hold-out) with both arms
+cells_paired,12.0,cells where the arms shared every query point
+thermo_wins_mae,1.0,cells where the thermodynamic prior has lower MAE
+thermo_wins_mae_beyond_seed_std,0.0,of those; gap exceeds the larger seed std
+general_wins_mae_beyond_seed_std,3.0,cells where the control wins by more than the larger seed std
+thermo_wins_nll,1.0,cells where the thermodynamic prior has lower NLL
+thermo_covers_more,12.0,cells where the thermodynamic prior's 90% interval covers more
+thermo_intervals_wider,12.0,cells where it is also wider
+thermo_in_g4_band,7.0,cells where the thermodynamic prior is inside the 0.80-0.95 band
+general_in_g4_band,10.0,cells where the control is
+median_width_ratio,1.4877,median thermo/general 90% interval width
+max_width_ratio,1.9324,widest cell
+median_mae_delta,0.0302,median thermo minus general MAE; positive is worse

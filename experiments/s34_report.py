@@ -444,6 +444,8 @@ def arm_contrast(acc: pd.DataFrame, cal: pd.DataFrame,
             cell[f"width_{arm}"] = float(
                 cal_idx.loc[(split, task, m), "interval_width_90_mean"]
             )
+            cell[f"nll_{arm}"] = float(cal_idx.loc[(split, task, m), "nll_mean"])
+            cell[f"in_band_{arm}"] = bool(cal_idx.loc[(split, task, m), "in_g4_band"])
         if (split, task, "constant") in acc_idx.index:
             cell["mae_constant"] = float(acc_idx.loc[(split, task, "constant"), "mae_mean"])
         if "mae_thermo" in cell and "mae_general" in cell:
@@ -456,11 +458,64 @@ def arm_contrast(acc: pd.DataFrame, cal: pd.DataFrame,
             cell["width_ratio_thermo_over_general"] = (
                 cell["width_thermo"] / cell["width_general"]
             )
+            # NLL scores sharpness and coverage together, which is the whole
+            # point here: the thermo arm can cover more simply by predicting
+            # less, and NLL does not reward that.
+            cell["nll_delta"] = cell["nll_thermo"] - cell["nll_general"]
+            cell["thermo_wins_nll"] = cell["nll_delta"] < 0
         seeds = [v for (s, t, _), v in paired.items() if (s, t) == (split, task)]
         cell["paired"] = bool(seeds) and all(bool(v) for v in seeds)
         cell["n_seeds_paired"] = sum(1 for v in seeds if v)
         rows.append(cell)
     return pd.DataFrame(rows)
+
+
+def headline(contrast: pd.DataFrame) -> pd.DataFrame:
+    """Count the cells, so a log never has to count them at a terminal.
+
+    `CLAUDE.md` requires every number quoted in `docs/log/` to exist first in a
+    committed file, and three recorded errors in this project came from
+    breaking it. "11 of 12" is such a number.
+    """
+    if contrast.empty or "mae_delta" not in contrast.columns:
+        return pd.DataFrame()
+    d = contrast.dropna(subset=["mae_delta"])
+    rows = [
+        ("cells", len(d), "cells (dataset x hold-out) with both arms"),
+        ("cells_paired", int(d["paired"].sum()),
+         "cells where the arms shared every query point"),
+        ("thermo_wins_mae", int(d["thermo_wins_mae"].sum()),
+         "cells where the thermodynamic prior has lower MAE"),
+        ("thermo_wins_mae_beyond_seed_std",
+         int((d["thermo_wins_mae"] & d["delta_exceeds_seed_std"]).sum()),
+         "of those; gap exceeds the larger seed std"),
+        ("general_wins_mae_beyond_seed_std",
+         int((~d["thermo_wins_mae"] & d["delta_exceeds_seed_std"]).sum()),
+         "cells where the control wins by more than the larger seed std"),
+        ("thermo_wins_nll", int(d["thermo_wins_nll"].sum()),
+         "cells where the thermodynamic prior has lower NLL"),
+        ("thermo_covers_more", int((d["coverage_delta"] > 0).sum()),
+         "cells where the thermodynamic prior's 90% interval covers more"),
+        ("thermo_intervals_wider", int((d["width_ratio_thermo_over_general"] > 1).sum()),
+         "cells where it is also wider"),
+        ("thermo_in_g4_band", int(d["in_band_thermo"].sum()),
+         "cells where the thermodynamic prior is inside the 0.80-0.95 band"),
+        ("general_in_g4_band", int(d["in_band_general"].sum()),
+         "cells where the control is"),
+    ]
+    out = pd.DataFrame(rows, columns=["statistic", "value", "meaning"])
+    extra = pd.DataFrame(
+        [
+            ("median_width_ratio", round(float(d["width_ratio_thermo_over_general"].median()), 4),
+             "median thermo/general 90% interval width"),
+            ("max_width_ratio", round(float(d["width_ratio_thermo_over_general"].max()), 4),
+             "widest cell"),
+            ("median_mae_delta", round(float(d["mae_delta"].median()), 4),
+             "median thermo minus general MAE; positive is worse"),
+        ],
+        columns=["statistic", "value", "meaning"],
+    )
+    return pd.concat([out, extra], ignore_index=True)
 
 
 def _s24_systems(dataset: str, task: str) -> dict[int, set] | None:
@@ -700,18 +755,26 @@ def arm_contrast_figure(contrast: pd.DataFrame, vs: pd.DataFrame):
         plt.Line2D([], [], color=_color("tabicl"), marker="d", linestyle="none",
                    markerfacecolor="none", markersize=6, label="frozen TabICL (S2.4)"),
     ]
-    ax.legend(handles=handles, loc="lower right", frameon=False, fontsize=8.5)
+    # Below the axes, not inside it: at `lower right` the legend sat on top of
+    # the D3 rows, which are three of the twelve results.
+    ax.legend(handles=handles, frameon=False, fontsize=8.5, ncol=4,
+              loc="upper center", bbox_to_anchor=(0.5, -0.115))
+    worse = sum(1 for _, _, r in cells if float(r["mae_thermo"]) > float(r["mae_general"]))
     ax.set_title(
-        "S3.4 — continued pretraining moves each cell from the control to the "
-        "thermodynamic prior",
+        f"S3.4 — the thermodynamic prior raised error in {worse} of {len(cells)} "
+        "cells against a matched control",
         fontsize=10, loc="left", pad=10,
     )
     # The frozen marker comes from a different run, so it is a reference, not a
     # paired comparison; `s34_partition_match.csv` says whether the samples met.
-    fig.text(0.0, -0.01,
-             "Frozen TabICL is from S2.4 and may be a different query sample "
-             "(see s34_partition_match.csv).",
-             fontsize=7.5, color="#666666")
+    ax.text(0.0, -0.195,
+             "Arrows run control -> thermodynamic prior; rightward is worse. "
+             "Bars are +/- 1 seed std. The two arms share their query points in "
+             "every cell (s34_arm_pairing.csv), so the arrow is paired; frozen "
+             "TabICL is from S2.4 and shares a median of 1 system in 50 "
+             "(s34_partition_match.csv), so it is a reference, not a delta.",
+            transform=ax.transAxes, fontsize=7.5, color="#666666",
+            va="top", wrap=True)
     return _save_fig(fig, "s34_arm_contrast.png")
 
 
@@ -725,6 +788,7 @@ def _markdown(frames: dict[str, pd.DataFrame], configs: list[dict]) -> str:
         "three seeds. Consistency is D2 only.\n",
     ]
     titles = {
+        "headline": "The result, counted",
         "provenance": "Which prior each checkpoint learned",
         "checkpoint_match": "Guard: did each cell score the checkpoint it names?",
         "arm_pairing": "Guard: were both arms scored on the same points?",
@@ -766,9 +830,12 @@ def main() -> None:
         "consistency": consistency_rollup(consistency),
         "oscillation_pass_rate": oscillation_pass_rate(consistency),
         "arm_contrast": arm_contrast(acc, cal, pairing),
+        "headline": pd.DataFrame(),  # filled below; it reads arm_contrast
         "partition_match": match,
         "vs_s24": vs_s24(acc, cal, match),
     }
+
+    frames["headline"] = headline(frames["arm_contrast"])
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     for name, frame in frames.items():

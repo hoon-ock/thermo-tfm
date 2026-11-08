@@ -1,0 +1,13 @@
+run,method,seed,n_systems_scored,n_systems_in_grid,complete,n_missing
+s34_general_d2_s0,constant,0,40,40,True,0
+s34_general_d2_s0,tabicl_general,0,40,40,True,0
+s34_general_d2_s1,constant,1,40,40,True,0
+s34_general_d2_s1,tabicl_general,1,40,40,True,0
+s34_general_d2_s2,constant,2,38,38,True,0
+s34_general_d2_s2,tabicl_general,2,38,38,True,0
+s34_thermo_d2_s0,constant,0,40,40,True,0
+s34_thermo_d2_s0,tabicl_thermo,0,40,40,True,0
+s34_thermo_d2_s1,constant,1,40,40,True,0
+s34_thermo_d2_s1,tabicl_thermo,1,40,40,True,0
+s34_thermo_d2_s2,constant,2,38,38,True,0
+s34_thermo_d2_s2,tabicl_thermo,2,38,38,True,0
