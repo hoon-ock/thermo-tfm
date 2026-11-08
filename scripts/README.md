@@ -14,7 +14,7 @@ every figure, the whole test suite — runs locally in seconds to minutes.
 | `s34_bench.sbatch` | S3.4 stage 0 — **GPU**, measures s/step so `max_steps` is chosen, not guessed |
 | `s34_prior.sbatch` | S3.4 stage 1 — CPU array, writes the 6 prior directories |
 | `s34_pretrain.sbatch` | S3.4 stage 2 — **GPU** array, continued pretraining, 2 arms × 3 seeds |
-| `s34_eval.sbatch` | S3.4 stage 3 — CPU, the unchanged Stage 2 harness over the new checkpoints |
+| `s34_eval.sbatch` | S3.4 stage 3 — CPU array, the unchanged Stage 2 harness over the new checkpoints, 18 cells (2 arms × D1–D3 × 3 seeds) |
 
 ## First time
 
@@ -140,13 +140,38 @@ Each stage gates the next; do not skip ahead.
 sbatch scripts/s34_bench.sbatch           # read s/step from the log
 # choose max_steps from a wall-clock budget, then export it for both stages:
 export MAX_STEPS=2000
-sbatch scripts/s34_prior.sbatch           # CPU array, ~5.5 GB per prior dir
+sbatch scripts/s34_prior.sbatch           # CPU array, ~5.25 GB per prior dir
 # CONFIRM every directory is complete before spending a GPU:
 for d in results/s34_prior/*/; do echo "$(ls $d/batch_*.pt | wc -l) $d"; done
 sbatch --array=0 scripts/s34_pretrain.sbatch   # ONE task first
 sbatch scripts/s34_pretrain.sbatch             # then all six
-sbatch scripts/s34_eval.sbatch
+sbatch scripts/s34_eval.sbatch                 # 18 cells: 2 arms x D1-D3 x 3 seeds
+python experiments/s34_report.py               # locally, after rsync
 ```
+
+**Re-running one arm.** `S34_ARMS` overrides the arm list in all three stages,
+and `check_array_size` makes you adjust `--array` to match:
+
+```bash
+S34_ARMS=thermo sbatch --array=0-23 scripts/s34_prior.sbatch     # 3 seeds x 8 slices
+S34_ARMS=thermo sbatch --array=0-2  scripts/s34_pretrain.sbatch
+S34_ARMS=thermo sbatch --array=0-8  scripts/s34_eval.sbatch      # 3 datasets x 3 seeds
+```
+
+This is the common case, because correcting the thermodynamic prior does not
+touch the control: its prior is `thermo_frac: 0.00`, and table shapes come from
+a stream keyed on the file index alone, so the two arms stay paired.
+
+**Delete the old directory, do not write over it.** Both `s34_prior/<arm>_s<n>/`
+and `s34_ckpt/<arm>_s<n>/` are addressed by name, so a re-run lands on top of
+the previous one. A slice that fails then leaves files from the *old* prior in
+place and `s34_pretrain.sbatch` only counts files, so the mixture passes; and
+`s34_eval.sbatch` takes the highest-numbered `step-*.ckpt`, so a leftover
+checkpoint is picked without a word. `rm -rf` the directories first.
+
+**Prior generation is not uniformly cheap.** In the first run a thermo slice of
+250 files took 15:05 and a general slice took 0:32 — physics against a random
+MLP. Budget the thermo arm, not the average.
 
 **Why the file-count check matters.** `LoadPriorDataset` indexes batch files
 by position and *waits, then times out* on a missing one — it does not wrap.
@@ -209,6 +234,28 @@ is in the weights, via a temporary file and a rename so a kill mid-write
 cannot truncate it. A cancelled task leaves a usable model at its last
 evaluation instead of nothing.
 
+
+## Bringing S3.4 back
+
+Analysis runs locally; the cluster keeps the 13 GB of prior batches, which are
+deterministic and regenerable from a committed config and seed.
+
+```bash
+rsync -a --partial swan:/work/ock/hoon/thermo-tfm/results/eval/ results/eval/
+rsync -a --partial --include='*/' --include='_slice_*.json' --exclude='*' \
+  swan:/work/ock/hoon/thermo-tfm/results/s34_prior/ results/s34_prior/
+rsync -a --partial --include='*/' --include='step-2000.ckpt' --exclude='*' \
+  swan:/work/ock/hoon/thermo-tfm/results/s34_ckpt/ results/s34_ckpt/
+rsync -a --partial swan:/work/ock/hoon/thermo-tfm/logs/ logs/
+```
+
+Then `python experiments/s34_report.py`.
+
+The `_slice_*.json` files are small and are the **only** record of which prior
+each checkpoint learned — `s34_report.py::provenance` reads them, and without
+them a result cannot be attributed to a prior. The final checkpoints are 343 MB
+each and cost ~40 min of L40S apiece; `/work` is purge-eligible, so the six
+come home. The intermediate `step-1000` … `step-1750` do not.
 
 ## Bringing S3.3 back
 

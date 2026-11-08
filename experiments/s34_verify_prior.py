@@ -28,14 +28,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
+from s34_make_prior import N_FEATURES, shape_for
 from tabicl.prior._genload import LoadPriorDataset
 
 from thermotfm.config import REPO_ROOT, load_config
 from thermotfm.train.build import build_prior
 from thermotfm.train.priors import TableSpec
 from thermotfm.utils.seeding import rng_for
-
-from s34_make_prior import N_FEATURES, shape_for
 
 
 def regenerate(config: Path, *, arm: str, seed: int, index: int,
@@ -61,7 +60,8 @@ def main() -> None:
     p.add_argument("--prior-dir", required=True)
     p.add_argument("--arm", required=True, choices=("thermo", "general"))
     p.add_argument("--seed", type=int, required=True)
-    p.add_argument("--index", type=int, default=0, help="file index; 0 is the one the reader lands on first")
+    p.add_argument("--index", type=int, default=0,
+                   help="file index; 0 is the one the reader lands on first")
     p.add_argument("--candidate", action="append", required=True,
                    help="prior config to test; repeatable")
     p.add_argument("--batch-size", type=int, default=32)
