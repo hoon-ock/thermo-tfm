@@ -147,6 +147,7 @@ def test_prediction_spread_sees_a_collapsed_arm() -> None:
 
 def test_provenance_reads_the_resolved_weights_back(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(S34, "PRIOR_DIR", tmp_path)
+    monkeypatch.setattr(S34, "PROVENANCE_CSV", tmp_path / "absent.csv")
     for arm, weights in (
         ("thermo", {"nrtl": 0.34, "wilson": 0.33, "uniquac": 0.33}),
         ("general", {}),
@@ -177,14 +178,55 @@ def test_provenance_reads_the_resolved_weights_back(tmp_path, monkeypatch) -> No
 
 def test_provenance_says_missing_rather_than_guessing(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(S34, "PRIOR_DIR", tmp_path)
+    monkeypatch.setattr(S34, "PROVENANCE_CSV", tmp_path / "absent.csv")
     out = S34.provenance()
     assert (out["slice_json"] == "missing").all()
-    assert "thermo_frac" not in out.columns or out["thermo_frac"].isna().all()
+    assert out["thermo_frac"].isna().all()
+    assert out["evidence"].isna().all(), "no evidence is not an attribution"
+
+
+def test_provenance_falls_back_to_byte_identification(tmp_path, monkeypatch) -> None:
+    """The general arm's prior predates the fix, so its json has only a path."""
+    monkeypatch.setattr(S34, "PRIOR_DIR", tmp_path)
+    csv = tmp_path / "prov.csv"
+    pd.DataFrame(
+        [
+            {"arm": "general", "seed": s, "candidate_config":
+             "configs/prior/s34_general.yaml", "thermo_frac": 0.0,
+             "weights": "nrtl=0.5;wilson=0.5", "exact_match": 1}
+            for s in (0, 1, 2)
+        ]
+        + [
+            {"arm": "general", "seed": 0, "candidate_config":
+             "configs/prior/s34_thermo.yaml", "thermo_frac": 1.0,
+             "weights": "nrtl=0.5;wilson=0.5", "exact_match": 0}
+        ]
+    ).to_csv(csv, index=False)
+    monkeypatch.setattr(S34, "PROVENANCE_CSV", csv)
+    for seed in (0, 1, 2):
+        d = tmp_path / f"general_s{seed}"
+        d.mkdir()
+        (d / "_slice_000000.json").write_text(
+            json.dumps({"arm": "general", "seed": seed,
+                        "prior_config": "configs/prior/s34_general.yaml"})
+        )
+    out = S34.provenance().set_index(["arm", "seed"])
+    row = out.loc[("general", 0)]
+    assert row["evidence"] == "byte_identified"
+    assert row["thermo_frac"] == 0.0
+    # thermo_frac 0 makes the weights column inert, and the table says so.
+    assert bool(row["weights_apply"]) is False
+    # A non-matching candidate must not be mistaken for the answer.
+    assert row["matched_config"] == "configs/prior/s34_general.yaml"
+    assert out.loc[("thermo", 0), "evidence"] is None or pd.isna(
+        out.loc[("thermo", 0), "evidence"]
+    )
 
 
 def test_provenance_flags_a_slice_that_recorded_only_the_path(tmp_path, monkeypatch) -> None:
     """The first S3.4 run's shape: a path and no values."""
     monkeypatch.setattr(S34, "PRIOR_DIR", tmp_path)
+    monkeypatch.setattr(S34, "PROVENANCE_CSV", tmp_path / "absent.csv")
     d = tmp_path / "thermo_s0"
     d.mkdir()
     (d / "_slice_000000.json").write_text(

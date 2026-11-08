@@ -72,6 +72,16 @@ def main() -> None:
     args = p.parse_args()
 
     prior_dir = Path(args.prior_dir)
+    # The reference file's mtime dates the row. A prior directory is addressed
+    # by name and so can be regenerated in place, which makes an append-only
+    # provenance file ambiguous about *which* generation a row describes unless
+    # each row carries this.
+    ref_file = prior_dir / f"batch_{args.index:06d}.pt"
+    ref_mtime = (
+        pd.Timestamp(ref_file.stat().st_mtime, unit="s", tz="UTC").isoformat()
+        if ref_file.exists()
+        else None
+    )
     ref = LoadPriorDataset(data_dir=prior_dir, batch_size=args.batch_size, device="cpu")
     X_ref, y_ref, d, seq_lens, train_sizes, batch_size = ref._load_batch_file()
     print(f"reference  {prior_dir}/batch_{args.index:06d}.pt")
@@ -103,7 +113,8 @@ def main() -> None:
         verdicts.append((cand, exact))
         rows.append({
             "prior_dir": str(prior_dir), "arm": args.arm, "seed": args.seed,
-            "batch_index": args.index, "candidate_config": cand,
+            "batch_index": args.index, "reference_mtime_utc": ref_mtime,
+            "candidate_config": cand,
             "thermo_frac": cfg.get("thermo_frac"),
             "weights": ";".join(f"{k}={v}" for k, v in (weights or {}).items()),
             "shapes_match": int(shape_ok), "max_abs_dX": dx, "max_abs_dy": dy,

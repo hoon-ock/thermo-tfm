@@ -128,40 +128,102 @@ def load_runs() -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
 # -- what the first run could not tell anyone -------------------------------- #
 
 
-def provenance() -> pd.DataFrame:
-    """The prior each arm-seed actually trained on, read back from its directory.
+#: Byte-identification of prior directories, written on the cluster by
+#: `experiments/s34_verify_prior.py` because the 13 GB of batch files it reads
+#: stay there. The fallback evidence for any directory written before
+#: `s34_make_prior.py` started recording the resolved config.
+PROVENANCE_CSV = TABLE_DIR / "s34_prior_provenance.csv"
 
-    `s34_make_prior.py` now writes the resolved config into `_slice_*.json`, not
-    just its path. Before that fix, answering this took regenerating a batch
-    file and comparing bytes (`experiments/s34_verify_prior.py`), which is how
-    the placeholder prior in the first S3.4 run was found.
+
+def _byte_identified() -> dict[tuple[str, int], dict]:
+    """`{(arm, seed): row}` for directories identified by regenerating a batch.
+
+    The general arm's prior predates the provenance fix, so its `_slice_*.json`
+    carries only a path. Rather than leave those rows blank -- which would read
+    as a defect in a run that is actually evidenced -- the second route is
+    merged in and labelled.
     """
+    if not PROVENANCE_CSV.exists():
+        return {}
+    frame = pd.read_csv(PROVENANCE_CSV)
+    frame = frame[frame["exact_match"] == 1]
+    out: dict[tuple[str, int], dict] = {}
+    if "reference_mtime_utc" in frame.columns:
+        # A prior directory is addressed by name, so it can be regenerated in
+        # place and this file can hold rows about two different generations of
+        # it. The reference file's own mtime is what distinguishes them; the
+        # newest wins, because that is the prior on disk now.
+        frame = frame.sort_values("reference_mtime_utc")
+    for r in frame.itertuples():
+        key = (str(r.arm), int(r.seed))
+        # Several configs can carry the same knobs and so match the same bytes;
+        # any of them states the same prior. Later rows overwrite earlier ones.
+        out[key] = {
+            "matched_config": r.candidate_config,
+            "thermo_frac": r.thermo_frac,
+            "weights": r.weights,
+        }
+    return out
+
+
+def provenance() -> pd.DataFrame:
+    """The prior each arm-seed actually trained on, from the artifacts.
+
+    Two routes, because the question has two kinds of answer here.
+    `s34_make_prior.py` now writes the resolved config into `_slice_*.json`, so
+    a directory written after that fix states its own prior. For one written
+    before it -- the general arm's -- the evidence is a byte-identification:
+    regenerate `batch_000000.pt` under each candidate config and see which one
+    reproduces the file (`experiments/s34_verify_prior.py`). That is how the
+    placeholder prior in the first S3.4 run was found, and it is the stronger
+    of the two routes: it reads the data rather than a sidecar.
+    """
+    byte = _byte_identified()
     rows = []
     for arm in ARMS:
         for seed in SEEDS:
             path = PRIOR_DIR / f"{arm}_s{seed}" / "_slice_000000.json"
-            if not path.exists():
-                rows.append({"arm": arm, "seed": seed, "slice_json": "missing"})
-                continue
-            meta = json.loads(path.read_text())
+            meta = json.loads(path.read_text()) if path.exists() else {}
             resolved = meta.get("prior_config_resolved")
             thermo = (resolved or {}).get("thermo") or {}
             weights = thermo.get("weights") or {}
-            rows.append(
-                {
-                    "arm": arm,
-                    "seed": seed,
-                    "slice_json": "present",
-                    "prior_config": meta.get("prior_config"),
-                    "resolved_recorded": resolved is not None,
-                    "thermo_frac": (resolved or {}).get("thermo_frac"),
-                    "weights": ";".join(f"{k}={v}" for k, v in sorted(weights.items())),
-                    "n_models": len(weights) if weights else None,
-                    "steps_total": meta.get("steps_total"),
-                    "batch_size": meta.get("batch_size"),
-                }
-            )
-    return pd.DataFrame(rows)
+            row = {
+                "arm": arm,
+                "seed": seed,
+                "slice_json": "present" if path.exists() else "missing",
+                "prior_config": meta.get("prior_config"),
+                "resolved_recorded": resolved is not None,
+                "thermo_frac": (resolved or {}).get("thermo_frac"),
+                "weights": ";".join(f"{k}={v}" for k, v in sorted(weights.items())),
+                "n_models": len(weights) if weights else None,
+                "steps_total": meta.get("steps_total"),
+                "batch_size": meta.get("batch_size"),
+                "evidence": "slice_json" if resolved is not None else None,
+            }
+            fallback = byte.get((arm, seed))
+            if resolved is None and fallback is not None:
+                row.update(
+                    {
+                        "thermo_frac": fallback["thermo_frac"],
+                        "weights": fallback["weights"],
+                        "n_models": len(
+                            [w for w in str(fallback["weights"]).split(";") if w]
+                        )
+                        or None,
+                        "matched_config": fallback["matched_config"],
+                        "evidence": "byte_identified",
+                    }
+                )
+            elif resolved is not None:
+                row["matched_config"] = meta.get("prior_config")
+            rows.append(row)
+    out = pd.DataFrame(rows)
+    # A thermo_frac of 0 means the weights column is inert; say so rather than
+    # letting a reader take `nrtl=0.5;wilson=0.5` on a control row at face value.
+    out["weights_apply"] = [
+        None if pd.isna(f) else bool(float(f) > 0) for f in out["thermo_frac"]
+    ]
+    return out
 
 
 def arm_pairing_check(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -599,11 +661,13 @@ def main() -> None:
 
     # Guards speak up rather than leaving a reader to notice a False column.
     prov = frames["provenance"]
-    if len(prov) and "resolved_recorded" in prov:
-        unrecorded = prov[~prov["resolved_recorded"].fillna(False).astype(bool)]
-        if len(unrecorded):
-            print("\nPROVENANCE MISSING for:")
-            print(unrecorded.to_string(index=False))
+    if len(prov) and "evidence" in prov:
+        # Either route is evidence; neither route is not.
+        unevidenced = prov[prov["evidence"].isna()]
+        if len(unevidenced):
+            print("\nPROVENANCE MISSING -- these weights cannot be attributed "
+                  "to a prior:")
+            print(unevidenced.to_string(index=False))
     ckpt = frames["checkpoint_match"]
     if len(ckpt) and not ckpt["matches"].all():
         print("\nGUARD FAILED: a cell scored a checkpoint it does not name.")
