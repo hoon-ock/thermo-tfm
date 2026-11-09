@@ -1,0 +1,43 @@
+# S3.6 (RQ5): the k ladder on d3_ilthermo. See s36_d2.yaml for the full rationale
+# -- the baseline definition, the `min_rows` requirement and what is absent are
+# identical and are not repeated here.
+#
+# TWO THINGS DIFFER FROM D2, AND BOTH ARE FORCED BY THE DATA.
+#
+# **The ladder stops at k = 5.** Reaching k = 10 needs systems with more than
+# 15 rows, and only 382 of 8,881 have them -- which leaves 8-16 held-out systems
+# per seed. The seed spread would swamp the k effect, so the rung is not run
+# rather than run and disclaimed. min_rows = 10 is k_max (5) + 5 query rows.
+#
+# **Coverage is thin even so**: 31-38 eligible held-out systems per seed,
+# against 62-77 on D2. That is reported as a first-class number, the way
+# S3.5 Section 4 reports its 14. This dataset is ionic liquids, where UNIFAC declined 86 systems in S3.5.
+base: s16_toy_real.yaml
+run_name: s36_d3
+
+seeds: [0, 1, 2]
+splits: [d3_ilthermo]
+
+max_systems: null
+
+methods:
+  - {type: unifac, name: unifac}
+  - {type: target_only, name: nrtl_fit_target, inner: {type: nrtl_fit}}
+  - {type: tabpfn,  name: tabpfn,  device: cpu}
+  - {type: tabicl,  name: tabicl,  device: cpu}
+  - {type: causilo, name: causilo, device: cpu}
+  - {type: tabdpt,  name: tabdpt,  device: cpu}
+  - {type: toy_tfm, name: fb_three, run_name: fb_three, device: cpu}
+  - {type: xgboost, name: xgboost}
+  - {type: constant, name: constant}
+
+tasks:
+  - {type: cross_system, holdout: pair, k: 0, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 1, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 2, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 5, min_rows: 10}
+
+dense_grid: null
+cross_system_context: null
+cross_prior: null
+prior_difficulty: null

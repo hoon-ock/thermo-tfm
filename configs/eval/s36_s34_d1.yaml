@@ -1,0 +1,42 @@
+# S3.6 (RQ5): the S3.4 continued-pretrained TabICLv2 on the k ladder, d1_brouwer.
+#
+# Separate from `s36_d1.yaml` for a mechanical reason, not a scientific one:
+# `--model-path` rewrites **every** tabicl-typed method in a config, so the
+# thermodynamic variant, the general-prior control and the frozen row cannot
+# share one run. One tabicl method here, the checkpoint supplied on the command
+# line, the variant carried in `--run-name` -- the convention s35_c5 uses, and
+# `s36_report.py` relabels `tabicl_s34` to `tabicl_thermo`/`tabicl_general`
+# from the run name.
+#
+# **The pairing with the base run is by construction, and is checked anyway.**
+# `CrossSystemTask.stream_key` drops both `k` and the method, so at a given
+# seed every run with this task spec partitions and queries identically. That
+# is what makes the proposal's k-curve comparable to practice's rather than
+# merely adjacent to it. `s36_pairing.csv` verifies it per (seed, k) instead
+# of trusting the argument.
+#
+# `constant` rides along as the check's instrument: it is deterministic given
+# a query set, so if it disagrees between this run and the base run the sample
+# moved. The report keeps one copy.
+base: s16_toy_real.yaml
+run_name: s36_s34_d1
+
+seeds: [0, 1, 2]
+splits: [d1_brouwer]
+
+max_systems: null
+
+methods:
+  - {type: tabicl, name: tabicl_s34, device: cpu}
+  - {type: constant, name: constant}
+
+tasks:
+  - {type: cross_system, holdout: pair, k: 0, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 1, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 2, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 5, min_rows: 10}
+
+dense_grid: null
+cross_system_context: null
+cross_prior: null
+prior_difficulty: null
