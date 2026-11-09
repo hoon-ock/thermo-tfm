@@ -629,6 +629,39 @@ to the steps behind them, not the place to read status from.
     implements it: the only occurrence in code is a prose line in
     `cross_prior.py`.
 - [ ] **S3.5 OOD (RQ3, RQ4)**: composition, temperature, chemical-family extrapolation; add PR and PC-SAFT generators → leave-one-family-out; inter-model distance vs. performance; D4 and D5 as extension targets
+  - **What this step is asking.** There are two ways to put a model in front of
+    something it has not seen, and S3.5 does both. **New conditions**: show it
+    measurements from only one half of the composition range, or only the
+    cooler half of the temperatures, and ask for the other half. **New
+    physics**: train it on some of the textbook mixture equations (NRTL,
+    Wilson, UNIQUAC — different formulas for the same behaviour) and test it on
+    one it never saw.
+  - **The condition half is not a re-slice of what is already known.** S3.4's
+    deficit was uniform across every composition band and temperature quartile
+    (`s35a_condition_strata.csv`), so "where is it weak" is answered. The
+    question here is whether it can leave the range it was shown — which means
+    restricting the 1,000-row context pool itself, and so cannot be recovered
+    from predictions already on disk.
+  - **What is new in the physics half is the x-axis.** How far apart two
+    equations are is now *measured*, as the difference between the curves they
+    draw, in the same units as the prediction error. So the question stops
+    being "it got worse on UNIQUAC" and becomes "does it get worse in
+    proportion to how far the new physics is from what it learned" — a curve
+    rather than one number. A size term in UNIQUAC turns that into a smooth
+    dial: shrink it and UNIQUAC becomes *exactly* Wilson, so one equation can
+    be walked onto another in steps.
+  - **The control that keeps it honest.** Harder data is harder whatever the
+    physics, so the same equations are also generated at stronger and weaker
+    interaction — same formula, different difficulty. If error climbs just as
+    much there, what was measured is difficulty and not unfamiliar physics, and
+    the report says so in the same paragraph as the claim.
+  - **Why the comparison is between two-equation models.** A model taught a
+    single equation turned out worse at everything, including its own equation,
+    with a seed scatter of 0.178–0.208 against 0.011–0.043 for the two broader
+    variants — roughly an order of magnitude (Stage A screen). Narrowing a
+    prior destabilised it rather than specialising it, so the fair comparison
+    is models that each know two equations and differ only in which one is
+    missing.
   - **Scope set by the user (2026-11-08)**: RQ3 plus RQ4 *within* the
     activity-coefficient family. PR and PC-SAFT are their own step — PC-SAFT
     needs a dependency this project does not have, and the schema has no
