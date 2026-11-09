@@ -1,0 +1,13 @@
+dataset,axis,seed,n_k0,n_k5,n_shared,identical
+d1,T,0,14,14,14,True
+d1,T,1,6,6,6,True
+d1,T,2,18,18,18,True
+d2,x,0,50,50,50,True
+d2,T,0,24,24,24,True
+d2,x,1,50,50,50,True
+d2,T,1,18,18,18,True
+d2,x,2,50,50,50,True
+d2,T,2,23,23,23,True
+d3,T,0,39,39,39,True
+d3,T,1,28,28,28,True
+d3,T,2,25,25,25,True

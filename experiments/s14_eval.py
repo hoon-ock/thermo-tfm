@@ -292,6 +292,14 @@ def main() -> None:
         {
             "run_name": run_name,
             "splits": splits,
+            # What each task *resolved to*, not only what the config asked for.
+            # A condition-extrapolation task's cutoff is computed from the
+            # training frame, so without this the only record of where the
+            # context ended is the config's quantile -- and recovering the
+            # kelvin value afterwards means replaying the partition. Same
+            # lesson as S3.4's `_slice_*.json`, which stored a config path and
+            # not the config.
+            "tasks_resolved": [t.describe() for t in tasks],
             "seeds_run": seeds,
             "max_systems": max_systems,
             "max_systems_consistency": max_consistency,

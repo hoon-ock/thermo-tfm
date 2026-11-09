@@ -1,0 +1,305 @@
+"""S3.5 RQ3: can a model predict outside the range its context covered?
+
+    python experiments/s35_rq3_report.py
+
+The context pool is restricted to one side of a cutoff -- the lower half of
+the composition range, or the cooler half of the temperatures -- and the query
+lies beyond it. Only the *context* changes; every model here is frozen, so
+nothing in this half of S3.5 involves a weight update.
+
+**Coverage is reported first, and not as a formality.** D1 contributes about a
+quarter of the systems D2 does on the temperature axis, because most of its
+systems sit in a narrow window. A cell computed from 14 systems and a cell
+computed from 50 must not be read as the same evidence, and the table says
+which is which before any error appears.
+
+**The cutoff is recomputed, not read.** The runs predate `tasks_resolved`, so
+their `config.json` records the quantile that was asked for and not the kelvin
+value it resolved to. `_partition` and the quantile are both pure functions of
+`(frame, rng)`, so the value comes back from the seed -- and the recovery is
+checked against the predictions themselves: every query row must lie beyond
+it. A wrong replay fails loudly rather than producing a plausible axis.
+"""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+
+from thermotfm import schema
+from thermotfm.config import REPO_ROOT
+from thermotfm.datasets.synthetic_splits import load_split
+from thermotfm.reports import tables
+from thermotfm.tasks.condition_extrapolate import ConditionExtrapolationTask
+from thermotfm.utils.seeding import rng_for
+
+EVAL_DIR = REPO_ROOT / "results" / "eval"
+TABLE_DIR = REPO_ROOT / "reports" / "tables"
+PREFIX = "s35_rq3"
+
+DATASETS = {"d1": "d1_brouwer", "d2": "d2_thermoml", "d3": "d3_ilthermo"}
+SEEDS = (0, 1, 2)
+
+#: Composition extrapolation is defined only where there is a composition axis.
+AXES_BY_DATASET = {"d1": ("T",), "d2": ("x", "T"), "d3": ("T",)}
+
+#: The two continued-pretrained TabICLv2 variants, scored in separate runs
+#: because `--model-path` applies to every `tabicl` method in a config. They
+#: are still paired: the partition comes from the seed and the split.
+TABICL_VARIANTS = ("thermo", "general")
+
+#: Relabelled on load, so one column distinguishes them in the joined frame.
+TABICL_METHOD = "tabicl_s34"
+
+
+def runs() -> list[tuple[str, str, str | None, int | None]]:
+    """``(run_name, dataset, variant, seed)``; variant is None for the frozen set."""
+    out: list[tuple[str, str, str | None, int | None]] = [
+        (f"{PREFIX}_{ds}", ds, None, None) for ds in DATASETS
+    ]
+    out += [
+        (f"{PREFIX}_{v}_{ds}_s{seed}", ds, v, seed)
+        for v in TABICL_VARIANTS
+        for ds in DATASETS
+        for seed in SEEDS
+    ]
+    return out
+
+
+def load() -> tuple[pd.DataFrame, list[dict]]:
+    frames, configs, missing = [], [], []
+    for run, ds, variant, _seed in runs():
+        path = EVAL_DIR / run / "predictions.parquet"
+        if not path.exists():
+            missing.append(run)
+            continue
+        config = json.loads((EVAL_DIR / run / "config.json").read_text())
+        if config.get("max_systems") is not None:
+            raise SystemExit(
+                f"{run} ran with max_systems={config['max_systems']}, which "
+                "shrinks the cross-system context. That is a smoke test."
+            )
+        frame = pd.read_parquet(path)
+        frame["dataset"] = ds
+        frame["run"] = run
+        if variant is not None:
+            # Both variants write the method as `tabicl_s34`; keep them apart.
+            frame.loc[frame["method"] == TABICL_METHOD, "method"] = f"tabicl_{variant}"
+        frames.append(frame)
+        config["run"] = run
+        configs.append(config)
+    if not frames:
+        raise SystemExit("no RQ3 results found; rsync results/eval/ back first.")
+    if missing:
+        print(f"WARNING: {len(missing)} of {len(runs())} runs absent: "
+              f"{', '.join(missing)}")
+    joined = pd.concat(frames, ignore_index=True)
+    # `constant` is scored in every run; keep one copy per cell.
+    floor = joined["method"] == "constant"
+    keep_floor = floor & (joined["run"] == joined["dataset"].radd(f"{PREFIX}_"))
+    return joined[~floor | keep_floor].reset_index(drop=True), configs
+
+
+# -- the cutoff, recovered and then checked --------------------------------- #
+
+
+def _task_for(axis: str, k: int) -> ConditionExtrapolationTask:
+    kwargs = {"axis": axis, "k": k, "min_shot": 5}
+    if axis == "T":
+        kwargs["quantile"] = 0.5
+    return ConditionExtrapolationTask(**kwargs)
+
+
+def cutoffs(predictions: pd.DataFrame) -> pd.DataFrame:
+    """Replay each (dataset, axis, seed) cutoff and verify it against the data."""
+    rows = []
+    for ds, split in DATASETS.items():
+        df = load_split(split)
+        for axis in AXES_BY_DATASET[ds]:
+            task = _task_for(axis, 0)
+            for seed in SEEDS:
+                rng = rng_for(seed, f"task/{task.stream_key}/{split}")
+                base = df[~df[schema.SYSTEM_ID].str.endswith("_swapped")]
+                if base.empty:
+                    base = df
+                train_ids, _held = task._partition(base, rng)
+                train = base[base[schema.SYSTEM_ID].isin(train_ids)]
+                cutoff = task._resolve_cutoff(train)
+
+                got = predictions[
+                    (predictions["dataset"] == ds)
+                    & (predictions["task"].str.startswith(f"cond_{axis}_"))
+                    & (predictions["seed"] == seed)
+                ]
+                column = "x1" if axis == "x" else "T_K"
+                beyond = bool((got[column] > cutoff).all()) if len(got) else None
+                rows.append(
+                    {
+                        "dataset": ds,
+                        "axis": axis,
+                        "seed": seed,
+                        "cutoff": float(cutoff),
+                        "n_query_rows": int(len(got)),
+                        "every_query_row_beyond_cutoff": beyond,
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def coverage(predictions: pd.DataFrame) -> pd.DataFrame:
+    """How many systems each cell actually rests on."""
+    out = (
+        predictions.groupby(["dataset", "task", "seed"], sort=True)
+        .agg(n_systems=("system_id", "nunique"), n_rows=("y_true", "size"),
+             n_methods=("method", "nunique"))
+        .reset_index()
+    )
+    return out
+
+
+def pairing(predictions: pd.DataFrame) -> pd.DataFrame:
+    """Do k=0 and k=5 hold out the same systems? The k delta is void if not."""
+    rows = []
+    base = predictions[predictions["method"] == "constant"]
+    for (ds, seed), g in base.groupby(["dataset", "seed"], sort=True):
+        for axis in AXES_BY_DATASET[ds]:
+            a = set(g[g["task"] == f"cond_{axis}_pair_k0"]["system_id"])
+            b = set(g[g["task"] == f"cond_{axis}_pair_k5"]["system_id"])
+            rows.append(
+                {
+                    "dataset": ds, "axis": axis, "seed": int(seed),
+                    "n_k0": len(a), "n_k5": len(b), "n_shared": len(a & b),
+                    "identical": bool(a) and a == b,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+# -- the result -------------------------------------------------------------- #
+
+
+def accuracy(predictions: pd.DataFrame) -> pd.DataFrame:
+    out = tables.accuracy_table(predictions)
+    floor = (
+        out[out["method"] == "constant"].set_index(["split", "task"])["mae_mean"].to_dict()
+    )
+    out["skill_vs_constant"] = [
+        None if (s, t) not in floor else 1.0 - m / floor[(s, t)]
+        for s, t, m in zip(out["split"], out["task"], out["mae_mean"], strict=True)
+    ]
+    return out.sort_values(["split", "task", "mae_mean"]).reset_index(drop=True)
+
+
+def calibration(predictions: pd.DataFrame) -> pd.DataFrame:
+    out = tables.calibration_table(predictions)
+    out["in_g4_band"] = out["coverage_90_mean"].between(0.80, 0.95)
+    return out.sort_values(["split", "task", "method"]).reset_index(drop=True)
+
+
+def kshot_delta(acc: pd.DataFrame) -> pd.DataFrame:
+    """What five measurements from the target system buy, paired by construction."""
+    rows = []
+    for (split, method), g in acc.groupby(["split", "method"], sort=True):
+        for axis in ("x", "T"):
+            k0 = g[g["task"] == f"cond_{axis}_pair_k0"]
+            k5 = g[g["task"] == f"cond_{axis}_pair_k5"]
+            if k0.empty or k5.empty:
+                continue
+            a, b = float(k0["mae_mean"].iloc[0]), float(k5["mae_mean"].iloc[0])
+            rows.append(
+                {
+                    "split": split, "axis": axis, "method": method,
+                    "mae_k0": a, "mae_k5": b, "delta": b - a,
+                    "improves_with_k": b < a,
+                    "max_seed_std": float(max(k0["mae_std"].iloc[0], k5["mae_std"].iloc[0])),
+                }
+            )
+    out = pd.DataFrame(rows)
+    if not out.empty:
+        out["delta_exceeds_seed_std"] = out["delta"].abs() > out["max_seed_std"]
+    return out
+
+
+def error_vs_distance(predictions: pd.DataFrame, cut: pd.DataFrame) -> pd.DataFrame:
+    """Error against how far beyond the cutoff a query point lies.
+
+    The same shape as RQ4's distance-versus-degradation, so the step tells one
+    story. Distance is normalised per dataset and axis by the span actually
+    available beyond the cutoff, because kelvin and mole fraction are not
+    comparable and D1's temperature range is not D3's.
+    """
+    lookup = {(r.dataset, r.axis, r.seed): r.cutoff for r in cut.itertuples()}
+    out = []
+    for (ds, task, seed), g in predictions.groupby(["dataset", "task", "seed"], sort=True):
+        axis = "x" if task.startswith("cond_x_") else "T"
+        cutoff = lookup.get((ds, axis, int(seed)))
+        if cutoff is None:
+            continue
+        column = "x1" if axis == "x" else "T_K"
+        g = g.copy()
+        raw = g[column].to_numpy(dtype=float) - cutoff
+        span = float(np.nanmax(raw)) if np.isfinite(raw).any() else np.nan
+        if not span or not np.isfinite(span):
+            continue
+        g["distance"] = raw / span          # 0 at the cutoff, 1 at the far edge
+        g["abs_err"] = (g["pred_mean"] - g["y_true"]).abs()
+        g["band"] = pd.cut(g["distance"], bins=[0, 0.25, 0.5, 0.75, 1.0],
+                           include_lowest=True)
+        part = (
+            g.groupby(["method", "band"], observed=True)
+            .agg(mae=("abs_err", "mean"), n_points=("abs_err", "size"))
+            .reset_index()
+        )
+        part["dataset"], part["axis"], part["seed"] = ds, axis, int(seed)
+        part["band"] = part["band"].astype(str)
+        out.append(part)
+    if not out:
+        return pd.DataFrame()
+    joined = pd.concat(out, ignore_index=True)
+    return (
+        joined.groupby(["dataset", "axis", "method", "band"], sort=True)
+        .agg(mae_mean=("mae", "mean"), mae_std=("mae", "std"),
+             n_points=("n_points", "sum"), n_seeds=("mae", "size"))
+        .reset_index()
+    )
+
+
+def main() -> None:
+    predictions, configs = load()
+    print(f"loaded {len(predictions):,} rows from {predictions['run'].nunique()} runs")
+
+    cut = cutoffs(predictions)
+    acc = accuracy(predictions)
+    frames = {
+        "coverage": coverage(predictions),
+        "cutoffs": cut,
+        "pairing": pairing(predictions),
+        "accuracy": acc,
+        "calibration": calibration(predictions),
+        "kshot_delta": kshot_delta(acc),
+        "error_vs_distance": error_vs_distance(predictions, cut),
+    }
+
+    TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    for name, frame in frames.items():
+        if frame.empty:
+            print(f"  [empty] {PREFIX}_{name}.csv not written")
+            continue
+        path = TABLE_DIR / f"{PREFIX}_{name}.csv"
+        frame.to_csv(path, index=False)
+        print(f"wrote {path.relative_to(REPO_ROOT)} ({len(frame)} rows)")
+
+    bad = cut[cut["every_query_row_beyond_cutoff"] == False]  # noqa: E712
+    if len(bad):
+        print("\nGUARD FAILED: the replayed cutoff does not bound the query rows.")
+        print(bad.to_string(index=False))
+    pair = frames["pairing"]
+    if len(pair) and not pair["identical"].all():
+        print("\nGUARD FAILED: k=0 and k=5 queried different systems.")
+        print(pair[~pair["identical"]].to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
