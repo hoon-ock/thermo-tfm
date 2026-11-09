@@ -23,6 +23,14 @@ Two axes:
   "outside the context range" is a statement about what the model was shown,
   not about one curve's own span.
 
+The temperature cutoff defaults to the **median**, mirroring the composition
+split's ``x1 <= 0.5``: both say "you were shown one half, predict the other".
+Framing A's ``extrap_T`` uses 0.7, but that is a per-system split where the
+upper tail is one curve's own end; a global 0.7 is a far harsher ask, and
+measured on the frozen splits it leaves only 9 eligible systems on D1 and 9 on
+D3 against 14 and 39 at the median. The median was chosen as a landmark that
+matches the other axis, not by reading which value scored best.
+
 The k shots come from *inside* the region. Handing the model shots from the
 region it is being asked to extrapolate into would quietly turn the task back
 into interpolation, and the failure would look like success.
@@ -66,7 +74,7 @@ class ConditionExtrapolationTask(CrossSystemTask):
         *,
         axis: str = "x",
         threshold: float = 0.5,
-        quantile: float = 0.7,
+        quantile: float = 0.5,
         min_query: int = DEFAULT_MIN_QUERY,
         min_shot: int = DEFAULT_MIN_SHOT,
         **kwargs: Any,
