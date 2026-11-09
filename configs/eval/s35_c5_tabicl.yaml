@@ -1,0 +1,55 @@
+# S3.5 Stage C5: S3.4's continued-pretrained TabICLv2 on the synthetic splits.
+#
+# The diagnostic S3.4's negative result could not have. Real D2 has no exact
+# curve, so "the thermodynamic variant's curves are rough" had nothing to be
+# read against. These splits store their generator parameters, so
+# `run_consistency` emits a `ground_truth` row and roughness gets a ceiling:
+# the question becomes "rougher than the right answer by how much", which is
+# answerable, rather than "rough", which is not.
+#
+# In-distribution in the sense that matters here: S3.4's thermodynamic prior
+# contained all three equations, so every one of these splits is a model form
+# it saw. A deficit here cannot be model-form OOD, which narrows S3.4's four
+# readings from the outside.
+#
+# Standalone, no `base:` -- `_deep_merge` merges nested mappings and would add
+# an inherited `cross_prior` or `dense_grid` block to these rather than
+# replacing them.
+run_name: s35_c5
+
+seeds: [0, 1, 2]
+
+# Overridden one at a time by the array.
+splits:
+  - synth_fb_nrtl
+  - synth_fb_wilson
+  - synth_fb_uniquac
+  - synth_fb_three
+
+max_systems: null
+max_systems_consistency: 40
+
+methods:
+  # Which checkpoint arrives as `--model-path`: S3.4 produced one per
+  # (variant, seed) and a path cannot be static in a committed config.
+  - {type: tabicl, name: tabicl_s34, device: cpu}
+  - {type: constant, name: constant}
+
+tasks:
+  - {type: cross_system, holdout: pair, k: 0}
+  - {type: cross_system, holdout: pair, k: 5}
+
+# Same geometry as s35_rq4.yaml and S2.4b, so the toy variants' consistency
+# numbers and these sit on one footing.
+dense_grid:
+  framing_b: true
+  n_context: 10
+  n_grid: 201
+  max_window_K: 8.0
+cross_system_context:
+  holdout: pair
+  k: 0
+  n_context: 1000
+
+cross_prior: null
+prior_difficulty: null
