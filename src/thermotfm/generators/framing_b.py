@@ -224,9 +224,10 @@ class FramingBMixture:
     #: Framing B asks, not a match to any dataset.
     APPEARANCES_PER_MOLECULE = 6.0
 
-    def pool_size_for(self, n_systems: int) -> int:
+    @staticmethod
+    def pool_size_for(n_systems: int) -> int:
         """How many molecules a table of ``n_systems`` mixtures should draw from."""
-        return max(4, int(round(2 * n_systems / self.APPEARANCES_PER_MOLECULE)))
+        return max(4, int(round(2 * n_systems / FramingBMixture.APPEARANCES_PER_MOLECULE)))
 
     # -- a table of many systems ------------------------------------------- #
 

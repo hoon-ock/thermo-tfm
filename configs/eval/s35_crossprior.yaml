@@ -1,0 +1,50 @@
+# S3.5 Stage A screen: do the toy arms specialise by *model form*?
+#
+# The gate before S3.5 spends ~15 CPU-hours pretraining four more arms. Each
+# existing arm is scored on held-out tables from each single-model prior; if no
+# arm wins on the tables of a model it was trained on, the arms never
+# specialised by model form and the ladder has nothing to measure.
+#
+# **Deliberately standalone -- no `base:`.** `_deep_merge` merges nested
+# mappings, so inheriting a config that already has a `cross_prior` block adds
+# its arms and priors to these rather than replacing them. That is how this
+# config first ran: it inherited `s16_toy_real.yaml`'s Framing A `toy_thermo` /
+# `toy_general` arms into a Framing B matrix. The width guard in
+# `s14_eval.py::_table_spec_for` caught it, but a config whose meaning depends
+# on what another file happens to contain should not be relied on to be caught.
+run_name: s35_crossprior
+
+seeds: [0, 1, 2]
+splits:
+  - d2_thermoml
+
+# The prediction loop is not the point here; one system keeps it to seconds.
+# `cross_prior` is a property of the checkpoints and the priors, not of a split.
+max_systems: 1
+max_systems_consistency: null
+
+methods:
+  - {type: constant, name: constant}
+
+tasks:
+  - {type: cross_system, holdout: pair, k: 0}
+
+dense_grid: null
+cross_system_context: null
+prior_difficulty: null
+
+cross_prior:
+  # Arms that already exist on disk, from S3.3. Framing B, 42 features.
+  arms:
+    nrtl: fb_nrtl
+    nrtl_wilson: fb_ratio100
+    three: fb_three
+  # Evaluation priors: one model form each.
+  priors:
+    p_nrtl: configs/prior/fb_nrtl.yaml
+    p_wilson: configs/prior/fb_wilson.yaml
+    p_uniquac: configs/prior/fb_uniquac.yaml
+  batch_size: 32
+  n_batches: 24
+  seed: 888000
+  device: cpu

@@ -35,11 +35,40 @@ RESULTS = REPO_ROOT / "results" / "eval"
 PRETRAIN_DIR = REPO_ROOT / "results" / "pretrain"
 
 
-def _base_table_spec() -> TableSpec:
-    """The shared table shape both arms pretrained with."""
+def _spec_from_pretrain_config(name: str) -> TableSpec:
     return TableSpec.from_mapping(
-        load_config(REPO_ROOT / "configs/pretrain/_base.yaml").table_spec.to_dict()
+        load_config(REPO_ROOT / f"configs/pretrain/{name}.yaml").table_spec.to_dict()
     )
+
+
+def _table_spec_for(block) -> TableSpec:
+    """The table shape the arms in `block` actually pretrained with.
+
+    Derived from the arms' own pretrain configs rather than pinned to one file.
+    The old version hardcoded `_base.yaml` (Framing A, 2 features), so the
+    42-feature Framing B arms could not be evaluated at all -- which is why
+    S3.3 shipped with `cross_prior: null` and the diagnostic went unused on
+    every arm it was built for.
+
+    A mismatch between the evaluation shape and the training shape produces a
+    finite, meaningless loss rather than an error, so the arms are required to
+    agree and a mixed Framing A/B matrix raises instead of returning numbers.
+    `table_spec_config` overrides, for a caller with no arms to ask.
+    """
+    override = block.get("table_spec_config") if hasattr(block, "get") else None
+    if override:
+        return _spec_from_pretrain_config(str(override))
+
+    specs = {run_name: _spec_from_pretrain_config(run_name)
+             for run_name in dict(block.arms).values()}
+    widths = {s.n_features for s in specs.values()}
+    if len(widths) != 1:
+        detail = ", ".join(f"{k}: {v.n_features}" for k, v in sorted(specs.items()))
+        raise ValueError(
+            "cross_prior arms disagree about table width, so one of them would "
+            f"be scored on tables it never saw ({detail}). Split the matrix."
+        )
+    return next(iter(specs.values()))
 
 
 def run_cross_prior(cfg, seeds: list[int]) -> dict:
@@ -64,7 +93,7 @@ def run_cross_prior(cfg, seeds: list[int]) -> dict:
     records = cross_prior_losses(
         checkpoints,
         dict(block.priors),
-        _base_table_spec(),
+        _table_spec_for(block),
         batch_size=block.batch_size,
         n_batches=block.n_batches,
         seed=block.seed,
@@ -87,7 +116,10 @@ def run_prior_difficulty(cfg) -> list[dict]:
     block = cfg.prior_difficulty
     if block is None:
         return []
-    table_spec = _base_table_spec()
+    # No arms to derive the shape from, so this one names its config.
+    table_spec = _spec_from_pretrain_config(
+        str(block.get("table_spec_config", "_base"))
+    )
     out = []
     for prior_path in block.priors:
         prior_cfg = load_config(REPO_ROOT / prior_path).to_dict()

@@ -422,7 +422,13 @@ def _curve_rows(
             "x1": float(pair.grid[i]),
             "ln_gamma1": float(ln_g1[i]),
             "ln_gamma2": float(ln_g2[i]),
-            "context_x1": float(pair.base.X_ctx[i, 1]) if i < pair.base.n_context else np.nan,
+            # Column 1 is `x1` in Framing A but a c1 descriptor in Framing B,
+            # where x1 is column 41. The featurizer records the index; use it.
+            "context_x1": (
+                float(pair.base.X_ctx[i, pair.base.meta["x_index"]])
+                if i < pair.base.n_context
+                else np.nan
+            ),
             "context_y": float(pair.base.y_ctx[i]) if i < pair.base.n_context else np.nan,
         }
         for i in range(pair.grid.size)

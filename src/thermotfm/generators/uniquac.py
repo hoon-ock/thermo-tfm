@@ -116,6 +116,14 @@ def sample_params(
     # q / r^(2/3) is ~1.1-1.5 for common organics; larger for small polar ones.
     q1 = r1 ** (2.0 / 3.0) * float(rng.uniform(1.1, 1.5))
     q2 = r2 ** (2.0 / 3.0) * float(rng.uniform(1.1, 1.5))
+    # `size_shrink` pulls the size parameters toward unity. Applied *after* both
+    # uniforms are drawn, so the random stream is identical at every shrink
+    # value and the ladder's rungs differ only in the curve they produce. At
+    # s = 1 this is the identity and every existing table stays bit-identical.
+    s = float(cfg.size_shrink)
+    if s != 1.0:
+        r1, r2 = 1.0 + s * (r1 - 1.0), 1.0 + s * (r2 - 1.0)
+        q1, q2 = 1.0 + s * (q1 - 1.0), 1.0 + s * (q2 - 1.0)
     return UNIQUACParams(
         r1=float(r1),
         r2=float(r2),

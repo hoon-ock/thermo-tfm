@@ -83,6 +83,16 @@ class GeneratorConfig:
         min_abs_ln_gamma_range: tables whose ``ln gamma1`` spans less than this
             are rejected as degenerate (indistinguishable from ideal + noise).
         interaction_scale: global multiplier on non-ideality strength.
+        size_shrink: pulls UNIQUAC's size parameters toward unity,
+            ``r <- 1 + s(r - 1)`` and likewise for ``q``. Only UNIQUAC reads it.
+            At ``s = 1`` (the default) nothing changes; at ``s = 0`` the
+            combinatorial term vanishes identically and the residual term is
+            *exactly* Wilson with the two parameters swapped, so this walks
+            UNIQUAC continuously onto the Wilson functional form. That is what
+            turns model-form distance (S3.5, RQ4) from a handful of scattered
+            pairs into a dose-response. See
+            :func:`thermotfm.generators.uniquac.sample_params` and the identity
+            test that licenses it.
         max_attempts: retries before :func:`sample_valid_table` gives up.
         source: value written to the ``source`` column.
     """
@@ -97,6 +107,7 @@ class GeneratorConfig:
     max_abs_ln_gamma: float = 6.0
     min_abs_ln_gamma_range: float = 0.02
     interaction_scale: float = 1.0
+    size_shrink: float = 1.0
     max_attempts: int = 50
     source: str = "synthetic"
 

@@ -1,0 +1,13 @@
+# S3.5 single model: wilson alone. Used as an *evaluation* prior in the
+# cross-prior screen (which arm wins on which model's tables) and, if the gate
+# passes, as a pretraining arm completing the 3x3 model-form matrix.
+#
+# Shaped exactly like configs/prior/fb_nrtl.yaml so the three single-model
+# priors differ in one line and nothing else.
+kind: mixed
+thermo_frac: 1.00
+thermo:
+  weights: {wilson: 1.0}
+  pool_size: 256
+  swap_prob: 0.5
+general: {}

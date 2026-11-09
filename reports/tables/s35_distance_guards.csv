@@ -1,0 +1,6 @@
+guard,value,passes,meaning
+self_distance_is_zero,0.0,True,a nonzero diagonal means the matched draw is not matched
+ladder_is_monotone_toward_wilson,0.03802279177730633,True,smallest step along the ladder; must be positive
+ladder_floor,0.15341780911930397,True,"distance to Wilson at shrink 0, where the functional forms coincide: the generators' parameter-mapping difference, not model form"
+ladder_span_over_floor,1.267216551230544,True,how much of the x-axis is sweep rather than floor
+estimator_noise_half_sample,0.025063661143213123,True,|d_abs| difference between two independent half-samples

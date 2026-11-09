@@ -158,3 +158,66 @@ def test_generator_produces_both_deviation_signs() -> None:
     mean_by_system = df.groupby(schema.SYSTEM_ID)[schema.LN_GAMMA1].mean()
     assert (mean_by_system > 0.05).sum() >= 20, "too few positive-deviation systems"
     assert (mean_by_system < -0.05).sum() >= 20, "too few negative-deviation systems"
+
+
+# -- the identity that licenses the S3.5 lambda ladder ---------------------- #
+
+
+@pytest.mark.parametrize("tau", [(0.4, 1.8), (1.0, 1.0), (2.5, 0.3), (0.05, 7.0)])
+def test_uniquac_at_unit_size_is_wilson_with_swapped_parameters(tau) -> None:
+    """With r = q = 1, UNIQUAC *is* Wilson -- exactly, not approximately.
+
+    The combinatorial term vanishes identically and the residual term
+    rearranges into `wilson.ln_gammas` under `Lambda12 = tau21`,
+    `Lambda21 = tau12`. S3.5 shrinks `r, q` toward 1 to walk UNIQUAC
+    continuously onto Wilson's functional form, which is only a defensible
+    *interpolation between two model forms* if the endpoint is this identity
+    rather than a resemblance. Hence machine precision.
+    """
+    tau12, tau21 = tau
+    u1, u2 = uniquac.ln_gammas(X_TEST, 1.0, 1.0, 1.0, 1.0, tau12, tau21)
+    w1, w2 = wilson.ln_gammas(X_TEST, tau21, tau12)
+    assert u1 == pytest.approx(w1, rel=1e-12, abs=1e-14)
+    assert u2 == pytest.approx(w2, rel=1e-12, abs=1e-14)
+
+
+def test_size_shrink_defaults_to_the_identity() -> None:
+    """The knob must not move a single existing number.
+
+    Every frozen split, every prior and every published table was generated
+    before `size_shrink` existed, so the default has to be provably inert --
+    including through `from_mapping`, which is how configs reach the generator.
+    """
+    assert base.GeneratorConfig().size_shrink == 1.0
+    assert base.GeneratorConfig.from_mapping({"n_rows": 40}).size_shrink == 1.0
+
+    cfg = base.GeneratorConfig(n_rows=40)
+    a = uniquac.generate_table(rng_for(7, "test/shrink"), cfg, "uniquac_0")
+    b = uniquac.generate_table(
+        rng_for(7, "test/shrink"), cfg.with_overrides(size_shrink=1.0), "uniquac_0"
+    )
+    assert a.equals(b)
+
+
+def test_size_shrink_moves_the_curve_away_from_the_wilson_endpoint() -> None:
+    """Shrinking must change the curve, and do so monotonically in the knob.
+
+    Measured against the *same* system's own s = 0 curve, which is the Wilson
+    functional form by the identity above. That makes this a statement about
+    the ladder's rungs rather than about two unrelated parameter draws.
+    """
+    c1, c2 = base.sample_pair(rng_for(3, "test/shrink/pair"), "uniquac_0")
+    pmap = base.sample_param_map(rng_for(3, "test/shrink/pmap"))
+    T = 320.0
+
+    def curve(shrink: float) -> np.ndarray:
+        cfg = base.GeneratorConfig(size_shrink=shrink)
+        p = uniquac.sample_params(rng_for(3, "test/shrink/params"), c1, c2, pmap, cfg)
+        g1, _ = uniquac.ln_gammas(X_TEST, p.r1, p.r2, p.q1, p.q2, *p.taus(T))
+        return g1
+
+    endpoint = curve(0.0)
+    gaps = [float(np.sqrt(np.mean((curve(s) - endpoint) ** 2)))
+            for s in (0.0, 0.25, 0.5, 0.75, 1.0)]
+    assert gaps[0] == 0.0
+    assert all(a < b for a, b in zip(gaps, gaps[1:], strict=False)), gaps

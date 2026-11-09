@@ -1,0 +1,50 @@
+{
+  "name": "synth_fb_uniquac_rq75",
+  "description": "UNIQUAC with size parameters shrunk toward unity by 0.75. At 0 the combinatorial term vanishes and the residual term is exactly Wilson with the parameters swapped, so this is a continuous walk between two model forms.",
+  "seed": 20260108,
+  "rng_stream": "split/fb",
+  "aligned": true,
+  "models": [
+    "uniquac"
+  ],
+  "size_shrink": 0.75,
+  "interaction_scale": 1.0,
+  "n_worlds": 5,
+  "systems_per_world": 40,
+  "rows_per_system": 30,
+  "n_base_systems": 193,
+  "n_systems_including_swapped": 386,
+  "rows": 11580,
+  "models_present": [
+    "uniquac"
+  ],
+  "rejections": {
+    "ln_gamma_out_of_range": 1
+  },
+  "n_rejected": 1,
+  "generator_config": {
+    "n_rows": 30,
+    "n_temperatures": [
+      1,
+      5
+    ],
+    "T_range_K": [
+      280.0,
+      420.0
+    ],
+    "x_grid": "mixed",
+    "x_margin": 0.01,
+    "noise": true,
+    "noise_sigma_range": [
+      0.005,
+      0.05
+    ],
+    "max_abs_ln_gamma": 6.0,
+    "min_abs_ln_gamma_range": 0.02,
+    "interaction_scale": 1.0,
+    "size_shrink": 0.75,
+    "max_attempts": 50,
+    "source": "synth_fb_uniquac_rq75"
+  },
+  "n_dropped_by_alignment": 6
+}
