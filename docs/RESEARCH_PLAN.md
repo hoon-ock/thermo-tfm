@@ -497,6 +497,18 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
 
 ## Stage 3: Comparison and remedy (Tier 2 TFMs × D1–D5; RQ2–RQ5)
 
+**Status (2026-11-08): S3.1–S3.4 done, S3.5 part-way.** S3.4 is the one to read
+first — it returned a **negative** result on TabICLv2 and narrowed the core
+claim in §1 to the one toy TFM pretrained from scratch
+(`docs/log/2026-11-08-s34-continued-pretraining.md`). S3.5 has cleared its
+Stage A/B gate (`docs/log/2026-11-08-s35ab-gate.md`); its Stage C runs are not
+started. Open: **S3.4b** (TabArena, split out of S3.4 — an unticked box whose
+name begins "S3.4", which is not S3.4 itself), the rest of **S3.5**, **S3.6**,
+**S3.7**.
+
+As in Stage 2, results live in `docs/log/` and the checklist below is the index
+to the steps behind them, not the place to read status from.
+
 - [x] **S3.1 Pretraining access**: confirm continued pretraining runs for TabICLv2; check Causilo and TabPFN.
   `docs/log/2026-11-05-s31-pretraining-access.md`, `reports/tables/s31_*.csv`
   - **Gate passed on TabICLv2 only** (verified end to end: strict 347-tensor
@@ -594,6 +606,22 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
   No harness exists in this repository yet; it needs a new dependency and
   dataset downloads, which is why it is its own step rather than part of S3.4.
 - [ ] **S3.5 OOD (RQ3, RQ4)**: composition, temperature, chemical-family extrapolation; add PR and PC-SAFT generators → leave-one-family-out; inter-model distance vs. performance; D4 and D5 as extension targets
+  - **Scope set by the user (2026-11-08)**: RQ3 plus RQ4 *within* the
+    activity-coefficient family. PR and PC-SAFT are their own step — PC-SAFT
+    needs a dependency this project does not have, and the schema has no
+    pressure or phase-equilibrium surface at all. RQ4 is a **toy-TFM** result:
+    S3.4's thermo prior already contains all three models, so TabICLv2 has no
+    held-out model form without new GPU runs.
+  - **Stage A/B done, gate passed** (2026-11-08):
+    `docs/log/2026-11-08-s35ab-gate.md`, `reports/tables/s35_*.csv`,
+    `reports/tables/s35a_*.csv`, `data/splits/synth_fb_*`.
+    The loss penalty for not having seen a model form tracks the measured
+    distance to it (UNIQUAC 0.3014 → 0.0257; Wilson 0.4829 → 0.3384), and
+    prior **breadth** turns out to confound content — the NRTL-only arm is
+    worst on every column including its own. **Plan §8's ladder is mislabelled**:
+    NRTL is closer to UNIQUAC (0.3014) than to Wilson (0.4829), so
+    "NRTL, Wilson → UNIQUAC" is not the near rung.
+  - Stage C (the arms and the runs) not started.
 - [ ] **S3.6 Practical value (RQ5)**: k = 0–10 learning curves against all baselines; (optional) refit NRTL to TFM predictions for process simulators
 - [ ] **S3.7 Paper**
 - Scope limit: the first paper covers activity-coefficient models + low-pressure VLE + at most one each of PR and PC-SAFT. High-pressure and near-critical regions (most of D4) go to a follow-up paper
