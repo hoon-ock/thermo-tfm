@@ -502,8 +502,9 @@ first — it returned a **negative** result on TabICLv2 and narrowed the core
 claim in §1 to the one toy TFM pretrained from scratch
 (`docs/log/2026-11-08-s34-continued-pretraining.md`). S3.5 has cleared its
 Stage A/B gate (`docs/log/2026-11-08-s35ab-gate.md`); its Stage C runs are not
-started. Open: **S3.4b** (TabArena, split out of S3.4 — an unticked box whose
-name begins "S3.4", which is not S3.4 itself), the rest of **S3.5**, **S3.6**,
+started. Open: **S3.4b** (retained general ability — an unticked box whose name
+begins "S3.4", which is not S3.4 itself; its first deliverable is a cheap
+general-prior probe, with TabArena after it), the rest of **S3.5**, **S3.6**,
 **S3.7**.
 
 As in Stage 2, results live in `docs/log/` and the checklist below is the index
@@ -601,10 +602,32 @@ to the steps behind them, not the place to read status from.
     architecture it is established for. The diagnostic stays cheap and
     available — the intermediate checkpoints are kept — if S3.5 or a reviewer
     makes it worth running.
-- [ ] **S3.4b TabArena** (split out of S3.4 by user decision, 2026-11-08):
-  re-evaluate both arms on TabArena to price the cost of domain specialisation.
-  No harness exists in this repository yet; it needs a new dependency and
-  dataset downloads, which is why it is its own step rather than part of S3.4.
+- [ ] **S3.4b Retained general ability** (split out of S3.4 by user decision,
+  2026-11-08; §8 names the TabArena form of it)
+  - **Its original motivation is gone, and the replacement is better.** §8 asks
+    for TabArena as "the cost of domain specialisation": the prior buys domain
+    skill, TabArena prices what general skill it costs. S3.4 found no gain to
+    price — the thermo arm lost *in domain*. What general-tabular ability now
+    measures is **why**: it discriminates reading (1) of the S3.4 log §7,
+    "equal steps are not equal perturbation". TabICL's native prior is
+    `mlp_scm`-family, so the control's random-MLP tables are close relatives of
+    it while the thermodynamic tables are a different distribution; the control
+    may have barely moved while the thermo arm was dragged a long way without
+    arriving. Thermo arm **also** worse on general tabular data → the recipe
+    moved it off its competence broadly (reading 1). Both arms intact → the
+    loss is specific to the thermodynamic task (readings 2–4).
+  - **First deliverable is the cheap precursor, not TabArena.** Score both S3.4
+    arms on held-out tables from `configs/prior/s34_general.yaml` using
+    `cross_prior_losses`, whose table-shape blocker S3.5 Stage A already
+    removed. No new dependency, no downloads. One blocker:
+    `src/thermotfm/eval/cross_prior.py` hardcodes
+    `NanoTabPFNRegressor.load(path)` and is toy-model only, so it needs a
+    TabICL branch.
+  - **TabArena proper stays after it.** It is the §8 ablation and the broader
+    measurement, but it needs a new dependency and dataset downloads, which is
+    why it was split out of S3.4 in the first place. Nothing in the repository
+    implements it: the only occurrence in code is a prose line in
+    `cross_prior.py`.
 - [ ] **S3.5 OOD (RQ3, RQ4)**: composition, temperature, chemical-family extrapolation; add PR and PC-SAFT generators → leave-one-family-out; inter-model distance vs. performance; D4 and D5 as extension targets
   - **Scope set by the user (2026-11-08)**: RQ3 plus RQ4 *within* the
     activity-coefficient family. PR and PC-SAFT are their own step — PC-SAFT
