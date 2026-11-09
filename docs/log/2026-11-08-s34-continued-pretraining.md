@@ -51,8 +51,10 @@ built but neither sampled nor RNG-consuming.
 `fb_three` answer — evidenced by the resolved config in each prior directory's
 `_slice_*.json`. All three control seeds are `thermo_frac 0.00`, evidenced by
 byte-identification. This matters because **the first S3.4 attempt trained on
-the wrong prior and nothing in its artifacts said so**; see §7 of this log and
-`s34_prior_discarded.csv`.
+the wrong prior and nothing in its artifacts said so** — it took regenerating a
+batch file and comparing bytes to find out. That attempt's evidence is kept in
+`reports/tables/s34_prior_discarded.csv`, and `s34_make_prior.py` now writes the
+resolved config into each `_slice_*.json` so the question cannot recur.
 
 ## 2. Guards, stated first
 
@@ -202,14 +204,27 @@ is flat and bad from step 250, the prior never transferred at all. That is
   unmeasured and S3.4 cannot be ticked for it.
 - **Not** a result at converged scale. See reading (1).
 
-## 9. The decision is the user's
+## 9. The decision · **record it and proceed** (user, 2026-11-08)
 
-Per `CLAUDE.md`, the direction call is not mine. The options as I see them:
+**Chosen: B.** The negative result stands as measured, and the core claim in
+`RESEARCH_PLAN.md` §1 is narrowed to the one toy architecture it is
+established for — explicitly *not* to TFMs as a class, which is what it
+claimed. RQ2's "does it hold across architectures" is no longer untested; it
+has one production answer and that answer is no. Section 5's test — the same
+prior helping at least two architectures — is not met.
+
+The step sweep in §7 was **not run**. It stays cheap and available: the
+intermediate checkpoints (steps 250–2000, six arms) are kept on `/work`, and
+re-running it is ~8 CPU cells. If S3.5 or a reviewer makes the
+recipe-versus-prior question worth settling, it is one `sbatch` away.
+
+The options, recorded as they were put:
 
 - **A — run the step sweep in §7** before concluding anything (cheap, CPU only,
   and it discriminates the one reading that would change the meaning).
+  *Declined.*
 - **B — accept the negative result and report it**, moving to S3.5/S3.6 with the
-  claim narrowed to what Stage 1 supports.
+  claim narrowed to what Stage 1 supports. **Chosen.**
 - **C — change the recipe** (more steps, lower learning rate, a mixed
   `thermo_frac` below 1.00) and re-run, treating this as a tuning failure. Note
   S3.3 found the useful region begins somewhere in (0.25, 0.50) for the toy
