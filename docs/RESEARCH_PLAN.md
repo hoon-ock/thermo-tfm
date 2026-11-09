@@ -233,6 +233,12 @@ Before evaluation, check overlap between D1–D3 and anything used to set genera
 - Uncertainty: NLL, interval coverage (do 90% intervals contain 90% of observations?), whether uncertainty increases OOD
 - Learning curves: k = 0, 1, 2, 5, 10 measurements on the target system
 - Retained general performance: re-evaluate on TabArena (the cost of domain specialization)
+  — **unmet. S3.4b carried this and was dropped** (user, 2026-11-08). Its
+  motivation had already been removed by S3.4: there is no gain in domain whose
+  cost needs pricing. What it would now measure is *why* S3.4 failed, by
+  separating "the recipe moved the model off its competence" from "the prior is
+  wrong for this data" — and S3.5's C5 answered that from the other side
+  anyway, in favour of the second.
 
 ### Required ablations
 - Domain-synthetic ratio (0%, 25%, 50%, 100%)
@@ -497,15 +503,16 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
 
 ## Stage 3: Comparison and remedy (Tier 2 TFMs × D1–D5; RQ2–RQ5)
 
-**Status (2026-11-08): S3.1–S3.4 done, S3.5 part-way.** S3.4 is the one to read
-first — it returned a **negative** result on TabICLv2 and narrowed the core
-claim in §1 to the one toy TFM pretrained from scratch
-(`docs/log/2026-11-08-s34-continued-pretraining.md`). S3.5 has cleared its
-Stage A/B gate (`docs/log/2026-11-08-s35ab-gate.md`); its Stage C runs are not
-started. Open: **S3.4b** (retained general ability — an unticked box whose name
-begins "S3.4", which is not S3.4 itself; its first deliverable is a cheap
-general-prior probe, with TabArena after it), the rest of **S3.5**, **S3.6**,
-**S3.7**.
+**Status (2026-11-09): S3.1–S3.5 done. Open: S3.6, S3.7.** Two negative
+results carry the stage. S3.4 found continued pretraining on the thermodynamic
+prior made TabICLv2 worse in domain, and narrowed §1 to the one toy TFM
+(`docs/log/2026-11-08-s34-continued-pretraining.md`). S3.5 found no model-form
+distance effect that survives its own control, and that every in-context
+learner decays beyond its context where UNIFAC does not
+(`docs/log/2026-11-09-s35-ood.md`). **S3.4b was dropped** by user decision
+(2026-11-08) and its entry removed rather than left as an unticked box for a
+step nobody intends to run; §8's "retained general performance" ablation is
+therefore unmet, and the note there says so.
 
 As in Stage 2, results live in `docs/log/` and the checklist below is the index
 to the steps behind them, not the place to read status from.
@@ -583,7 +590,8 @@ to the steps behind them, not the place to read status from.
     against the data's 0.054) — so the bad consistency is real, not the
     artefact of a flat prediction that S3.3 caught.
   - **Causilo is not in scope**: S3.1 established it ships no training code.
-  - **TabArena moved out** (user, 2026-11-08) → S3.4b.
+  - **TabArena moved out** (user, 2026-11-08) into S3.4b, which was then
+    dropped (user, 2026-11-08). §8's metric list records the consequence.
   - **The first attempt was discarded**: it trained on the placeholder
     two-model prior (`fb_ratio100`) rather than S3.3's `fb_three`, and its eval
     array overwrote its own seeds. Both are fixed; the prior each checkpoint
@@ -602,33 +610,28 @@ to the steps behind them, not the place to read status from.
     architecture it is established for. The diagnostic stays cheap and
     available — the intermediate checkpoints are kept — if S3.5 or a reviewer
     makes it worth running.
-- [ ] **S3.4b Retained general ability** (split out of S3.4 by user decision,
-  2026-11-08; §8 names the TabArena form of it)
-  - **Its original motivation is gone, and the replacement is better.** §8 asks
-    for TabArena as "the cost of domain specialisation": the prior buys domain
-    skill, TabArena prices what general skill it costs. S3.4 found no gain to
-    price — the thermo arm lost *in domain*. What general-tabular ability now
-    measures is **why**: it discriminates reading (1) of the S3.4 log §7,
-    "equal steps are not equal perturbation". TabICL's native prior is
-    `mlp_scm`-family, so the control's random-MLP tables are close relatives of
-    it while the thermodynamic tables are a different distribution; the control
-    may have barely moved while the thermo arm was dragged a long way without
-    arriving. Thermo arm **also** worse on general tabular data → the recipe
-    moved it off its competence broadly (reading 1). Both arms intact → the
-    loss is specific to the thermodynamic task (readings 2–4).
-  - **First deliverable is the cheap precursor, not TabArena.** Score both S3.4
-    arms on held-out tables from `configs/prior/s34_general.yaml` using
-    `cross_prior_losses`, whose table-shape blocker S3.5 Stage A already
-    removed. No new dependency, no downloads. One blocker:
-    `src/thermotfm/eval/cross_prior.py` hardcodes
-    `NanoTabPFNRegressor.load(path)` and is toy-model only, so it needs a
-    TabICL branch.
-  - **TabArena proper stays after it.** It is the §8 ablation and the broader
-    measurement, but it needs a new dependency and dataset downloads, which is
-    why it was split out of S3.4 in the first place. Nothing in the repository
-    implements it: the only occurrence in code is a prose line in
-    `cross_prior.py`.
-- [ ] **S3.5 OOD (RQ3, RQ4)**: composition, temperature, chemical-family extrapolation; add PR and PC-SAFT generators → leave-one-family-out; inter-model distance vs. performance; D4 and D5 as extension targets
+- [x] **S3.5 OOD (RQ3, RQ4)** *(within the activity-coefficient family, by scope decision)*: composition and temperature extrapolation; inter-model distance vs. performance. PR/PC-SAFT and D4/D5 are their own step.
+  `docs/log/2026-11-09-s35-ood.md` (한국어 중간 정리:
+  `docs/log/2026-11-09-s35-interim-ko.md`), `reports/tables/s35*.csv`,
+  `reports/figures/s35_rq4_distance_vs_degradation.png`
+  - **RQ4: retracted by its own control.** Excess error rises with measured
+    model-form distance (ρ = 0.717), but the magnitude control — same equation,
+    harder data, no model-form change — rises nearly as much (ρ = 0.512). The λ
+    ladder shows ρ = −0.118, and **64%** of the excess spread across all
+    distances is already present at distance zero. Only 1 of 3 leave-one-out
+    cells clears its own seed scatter; leaving NRTL out costs **−0.0061**.
+  - **RQ3: every in-context learner decays with distance beyond its context and
+    UNIFAC does not**, improving outward on D2 composition (0.091 → 0.030)
+    where frozen TabICL goes 0.061 → 0.153. The prior did not confer
+    physics-like behaviour.
+  - **Where UNIFAC belongs, stated as a result**: it wins at k = 0 on the
+    chemistry it covers and loses everywhere else — it cannot use measurements
+    (k delta exactly +0.000), its interval never moves (relative spread
+    0.0000), it covers 0.000 on D3, and it declined 86 D3 systems.
+  - **C5 narrows S3.4 from outside**: on splits with an exact curve the
+    thermodynamic variant is 5.1–7.2× rougher than the right answer (control
+    1.8–3.0×) **but more accurate on 3 of 4**. Sim-to-real gap, not a model
+    broken by the recipe.
   - **What this step is asking.** There are two ways to put a model in front of
     something it has not seen, and S3.5 does both. **New conditions**: show it
     measurements from only one half of the composition range, or only the
