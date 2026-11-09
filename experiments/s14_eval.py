@@ -192,6 +192,14 @@ def main() -> None:
              "static in a config file.",
     )
     parser.add_argument(
+        "--splits",
+        nargs="*",
+        default=None,
+        help="override the config's split list. S3.5 scores one config across "
+             "twelve synthetic splits; serially that is a day in one job, so "
+             "the array picks the split and --run-name keeps the outputs apart.",
+    )
+    parser.add_argument(
         "--run-name",
         default=None,
         help="override the config's run_name, which is the output directory. "
@@ -206,6 +214,7 @@ def main() -> None:
     if args.model_path is not None:
         cfg = _with_model_path(cfg, args.model_path)
     run_name = args.run_name if args.run_name is not None else cfg.run_name
+    split_override = args.splits if args.splits else None
     seeds = args.seeds if args.seeds is not None else list(cfg.seeds)
     max_systems = args.max_systems if args.max_systems is not None else cfg.get("max_systems")
     max_consistency = (
@@ -214,7 +223,7 @@ def main() -> None:
 
     methods = [Method(*build_method(dict(m))) for m in cfg.methods]
     tasks = build_tasks([dict(t) for t in cfg.tasks])
-    splits = list(cfg.splits)
+    splits = split_override if split_override is not None else list(cfg.splits)
 
     print(f"S1.4 evaluation [{run_name}]: {len(methods)} methods x {len(tasks)} "
           f"tasks x {len(splits)} splits x {len(seeds)} seeds")
@@ -282,6 +291,7 @@ def main() -> None:
     resolved.update(
         {
             "run_name": run_name,
+            "splits": splits,
             "seeds_run": seeds,
             "max_systems": max_systems,
             "max_systems_consistency": max_consistency,

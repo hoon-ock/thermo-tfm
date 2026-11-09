@@ -209,16 +209,26 @@ def controlled_check() -> pd.DataFrame:
             for other in siblings
         }
         bad = {k: v for k, v in bad.items() if v}
+        covers = (set(ARMS) - {arm}) <= {other.stem for other in siblings}
         rows.append(
             {
                 "source": "config_file",
                 "arm": arm,
                 "seed": pd.NA,
                 "n_siblings": len(siblings),
+                "covers_the_ablation": covers,
                 "differs_outside_prior": "; ".join(
                     f"{k}: {','.join(v)}" for k, v in bad.items()
                 ),
-                "ok": not bad and len(siblings) == len(ARMS) - 1,
+                # Every S3.3 arm must be among this one's siblings, and none of
+                # them may differ outside the prior. **Not** `len(siblings) ==
+                # len(ARMS) - 1`: that said "the sibling group is exactly
+                # S3.3", which was an accident of timing. S3.5 added four more
+                # variants over the same `_base_fb.yaml`, so the group is
+                # larger and the check correspondingly *stronger* -- every one
+                # of them is also controlled against. A guard that fails
+                # because the comparison widened is testing the calendar.
+                "ok": bool(not bad and covers),
             }
         )
 

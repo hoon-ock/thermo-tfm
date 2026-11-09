@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from thermotfm.tasks.base import Task
+from thermotfm.tasks.condition_extrapolate import ConditionExtrapolationTask
 from thermotfm.tasks.cross_system import CrossSystemTask, StratifiedCrossSystemTask
 from thermotfm.tasks.dense_grid import DenseGridTask
 from thermotfm.tasks.extrapolate_T import TemperatureExtrapolationTask
@@ -23,6 +24,12 @@ BUILDERS = {
     "cross_system": CrossSystemTask,
     # Same partition and query set, context balanced by deviation class (S2.5a).
     "cross_system_balanced": StratifiedCrossSystemTask,
+    # Framing B condition extrapolation (S3.5, RQ3): the context pool is
+    # restricted to one side of a cutoff and the query lies beyond it. Two
+    # entries rather than one `axis:` key because a config reads better naming
+    # the axis than setting it.
+    "cond_extrap_x": lambda **kw: ConditionExtrapolationTask(axis="x", **kw),
+    "cond_extrap_T": lambda **kw: ConditionExtrapolationTask(axis="T", **kw),
 }
 
 

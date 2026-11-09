@@ -270,7 +270,12 @@ def test_the_arms_are_a_controlled_comparison() -> None:
 
     assert len(config_side) == len(S33.ARMS)
     assert config_side["ok"].all(), config_side[~config_side["ok"]].to_string()
-    assert (config_side["n_siblings"] == len(S33.ARMS) - 1).all()
+    # Every other S3.3 arm must be a sibling. The count itself is *not* pinned:
+    # S3.5 added four more variants over the same `_base_fb.yaml`, which widens
+    # the group and strengthens the check. Pinning the count would make this
+    # test fail whenever the ablation grows, which is testing the calendar.
+    assert config_side["covers_the_ablation"].all()
+    assert (config_side["n_siblings"] >= len(S33.ARMS) - 1).all()
 
 
 @pytest.mark.skipif(

@@ -235,8 +235,7 @@ class CrossSystemTask(Task):
         # cannot support this task, and D1's median system has 3 points -- so
         # sampling first and skipping later spent 50 slots to yield 2 usable
         # systems. Filtering first makes the cap mean what it says.
-        sizes = base[base[schema.SYSTEM_ID].isin(held_out)].groupby(schema.SYSTEM_ID).size()
-        eligible = sorted(sizes.index[sizes > self.k])
+        eligible = self._eligible_systems(base, held_out)
         n_eligible = len(eligible)
         if not eligible:
             if skip_unusable:
@@ -260,6 +259,31 @@ class CrossSystemTask(Task):
             except InsufficientRows:
                 if not skip_unusable:
                     raise
+
+    def _eligible_systems(self, base: pd.DataFrame, held_out: set[str]) -> list[str]:
+        """Held-out systems this task can actually be asked of.
+
+        The extension point for a task with a stricter requirement than "more
+        rows than k" -- a condition-extrapolating subclass also needs rows on
+        both sides of its cutoff. Filtering here rather than letting
+        `_build_one` raise is what keeps `n_systems_eligible_for_k` honest: the
+        field exists so a report cannot read "50 systems" as "50 of 50".
+        """
+        sizes = base[base[schema.SYSTEM_ID].isin(held_out)].groupby(schema.SYSTEM_ID).size()
+        return sorted(sizes.index[sizes > self.k])
+
+    def _shot_and_query(
+        self, table: pd.DataFrame, n_rows: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """``(shot positions, query positions)`` within one system's table.
+
+        The extension point for a task that restricts *which* rows may be
+        queried. A condition-extrapolating subclass queries only beyond its
+        cutoff and must draw its k shots from inside it -- otherwise k > 0
+        quietly turns extrapolation back into interpolation.
+        """
+        shot = self._spread_positions(table, self.k) if self.k else np.array([], dtype=int)
+        return shot, np.setdiff1d(np.arange(n_rows), shot)
 
     def _context_pool(
         self, train: pd.DataFrame, rng: np.random.Generator
@@ -326,8 +350,7 @@ class CrossSystemTask(Task):
                 f"{self.name}: {system_id} has {y.size} rows, needs more than k={self.k}"
             )
 
-        shot = self._spread_positions(table, self.k) if self.k else np.array([], dtype=int)
-        query = np.setdiff1d(np.arange(y.size), shot)
+        shot, query = self._shot_and_query(table, y.size)
         if query.size == 0:
             raise InsufficientRows(f"{self.name}: no query rows left for {system_id}")
 
@@ -424,6 +447,31 @@ class StratifiedCrossSystemTask(CrossSystemTask):
         self.label = str(label)
         suffix = f"_{self.family}" if self.family else ""
         self.name = f"xsys_{holdout}{suffix}_{self.label}_k{self.k}"
+
+    def _eligible_systems(self, base: pd.DataFrame, held_out: set[str]) -> list[str]:
+        """Held-out systems this task can actually be asked of.
+
+        The extension point for a task with a stricter requirement than "more
+        rows than k" -- a condition-extrapolating subclass also needs rows on
+        both sides of its cutoff. Filtering here rather than letting
+        `_build_one` raise is what keeps `n_systems_eligible_for_k` honest: the
+        field exists so a report cannot read "50 systems" as "50 of 50".
+        """
+        sizes = base[base[schema.SYSTEM_ID].isin(held_out)].groupby(schema.SYSTEM_ID).size()
+        return sorted(sizes.index[sizes > self.k])
+
+    def _shot_and_query(
+        self, table: pd.DataFrame, n_rows: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """``(shot positions, query positions)`` within one system's table.
+
+        The extension point for a task that restricts *which* rows may be
+        queried. A condition-extrapolating subclass queries only beyond its
+        cutoff and must draw its k shots from inside it -- otherwise k > 0
+        quietly turns extrapolation back into interpolation.
+        """
+        shot = self._spread_positions(table, self.k) if self.k else np.array([], dtype=int)
+        return shot, np.setdiff1d(np.arange(n_rows), shot)
 
     def _context_pool(
         self, train: pd.DataFrame, rng: np.random.Generator

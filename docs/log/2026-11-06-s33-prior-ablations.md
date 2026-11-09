@@ -58,6 +58,19 @@ Every number below is void if these fail.
 (`s33_controlled_check.csv`, 24 rows, all `ok`). The committed
 `configs/pretrain/fb_*.yaml` agree outside the prior, each finding its 5
 siblings — the check `s13_pretrain.assert_controlled` ran at submission time.
+
+> **The sibling count changed on 2026-11-08, and the check did not.** S3.5 added
+> four more variants over the same `configs/pretrain/_base_fb.yaml`, so
+> regenerating this table now reports **9** siblings per arm rather than 5, and
+> carries an extra `covers_the_ablation` column. Nothing about S3.3 moved: the
+> requirement is that every arm of the sweep agrees with every sibling outside
+> the prior, and it still holds — against a *larger* group, so the check is
+> strictly stronger than when this was written. The guard previously asserted
+> `n_siblings == len(ARMS) - 1`, which said "the sibling group is exactly
+> S3.3"; that was an accident of timing, not a property of the comparison, and
+> it now asserts coverage instead. `fb_ratio100` belongs to both sweeps by
+> design, which is why the two groups cannot simply be separated by
+> `run_group`.
 And, newly, the 18 **saved** `config.yaml` snapshots agree with each other
 outside `{run_name, prior_config, prior, seed}` plus the three post-hoc outputs.
 The second check is the one that matters for a report: a config on disk today

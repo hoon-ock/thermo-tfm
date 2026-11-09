@@ -1,0 +1,70 @@
+# S3.5 Stage C, RQ4: every model-form variant on every synthetic split.
+#
+# One config, twelve splits. `scripts/s35_eval.sbatch` picks the split with
+# `--splits` and keeps the outputs apart with `--run-name`, because running
+# all twelve serially in one job is about a day and a job that long is a job
+# that gets killed.
+#
+# **Standalone, no `base:`.** `_deep_merge` merges nested mappings, so
+# inheriting a config with a `cross_prior` or `dense_grid` block adds to these
+# rather than replacing them -- S3.5's screen config inherited Framing A
+# variants into a Framing B matrix that way, and only a width guard caught it.
+run_name: s35_rq4
+
+seeds: [0, 1, 2]
+
+# Overridden one at a time by the array. Listed in full so the config states
+# what the step covers rather than leaving it to the submit line.
+splits:
+  - synth_fb_nrtl
+  - synth_fb_wilson
+  - synth_fb_uniquac
+  - synth_fb_uniquac_rq00
+  - synth_fb_uniquac_rq25
+  - synth_fb_uniquac_rq50
+  - synth_fb_uniquac_rq75
+  - synth_fb_nrtl_scale050
+  - synth_fb_nrtl_scale150
+  - synth_fb_wilson_scale050
+  - synth_fb_wilson_scale150
+  - synth_fb_three
+
+max_systems: null
+max_systems_consistency: 40
+
+methods:
+  # The matched-breadth trio: two models each, identical compute, differing
+  # only in which model form is missing. This is the result.
+  - {type: toy_tfm, name: fb_ratio100,       run_name: fb_ratio100,       device: cpu}  # no UNIQUAC
+  - {type: toy_tfm, name: fb_nrtl_uniquac,   run_name: fb_nrtl_uniquac,   device: cpu}  # no Wilson
+  - {type: toy_tfm, name: fb_wilson_uniquac, run_name: fb_wilson_uniquac, device: cpu}  # no NRTL
+  # The single-model matrix: support, not the headline. Stage A measured these
+  # as the unstable ones -- five to eight times the seed scatter of the trio.
+  - {type: toy_tfm, name: fb_nrtl,    run_name: fb_nrtl,    device: cpu}
+  - {type: toy_tfm, name: fb_wilson,  run_name: fb_wilson,  device: cpu}
+  - {type: toy_tfm, name: fb_uniquac, run_name: fb_uniquac, device: cpu}
+  # Saw every model form: the in-distribution ceiling for all three columns.
+  - {type: toy_tfm, name: fb_three, run_name: fb_three, device: cpu}
+  - {type: constant, name: constant}
+
+tasks:
+  # k=0 and k=5 pair for free: `stream_key` drops k, so both hold out the same
+  # systems and the k effect is within-partition.
+  - {type: cross_system, holdout: pair, k: 0}
+  - {type: cross_system, holdout: pair, k: 5}
+
+# These splits store exact generator parameters, so the consistency table gets
+# a `ground_truth` row -- the ceiling S3.3 and S3.4 never had, because real D2
+# has no exact curve. Geometry identical to S2.4b and S3.3.
+dense_grid:
+  framing_b: true
+  n_context: 10
+  n_grid: 201
+  max_window_K: 8.0
+cross_system_context:
+  holdout: pair
+  k: 0
+  n_context: 1000
+
+cross_prior: null
+prior_difficulty: null
