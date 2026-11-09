@@ -16,6 +16,7 @@ from thermotfm.models.base import TFMRegressor
 from thermotfm.models.baselines.constant import ConstantRegressor
 from thermotfm.models.baselines.gp import GPRegressor
 from thermotfm.models.baselines.nrtl_fit import NRTLFitRegressor
+from thermotfm.models.baselines.target_only import TargetOnlyRegressor
 from thermotfm.models.baselines.unifac import UNIFACRegressor
 from thermotfm.models.baselines.xgboost_quantile import XGBoostQuantileRegressor
 from thermotfm.models.frozen.causilo import CausiloFrozenRegressor
@@ -95,9 +96,34 @@ def _simple_factory(cls: type[TFMRegressor], spec: Mapping[str, Any]) -> MethodF
     return build
 
 
+def _target_only_factory(spec: Mapping[str, Any]) -> MethodFactory:
+    """``{type: target_only, inner: {type: nrtl_fit}}`` -- fit on the k shots only.
+
+    The inner block is a method spec like any other, so it goes back through
+    `build_method` rather than being special-cased. That is what makes
+    "k-point fit" available for every method instead of only NRTL.
+    """
+    inner_spec = spec.get("inner")
+    if not isinstance(inner_spec, Mapping) or "type" not in inner_spec:
+        raise KeyError(
+            "target_only needs an `inner` method spec with a `type`, e.g. "
+            "{type: target_only, name: nrtl_fit_target, inner: {type: nrtl_fit}}"
+        )
+    _, inner_factory = build_method(inner_spec)
+    label = str(spec.get("name", "target_only"))
+
+    def build(seed: int) -> TFMRegressor:
+        model = TargetOnlyRegressor(inner_factory(seed))
+        model.name = label
+        return model
+
+    return build
+
+
 BUILDERS: dict[str, Callable[[Mapping[str, Any]], MethodFactory]] = {
     "toy_tfm": _toy_tfm_factory,
     "nrtl_fit": lambda s: _simple_factory(NRTLFitRegressor, s),
+    "target_only": _target_only_factory,
     "gp": lambda s: _simple_factory(GPRegressor, s),
     "constant": lambda s: _simple_factory(ConstantRegressor, s),
     "unifac": lambda s: _simple_factory(UNIFACRegressor, s),

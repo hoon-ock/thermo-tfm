@@ -76,6 +76,7 @@ def _predict_rows(
     """
     t_index = int(inst.meta.get("t_index", t_index))
     x_index = int(inst.meta.get("x_index", x_index))
+    model.set_target_shots(int(inst.meta.get("n_target_shots", 0)))
     model.set_feature_layout(t_index, x_index)
     model.set_system(inst.meta.get("comp1", ""), inst.meta.get("comp2", ""))
     model.fit(inst.X_ctx, inst.y_ctx)
@@ -335,12 +336,17 @@ def run_consistency(
                             pair.base.meta.get("t_index", 0),
                             pair.base.meta.get("x_index", 1),
                         )
+                        shots = int(pair.base.meta.get("n_target_shots", 0))
+                        model.set_target_shots(shots)
                         model.set_feature_layout(*layout)
                         model.set_system(
                             pair.base.meta.get("comp1", ""), pair.base.meta.get("comp2", "")
                         )
                         model.fit(pair.base.X_ctx, pair.base.y_ctx)
                         ln_g1 = model.predict_dist(pair.base.X_qry).mean
+                        model.set_target_shots(
+                            int(pair.swapped.meta.get("n_target_shots", shots))
+                        )
                         model.set_feature_layout(*layout)
                         model.set_system(
                             pair.swapped.meta.get("comp1", ""), pair.swapped.meta.get("comp2", "")

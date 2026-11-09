@@ -36,6 +36,22 @@ wrong:
 * **The ``k`` target points are removed from the query set.** Scoring a model
   on rows it was just given would inflate every method that memorises its
   context, which is all of them.
+
+A **ladder over several ``k`` needs one more thing**, and it is not optional.
+``stream_key`` already shares the partition across ``k``, but eligibility
+defaults to "more rows than ``k``", so a larger ``k`` admits fewer systems and
+``rng.choice`` then draws a different sample from a shorter list. Measured on
+these splits at ``holdout="pair"``, ``k = 0`` and ``k = 10`` share **1 of 50**
+query systems on D1, **0 of 50** under ``component``, and 27 of 50 on D2 -- and
+S2.6 measured the MAE movement from a partition change alone at **0.045**,
+against a ``k`` effect of 0.021-0.146 (`s35_rq3_kshot_delta.csv`). An unpaired
+ladder therefore measures its own sampling noise.
+
+:paramref:`CrossSystemTask.min_rows` is the fix: set it to ``k_max`` plus the
+query rows every rung must keep, and every rung of the ladder scores the *same*
+systems. It is the same device as
+:class:`~thermotfm.tasks.condition_extrapolate.ConditionExtrapolationTask`'s
+fixed floors, for the same reason.
 """
 
 from __future__ import annotations
@@ -88,6 +104,10 @@ class CrossSystemTask(Task):
             ``holdout="family"``, which withholds one whole family.
         family: for ``holdout="family"``, hold out this named family instead of
             drawing one at random. Lets a config target the ionic liquids.
+        min_rows: eligibility floor on rows per system, **independent of k**.
+            Required for a ``k`` ladder -- see the module docstring. Defaults to
+            ``None``, which falls back to "more rows than ``k``" and is correct
+            for a single ``k``.
         featurizer: defaults to Framing B, which is the point of this task.
     """
 
@@ -100,6 +120,7 @@ class CrossSystemTask(Task):
         n_query_systems: int = DEFAULT_N_QUERY_SYSTEMS,
         holdout_frac: float | None = None,
         family: str | None = None,
+        min_rows: int | None = None,
         featurizer: Any = None,
     ) -> None:
         if holdout not in HOLDOUTS:
@@ -115,6 +136,12 @@ class CrossSystemTask(Task):
             DEFAULT_HOLDOUT_FRAC[holdout] if holdout_frac is None else float(holdout_frac)
         )
         self.family = family
+        if min_rows is not None and int(min_rows) <= self.k:
+            raise ValueError(
+                f"min_rows={min_rows} must exceed k={self.k}: a system cannot "
+                "supply k shots and still have a query row left"
+            )
+        self.min_rows = None if min_rows is None else int(min_rows)
         suffix = f"_{family}" if family else ""
         self.name = f"xsys_{holdout}{suffix}_k{self.k}"
 
@@ -268,9 +295,14 @@ class CrossSystemTask(Task):
         both sides of its cutoff. Filtering here rather than letting
         `_build_one` raise is what keeps `n_systems_eligible_for_k` honest: the
         field exists so a report cannot read "50 systems" as "50 of 50".
+
+        The floor is `min_rows` when set and `k` otherwise. Only the first is
+        safe for a ladder: a k-dependent floor changes which systems are
+        eligible, and `instances` then samples the cap from a shorter list.
         """
         sizes = base[base[schema.SYSTEM_ID].isin(held_out)].groupby(schema.SYSTEM_ID).size()
-        return sorted(sizes.index[sizes > self.k])
+        floor = self.k if self.min_rows is None else self.min_rows
+        return sorted(sizes.index[sizes > floor])
 
     def _shot_and_query(
         self, table: pd.DataFrame, n_rows: int
@@ -372,6 +404,13 @@ class CrossSystemTask(Task):
                 "n_query": int(query.size),
                 "holdout": self.holdout,
                 "k": self.k,
+                # The *realised* shot count, which is not always `k`: shots are
+                # `k` rounded positions on a sorted index passed through
+                # `np.unique`, so two picks can collapse onto one row. A method
+                # that reads only the target points (RQ5's "NRTL fitted to k
+                # points") must slice by what it got, never by what was asked.
+                # They are the trailing rows of `X_ctx` by construction below.
+                "n_target_shots": int(shot.size),
                 "n_context_from_other_systems": int(X_pool.shape[0]),
                 **self.pool_composition(),
                 "n_train_rows_available": int(n_train_rows),
@@ -394,6 +433,7 @@ class CrossSystemTask(Task):
             "n_query_systems": self.n_query_systems,
             "holdout_frac": self.holdout_frac,
             "family": self.family,
+            "min_rows": self.min_rows,
             "featurizer": self.featurizer.name,
         }
 
@@ -447,31 +487,6 @@ class StratifiedCrossSystemTask(CrossSystemTask):
         self.label = str(label)
         suffix = f"_{self.family}" if self.family else ""
         self.name = f"xsys_{holdout}{suffix}_{self.label}_k{self.k}"
-
-    def _eligible_systems(self, base: pd.DataFrame, held_out: set[str]) -> list[str]:
-        """Held-out systems this task can actually be asked of.
-
-        The extension point for a task with a stricter requirement than "more
-        rows than k" -- a condition-extrapolating subclass also needs rows on
-        both sides of its cutoff. Filtering here rather than letting
-        `_build_one` raise is what keeps `n_systems_eligible_for_k` honest: the
-        field exists so a report cannot read "50 systems" as "50 of 50".
-        """
-        sizes = base[base[schema.SYSTEM_ID].isin(held_out)].groupby(schema.SYSTEM_ID).size()
-        return sorted(sizes.index[sizes > self.k])
-
-    def _shot_and_query(
-        self, table: pd.DataFrame, n_rows: int
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """``(shot positions, query positions)`` within one system's table.
-
-        The extension point for a task that restricts *which* rows may be
-        queried. A condition-extrapolating subclass queries only beyond its
-        cutoff and must draw its k shots from inside it -- otherwise k > 0
-        quietly turns extrapolation back into interpolation.
-        """
-        shot = self._spread_positions(table, self.k) if self.k else np.array([], dtype=int)
-        return shot, np.setdiff1d(np.arange(n_rows), shot)
 
     def _context_pool(
         self, train: pd.DataFrame, rng: np.random.Generator

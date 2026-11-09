@@ -54,6 +54,22 @@ METHOD_COLORS = {
     # family by their line styles, which is the channel that survives a subset.
     "nrtl_fit": "#008300",
     "unifac": "#a0522d",
+    # S3.6's "NRTL fitted to the k target points" -- `nrtl_fit` restricted to
+    # the measurements on the system being predicted, which is the only form of
+    # that baseline Framing B admits (see `baselines/target_only.py`).
+    #
+    # Deliberately **not** a green sibling of `nrtl_fit`. Measured with
+    # `experiments/palette_check.py` on the methods an S3.6 figure draws, every
+    # green candidate landed below the dE 6 floor for some reader -- #008300
+    # itself at 2.9 against `unifac` under deutan, a yellow-green at 4.1
+    # against `tabicl`, a blue-green at 3.1 and 3.3 against both. The red-green
+    # region is crowded here because `unifac`'s brown, `tabicl`'s red and
+    # `tabdpt`'s orange all project into it under dichromacy, and that is the
+    # same trap the `unifac` note above records.
+    #
+    # Near-black introduces **no** new tight pair in that subset, and it reads
+    # as what the method is: the reference line current practice draws.
+    "nrtl_fit_target": "#1a1a1a",
     # Generic machine-learning baselines: likewise.
     "gp": "#4a3aa7",
     "xgboost": "#9085e9",
@@ -110,6 +126,10 @@ METHOD_STYLES = {
     "tabdpt": ("-", "P"),
     "nrtl_fit": ("--", "x"),
     "unifac": ("-.", "+"),
+    # Dashed, like `nrtl_fit`: the line style is what marks the parametric
+    # physics family, and unlike hue it survives a figure that contains only
+    # some of them.
+    "nrtl_fit_target": ("--", "X"),
     "gp": ("--", "*"),
     "xgboost": ("-.", "d"),
     # Every S3.3 arm is a model under evaluation, so all six are solid; the

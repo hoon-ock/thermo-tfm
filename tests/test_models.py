@@ -14,6 +14,8 @@ from thermotfm.models.baselines.constant import ConstantRegressor
 from thermotfm.models.baselines.gp import GPRegressor
 from thermotfm.models.baselines.nrtl_fit import NRTLFitRegressor
 from thermotfm.models.baselines.unifac import UNIFACRegressor
+from thermotfm.models.distributions import GaussianDist
+from thermotfm.models.registry import build_method
 from thermotfm.models.toy_tfm import NanoTabPFNRegressor
 from thermotfm.utils.seeding import rng_for
 
@@ -197,3 +199,90 @@ def test_unifac_ignores_the_context_by_design() -> None:
     a = model.fit(X, np.zeros(4)).predict_dist(X).mean
     b = model.fit(X[:1], np.full(1, 99.0)).predict_dist(X).mean
     np.testing.assert_allclose(a, b)
+
+
+# --------------------------------------------------------------------------- #
+# S3.6: "NRTL fitted to k points" as a Framing B baseline
+# --------------------------------------------------------------------------- #
+
+
+def test_target_only_fits_the_trailing_rows_only():
+    """The wrapper must hand the inner model the k target rows and nothing else."""
+    from thermotfm.models.baselines.target_only import TargetOnlyRegressor
+
+    seen: dict[str, np.ndarray] = {}
+
+    class Recorder(TFMRegressor):
+        name = "recorder"
+
+        def fit(self, X_ctx, y_ctx):
+            seen["X"] = np.asarray(X_ctx)
+            seen["y"] = np.asarray(y_ctx)
+            return self
+
+        def predict_dist(self, X_qry):
+            n = np.atleast_2d(X_qry).shape[0]
+            return GaussianDist(np.zeros(n), np.ones(n))
+
+    X = np.arange(40, dtype=float).reshape(10, 4)
+    y = np.arange(10, dtype=float)
+    model = TargetOnlyRegressor(Recorder()).set_target_shots(3)
+    model.fit(X, y)
+    assert seen["X"].shape == (3, 4)
+    np.testing.assert_allclose(seen["X"], X[-3:])
+    np.testing.assert_allclose(seen["y"], y[-3:])
+
+
+def test_target_only_refuses_at_k_zero():
+    """Undefined by construction, and the message has to say so.
+
+    RQ5's practice is "UNIFAC -> NRTL fitted to k points": UNIFAC covers k = 0
+    and the parametric fit takes over once measurements exist. The runner
+    records the refusal with its reason, so the k = 0 column reads as undefined
+    rather than missing.
+    """
+    from thermotfm.models.baselines.target_only import TargetOnlyRegressor
+
+    model = TargetOnlyRegressor(NRTLFitRegressor())
+    with pytest.raises(ValueError, match="k = 0"):
+        model.fit(np.zeros((5, 2)), np.zeros(5))
+
+
+def test_target_only_nrtl_ignores_the_cross_system_pool():
+    """The point of the baseline: a thousand other-binary rows change nothing."""
+    from thermotfm.models.baselines.target_only import TargetOnlyRegressor
+
+    rng = np.random.default_rng(0)
+    shots = np.column_stack([np.full(5, 320.0), np.linspace(0.1, 0.9, 5)])
+    y_shots = np.array([0.8, 0.6, 0.4, 0.25, 0.1])
+    pool = np.column_stack([rng.uniform(280, 400, 900), rng.uniform(0, 1, 900)])
+    y_pool = rng.normal(0.0, 2.0, 900)
+
+    alone = TargetOnlyRegressor(NRTLFitRegressor()).set_target_shots(5)
+    alone.fit(shots, y_shots)
+
+    with_pool = TargetOnlyRegressor(NRTLFitRegressor()).set_target_shots(5)
+    with_pool.fit(np.vstack([pool, shots]), np.concatenate([y_pool, y_shots]))
+
+    X_qry = np.column_stack([np.full(7, 320.0), np.linspace(0.05, 0.95, 7)])
+    np.testing.assert_allclose(
+        alone.predict(X_qry), with_pool.predict(X_qry), rtol=1e-10
+    )
+    # And it is not simply ignoring everything: a plain nrtl_fit on the same
+    # polluted context gives a materially different answer.
+    plain = NRTLFitRegressor()
+    plain.fit(np.vstack([pool, shots]), np.concatenate([y_pool, y_shots]))
+    assert not np.allclose(plain.predict(X_qry), alone.predict(X_qry), atol=1e-3)
+
+
+def test_target_only_builds_from_a_config_block():
+    """Configs select it by string, with the inner method nested."""
+    label, factory = build_method(
+        {"type": "target_only", "name": "nrtl_fit_target", "inner": {"type": "nrtl_fit"}}
+    )
+    assert label == "nrtl_fit_target"
+    model = factory(0)
+    assert model.name == "nrtl_fit_target"
+    assert isinstance(model.inner, NRTLFitRegressor)
+    with pytest.raises(KeyError, match="inner"):
+        build_method({"type": "target_only", "name": "bad"})

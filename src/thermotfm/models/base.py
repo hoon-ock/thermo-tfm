@@ -99,6 +99,23 @@ class TFMRegressor(ABC):
         """
         return self
 
+    def set_target_shots(self, n_shots: int) -> TFMRegressor:
+        """Tell the model how many trailing context rows are target-system shots.
+
+        A no-op for every method that uses its whole context, which is all of
+        them but one. It exists for the baseline RQ5 names -- "NRTL fitted to k
+        points" -- which in Framing B is *not* `nrtl_fit` on the context: that
+        context holds a thousand rows of other binaries, and fitting one
+        parameter set to them is the category error S2.4 recorded. The k points
+        are the trailing rows, and :class:`TargetOnlyRegressor` reads this to
+        find them.
+
+        The count is the **realised** one, which can be below the task's `k`
+        when two spread positions collapse onto one row. Called by the
+        evaluation runner before `set_feature_layout`.
+        """
+        return self
+
     def pretrain(self, prior: Iterable[dict[str, Any]], **kwargs: Any) -> TFMRegressor:
         """Optional: pretrain on a prior. Models that cannot are left untouched."""
         raise NotImplementedError(f"{type(self).__name__} does not support pretraining")

@@ -424,7 +424,16 @@ def test_every_registered_method_has_its_own_colour_and_style() -> None:
 
     # `toy_tfm` is a checkpoint loader: its config `name` picks the arm, so the
     # two arms rather than the type carry the colour.
-    expected = (set(BUILDERS) - {"toy_tfm"}) | {"toy_tfm_thermo", "toy_tfm_general"}
+    #
+    # `target_only` is excluded for a stronger version of the same reason: it is
+    # a wrapper, and what it draws depends on the method nested inside it. There
+    # is no colour the *type* could legitimately own -- only its labels can, and
+    # `nrtl_fit_target` is the one S3.6 uses.
+    expected = (set(BUILDERS) - {"toy_tfm", "target_only"}) | {
+        "toy_tfm_thermo",
+        "toy_tfm_general",
+        "nrtl_fit_target",
+    }
     assert expected <= set(METHOD_COLORS), (
         f"no colour for {sorted(expected - set(METHOD_COLORS))}"
     )

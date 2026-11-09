@@ -234,3 +234,117 @@ def test_different_holdouts_still_get_independent_streams() -> None:
         CrossSystemTask("family", family="water").stream_key
         != CrossSystemTask("family", family="alcohol").stream_key
     )
+
+
+# --------------------------------------------------------------------------- #
+# S3.6: a k ladder must score the same systems at every rung
+# --------------------------------------------------------------------------- #
+
+
+#: Row counts per system: mostly small, a few large. Real splits look like
+#: this -- D1's median system has 3 rows and only 190 of 6,416 have more than
+#: 10 -- and it is the unequal sizes that make a k-dependent eligibility floor
+#: resample the query set.
+RAGGED_SIZES = [3, 4, 5, 6, 7, 8, 9, 12, 14, 16, 18, 20, 22, 25, 28, 30]
+
+
+def _ragged_frame(n_systems=48):
+    """Many systems of unequal size, each on its own pair of molecules.
+
+    Distinct molecules per system so that `component` withholds enough: with a
+    shared pool of ten letters, "both components withheld" is satisfied by
+    almost nothing.
+    """
+    frames = []
+    for i in range(n_systems):
+        n = RAGGED_SIZES[i % len(RAGGED_SIZES)]
+        f = _frame([(f"M{2 * i}", f"M{2 * i + 1}", "alkane", "alcohol")], n_points=n)
+        f[schema.SYSTEM_ID] = f"sys{i:02d}"
+        frames.append(f)
+    return pd.concat(frames, ignore_index=True)
+
+
+def _queried(task, df, seed=0):
+    return sorted(
+        inst.system_id for inst in task.instances(df, rng_for(seed, task.stream_key))
+    )
+
+
+@pytest.mark.parametrize("holdout", ["pair", "component"])
+def test_min_rows_makes_the_k_ladder_paired(holdout):
+    """Every rung scores the same systems -- the property S3.6 rests on.
+
+    Without `min_rows` the floor is `k`, so a larger k admits fewer systems and
+    the cap then samples a different set. On the real splits that cost 49 of 50
+    query systems between k=0 and k=10, against an MAE effect of the same size
+    as the k effect being measured (S2.6: 0.045 from the partition alone).
+    """
+    df = _ragged_frame()
+    sets = {}
+    for k in (0, 1, 2, 5, 10):
+        # A cap below the eligible count, because that is where resampling
+        # happens: `instances` draws `n_query_systems` from the eligible list,
+        # so a list that shrinks with k yields a different draw.
+        task = CrossSystemTask(
+            holdout, k=k, min_rows=15, n_query_systems=4, holdout_frac=0.5
+        )
+        sets[k] = set(_queried(task, df))
+    assert len(sets[0]) == 4, f"the cap did not bite: {sets[0]}"
+    assert len({frozenset(v) for v in sets.values()}) == 1, (
+        f"the ladder resampled: {({k: sorted(v) for k, v in sets.items()})}"
+    )
+
+
+def test_without_min_rows_the_ladder_does_resample():
+    """The failure this guards against is real, not hypothetical."""
+    df = _ragged_frame()
+    kw = {"n_query_systems": 4, "holdout_frac": 0.5}
+    at_0 = set(_queried(CrossSystemTask("pair", k=0, **kw), df))
+    at_10 = set(_queried(CrossSystemTask("pair", k=10, **kw), df))
+    assert at_0 != at_10, "the fixture no longer exhibits the failure being guarded"
+
+
+def test_min_rows_must_exceed_k():
+    """A floor at or below k leaves no query row: refuse at build time."""
+    with pytest.raises(ValueError, match="must exceed k"):
+        CrossSystemTask("pair", k=10, min_rows=10)
+
+
+def test_n_target_shots_is_realised_not_requested():
+    """Shots are the trailing context rows, and there are exactly that many.
+
+    `_spread_positions` rounds k positions onto a sorted index and passes them
+    through `np.unique`, so the realised count can fall below k. A method
+    slicing by k would then reach back into another mixture's rows.
+    """
+    df = _ragged_frame()
+    for k in (1, 2, 5, 10):
+        task = CrossSystemTask("pair", k=k, min_rows=15, holdout_frac=0.5)
+        n_seen = 0
+        for inst in task.instances(df, rng_for(0, task.stream_key)):
+            n_seen += 1
+            n = inst.meta["n_target_shots"]
+            assert 0 < n <= k
+            n_other = inst.meta["n_context_from_other_systems"]
+            assert inst.X_ctx.shape[0] == n_other + n
+            # The trailing rows must belong to the target system: compare the
+            # condition columns against the system's own table.
+            ti, xi = inst.meta["t_index"], inst.meta["x_index"]
+            own = df[df[schema.SYSTEM_ID] == inst.system_id]
+            for row in inst.X_ctx[-n:]:
+                match = own[
+                    np.isclose(own[schema.T_K], row[ti])
+                    & np.isclose(own[schema.X1], row[xi])
+                ]
+                assert len(match) >= 1, "a trailing context row is not a target row"
+        assert n_seen, f"no instance at k={k}"
+
+
+def test_stratified_inherits_min_rows():
+    """The duplicate overrides are gone, so the subclass must follow the parent."""
+    from thermotfm.tasks.cross_system import StratifiedCrossSystemTask
+
+    task = StratifiedCrossSystemTask("pair", k=5, min_rows=15)
+    assert task.min_rows == 15
+    with pytest.raises(ValueError, match="must exceed k"):
+        StratifiedCrossSystemTask("pair", k=10, min_rows=10)
