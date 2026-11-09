@@ -266,6 +266,89 @@ def error_vs_distance(predictions: pd.DataFrame, cut: pd.DataFrame) -> pd.DataFr
     )
 
 
+def availability() -> pd.DataFrame:
+    """Systems a method refused, and why.
+
+    UNIFAC needs group parameters; where a molecule has none it declines
+    rather than guessing. Those systems leave its average, so its reported MAE
+    is computed on the subset it can serve -- which is a favourable subset, and
+    a comparison that does not say so is overstating it.
+    """
+    rows = []
+    for run, ds, _variant, _seed in runs():
+        path = EVAL_DIR / run / "unavailable.csv"
+        if not path.exists() or path.stat().st_size <= 1:
+            continue
+        frame = pd.read_csv(path)
+        if frame.empty:
+            continue
+        frame["dataset"] = ds
+        rows.append(frame)
+    if not rows:
+        return pd.DataFrame()
+    out = pd.concat(rows, ignore_index=True)
+    out["reason_class"] = out["reason"].str.split(":").str[0]
+    return (
+        out.groupby(["dataset", "method", "reason_class"], sort=True)
+        .agg(n_cells=("system_id", "size"), n_systems=("system_id", "nunique"))
+        .reset_index()
+    )
+
+
+def vs_unifac(acc: pd.DataFrame, cal: pd.DataFrame, avail: pd.DataFrame) -> pd.DataFrame:
+    """Where each method belongs, as a table rather than an argument.
+
+    The honest comparison needs four columns at once, because UNIFAC wins on
+    one of them and loses on the rest: error without measurements, error with
+    five, whether the interval responds to the data at all, and how many
+    systems the method declined.
+    """
+    served = {
+        (r.dataset, r.method): int(r.n_systems)
+        for r in avail.itertuples()
+    } if not avail.empty else {}
+
+    rows = []
+    for (split, method), g in acc.groupby(["split", "method"], sort=True):
+        ds = next((d for d, s in DATASETS.items() if s == split), split)
+        for axis in ("x", "T"):
+            k0 = g[g["task"] == f"cond_{axis}_pair_k0"]
+            k5 = g[g["task"] == f"cond_{axis}_pair_k5"]
+            if k0.empty or k5.empty:
+                continue
+            c = cal[(cal["split"] == split)
+                    & (cal["task"] == f"cond_{axis}_pair_k0")
+                    & (cal["method"] == method)]
+            rows.append({
+                "dataset": ds,
+                "axis": axis,
+                "method": method,
+                "mae_k0": float(k0["mae_mean"].iloc[0]),
+                "mae_k5": float(k5["mae_mean"].iloc[0]),
+                "uses_context": bool(
+                    float(k5["mae_mean"].iloc[0]) < float(k0["mae_mean"].iloc[0]) - 1e-9
+                ),
+                "coverage_90_k0": float(c["coverage_90_mean"].iloc[0]) if len(c) else None,
+                "interval_width_k0": float(c["interval_width_90_mean"].iloc[0]) if len(c) else None,
+                "in_g4_band_k0": bool(c["in_g4_band"].iloc[0]) if len(c) else None,
+                "n_systems_declined": served.get((ds, method), 0),
+            })
+    out = pd.DataFrame(rows)
+    if out.empty:
+        return out
+    # Does this method's interval respond to the task at all? A width that is
+    # the same number in every cell is a hand-set sigma, not a calibration.
+    #
+    # Measured as a relative spread, **not** `nunique()`: UNIFAC's widths agree
+    # to four decimals and differ in the last float bit, so counting distinct
+    # values called a constant interval adaptive.
+    span = out.groupby("method")["interval_width_k0"].agg(["min", "max"])
+    rel = (span["max"] - span["min"]) / span["max"].where(span["max"] > 0)
+    out["interval_width_rel_spread"] = out["method"].map(rel).round(6)
+    out["interval_adapts"] = out["method"].map(rel > 0.01)
+    return out.sort_values(["dataset", "axis", "mae_k5"]).reset_index(drop=True)
+
+
 def main() -> None:
     predictions, configs = load()
     print(f"loaded {len(predictions):,} rows from {predictions['run'].nunique()} runs")
@@ -281,6 +364,8 @@ def main() -> None:
         "kshot_delta": kshot_delta(acc),
         "error_vs_distance": error_vs_distance(predictions, cut),
     }
+    frames["availability"] = availability()
+    frames["vs_unifac"] = vs_unifac(acc, frames["calibration"], frames["availability"])
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     for name, frame in frames.items():
