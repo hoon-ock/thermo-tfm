@@ -46,8 +46,8 @@ import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.reports.figures import FIGURE_DIR
 from thermotfm.reports import tables
+from thermotfm.reports.figures import FIGURE_DIR
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
