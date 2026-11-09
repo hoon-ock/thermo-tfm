@@ -611,7 +611,7 @@ to the steps behind them, not the place to read status from.
     available — the intermediate checkpoints are kept — if S3.5 or a reviewer
     makes it worth running.
 - [x] **S3.5 OOD (RQ3, RQ4)** *(within the activity-coefficient family, by scope decision)*: composition and temperature extrapolation; inter-model distance vs. performance. PR/PC-SAFT and D4/D5 are their own step.
-  `docs/log/2026-11-09-s35-ood.md` (한국어 중간 정리:
+  `docs/log/2026-11-09-s35-ood.md` (same record in Korean:
   `docs/log/2026-11-09-s35-interim-ko.md`), `reports/tables/s35*.csv`,
   `reports/figures/s35_rq4_distance_vs_degradation.png`
   - **RQ4: retracted by its own control.** Excess error rises with measured
