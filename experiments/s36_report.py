@@ -471,7 +471,7 @@ def main() -> None:
     print("\n-- crossover against practice")
     print(cross.to_string(index=False))
 
-    print(f"\nwrote 6 tables to {TABLE_DIR}")
+    print(f"\nwrote 7 tables to {TABLE_DIR}")
     print(f"configs read: {len(configs)}")
 
 

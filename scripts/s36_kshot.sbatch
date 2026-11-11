@@ -35,6 +35,12 @@
 # on 62-77 D2 systems, and the `base` pass carries nine methods including three
 # that condition a frozen TFM per system. D1 and D3 are far cheaper (13-24 and
 # 31-38 systems, four k values).
+#
+# TABPFN_TOKEN IS REQUIRED FOR THE `base` PASS, which constructs a TabPFN model;
+# TabPFN fetches weights behind a licence acceptance. Checked below in seconds,
+# rather than after the eight other methods have run. The two S3.4 passes carry
+# one tabicl method each and do not need it, so `S36_PASSES=s34_thermo` runs
+# without a token.
 
 source "${THERMO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}/scripts/_preamble.inc" || exit 1
 
@@ -42,6 +48,13 @@ read -r -a PASSES <<< "${S36_PASSES:-base s34_thermo s34_general}"
 DATASETS=(d1 d2 d3)
 SEEDS=(0 1 2)
 check_array_size $(( ${#PASSES[@]} * ${#DATASETS[@]} * ${#SEEDS[@]} )) || exit 1
+
+if [[ " ${PASSES[*]} " == *" base "* && -z "${TABPFN_TOKEN:-}" ]]; then
+  echo "ERROR: TABPFN_TOKEN is unset, and the base pass constructs a TabPFN model."
+  echo "       export it on the login node before submitting; sbatch forwards"
+  echo "       the submitting environment. See docs/log/2026-11-01-s20-env-smoke.md."
+  exit 1
+fi
 
 PER_PASS=$(( ${#DATASETS[@]} * ${#SEEDS[@]} ))
 PASS="${PASSES[$(( TASK_ID / PER_PASS ))]}"

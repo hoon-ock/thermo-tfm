@@ -15,6 +15,13 @@ every figure, the whole test suite — runs locally in seconds to minutes.
 | `s34_prior.sbatch` | S3.4 stage 1 — CPU array, writes the 6 prior directories |
 | `s34_pretrain.sbatch` | S3.4 stage 2 — **GPU** array, continued pretraining, 2 arms × 3 seeds |
 | `s34_eval.sbatch` | S3.4 stage 3 — CPU array, the unchanged Stage 2 harness over the new checkpoints, 18 cells (2 arms × D1–D3 × 3 seeds) |
+| `s35_screen.sbatch` | S3.5 Stage A — CPU, the cross-prior screen behind the model-form gate |
+| `s35_pretrain.sbatch` | S3.5 Stage C2 — CPU array, the four model-form variants of the toy TFM |
+| `s35_eval.sbatch` | S3.5 Stage C — CPU array, RQ4 scoring over those variants |
+| `s35_rq3_frozen.sbatch` | S3.5 Stage C3 — CPU array, condition extrapolation for the frozen TFMs and baselines, needs `TABPFN_TOKEN` |
+| `s35_rq3_tabicl.sbatch` | S3.5 Stage C3 — CPU array, the same for the two S3.4 checkpoints (separate, because `--model-path` is per config) |
+| `s35_c5.sbatch` | S3.5 C5 — CPU, the S3.4 variants against an exact synthetic curve |
+| `s36_kshot.sbatch` | S3.6 (RQ5) — CPU array, the k = 0–10 ladder, 27 cells (3 passes × D1–D3 × 3 seeds), needs `TABPFN_TOKEN` |
 
 ## First time
 
@@ -45,13 +52,28 @@ conda activate /work/$USER/envs/thermo-tfm
 python -m pytest tests/ -q
 ```
 
-## After pulling changes
+## Getting new commits across
 
-If `pyproject.toml` changed, re-run the installer — an editable install does
-not pick up new *dependencies* on its own:
+**`git pull` from the cluster does not work here** — the remote is not
+reachable from these nodes. Ship a bundle instead, which carries the commits
+themselves rather than a copy of the working tree, so the clone's history stays
+a real history:
 
 ```bash
-git pull && source scripts/make_env.sh
+# local
+git bundle create /tmp/thermo.bundle <last-commit-on-cluster>..main
+scp /tmp/thermo.bundle swan:/work/ock/$USER/
+# cluster
+cd /work/ock/$USER/thermo-tfm
+git pull /work/ock/$USER/thermo.bundle main
+```
+
+`git log --oneline -1` on the cluster names the range start. If
+`pyproject.toml` changed, re-run the installer afterwards — an editable install
+does not pick up new *dependencies* on its own:
+
+```bash
+source scripts/make_env.sh
 ```
 
 ## Submitting
@@ -128,8 +150,10 @@ reason the S3.3 section gives — the cluster does what needs a cluster.
 
 `tabpfn` is installed for later reuse and needs a licence acceptance plus
 `TABPFN_TOKEN` — but only when a TabPFN model is *constructed* and weights are
-fetched, never to install. S3.3 never constructs one. Set the token before
-S3.4 or a Stage 2 re-run.
+fetched, never to install. S3.3 never constructs one. Set the token before any
+run that carries a `tabpfn` method: S2.6, S3.5's RQ3 frozen sweep, S3.6's base
+pass, or a Stage 2 re-run. Those three scripts check for it and refuse to start
+without it, so a missing token costs seconds rather than hours.
 
 
 ## S3.4 running order
@@ -192,6 +216,69 @@ released model alone, any difference could be the extra training rather than
 the prior; against each other it cannot. Stage 2's frozen TabICL numbers then
 give a third reference for free.
 
+
+## S3.6 running order
+
+The k = 0–10 ladder (RQ5). 27 cells: three passes × D1–D3 × three seeds, CPU
+only — this is inference, not training. The passes exist because `--model-path`
+rewrites *every* tabicl-typed method in a config, so the two S3.4
+continued-pretrained variants cannot share a run with each other or with the
+frozen `tabicl` row.
+
+**Check three things before spending 27 allocations.** All of them live under
+`results/`, which is gitignored and on purge-eligible `/work`, so a clone that
+passes the test suite can still be missing what this run reads:
+
+```bash
+bash scripts/check_env.sh
+python -m pytest tests/test_s36_report.py tests/test_cross_system.py -q
+
+# the 18 non-base cells resolve the highest-numbered checkpoint here
+for d in results/s34_ckpt/*/; do echo "$(ls $d/step-*.ckpt 2>/dev/null | wc -l) $d"; done
+
+# `toy_tfm` resolves fb_three's weights under the REPO root, not $THERMO_RESULTS
+ls results/pretrain/fb_three_seed{0,1,2}/model.pt
+```
+
+Missing `s34_ckpt/` is not a blocker for the whole step — run the base pass
+alone and add the others once the checkpoints are back.
+
+```bash
+export TABPFN_TOKEN="<key>"               # the base pass refuses to start without it
+sbatch --array=0 scripts/s36_kshot.sbatch # ONE task first
+# read logs/slurm-s36-*_0.out for the thread diagnostic and "SUMMARY: ok", then:
+sbatch scripts/s36_kshot.sbatch           # all 27
+```
+
+Resubmitting is safe: `config.json` is written last, so finished cells are
+skipped in seconds. `--array=0-26%6` caps concurrency if the node looks
+oversubscribed — see the time-limit section below for how that failure looks.
+
+One pass only, with `--array` adjusted to match (`check_array_size` enforces
+the pair):
+
+```bash
+S36_PASSES=base        sbatch --array=0-8 scripts/s36_kshot.sbatch
+S36_PASSES=s34_thermo  sbatch --array=0-8 scripts/s36_kshot.sbatch   # no token needed
+```
+
+**Do not pass `--max-systems`.** `s36_report.py` reads `max_systems` out of the
+saved `config.json` and refuses the directory, for the reason the S2.6 section
+gives: capping the dataset collapses the cross-system context with it.
+
+### Bringing S3.6 back
+
+```bash
+rsync -a --partial swan:/work/ock/$USER/thermo-tfm/results/eval/ results/eval/
+rsync -a --partial swan:/work/ock/$USER/thermo-tfm/logs/ logs/
+python experiments/s36_report.py
+```
+
+Seven tables land in `reports/tables/`. The script **refuses to write the
+learning curve** if the k rungs at a given seed do not rest on the same
+systems — an unpaired ladder measures the partition, which S2.6 measured at
+0.045 MAE, the size of the k effect itself. If it refuses, look at `min_rows`
+in `configs/eval/s36_*.yaml` rather than at the ladder.
 
 ## If a job hits its time limit
 
