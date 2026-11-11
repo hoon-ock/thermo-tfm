@@ -255,9 +255,12 @@ UNIFAC's 0.0580 rather than the degenerate fit. Had practice been defined as
   plug-in, and the delta-method or bootstrap interval the synthesis asked for
   before ranking it was not built.
 - **Not a statement about k > 10, or about k = 10 outside D2.** D1 and D3 stop
-  at k = 5 by design: only 190 of 6,416 D1 systems and 382 of 8,881 D3 systems
-  carry more than 15 rows, which would leave 8–16 systems per seed at k = 10 —
-  less evidence than the seed scatter it would be read against.
+  at k = 5 by design: only **94 of 6,416** D1 systems and **96 of 8,881** D3
+  systems carry more than the 15 rows a k = 10 rung needs, which would leave
+  8–16 systems per seed — less evidence than the seed scatter it would be read
+  against. (The ladder as run needs only 11 rows, which 190 and 382 systems
+  clear; those two counts were attached to the 15-row sentence in the configs
+  until this was measured. `s36_ladder_eligibility.csv`.)
 - **Not a D2-wide result.** 50 systems per seed, the cap, out of a larger
   eligible pool this step did not record.
 - **Not a consistency or OOD result.** No dense grid was run; those axes are

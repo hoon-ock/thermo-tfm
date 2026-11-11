@@ -5,9 +5,15 @@
 # TWO THINGS DIFFER FROM D2, AND BOTH ARE FORCED BY THE DATA.
 #
 # **The ladder stops at k = 5.** Reaching k = 10 needs systems with more than
-# 15 rows, and only 190 of 6,416 have them -- which leaves 8-16 held-out systems
+# 15 rows, and only 94 of 6,416 have them -- which leaves 8-16 held-out systems
 # per seed. The seed spread would swamp the k effect, so the rung is not run
-# rather than run and disclaimed. min_rows = 10 is k_max (5) + 5 query rows.
+# rather than run and disclaimed. min_rows = 10 is k_max (5) + 5 query rows,
+# and 190 systems clear *that* floor.
+#
+# CORRECTED 2026-11-11: this comment read "only 190 of 6,416" above, which is
+# the count above 10 rows -- the pool for the ladder as run -- not the count
+# above 15 that k = 10 needs. Right conclusion, wrong threshold; the real
+# k = 10 pool is half again smaller. Measured in s36_ladder_eligibility.csv.
 #
 # **Coverage is thin even so**: 13-24 eligible held-out systems per seed,
 # against 62-77 on D2. That is reported as a first-class number, the way

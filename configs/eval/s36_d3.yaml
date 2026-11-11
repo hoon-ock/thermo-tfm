@@ -5,7 +5,7 @@
 # TWO THINGS DIFFER FROM D2, AND BOTH ARE FORCED BY THE DATA.
 #
 # **The ladder stops at k = 5.** Reaching k = 10 needs systems with more than
-# 15 rows, and only 382 of 8,881 have them -- which leaves 8-16 held-out systems
+# 15 rows, and only 96 of 8,881 have them -- which leaves 8-16 held-out systems
 # per seed. The seed spread would swamp the k effect, so the rung is not run
 # rather than run and disclaimed. min_rows = 10 is k_max (5) + 5 query rows.
 #

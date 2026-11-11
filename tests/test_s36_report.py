@@ -342,6 +342,39 @@ def test_the_practice_envelope_the_figure_draws_is_the_table_column():
     assert S36.PRACTICE_MARKER[env.iloc[0]["practice"]] == "+"
 
 
+_SPLITS = Path(__file__).resolve().parents[1] / "data" / "splits"
+needs_d1 = pytest.mark.skipif(
+    not (_SPLITS / "d1_brouwer.parquet").exists(),
+    reason="D1 split not built; run experiments/s22_build_d1.py",
+)
+
+
+@needs_d1
+def test_ladder_eligibility_separates_the_two_floors():
+    """The number that justifies stopping must be the k = 10 floor, not the run's.
+
+    This test exists because the configs asserted the wrong one: they quoted
+    the count above 10 rows -- the pool the ladder as run draws from -- in a
+    sentence about the 15 rows k = 10 would need. The k = 10 pool is strictly
+    smaller, and the table has to show both for the claim to be checkable.
+    """
+    elig = S36.ladder_eligibility()
+    assert len(elig), "no splits found"
+    for row in elig.itertuples():
+        assert row.min_rows_run == row.k_max_run + 5
+        assert row.n_eligible_for_k10 <= row.n_eligible_at_min_rows_run, (
+            "a higher floor cannot admit more systems"
+        )
+    d1 = elig[elig["dataset"] == "d1"]
+    if len(d1):
+        r = d1.iloc[0]
+        assert r["min_rows_run"] == 10 and r["min_rows_for_k10"] == 15
+        assert r["n_eligible_for_k10"] < r["n_eligible_at_min_rows_run"], (
+            "on D1 the two floors must differ; that difference is the reason "
+            "the ladder stops at k = 5"
+        )
+
+
 def test_the_ladder_matches_what_the_configs_run():
     """The report's `KS` and the configs must not drift apart."""
     import yaml

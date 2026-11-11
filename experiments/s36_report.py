@@ -60,7 +60,9 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
 
+from thermotfm import schema
 from thermotfm.config import REPO_ROOT
+from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.reports.figures import FIGURE_DIR, _color, _style
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
@@ -71,10 +73,22 @@ DATASETS = {"d1": "d1_brouwer", "d2": "d2_thermoml", "d3": "d3_ilthermo"}
 SEEDS = (0, 1, 2)
 
 #: The ladder, per dataset. D1 and D3 stop at 5: reaching 10 needs systems with
-#: more than 15 rows and only 190 of 6,416 (D1) and 382 of 8,881 (D3) have
-#: them, which leaves 8-16 held-out systems per seed -- less evidence than the
-#: seed scatter it would be read against.
+#: more than 15 rows, and only **94 of 6,416** (D1) and **96 of 8,881** (D3)
+#: have them, which leaves 8-16 held-out systems per seed -- less evidence than
+#: the seed scatter it would be read against.
+#:
+#: **Corrected 2026-11-11.** This note, and the configs it came from, read
+#: "190 of 6,416 and 382 of 8,881". Those are the counts above **10** rows --
+#: the eligible pool for the ladder as actually run, where `min_rows` is 10 --
+#: not the counts above 15 that k = 10 would need. The sentence attached the
+#: right conclusion to the wrong threshold; measured, the k = 10 pool is
+#: roughly half again smaller, so the decision is better supported than it was
+#: written. `s36_ladder_eligibility.csv` now carries both columns.
 KS = {"d1": (0, 1, 2, 5), "d2": (0, 1, 2, 5, 10), "d3": (0, 1, 2, 5)}
+
+#: Rows a system needs for the k = 10 rung: k plus the query rows every rung
+#: keeps, which is the `min_rows` D2 sets.
+K10_MIN_ROWS = 15
 
 #: Current practice, as plan Section 2's RQ5 names it. `unifac` is the k = 0
 #: half; `nrtl_fit_target` takes over once measurements exist.
@@ -421,6 +435,40 @@ def crossover(versus: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def ladder_eligibility() -> pd.DataFrame:
+    """Why D1 and D3 stop at k = 5, measured from the frozen splits.
+
+    Eligibility is "more rows than the floor", and the floor is `min_rows`.
+    Two floors matter: the one the ladder actually ran at, and the 15 that
+    k = 10 would require. The gap between them is the whole argument for
+    stopping, and it was previously asserted in a config comment with the two
+    numbers swapped -- so it is measured here instead, from the same frozen
+    splits the runs used.
+    """
+    rows = []
+    for ds, split in DATASETS.items():
+        try:
+            d = load_split(split)
+        except FileNotFoundError:
+            continue
+        sizes = d.groupby(schema.SYSTEM_ID).size()
+        floor = max(KS[ds]) + 5
+        rows.append(
+            {
+                "dataset": ds,
+                "split": split,
+                "n_systems": int(len(sizes)),
+                "k_max_run": int(max(KS[ds])),
+                "min_rows_run": int(floor),
+                "n_eligible_at_min_rows_run": int((sizes > floor).sum()),
+                "min_rows_for_k10": K10_MIN_ROWS,
+                "n_eligible_for_k10": int((sizes > K10_MIN_ROWS).sum()),
+                "median_rows_per_system": int(sizes.median()),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
 def headline(versus: pd.DataFrame, cross: pd.DataFrame) -> pd.DataFrame:
     """One row per method: how often it beat practice, and how often beyond noise.
 
@@ -737,6 +785,9 @@ def main() -> None:
 
     pair = pairing(all_rows)
     cov = coverage(predictions)
+    elig = ladder_eligibility()
+    if len(elig):
+        elig.to_csv(TABLE_DIR / f"{PREFIX}_ladder_eligibility.csv", index=False)
     pair.to_csv(TABLE_DIR / f"{PREFIX}_pairing.csv", index=False)
     cov.to_csv(TABLE_DIR / f"{PREFIX}_coverage.csv", index=False)
     refusals_table(predictions, refusals).to_csv(
@@ -766,6 +817,10 @@ def main() -> None:
             "the base and S3.4 passes queried different systems, so the "
             "proposal's curve cannot be read against practice's."
         )
+
+    if len(elig):
+        print("\n-- why the ladder stops where it does")
+        print(elig.to_string(index=False))
 
     print("\n-- coverage (systems per seed)")
     for ds, g in cov.groupby("dataset"):
@@ -809,7 +864,7 @@ def main() -> None:
     ]
     figs = [f for f in figs if f is not None]
 
-    print(f"\nwrote 9 tables to {TABLE_DIR}")
+    print(f"\nwrote {9 + int(bool(len(elig)))} tables to {TABLE_DIR}")
     for f in figs:
         print(f"wrote figure {f}")
     print(f"configs read: {len(configs)}")
