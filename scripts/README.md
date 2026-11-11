@@ -48,9 +48,18 @@ data with it. `results/` is gitignored and does not need to come across.
 Then confirm the cluster reproduces the dev machine before trusting anything:
 
 ```bash
-conda activate /work/$USER/envs/thermo-tfm
-python -m pytest tests/ -q
+conda activate /work/ock/$USER/envs/thermo-tfm
+OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 MKL_NUM_THREADS=4 OMP_NUM_THREADS=4 \
+  python -m pytest tests/ -q        # 572 passed, 5 skipped as of S3.6
 ```
+
+**The caps are load-bearing in a shell, not decoration.** A login node caps
+per-user threads at 240 (`ulimit -Su`); without the caps pyarrow and torch size
+their pools from the machine, exceed it, and die as `Failed to launch worker
+thread` or `Floating point exception (core dumped)`. It is load-dependent, so a
+file passes on its own and the full run fails — which reads as broken code. Jobs
+get the caps from `_preamble.inc`; an interactive shell does not.
+`check_env.sh` prints the limit and the command.
 
 ## Getting new commits across
 
@@ -231,7 +240,8 @@ passes the test suite can still be missing what this run reads:
 
 ```bash
 bash scripts/check_env.sh
-python -m pytest tests/test_s36_report.py tests/test_cross_system.py -q
+OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 MKL_NUM_THREADS=4 OMP_NUM_THREADS=4 \
+  python -m pytest tests/ -q
 
 # the 18 non-base cells resolve the highest-numbered checkpoint here
 for d in results/s34_ckpt/*/; do echo "$(ls $d/step-*.ckpt 2>/dev/null | wc -l) $d"; done

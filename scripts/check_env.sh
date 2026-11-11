@@ -58,6 +58,18 @@ for p in ("torch", "numpy", "pandas", "pyarrow", "rdkit", "thermo",
         print(f"       {p:14s} MISSING")
 PY
 echo
+NPROC="$(ulimit -Su 2>/dev/null || echo '?')"
+note "nproc limit   $NPROC (per-user threads, RLIMIT_NPROC)"
+echo
+
 echo "=== next ==="
-echo "  source scripts/make_env.sh      # build or update (note: source, not bash)"
-echo "  python -m pytest tests/ -q      # expect 420 passed, 1 skipped"
+echo "  source scripts/make_env.sh      # only if pyproject.toml changed (source, not bash)"
+echo
+echo "  # The thread caps are NOT optional on a login node. Without them pyarrow"
+echo "  # and torch size their pools from the machine, blow past the per-user"
+echo "  # thread cap reported above, and die as 'Failed to launch worker thread'"
+echo "  # or SIGFPE -- which reads as broken code rather than as a limit, and is"
+echo "  # load-dependent, so one file can pass alone and fail in the full run."
+echo "  # Jobs get these caps from scripts/_preamble.inc; a shell does not."
+echo "  OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 MKL_NUM_THREADS=4 OMP_NUM_THREADS=4 \\"
+echo "    python -m pytest tests/ -q    # expect 572 passed, 5 skipped (as of S3.6)"
