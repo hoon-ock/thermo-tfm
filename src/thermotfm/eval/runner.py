@@ -305,7 +305,13 @@ def run_consistency(
                 try:
                     pairs.append(
                         paired_dense_grid(
-                            task, system_id, base_table, twin, child, context=context
+                            task, system_id, base_table, twin, child,
+                            context=context,
+                            # Without this the configured k reached the
+                            # partition and nothing else: the grid context was
+                            # the cross-system pool alone at every rung, and
+                            # the metrics came back bit-identical.
+                            k=(cross_system.k if cross_system is not None else 0),
                         )
                     )
                 except InsufficientRows:

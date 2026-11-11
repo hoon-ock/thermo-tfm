@@ -113,6 +113,7 @@ class DenseGridTask(Task):
         grid: np.ndarray | None = None,
         mirror_grid: bool = False,
         context: tuple[np.ndarray, np.ndarray] | None = None,
+        k: int = 0,
     ) -> TaskInstance:
         """Build the dense-grid instance for one system.
 
@@ -132,6 +133,27 @@ class DenseGridTask(Task):
                 the system itself, which is their worst case. Handing them a
                 thousand rows from other mixtures removes that excuse and asks
                 whether the violations survive it.
+            k: measurements of **this** system to append to a supplied
+                ``context``. Zero reproduces the cross-system-only setting
+                exactly, which is what S2.4b, S2.6 and S3.4 measured.
+
+                It exists because every consistency number in this project came
+                from k = 0 while S3.6's accuracy win happens at k >= 2, and
+                nothing says whether target points repair the Gibbs-Duhem
+                coupling or bend the curve locally and make the derivative
+                worse. Without this the `cross_system_context.k` knob reached
+                the partition and nothing else, and the ladder returned
+                **bit-identical** metrics at every rung -- which reads as "k
+                has no effect" and is really "k was never applied".
+
+                The shots are spread over the system's own condition range by
+                :meth:`CrossSystemTask._spread_positions`, the same rule the
+                accuracy ladder uses, so the two ladders mean the same thing by
+                k. They are drawn from the rows already selected near the
+                chosen isotherm, so they do not widen the temperature window.
+                Each half of a pair draws from its **own** ordering, which is
+                what a practitioner holding k measurements of the mixture
+                actually has: both activity coefficients at those compositions.
         """
         table = table.reset_index(drop=True)
         T = temperature if temperature is not None else self.pick_temperature(table)
@@ -164,7 +186,24 @@ class DenseGridTask(Task):
         query_frame[schema.X1] = query_x
         X_qry = self.featurizer.transform_features(query_frame)
 
-        X_ctx, y_ctx = (X[ctx_idx], y[ctx_idx]) if context is None else context
+        n_target_shots = 0
+        if context is None:
+            X_ctx, y_ctx = X[ctx_idx], y[ctx_idx]
+        else:
+            X_ctx, y_ctx = context
+            if int(k) > 0:
+                from thermotfm.tasks.cross_system import CrossSystemTask
+
+                # Spread over the rows on this isotherm, not over the whole
+                # table: a shot from 40 K away would be a different curve.
+                near = table.iloc[at_T]
+                picks = CrossSystemTask._spread_positions(near, int(k))
+                shot_idx = at_T[picks]
+                X_ctx = np.concatenate([X_ctx, X[shot_idx]], axis=0)
+                y_ctx = np.concatenate([y_ctx, y[shot_idx]], axis=0)
+                # The *realised* count: `_spread_positions` deduplicates, so
+                # two picks can collapse onto one row.
+                n_target_shots = int(shot_idx.size)
 
         return TaskInstance(
             system_id=system_id,
@@ -181,6 +220,10 @@ class DenseGridTask(Task):
                 "T_K": T,
                 "temperature_window_K": window_K,
                 "n_context": int(X_ctx.shape[0]),
+                # The trailing rows of X_ctx, by construction above. The runner
+                # hands this to `set_target_shots`, which is how a k-point
+                # baseline finds its own measurements in a cross-system context.
+                "n_target_shots": n_target_shots,
                 "n_query": int(query_x.size),
                 "grid": base_grid,
                 "mirrored": mirror_grid,
@@ -220,19 +263,27 @@ def paired_dense_grid(
     swapped_table: pd.DataFrame,
     rng: np.random.Generator,
     context: tuple[np.ndarray, np.ndarray] | None = None,
+    k: int = 0,
 ) -> PairedDenseGrid:
     """Build the aligned dense-grid pair needed by the Gibbs-Duhem metrics.
 
     ``context``, when given, replaces the within-system context on **both**
     halves -- the same cross-system pool conditions the base system and its
     swapped twin, so the two curves remain comparable.
+
+    ``k`` appends that many measurements of the system to the context, each
+    half drawing from its own ordering. The halves stay comparable because they
+    get the same count at the same compositions, mirrored -- which is what
+    holding k measurements of a mixture gives you.
     """
     T = task.pick_temperature(base_table)
     grid = composition_grid(task.n_grid)
-    base = task.build(system_id, base_table, rng, temperature=T, grid=grid, context=context)
+    base = task.build(
+        system_id, base_table, rng, temperature=T, grid=grid, context=context, k=k
+    )
     swapped = task.build(
         f"{system_id}_swapped", swapped_table, rng, temperature=T, grid=grid,
-        mirror_grid=True, context=context,
+        mirror_grid=True, context=context, k=k,
     )
     return PairedDenseGrid(
         system_id=system_id,
