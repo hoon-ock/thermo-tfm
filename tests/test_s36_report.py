@@ -271,6 +271,8 @@ def test_variant_contrast_names_the_worst_of_three():
     assert row["thermo_is_worst"]
     assert row["thermo_minus_frozen"] == pytest.approx(0.013)
     assert row["thermo_minus_general"] == pytest.approx(0.011)
+    assert row["general_minus_frozen"] == pytest.approx(0.002)
+    assert row["control_is_behind_frozen"], "0.018 is behind 0.016"
 
 
 def test_variant_contrast_drops_a_cell_missing_a_variant():

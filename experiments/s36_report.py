@@ -20,10 +20,16 @@ the ladder; `s36_pairing.csv` checks that it worked, per (dataset, seed), and
 this script **refuses to write a learning curve if it did not**. A ladder whose
 rungs rest on different mixtures is not a learning curve.
 
-**2. Coverage differs by an order of magnitude between datasets.** D2 carries
-62-77 systems per seed; D1 and D3 carry 13-38 and stop at k = 5. A cell from 14
-systems and a cell from 70 are not the same evidence, and `s36_coverage.csv`
-says which is which first.
+**2. Coverage differs by a factor of three between datasets.** Measured on
+these runs, D2 scores **50** systems per seed, D1 scores 14-23 and D3 34-42,
+and D1/D3 stop at k = 5. A cell from 14 systems and a cell from 50 are not the
+same evidence, and `s36_coverage.csv` says which is which first.
+
+D2's 50 is the `n_query_systems` **cap** biting, not its eligible pool, which
+is larger (the configs pre-measured 62-77) and is *not* recorded in any S3.6
+artifact: the saved predictions carry no eligibility column, so `coverage()`
+reports systems **scored**. On D1 and D3 the cap does not bind, so there the
+two are the same number. Do not read D2's 50 as "50 of 50".
 
 **3. "Practice" is two methods, and one of them is undefined at k = 0.**
 UNIFAC needs no measurements and cannot use them -- S3.5 measured its k = 0 to
@@ -472,6 +478,14 @@ def variant_contrast(curve: pd.DataFrame) -> pd.DataFrame:
                 "tabicl_thermo": trio["tabicl_thermo"],
                 "thermo_minus_frozen": trio["tabicl_thermo"] - trio["tabicl"],
                 "thermo_minus_general": trio["tabicl_thermo"] - trio["tabicl_general"],
+                # The control against the released model, which prices the
+                # *recipe* rather than the prior: both variants took the same
+                # 2,000 steps at batch 32 from the same checkpoint, and only
+                # this column says whether taking them cost anything at all.
+                "general_minus_frozen": trio["tabicl_general"] - trio["tabicl"],
+                "control_is_behind_frozen": bool(
+                    trio["tabicl_general"] > trio["tabicl"]
+                ),
                 "worst_of_three": worst,
                 "thermo_is_worst": bool(worst == "tabicl_thermo"),
             }
