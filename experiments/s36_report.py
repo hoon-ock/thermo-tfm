@@ -554,15 +554,21 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
     for ax, ds in zip(axes[0], datasets, strict=True):
         sub = curve[curve["dataset"] == ds]
         ks = sorted(sub["k"].unique())
+        # The rungs are placed evenly, not at their numeric value. k = 0 cannot
+        # go on a log axis at all, and on a linear one the 0-1-2 region where
+        # every crossover happens collapses against the k = 10 rung. Even
+        # spacing gives each rung the weight it has in the result.
+        pos = {int(k): i for i, k in enumerate(ks)}
         vs_ds = versus[versus["dataset"] == ds].sort_values("k")
 
         # The envelope first, so every curve is read against it.
         env = vs_ds.drop_duplicates("k")
         if len(env):
-            ax.plot(env["k"], env["practice_median_mae"], color="#1a1a1a", lw=2.6,
-                    zorder=5, solid_capstyle="round")
+            ax.plot([pos[int(k)] for k in env["k"]], env["practice_median_mae"],
+                    color="#1a1a1a", lw=2.6, zorder=5, solid_capstyle="round")
             for r in env.itertuples():
-                ax.plot(r.k, r.practice_median_mae, marker=PRACTICE_MARKER.get(r.practice, "o"),
+                ax.plot(pos[int(r.k)], r.practice_median_mae,
+                        marker=PRACTICE_MARKER.get(r.practice, "o"),
                         color="#1a1a1a", ms=9, mew=1.8, zorder=6)
 
         for method in sorted(sub["method"].unique()):
@@ -573,13 +579,14 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
             # The two halves of practice are context for the envelope, not
             # competitors: thin, no marker clutter, no band.
             is_practice = method in PRACTICE
-            ax.plot(m["k"], mae, color=_color(method), label=method, ls=ls,
+            x = [pos[int(k)] for k in m["k"]]
+            ax.plot(x, mae, color=_color(method), label=method, ls=ls,
                     marker=marker, lw=1.0 if is_practice else 1.7,
                     ms=4.0 if is_practice else 5.5,
                     alpha=0.55 if is_practice else 1.0,
                     zorder=2 if is_practice else 3)
             if not is_practice:
-                ax.fill_between(m["k"], mae - std, mae + std, color=_color(method),
+                ax.fill_between(x, mae - std, mae + std, color=_color(method),
                                 alpha=0.13, lw=0, zorder=1)
 
             # The crossover, at the point it happens, ringed.
@@ -588,14 +595,14 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
                 kx = int(c.iloc[0]["crossover_k_clearing_scatter"])
                 at = m[m["k"] == kx]
                 if len(at):
-                    ax.plot(kx, float(at.iloc[0]["median_mae_mean"]), marker="o", ms=12,
+                    ax.plot(pos[kx], float(at.iloc[0]["median_mae_mean"]), marker="o", ms=12,
                             markerfacecolor="none", markeredgecolor=_color(method),
                             markeredgewidth=1.6, zorder=4)
 
-        ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_xticks(ks)
-        ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+        ax.set_xticks(range(len(ks)))
+        ax.set_xticklabels([str(int(k)) for k in ks])
+        ax.set_xlim(-0.3, len(ks) - 0.7)
         ax.set_xlabel("k measurements on the target system")
         ax.set_ylabel(r"median per-system MAE of $\ln\gamma$  (log)")
         ax.set_title(DATASET_LABEL.get(ds, ds), fontsize=10)
@@ -616,23 +623,29 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
                    label="crossover, clearing seed scatter"),
     ] + handles
     labels = [h.get_label() for h in handles]
+    # Reserve the bottom of the canvas before placing anything in it: the first
+    # version put the legend and the caption at hand-picked offsets and they
+    # printed on top of each other.
+    fig.tight_layout(rect=(0, 0.26, 1, 0.94))
     fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=5,
-               loc="upper center", bbox_to_anchor=(0.5, 0.055))
+               loc="upper center", bbox_to_anchor=(0.5, 0.235))
     fig.suptitle(
         "S3.6 — the frozen Tier 1 TFMs cross practice by k = 2; neither "
         "thermodynamic-prior model crosses it at all",
-        fontsize=11, y=1.02,
+        fontsize=11.5, y=0.985,
     )
     fig.text(
-        0.5, -0.035,
-        "Bands are +/- 1 std over three seeds. The k ladder is paired within "
-        "each seed (s36_pairing.csv), so movement along x is k and not the "
-        "sample. D1 and D3 stop at k = 5 by design; D3 has no k = 0 point "
-        "because UNIFAC declines all 104 systems and the k-point fit has "
-        "nothing to fit.",
-        ha="center", fontsize=7.5, color="#666666",
+        0.5, 0.015,
+        "Rungs are evenly spaced, not to scale: k = 0 has no place on a log "
+        "axis and on a linear one the k = 0-2 region, where every crossover "
+        "happens, collapses against k = 10.\n"
+        "Bands are +/- 1 std over three seeds. The ladder is paired within each "
+        "seed (s36_pairing.csv), so movement along x is k and not the sample. "
+        "D1 and D3 stop at k = 5 by design;\nD3 has no k = 0 point because "
+        "UNIFAC declines all 104 of its systems and the k-point fit has nothing "
+        "to fit.",
+        ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
     )
-    fig.tight_layout(rect=(0, 0.075, 1, 1))
     return _save_fig(fig, "s36_learning_curves.png")
 
 
@@ -652,12 +665,14 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
 
     for ax, ds in zip(axes[0], datasets, strict=True):
         g = trio[trio["dataset"] == ds].sort_values("k")
-        ks = g["k"].to_numpy()
+        ks = [int(k) for k in g["k"]]
+        pos = {k: i for i, k in enumerate(ks)}
+        x = list(range(len(ks)))
 
-        ax.fill_between(ks, g["tabicl_frozen"], g["tabicl_general"],
+        ax.fill_between(x, g["tabicl_frozen"], g["tabicl_general"],
                         color=_color("tabicl_general"), alpha=0.30, lw=0,
                         label="cost of the recipe")
-        ax.fill_between(ks, g["tabicl_general"], g["tabicl_thermo"],
+        ax.fill_between(x, g["tabicl_general"], g["tabicl_thermo"],
                         color=_color("tabicl_thermo"), alpha=0.30, lw=0,
                         label="cost of the prior, on top")
 
@@ -667,18 +682,19 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
             ("tabicl_thermo", "tabicl_thermo", "continued, thermodynamic prior"),
         ):
             _, marker = _style(method)
-            ax.plot(ks, g[col], color=_color(method), marker=marker, lw=1.9, ms=6,
+            ax.plot(x, g[col], color=_color(method), marker=marker, lw=1.9, ms=6,
                     label=label, zorder=3)
 
         env = versus[versus["dataset"] == ds].drop_duplicates("k").sort_values("k")
+        env = env[env["k"].astype(int).isin(pos)]
         if len(env):
-            ax.plot(env["k"], env["practice_median_mae"], color="#1a1a1a", lw=1.6,
-                    ls=(0, (4, 2)), zorder=2, label="practice")
+            ax.plot([pos[int(k)] for k in env["k"]], env["practice_median_mae"],
+                    color="#1a1a1a", lw=1.6, ls=(0, (4, 2)), zorder=2, label="practice")
 
-        ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_xticks(sorted(set(ks)))
-        ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+        ax.set_xticks(x)
+        ax.set_xticklabels([str(k) for k in ks])
+        ax.set_xlim(-0.3, len(ks) - 0.7)
         ax.set_xlabel("k measurements on the target system")
         ax.set_ylabel(r"median per-system MAE of $\ln\gamma$  (log)")
         ax.set_title(DATASET_LABEL.get(ds, ds), fontsize=10)
@@ -690,22 +706,25 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
     worst = int(trio["thermo_is_worst"].astype(bool).sum())
     behind = int(trio["control_is_behind_frozen"].astype(bool).sum())
     handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=5,
-               loc="upper center", bbox_to_anchor=(0.5, 0.06))
+    fig.tight_layout(rect=(0, 0.24, 1, 0.93))
+    fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=3,
+               loc="upper center", bbox_to_anchor=(0.5, 0.215))
     fig.suptitle(
         f"S3.6 — the thermodynamic variant is worst of the three in {worst} of "
         f"{len(trio)} cells, and the control is behind the released model in {behind}",
-        fontsize=10.5, y=1.02,
+        fontsize=11, y=0.98,
     )
     fig.text(
-        0.5, -0.04,
-        "Both continued-pretrained variants took the same 2,000 steps at batch "
-        "32 from the same checkpoint and differ only in prior content, so the "
-        "lower band is the prior and the upper band is the recipe that carried "
-        "it. Dashed black is min(UNIFAC, k-point NRTL).",
-        ha="center", fontsize=7.5, color="#666666",
+        0.5, 0.015,
+        "Both continued-pretrained variants took the same 2,000 steps at batch 32 "
+        "from the same checkpoint and differ only in prior content. So the band "
+        "between the released model and the control\nis what the recipe cost, and "
+        "the band above it, between the control and the thermodynamic variant, is "
+        "what the prior cost on top. Dashed black is practice,\n"
+        "min(UNIFAC, k-point NRTL). Rungs evenly spaced; see the learning-curve "
+        "figure.",
+        ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
     )
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
     return _save_fig(fig, "s36_variant_contrast.png")
 
 
