@@ -548,7 +548,7 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
     datasets = [d for d in ("d1", "d2", "d3") if d in set(curve["dataset"])]
     if not datasets:
         return None
-    fig, axes = plt.subplots(1, len(datasets), figsize=(5.6 * len(datasets), 4.6),
+    fig, axes = plt.subplots(1, len(datasets), figsize=(5.6 * len(datasets), 5.0),
                              squeeze=False)
 
     for ax, ds in zip(axes[0], datasets, strict=True):
@@ -626,9 +626,11 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
     # Reserve the bottom of the canvas before placing anything in it: the first
     # version put the legend and the caption at hand-picked offsets and they
     # printed on top of each other.
-    fig.tight_layout(rect=(0, 0.26, 1, 0.94))
-    fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=5,
-               loc="upper center", bbox_to_anchor=(0.5, 0.235))
+    fig.tight_layout(rect=(0, 0.28, 1, 0.94))
+    # Seven columns, not five: at five the fourteen entries take three rows and
+    # the last one prints on the caption.
+    fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=7,
+               loc="upper center", bbox_to_anchor=(0.5, 0.26))
     fig.suptitle(
         "S3.6 — the frozen Tier 1 TFMs cross practice by k = 2; neither "
         "thermodynamic-prior model crosses it at all",
@@ -660,7 +662,7 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
     datasets = [d for d in ("d1", "d2", "d3") if d in set(trio["dataset"])]
     if not datasets:
         return None
-    fig, axes = plt.subplots(1, len(datasets), figsize=(4.9 * len(datasets), 4.2),
+    fig, axes = plt.subplots(1, len(datasets), figsize=(4.9 * len(datasets), 4.7),
                              squeeze=False)
 
     for ax, ds in zip(axes[0], datasets, strict=True):
@@ -706,9 +708,10 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
     worst = int(trio["thermo_is_worst"].astype(bool).sum())
     behind = int(trio["control_is_behind_frozen"].astype(bool).sum())
     handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.tight_layout(rect=(0, 0.24, 1, 0.93))
-    fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=3,
-               loc="upper center", bbox_to_anchor=(0.5, 0.215))
+    fig.tight_layout(rect=(0, 0.25, 1, 0.93))
+    # Six entries on one row, so the caption below it is never reached.
+    fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=6,
+               loc="upper center", bbox_to_anchor=(0.5, 0.225))
     fig.suptitle(
         f"S3.6 — the thermodynamic variant is worst of the three in {worst} of "
         f"{len(trio)} cells, and the control is behind the released model in {behind}",
