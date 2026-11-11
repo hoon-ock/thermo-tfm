@@ -144,7 +144,9 @@ def test_a_change_inside_the_seed_scatter_is_not_a_change():
     )
     for m in S36B.METRICS:
         for suffix in ("_mean", "_std"):
-            curve.setdefault(f"{m}{suffix}", 0.0)
+            col = f"{m}{suffix}"
+            if col not in curve:
+                curve[col] = 0.0
     row = S36B.response(curve).iloc[0]
     assert row["gd_residual_norm_delta"] == pytest.approx(-0.010)
     assert not row["gd_residual_norm_clears_seed_scatter"], "0.010 against a 0.040 std"
