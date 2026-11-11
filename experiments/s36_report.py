@@ -409,6 +409,76 @@ def crossover(versus: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def headline(versus: pd.DataFrame, cross: pd.DataFrame) -> pd.DataFrame:
+    """One row per method: how often it beat practice, and how often beyond noise.
+
+    The counts the write-up quotes live here rather than being tallied by hand,
+    which is this project's rule and the fix for three recorded errors.
+
+    `n_cells` differs between methods only through where practice exists at
+    all. D3 has no k = 0 row: UNIFAC resolves none of its 104 ionic-liquid
+    systems and `nrtl_fit_target` has nothing to fit, so practice there is
+    undefined by construction rather than merely bad.
+
+    **`n_beats_clearing_scatter` is the column to read.** A bare sign is not a
+    result -- S2.6 measured 0.045 of MAE movement from the partition alone.
+    """
+    rows = []
+    for method, g in versus.groupby("method", sort=True):
+        c = cross[cross["method"] == method]
+        beats = g["beats_practice"].astype(bool)
+        clears = g["clears_seed_scatter"].astype(bool)
+        rows.append(
+            {
+                "method": method,
+                "role": "proposed" if method in PROPOSED else "reference",
+                "n_cells": int(len(g)),
+                "n_beats_practice": int(beats.sum()),
+                "n_beats_clearing_scatter": int((beats & clears).sum()),
+                "n_datasets": int(c["dataset"].nunique()),
+                "n_datasets_with_crossover": int(c["crossover_k"].notna().sum()),
+                "n_datasets_with_crossover_clearing": int(
+                    c["crossover_k_clearing_scatter"].notna().sum()
+                ),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def variant_contrast(curve: pd.DataFrame) -> pd.DataFrame:
+    """The three TabICL columns side by side: frozen, control, thermodynamic.
+
+    This is the project's own question in one table. The two continued-
+    pretrained variants differ from each other only in prior content, and from
+    `tabicl` only in having been trained further at all -- so the three-way gap
+    separates *the prior* from *more training* from *the released model*.
+    S3.4 established the first two on its own hold-outs; this reads the same
+    contrast off the k ladder, where practice is also in the frame.
+    """
+    trio_names = ("tabicl", "tabicl_general", "tabicl_thermo")
+    rows = []
+    for (ds, k), g in curve.groupby(["dataset", "k"], sort=True):
+        by = g.set_index("method")["median_mae_mean"]
+        if any(n not in by.index or pd.isna(by[n]) for n in trio_names):
+            continue
+        trio = {n: float(by[n]) for n in trio_names}
+        worst = max(trio, key=lambda n: trio[n])
+        rows.append(
+            {
+                "dataset": ds,
+                "k": int(k),
+                "tabicl_frozen": trio["tabicl"],
+                "tabicl_general": trio["tabicl_general"],
+                "tabicl_thermo": trio["tabicl_thermo"],
+                "thermo_minus_frozen": trio["tabicl_thermo"] - trio["tabicl"],
+                "thermo_minus_general": trio["tabicl_thermo"] - trio["tabicl_general"],
+                "worst_of_three": worst,
+                "thermo_is_worst": bool(worst == "tabicl_thermo"),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     predictions, refusals, configs, all_rows = load()
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
@@ -461,6 +531,10 @@ def main() -> None:
     versus.to_csv(TABLE_DIR / f"{PREFIX}_vs_practice.csv", index=False)
     cross = crossover(versus)
     cross.to_csv(TABLE_DIR / f"{PREFIX}_crossover.csv", index=False)
+    head = headline(versus, cross)
+    head.to_csv(TABLE_DIR / f"{PREFIX}_headline.csv", index=False)
+    trio = variant_contrast(curve)
+    trio.to_csv(TABLE_DIR / f"{PREFIX}_variant_contrast.csv", index=False)
 
     print("\n-- median MAE, D2")
     d2 = curve[curve["dataset"] == "d2"].pivot_table(
@@ -471,7 +545,13 @@ def main() -> None:
     print("\n-- crossover against practice")
     print(cross.to_string(index=False))
 
-    print(f"\nwrote 7 tables to {TABLE_DIR}")
+    print("\n-- headline: cells beaten, out of cells where practice exists")
+    print(head.to_string(index=False))
+
+    print("\n-- the three TabICL columns (median MAE)")
+    print(trio.to_string(index=False))
+
+    print(f"\nwrote 9 tables to {TABLE_DIR}")
     print(f"configs read: {len(configs)}")
 
 

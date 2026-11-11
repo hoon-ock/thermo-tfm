@@ -220,6 +220,65 @@ def test_crossover_is_none_when_it_never_wins():
     assert out["crossover_k"] is None or pd.isna(out["crossover_k"])
 
 
+def _versus(entries):
+    """`entries` is (k, method, beats, clears)."""
+    return pd.DataFrame(
+        [
+            {"dataset": "d2", "k": k, "method": m,
+             "beats_practice": b, "clears_seed_scatter": c}
+            for k, m, b, c in entries
+        ]
+    )
+
+
+def test_headline_counts_only_wins_that_clear_scatter():
+    """The sign column and the honest column must not be conflated."""
+    versus = _versus(
+        [
+            (1, "tabpfn", True, False),   # a win inside the noise
+            (2, "tabpfn", True, True),    # a win outside it
+            (5, "tabpfn", False, True),   # a loss, clearly
+        ]
+    )
+    cross = S36.crossover(versus)
+    row = S36.headline(versus, cross).iloc[0]
+    assert row["n_cells"] == 3
+    assert row["n_beats_practice"] == 2
+    assert row["n_beats_clearing_scatter"] == 1, "the k=1 win is inside the scatter"
+
+
+def test_headline_marks_the_projects_own_proposals():
+    versus = _versus(
+        [(5, "tabicl_thermo", False, True), (5, "fb_three", False, True),
+         (5, "tabpfn", True, True)]
+    )
+    out = S36.headline(versus, S36.crossover(versus)).set_index("method")
+    assert out.loc["tabicl_thermo", "role"] == "proposed"
+    assert out.loc["fb_three", "role"] == "proposed"
+    assert out.loc["tabpfn", "role"] == "reference"
+
+
+def test_variant_contrast_names_the_worst_of_three():
+    curve = _curve(
+        [
+            (5, "tabicl", 0.016, 0.002),
+            (5, "tabicl_general", 0.018, 0.002),
+            (5, "tabicl_thermo", 0.029, 0.003),
+        ]
+    )
+    row = S36.variant_contrast(curve).iloc[0]
+    assert row["worst_of_three"] == "tabicl_thermo"
+    assert row["thermo_is_worst"]
+    assert row["thermo_minus_frozen"] == pytest.approx(0.013)
+    assert row["thermo_minus_general"] == pytest.approx(0.011)
+
+
+def test_variant_contrast_drops_a_cell_missing_a_variant():
+    """A three-way contrast with two columns is not a three-way contrast."""
+    curve = _curve([(5, "tabicl", 0.016, 0.002), (5, "tabicl_thermo", 0.029, 0.003)])
+    assert S36.variant_contrast(curve).empty
+
+
 def test_the_ladder_matches_what_the_configs_run():
     """The report's `KS` and the configs must not drift apart."""
     import yaml
