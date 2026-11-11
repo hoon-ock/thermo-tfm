@@ -175,6 +175,38 @@ def bubble_point(
     return pd.DataFrame(rows)
 
 
+def _dedupe_runs(detail: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """One row per (method, seed, system), with the collisions written down.
+
+    Several eval runs keep curves for the same cells -- S2.4b and S2.6 both
+    scored seed 0 of D2 -- and concatenating them would count those cells twice
+    and double `n_azeotrope_scored`. The first run alphabetically is kept.
+
+    **The collisions are reported rather than silently resolved.** Two runs that
+    drew the same partition should produce the same curve; if they do not, that
+    is a finding about reproducibility, not a tie to be broken quietly. S2.6
+    recorded that it is *not* poolable with S2.4 in general, so this check is
+    the local test of whether these particular cells coincide.
+    """
+    key = ["method", "seed", schema.SYSTEM_ID]
+    rows = []
+    for k, g in detail.groupby(key, sort=False):
+        if len(g) < 2:
+            continue
+        vals = g["P_mape_pct"].to_numpy()
+        rows.append(
+            {
+                "method": k[0], "seed": k[1], "system_id": k[2],
+                "runs": " | ".join(sorted(g["run"].astype(str))),
+                "n": int(len(g)),
+                "P_mape_pct_spread": float(np.nanmax(vals) - np.nanmin(vals)),
+                "identical": bool(np.allclose(vals, vals[0], equal_nan=True)),
+            }
+        )
+    deduped = detail.sort_values("run").drop_duplicates(subset=key, keep="first")
+    return deduped.reset_index(drop=True), pd.DataFrame(rows)
+
+
 def summarise(detail: pd.DataFrame) -> pd.DataFrame:
     """Median over systems, then mean +/- std over seeds -- S3.6's statistic.
 
@@ -192,6 +224,8 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
             median_P_mape_pct_exact_T=("P_mape_pct_exact_T", "median"),
             median_P_bias_pct=("P_bias_pct", "median"),
             median_P_rmse_kPa=("P_rmse_kPa", "median"),
+            worst_P_mape_pct=("P_mape_pct", "max"),
+            best_P_mape_pct=("P_mape_pct", "min"),
             n_systems=("system_id", "nunique"),
             n_rows=("n_rows", "sum"),
         )
@@ -219,6 +253,8 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
             P_mape_pct_exact_T_mean=("median_P_mape_pct_exact_T", "mean"),
             P_bias_pct_mean=("median_P_bias_pct", "mean"),
             P_rmse_kPa_mean=("median_P_rmse_kPa", "mean"),
+            worst_system_P_mape_pct=("worst_P_mape_pct", "mean"),
+            best_system_P_mape_pct=("best_P_mape_pct", "mean"),
             azeotrope_agreement_mean=("azeotrope_agreement", "mean"),
             n_azeotrope_scored=("n_azeotrope_scored", "max"),
             n_systems=("n_systems", "max"),
@@ -255,6 +291,7 @@ def main() -> None:
             "Run a config with `dense_grid` set, or rsync results/eval/ back."
         )
     detail = pd.concat(frames, ignore_index=True)
+    detail, dupes = _dedupe_runs(detail)
 
     # The guard, as a row rather than a test: the dataset's own gamma must
     # return the measured pressure. Scoped to the systems the curves cover --
@@ -276,6 +313,15 @@ def main() -> None:
         )
 
     detail.to_csv(TABLE_DIR / f"{PREFIX}_per_system.csv", index=False)
+    if len(dupes):
+        dupes.to_csv(TABLE_DIR / f"{PREFIX}_duplicate_cells.csv", index=False)
+        bad = dupes[~dupes["identical"].astype(bool)]
+        print(
+            f"\n-- {len(dupes)} (method, seed, system) cells appear in more than one run; "
+            f"kept the first, {len(bad)} disagreed"
+        )
+        if len(bad):
+            print(bad.to_string(index=False))
     summary = summarise(detail)
     summary.to_csv(TABLE_DIR / f"{PREFIX}_bubble_point.csv", index=False)
 
