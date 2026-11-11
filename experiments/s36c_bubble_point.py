@@ -47,6 +47,8 @@ failure there, and a pressure error alone would hide it.
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -175,36 +177,37 @@ def bubble_point(
     return pd.DataFrame(rows)
 
 
-def _dedupe_runs(detail: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """One row per (method, seed, system), with the collisions written down.
+def run_family(run: str) -> str:
+    """``s24b_s0`` -> ``s24b``; the seed is a column, the run family is not."""
+    return re.sub(r"_s\d+$", "", str(run))
 
-    Several eval runs keep curves for the same cells -- S2.4b and S2.6 both
-    scored seed 0 of D2 -- and concatenating them would count those cells twice
-    and double `n_azeotrope_scored`. The first run alphabetically is kept.
 
-    **The collisions are reported rather than silently resolved.** Two runs that
-    drew the same partition should produce the same curve; if they do not, that
-    is a finding about reproducibility, not a tie to be broken quietly. S2.6
-    recorded that it is *not* poolable with S2.4 in general, so this check is
-    the local test of whether these particular cells coincide.
+def run_overlap(detail: pd.DataFrame) -> pd.DataFrame:
+    """Cells scored by more than one run family, and how far apart they land.
+
+    These are **not duplicates**. The same system under two runs is the same
+    system conditioned on two different cross-system context pools, which is
+    why S2.6 recorded that it is not poolable with S2.4. Measured here, the two
+    pools move a system's bubble-point error by up to several points -- so the
+    run family stays in the key rather than being averaged away, and this table
+    is the evidence for that choice.
     """
-    key = ["method", "seed", schema.SYSTEM_ID]
     rows = []
-    for k, g in detail.groupby(key, sort=False):
-        if len(g) < 2:
+    for k, g in detail.groupby(["method", "seed", schema.SYSTEM_ID], sort=False):
+        fams = sorted(set(g["run_family"]))
+        if len(fams) < 2:
             continue
-        vals = g["P_mape_pct"].to_numpy()
+        v = g["P_mape_pct"].to_numpy()
         rows.append(
             {
-                "method": k[0], "seed": k[1], "system_id": k[2],
-                "runs": " | ".join(sorted(g["run"].astype(str))),
-                "n": int(len(g)),
-                "P_mape_pct_spread": float(np.nanmax(vals) - np.nanmin(vals)),
-                "identical": bool(np.allclose(vals, vals[0], equal_nan=True)),
+                "method": k[0], "seed": int(k[1]), "system_id": k[2],
+                "run_families": " | ".join(fams),
+                "P_mape_pct_min": float(np.nanmin(v)),
+                "P_mape_pct_max": float(np.nanmax(v)),
+                "P_mape_pct_spread": float(np.nanmax(v) - np.nanmin(v)),
             }
         )
-    deduped = detail.sort_values("run").drop_duplicates(subset=key, keep="first")
-    return deduped.reset_index(drop=True), pd.DataFrame(rows)
+    return pd.DataFrame(rows)
 
 
 def summarise(detail: pd.DataFrame) -> pd.DataFrame:
@@ -218,7 +221,7 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
     if ok.empty:
         return pd.DataFrame()
     per_seed = (
-        ok.groupby(["method", "seed"])
+        ok.groupby(["run_family", "method", "seed"])
         .agg(
             median_P_mape_pct=("P_mape_pct", "median"),
             median_P_mape_pct_exact_T=("P_mape_pct_exact_T", "median"),
@@ -239,14 +242,14 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
         ok.dropna(subset=["azeotrope_measured"])
         .assign(hit=lambda f: f["azeotrope_predicted"].astype(bool)
                 == f["azeotrope_measured"].astype(bool))
-        .groupby(["method", "seed"])
+        .groupby(["run_family", "method", "seed"])
         .agg(azeotrope_agreement=("hit", "mean"), n_azeotrope_scored=("hit", "size"))
         .reset_index()
     )
-    per_seed = per_seed.merge(agree, on=["method", "seed"], how="left")
+    per_seed = per_seed.merge(agree, on=["run_family", "method", "seed"], how="left")
 
     out = (
-        per_seed.groupby("method")
+        per_seed.groupby(["run_family", "method"])
         .agg(
             P_mape_pct_mean=("median_P_mape_pct", "mean"),
             P_mape_pct_std=("median_P_mape_pct", "std"),
@@ -291,7 +294,7 @@ def main() -> None:
             "Run a config with `dense_grid` set, or rsync results/eval/ back."
         )
     detail = pd.concat(frames, ignore_index=True)
-    detail, dupes = _dedupe_runs(detail)
+    detail["run_family"] = detail["run"].map(run_family)
 
     # The guard, as a row rather than a test: the dataset's own gamma must
     # return the measured pressure. Scoped to the systems the curves cover --
@@ -313,15 +316,15 @@ def main() -> None:
         )
 
     detail.to_csv(TABLE_DIR / f"{PREFIX}_per_system.csv", index=False)
-    if len(dupes):
-        dupes.to_csv(TABLE_DIR / f"{PREFIX}_duplicate_cells.csv", index=False)
-        bad = dupes[~dupes["identical"].astype(bool)]
+    overlap = run_overlap(detail)
+    if len(overlap):
+        overlap.to_csv(TABLE_DIR / f"{PREFIX}_run_overlap.csv", index=False)
         print(
-            f"\n-- {len(dupes)} (method, seed, system) cells appear in more than one run; "
-            f"kept the first, {len(bad)} disagreed"
+            f"\n-- {len(overlap)} cells scored by two run families; "
+            f"median spread {overlap['P_mape_pct_spread'].median():.2f} pp, "
+            f"max {overlap['P_mape_pct_spread'].max():.2f} pp "
+            "(different context pools, not a disagreement about the same input)"
         )
-        if len(bad):
-            print(bad.to_string(index=False))
     summary = summarise(detail)
     summary.to_csv(TABLE_DIR / f"{PREFIX}_bubble_point.csv", index=False)
 
