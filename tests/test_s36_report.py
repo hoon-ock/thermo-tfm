@@ -281,6 +281,67 @@ def test_variant_contrast_drops_a_cell_missing_a_variant():
     assert S36.variant_contrast(curve).empty
 
 
+def test_the_figures_are_written_and_named_per_step(tmp_path, monkeypatch):
+    """Both figures render from frames alone, and land under their own names.
+
+    The naming matters for the reason `tests/test_pipeline.py` records: a
+    report that writes a generically named figure overwrites another step's.
+    """
+    monkeypatch.setattr(S36, "FIGURE_DIR", tmp_path)
+    curve = _curve(
+        [
+            (k, m, mae, 0.002)
+            for k, row in {
+                0: {"unifac": 0.059, "tabicl": 0.069, "tabicl_general": 0.073,
+                    "tabicl_thermo": 0.079},
+                2: {"unifac": 0.058, "nrtl_fit_target": 0.230, "tabicl": 0.030,
+                    "tabicl_general": 0.036, "tabicl_thermo": 0.045},
+            }.items()
+            for m, mae in row.items()
+        ]
+    )
+    versus = S36.vs_practice(curve)
+    cross = S36.crossover(versus)
+    trio = S36.variant_contrast(curve)
+
+    a = S36.learning_curve_figure(curve, versus, cross)
+    b = S36.variant_contrast_figure(trio, versus)
+    assert a.name == "s36_learning_curves.png" and a.exists() and a.stat().st_size > 0
+    assert b.name == "s36_variant_contrast.png" and b.exists() and b.stat().st_size > 0
+
+
+def test_the_figures_are_skipped_rather_than_crashing_on_no_data(tmp_path, monkeypatch):
+    """A partial rerun must not die in the plotting code after writing tables."""
+    monkeypatch.setattr(S36, "FIGURE_DIR", tmp_path)
+    empty = pd.DataFrame(columns=["dataset", "k", "method", "median_mae_mean",
+                                  "median_mae_std", "n_systems"])
+    assert S36.learning_curve_figure(empty, empty, empty) is None
+    assert S36.variant_contrast_figure(
+        pd.DataFrame(columns=["dataset", "k", "tabicl_frozen", "tabicl_general",
+                              "tabicl_thermo", "thermo_is_worst",
+                              "control_is_behind_frozen"]),
+        empty,
+    ) is None
+
+
+def test_the_practice_envelope_the_figure_draws_is_the_table_column():
+    """The figure must not recompute `min()`; it reads what the table decided.
+
+    If these ever diverge, the picture and the number in the log disagree and
+    only one of them is checkable.
+    """
+    curve = _curve(
+        [(2, "unifac", 0.058, 0.005), (2, "nrtl_fit_target", 0.230, 0.013),
+         (2, "tabicl", 0.030, 0.003)]
+    )
+    versus = S36.vs_practice(curve)
+    env = versus.drop_duplicates("k")
+    assert len(env) == 1
+    assert env.iloc[0]["practice"] == "unifac"
+    assert env.iloc[0]["practice_median_mae"] == pytest.approx(0.058)
+    assert S36.PRACTICE_MARKER[env.iloc[0]["practice"]] == "+"
+
+
 def test_the_ladder_matches_what_the_configs_run():
     """The report's `KS` and the configs must not drift apart."""
     import yaml

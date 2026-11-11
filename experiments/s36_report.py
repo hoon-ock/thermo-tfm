@@ -52,10 +52,16 @@ from __future__ import annotations
 
 import json
 
+import matplotlib
 import numpy as np
 import pandas as pd
 
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt  # noqa: E402
+
 from thermotfm.config import REPO_ROOT
+from thermotfm.reports.figures import FIGURE_DIR, _color, _style
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -493,6 +499,216 @@ def variant_contrast(curve: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# -- figures ---------------------------------------------------------------- #
+#
+# Step-specific plots live here rather than in `thermotfm.reports.figures`,
+# which is the convention S3.4 set: the shared module carries the palette and
+# the reusable shapes, a step carries the one picture that answers its own
+# question.
+
+
+DATASET_LABEL = {
+    "d1": "D1 — infinite dilution (Brouwer)",
+    "d2": "D2 — binary VLE (ThermoML)",
+    "d3": "D3 — ionic liquids (ILThermo)",
+}
+
+#: Which half of practice is active, drawn as its own marker so the switch is
+#: visible rather than inferred.
+PRACTICE_MARKER = {"unifac": "+", "nrtl_fit_target": "X"}
+
+
+def _save_fig(fig, name: str):
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = FIGURE_DIR / name
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
+def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.DataFrame):
+    """The RQ5 picture: every method against the practice envelope, per dataset.
+
+    Two things live in the geometry and not in the tables.
+
+    **Where the crossover happens.** `s36_crossover.csv` gives one integer per
+    (dataset, method); the curve shows how it is reached — on D2 the frozen
+    TFMs almost touch practice at k = 1 and clear it at k = 2, which is a
+    different claim from "crossover = 2".
+
+    **The kink in practice.** Practice is `min(unifac, nrtl_fit_target)` at each
+    k, so it is not one method's curve. Both halves are drawn thin and the
+    envelope bold, which makes the D2 k = 2 spike — two NRTL parameters on
+    exactly two points — the reason the envelope reverts to UNIFAC there,
+    instead of a footnote explaining why one cell has a different baseline.
+
+    Log y: D1 spans 0.07 to 1.5 and D2 0.011 to 0.22. A linear axis renders the
+    methods that matter as one line at the bottom.
+    """
+    datasets = [d for d in ("d1", "d2", "d3") if d in set(curve["dataset"])]
+    if not datasets:
+        return None
+    fig, axes = plt.subplots(1, len(datasets), figsize=(5.6 * len(datasets), 4.6),
+                             squeeze=False)
+
+    for ax, ds in zip(axes[0], datasets, strict=True):
+        sub = curve[curve["dataset"] == ds]
+        ks = sorted(sub["k"].unique())
+        vs_ds = versus[versus["dataset"] == ds].sort_values("k")
+
+        # The envelope first, so every curve is read against it.
+        env = vs_ds.drop_duplicates("k")
+        if len(env):
+            ax.plot(env["k"], env["practice_median_mae"], color="#1a1a1a", lw=2.6,
+                    zorder=5, solid_capstyle="round")
+            for r in env.itertuples():
+                ax.plot(r.k, r.practice_median_mae, marker=PRACTICE_MARKER.get(r.practice, "o"),
+                        color="#1a1a1a", ms=9, mew=1.8, zorder=6)
+
+        for method in sorted(sub["method"].unique()):
+            m = sub[sub["method"] == method].sort_values("k")
+            mae = m["median_mae_mean"].to_numpy()
+            std = m["median_mae_std"].fillna(0.0).to_numpy()
+            ls, marker = _style(method)
+            # The two halves of practice are context for the envelope, not
+            # competitors: thin, no marker clutter, no band.
+            is_practice = method in PRACTICE
+            ax.plot(m["k"], mae, color=_color(method), label=method, ls=ls,
+                    marker=marker, lw=1.0 if is_practice else 1.7,
+                    ms=4.0 if is_practice else 5.5,
+                    alpha=0.55 if is_practice else 1.0,
+                    zorder=2 if is_practice else 3)
+            if not is_practice:
+                ax.fill_between(m["k"], mae - std, mae + std, color=_color(method),
+                                alpha=0.13, lw=0, zorder=1)
+
+            # The crossover, at the point it happens, ringed.
+            c = cross[(cross["dataset"] == ds) & (cross["method"] == method)]
+            if len(c) and pd.notna(c.iloc[0]["crossover_k_clearing_scatter"]):
+                kx = int(c.iloc[0]["crossover_k_clearing_scatter"])
+                at = m[m["k"] == kx]
+                if len(at):
+                    ax.plot(kx, float(at.iloc[0]["median_mae_mean"]), marker="o", ms=12,
+                            markerfacecolor="none", markeredgecolor=_color(method),
+                            markeredgewidth=1.6, zorder=4)
+
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xticks(ks)
+        ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+        ax.set_xlabel("k measurements on the target system")
+        ax.set_ylabel(r"median per-system MAE of $\ln\gamma$  (log)")
+        ax.set_title(DATASET_LABEL.get(ds, ds), fontsize=10)
+        ax.grid(alpha=0.22, which="both")
+        ax.set_axisbelow(True)
+        for spine in ("top", "right"):
+            ax.spines[spine].set_visible(False)
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    handles = [
+        plt.Line2D([], [], color="#1a1a1a", lw=2.6, label="practice = min(UNIFAC, k-point NRTL)"),
+        plt.Line2D([], [], color="#1a1a1a", lw=0, marker="+", ms=9, mew=1.8,
+                   label="   envelope held by UNIFAC"),
+        plt.Line2D([], [], color="#1a1a1a", lw=0, marker="X", ms=9, mew=1.8,
+                   label="   envelope held by the k-point fit"),
+        plt.Line2D([], [], color="#777777", lw=0, marker="o", ms=12,
+                   markerfacecolor="none", markeredgewidth=1.6,
+                   label="crossover, clearing seed scatter"),
+    ] + handles
+    labels = [h.get_label() for h in handles]
+    fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=5,
+               loc="upper center", bbox_to_anchor=(0.5, 0.055))
+    fig.suptitle(
+        "S3.6 — the frozen Tier 1 TFMs cross practice by k = 2; neither "
+        "thermodynamic-prior model crosses it at all",
+        fontsize=11, y=1.02,
+    )
+    fig.text(
+        0.5, -0.035,
+        "Bands are +/- 1 std over three seeds. The k ladder is paired within "
+        "each seed (s36_pairing.csv), so movement along x is k and not the "
+        "sample. D1 and D3 stop at k = 5 by design; D3 has no k = 0 point "
+        "because UNIFAC declines all 104 systems and the k-point fit has "
+        "nothing to fit.",
+        ha="center", fontsize=7.5, color="#666666",
+    )
+    fig.tight_layout(rect=(0, 0.075, 1, 1))
+    return _save_fig(fig, "s36_learning_curves.png")
+
+
+def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
+    """Frozen, control, thermodynamic -- the three columns, per dataset.
+
+    The ordering is the result, so the figure draws the ordering: the gap
+    between frozen and control prices the *recipe*, and the gap between control
+    and thermodynamic prices the *prior*. Both are shaded, because a reader
+    should be able to see which of the two is larger without subtracting.
+    """
+    datasets = [d for d in ("d1", "d2", "d3") if d in set(trio["dataset"])]
+    if not datasets:
+        return None
+    fig, axes = plt.subplots(1, len(datasets), figsize=(4.9 * len(datasets), 4.2),
+                             squeeze=False)
+
+    for ax, ds in zip(axes[0], datasets, strict=True):
+        g = trio[trio["dataset"] == ds].sort_values("k")
+        ks = g["k"].to_numpy()
+
+        ax.fill_between(ks, g["tabicl_frozen"], g["tabicl_general"],
+                        color=_color("tabicl_general"), alpha=0.30, lw=0,
+                        label="cost of the recipe")
+        ax.fill_between(ks, g["tabicl_general"], g["tabicl_thermo"],
+                        color=_color("tabicl_thermo"), alpha=0.30, lw=0,
+                        label="cost of the prior, on top")
+
+        for col, method, label in (
+            ("tabicl_frozen", "tabicl", "frozen TabICLv2 (released)"),
+            ("tabicl_general", "tabicl_general", "continued, general prior (control)"),
+            ("tabicl_thermo", "tabicl_thermo", "continued, thermodynamic prior"),
+        ):
+            _, marker = _style(method)
+            ax.plot(ks, g[col], color=_color(method), marker=marker, lw=1.9, ms=6,
+                    label=label, zorder=3)
+
+        env = versus[versus["dataset"] == ds].drop_duplicates("k").sort_values("k")
+        if len(env):
+            ax.plot(env["k"], env["practice_median_mae"], color="#1a1a1a", lw=1.6,
+                    ls=(0, (4, 2)), zorder=2, label="practice")
+
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xticks(sorted(set(ks)))
+        ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+        ax.set_xlabel("k measurements on the target system")
+        ax.set_ylabel(r"median per-system MAE of $\ln\gamma$  (log)")
+        ax.set_title(DATASET_LABEL.get(ds, ds), fontsize=10)
+        ax.grid(alpha=0.22, which="both")
+        ax.set_axisbelow(True)
+        for spine in ("top", "right"):
+            ax.spines[spine].set_visible(False)
+
+    worst = int(trio["thermo_is_worst"].astype(bool).sum())
+    behind = int(trio["control_is_behind_frozen"].astype(bool).sum())
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=5,
+               loc="upper center", bbox_to_anchor=(0.5, 0.06))
+    fig.suptitle(
+        f"S3.6 — the thermodynamic variant is worst of the three in {worst} of "
+        f"{len(trio)} cells, and the control is behind the released model in {behind}",
+        fontsize=10.5, y=1.02,
+    )
+    fig.text(
+        0.5, -0.04,
+        "Both continued-pretrained variants took the same 2,000 steps at batch "
+        "32 from the same checkpoint and differ only in prior content, so the "
+        "lower band is the prior and the upper band is the recipe that carried "
+        "it. Dashed black is min(UNIFAC, k-point NRTL).",
+        ha="center", fontsize=7.5, color="#666666",
+    )
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    return _save_fig(fig, "s36_variant_contrast.png")
+
+
 def main() -> None:
     predictions, refusals, configs, all_rows = load()
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
@@ -565,7 +781,15 @@ def main() -> None:
     print("\n-- the three TabICL columns (median MAE)")
     print(trio.to_string(index=False))
 
+    figs = [
+        learning_curve_figure(curve, versus, cross),
+        variant_contrast_figure(trio, versus),
+    ]
+    figs = [f for f in figs if f is not None]
+
     print(f"\nwrote 9 tables to {TABLE_DIR}")
+    for f in figs:
+        print(f"wrote figure {f}")
     print(f"configs read: {len(configs)}")
 
 
