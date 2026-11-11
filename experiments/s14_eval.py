@@ -208,9 +208,31 @@ def main() -> None:
              "with a fixed run_name and they overwrote each other, leaving one "
              "seed where there should have been three.",
     )
+    parser.add_argument(
+        "--context-k",
+        type=int,
+        default=None,
+        help="override `cross_system_context.k`. The consistency grid takes k "
+             "from that block rather than from `tasks`, so a k ladder over the "
+             "dense grid would otherwise need one near-identical config per "
+             "rung. S3.6b varies it from the array instead.",
+    )
+    parser.add_argument(
+        "--curve-systems",
+        type=int,
+        default=None,
+        help="override `dense_grid.n_curve_systems`, how many systems keep "
+             "their full predicted curves. Retention only -- the curves are "
+             "computed either way -- so raising it costs nothing but disk and "
+             "is what lets S3.6c read a bubble point off more than 8 systems.",
+    )
     args = parser.parse_args()
 
     cfg = load_config(REPO_ROOT / args.config)
+    if args.context_k is not None:
+        cfg = cfg.merged({"cross_system_context": {"k": int(args.context_k)}})
+    if args.curve_systems is not None:
+        cfg = cfg.merged({"dense_grid": {"n_curve_systems": int(args.curve_systems)}})
     if args.model_path is not None:
         cfg = _with_model_path(cfg, args.model_path)
     run_name = args.run_name if args.run_name is not None else cfg.run_name
@@ -247,6 +269,13 @@ def main() -> None:
     else:
         print("\n-- consistency (dense grid)")
         grid_cfg = cfg.dense_grid.to_dict()
+        # Retention knobs belong to `run_consistency`, not to the task that
+        # builds the grid, so they come out before the task is constructed.
+        consistency_kwargs = {
+            k: grid_cfg.pop(k)
+            for k in ("n_curve_systems", "curve_seed")
+            if k in grid_cfg
+        }
         # `framing_b: true` runs the consistency grid with descriptor columns
         # and a cross-system context, which is what makes the question fair --
         # S2.1 measured the violations on Framing A's worst case.
@@ -264,6 +293,7 @@ def main() -> None:
             task=DenseGridTask(**grid_cfg),
             max_systems=max_consistency,
             cross_system=cross,
+            **consistency_kwargs,
         )
 
     print("\n-- prior difficulty diagnostic")

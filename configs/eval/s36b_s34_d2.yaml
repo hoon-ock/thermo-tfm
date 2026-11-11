@@ -1,0 +1,46 @@
+# S3.6b, the S3.4 continued-pretrained variants. See s36b_d2.yaml for the
+# rationale -- the gap, the k placement and the `min_rows` floor are identical
+# and are not repeated.
+#
+# SEPARATE FILE FOR A MECHANICAL REASON, NOT A SCIENTIFIC ONE. `--model-path`
+# rewrites *every* tabicl-typed method in a config, so the thermodynamic
+# checkpoint, the control checkpoint and the frozen `tabicl` row cannot share a
+# run. The array passes the right checkpoint and `--run-name` keeps the outputs
+# apart; `stream_key` drops both k and the method, so at a given seed all three
+# passes partition and query the same systems.
+#
+# WHAT THIS PASS IS FOR. S3.4 found the thermodynamic prior made consistency
+# *worse* -- 4x rougher curves, 51.4% inside the oscillation ceiling against
+# the control's 99.1% -- at k = 0. If measurements in the context repair the
+# coupling, the question is whether they repair it for the variant that broke
+# it, or whether the damage is in the weights and stays there.
+base: s16_toy_real.yaml
+run_name: s36b_s34_d2
+
+seeds: [0, 1, 2]
+splits: [d2_thermoml]
+
+max_systems: null
+max_systems_consistency: 40
+
+methods:
+  - {type: tabicl, name: tabicl_s34, device: cpu}
+  - {type: constant, name: constant}
+
+tasks: []
+
+dense_grid:
+  framing_b: true
+  n_context: 10
+  n_grid: 201
+  max_window_K: 8.0
+  n_curve_systems: 40
+
+cross_system_context:
+  holdout: pair
+  k: 0
+  n_context: 1000
+  min_rows: 10
+
+cross_prior: null
+prior_difficulty: null
