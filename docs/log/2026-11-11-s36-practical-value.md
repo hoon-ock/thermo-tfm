@@ -29,7 +29,8 @@ nrtl_fit_target)` at each k, that cell's practice is UNIFAC's 0.0580 and the
 comparison keeps the strongest form of the baseline.
 
 Reproduce: `python experiments/s36_report.py`. Tables
-`reports/tables/s36_{pairing,coverage,unavailable,per_seed,learning_curve,vs_practice,crossover,headline,variant_contrast}.csv`.
+`reports/tables/s36_{pairing,coverage,unavailable,per_seed,learning_curve,vs_practice,crossover,headline,variant_contrast}.csv`;
+figures `reports/figures/s36_learning_curves.png`, `s36_variant_contrast.png`.
 Runs: `scripts/s36_kshot.sbatch`, 27 cells (3 passes × D1–D3 × 3 seeds),
 configs `configs/eval/s36_*.yaml`.
 
@@ -124,6 +125,13 @@ Crossover k, clearing scatter (`s36_crossover.csv`): **D1 = 0** for TabPFN,
 TabICL, Causilo and TabDPT; **D2 = 2** for all four; **D3 = 1** for TabPFN,
 TabICL and Causilo, 5 for TabDPT.
 
+`reports/figures/s36_learning_curves.png` draws all three ladders. Two things
+live in its geometry and not in the tables: **how** the crossover is reached —
+on D2 the frozen TFMs almost touch practice at k = 1 and clear it at k = 2,
+which is a different claim from "crossover = 2" — and the **kink in the
+envelope** at that same k, where practice reverts to UNIFAC because the
+two-point fit has blown up (§8). Each method's crossover is ringed.
+
 On D1 the TFMs beat practice with **no measurements at all** — TabICL 0.1766
 against UNIFAC's 0.2245 at k = 0, outside UNIFAC's own 0.0246 seed std. D1 is
 infinite dilution, the regime where UNIFAC is weakest and where cross-system
@@ -163,6 +171,12 @@ XGBoost.
 continued-pretrained variants differ from each other only in prior content, and
 from `tabicl` only in having been trained further at all, so the three-way gap
 separates *the prior* from *more training* from *the released model*.
+
+`reports/figures/s36_variant_contrast.png` draws it as two shaded bands: the
+band between the released model and the control is what the **recipe** cost,
+and the band above it, between the control and the thermodynamic variant, is
+what the **prior** cost on top. Practice runs through as a dashed line, so the
+k at which the thermodynamic variant falls behind it is visible per dataset.
 
 | | D1 k=0 | D1 k=5 | D2 k=0 | D2 k=10 | D3 k=0 | D3 k=5 |
 |---|---|---|---|---|---|---|
@@ -265,5 +279,7 @@ UNIFAC's 0.0580 rather than the degenerate fit. Had practice been defined as
 | crossover k | `s36_crossover.csv` |
 | headline counts | `s36_headline.csv` |
 | the three TabICL columns | `s36_variant_contrast.csv` |
+| learning curves, with the practice envelope and the crossovers | `reports/figures/s36_learning_curves.png` |
+| frozen / control / thermodynamic, as two cost bands | `reports/figures/s36_variant_contrast.png` |
 | runs | `scripts/s36_kshot.sbatch`, `configs/eval/s36_*.yaml` |
 | k-point practice baseline | `src/thermotfm/models/baselines/target_only.py` |

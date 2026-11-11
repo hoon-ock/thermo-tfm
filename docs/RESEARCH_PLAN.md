@@ -708,6 +708,7 @@ to the steps behind them, not the place to read status from.
 - [x] **S3.6 Practical value (RQ5)**: k = 0, 1, 2, 5, 10 learning curves against
   practice on D1–D3 × 3 seeds, 27 cells in three passes.
   `docs/log/2026-11-11-s36-practical-value.md`, `reports/tables/s36_*.csv`,
+  `reports/figures/s36_learning_curves.png`, `s36_variant_contrast.png`,
   `scripts/s36_kshot.sbatch`, `configs/eval/s36_*.yaml`
   - **RQ5, for production TFMs: yes, and far earlier than Stage 1 allowed.**
     Counting only wins that clear the larger seed std, TabPFN, TabICL and
