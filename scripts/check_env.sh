@@ -72,4 +72,4 @@ echo "  # or SIGFPE -- which reads as broken code rather than as a limit, and is
 echo "  # load-dependent, so one file can pass alone and fail in the full run."
 echo "  # Jobs get these caps from scripts/_preamble.inc; a shell does not."
 echo "  OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 MKL_NUM_THREADS=4 OMP_NUM_THREADS=4 \\"
-echo "    python -m pytest tests/ -q    # expect 572 passed, 5 skipped (as of S3.6)"
+echo "    python -m pytest tests/ -q    # expect 576 passed, 5 skipped (as of S3.6)"
