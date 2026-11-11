@@ -1,0 +1,299 @@
+"""S3.6b: does putting measurements in the context repair the coupling?
+
+    python experiments/s36b_report.py
+
+Every consistency number this project has is from k = 0. S2.4b, S2.5, S2.6 and
+S3.4 all condition on other mixtures alone, while S3.6's win happens at k >= 2
+and S2.5 showed five target measurements erasing the negative-deviation
+accuracy bias outright -- and said, in the same log, that **no consistency
+metric was re-measured at k = 5**. So the cure is established on accuracy and
+unknown on physics.
+
+Two readings are live and the ladder separates them. Target points could
+**anchor** the curve: the model is handed the system's own level and shape, and
+the two activity coefficients should then agree with each other better. Or
+they could **bend** it locally: a few points pulled toward is a few points the
+derivative has to swerve for, and Gibbs-Duhem is a statement about derivatives.
+
+What the tables must establish before any of that is read:
+
+**The ladder is paired.** `stream_key` drops k, and `min_rows: 10` fixes
+eligibility independently of k, so every rung scores the same systems. Checked
+per (seed, k) rather than assumed, the way S3.6 checks its own.
+
+**Nothing collapsed.** Three of the five consistency metrics -- Gibbs-Duhem,
+roughness and the integral mismatch -- are satisfied *exactly* by a flat
+prediction. S3.3 hit precisely that trap: its two collapsed arms held the best
+Gibbs-Duhem residual in the table. `constant` rides along as the instrument,
+and a method whose curve range collapses toward it is reported as collapsed
+rather than as consistent.
+
+The reference line is UNIFAC, which cannot read a context at all -- S3.5
+measured its k = 0 to k = 5 delta at exactly +0.000 -- so any movement in its
+row is noise in the measurement rather than a response to k.
+"""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+
+from thermotfm.config import REPO_ROOT
+
+EVAL_DIR = REPO_ROOT / "results" / "eval"
+TABLE_DIR = REPO_ROOT / "reports" / "tables"
+PREFIX = "s36b"
+
+#: The rungs, and the floor that makes them a ladder. Pinned against the sbatch
+#: and the configs by `tests/test_s36b_report.py`.
+KS = (0, 2, 5)
+SEEDS = (0, 1, 2)
+PASSES = ("base", "s34_thermo", "s34_general")
+
+#: Written by both S3.4 variants; the run name says which one.
+VARIANT_METHOD = "tabicl_s34"
+
+#: `smoothness()`'s hard ceiling: over ~8,900 random analytic NRTL/Wilson/
+#: UNIQUAC systems the maximum slope oscillation was 2.66. The only metric
+#: here with a universal pass band.
+OSCILLATION_CEILING = 2.66
+
+#: Metrics a flat prediction satisfies exactly, so they mean nothing without
+#: the collapse check beside them.
+TRIVIAL_IF_COLLAPSED = (
+    "gd_residual_norm",
+    "gd_integral_mismatch_norm",
+    "roughness_norm",
+)
+
+METRICS = (
+    "gd_residual_norm",
+    "gd_integral_mismatch",
+    "pure_limit_max",
+    "roughness_norm",
+    "slope_oscillation",
+)
+
+
+def runs() -> list[tuple[str, str, int, int, str | None]]:
+    """``(run_name, pass, k, seed, variant)`` for every expected cell."""
+    out = []
+    for p in PASSES:
+        variant = None if p == "base" else p.removeprefix("s34_")
+        for k in KS:
+            for s in SEEDS:
+                out.append((f"{PREFIX}_{p}_d2_k{k}_s{s}", p, k, s, variant))
+    return out
+
+
+def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
+    """``(consistency, curves, configs)`` across every cell that exists."""
+    cons, curves, configs, missing = [], [], [], []
+    for run, _pass, k, seed, variant in runs():
+        path = EVAL_DIR / run / "consistency.parquet"
+        if not path.exists():
+            missing.append(run)
+            continue
+        cfg = json.loads((EVAL_DIR / run / "config.json").read_text())
+        ctx = cfg.get("cross_system_context") or {}
+        if int(ctx.get("k", -1)) != k:
+            raise SystemExit(
+                f"{run} says k={ctx.get('k')} but its name says k={k}. The run "
+                "did not evaluate the rung it is filed under; re-run it."
+            )
+        c = pd.read_parquet(path)
+        c["k"], c["run"], c["pass"] = k, run, _pass
+        if variant is not None:
+            c.loc[c["method"] == VARIANT_METHOD, "method"] = f"tabicl_{variant}"
+        cons.append(c)
+
+        cv = EVAL_DIR / run / "curves.parquet"
+        if cv.exists():
+            d = pd.read_parquet(cv)
+            d["k"], d["run"], d["pass"] = k, run, _pass
+            if variant is not None:
+                d.loc[d["method"] == VARIANT_METHOD, "method"] = f"tabicl_{variant}"
+            curves.append(d)
+        cfg["run"] = run
+        configs.append(cfg)
+
+    if not cons:
+        raise SystemExit("no S3.6b results found; rsync results/eval/ back first.")
+    if missing:
+        print(f"WARNING: {len(missing)} of {len(runs())} cells absent: {', '.join(missing)}")
+    return (
+        pd.concat(cons, ignore_index=True),
+        pd.concat(curves, ignore_index=True) if curves else pd.DataFrame(),
+        configs,
+    )
+
+
+def pairing(cons: pd.DataFrame) -> pd.DataFrame:
+    """Do the rungs of each ladder rest on the same systems?
+
+    `constant` is the instrument: it is deterministic given a query set, so if
+    the rungs disagree about which systems exist, they disagree here first.
+    A ladder whose rungs score different mixtures measures the partition.
+    """
+    rows = []
+    for seed, g in cons.groupby("seed", sort=True):
+        per_k = {
+            int(k): set(gg["system_id"].astype(str))
+            for k, gg in g.groupby("k", sort=True)
+        }
+        if not per_k:
+            continue
+        base = per_k[min(per_k)]
+        shared = set.intersection(*per_k.values()) if len(per_k) > 1 else base
+        rows.append(
+            {
+                "seed": int(seed),
+                "ks_present": ",".join(str(k) for k in sorted(per_k)),
+                "n_systems_at_lowest_k": len(base),
+                "n_shared_across_ks": len(shared),
+                "ladder_identical": all(v == base for v in per_k.values()),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def collapse(curves: pd.DataFrame) -> pd.DataFrame:
+    """Curve range per (method, k), against `constant`'s.
+
+    A method whose predicted curve has no range is not consistent; it has
+    stopped predicting, and three of the five metrics reward that. The ratio to
+    the data's own spread is the readable form -- S3.3 used the same shape.
+    """
+    if curves.empty:
+        return pd.DataFrame()
+    rng = (
+        curves.assign(
+            span=lambda f: f.groupby(["method", "k", "seed", "system_id"])[
+                "ln_gamma1"
+            ].transform(lambda s: s.max() - s.min())
+        )
+        .groupby(["method", "k"])["span"]
+        .median()
+        .reset_index(name="median_curve_span")
+    )
+    floor = rng[rng["method"] == "constant"]["median_curve_span"].median()
+    rng["over_constant"] = rng["median_curve_span"] / floor if floor else np.nan
+    rng["collapsed"] = rng["median_curve_span"] < 10.0 * (floor if floor else 0.0)
+    return rng.sort_values(["method", "k"])
+
+
+def ladder(cons: pd.DataFrame) -> pd.DataFrame:
+    """Every consistency metric against k: median over systems, mean over seeds."""
+    per_seed = (
+        cons.groupby(["method", "k", "seed"])
+        .agg(
+            **{m: (m, "median") for m in METRICS},
+            inside_ceiling=(
+                "slope_oscillation",
+                lambda s: float((s <= OSCILLATION_CEILING).mean()),
+            ),
+            n_systems=("system_id", "nunique"),
+        )
+        .reset_index()
+    )
+    agg = {f"{m}_mean": (m, "mean") for m in METRICS}
+    agg |= {f"{m}_std": (m, "std") for m in METRICS}
+    agg |= {
+        "inside_ceiling_mean": ("inside_ceiling", "mean"),
+        "inside_ceiling_std": ("inside_ceiling", "std"),
+        "n_systems": ("n_systems", "max"),
+        "n_seeds": ("seed", "nunique"),
+    }
+    return (
+        per_seed.groupby(["method", "k"]).agg(**agg).reset_index().sort_values(["method", "k"])
+    )
+
+
+def response(curve: pd.DataFrame) -> pd.DataFrame:
+    """k = 0 to k = max, per method: does the coupling move, and past the noise?
+
+    The honesty column is `clears_seed_scatter`, the rule S3.6 used: a change
+    smaller than the larger of the two seed stds is not a change. UNIFAC is the
+    control -- it cannot read a context, so whatever its row shows is the
+    measurement's own noise.
+    """
+    rows = []
+    for method, g in curve.groupby("method", sort=True):
+        g = g.sort_values("k")
+        if len(g) < 2:
+            continue
+        lo, hi = g.iloc[0], g.iloc[-1]
+        row = {"method": method, "k_lo": int(lo["k"]), "k_hi": int(hi["k"])}
+        for m in METRICS + ("inside_ceiling",):
+            a, b = float(lo[f"{m}_mean"]), float(hi[f"{m}_mean"])
+            sa = float(lo.get(f"{m}_std") or 0.0)
+            sb = float(hi.get(f"{m}_std") or 0.0)
+            scatter = max(sa, sb)
+            row[f"{m}_lo"] = a
+            row[f"{m}_hi"] = b
+            row[f"{m}_delta"] = b - a
+            row[f"{m}_clears_seed_scatter"] = bool(abs(b - a) > scatter)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def main() -> None:
+    TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    cons, curves, configs = load()
+
+    pair = pairing(cons)
+    pair.to_csv(TABLE_DIR / f"{PREFIX}_pairing.csv", index=False)
+    print("-- pairing")
+    print(pair.to_string(index=False))
+    bad = pair[~pair["ladder_identical"].astype(bool)]
+    if len(bad):
+        raise SystemExit(
+            "the consistency ladder is not paired: the rungs rest on different "
+            "systems, so a change along k would be the partition and not k. "
+            "Check `min_rows` in configs/eval/s36b_*.yaml."
+        )
+
+    col = collapse(curves)
+    if len(col):
+        col.to_csv(TABLE_DIR / f"{PREFIX}_collapse.csv", index=False)
+        flat = col[col["collapsed"].astype(bool) & (col["method"] != "constant")]
+        print("\n-- collapse guard (curve span against the `constant` floor)")
+        print(
+            f"  {len(flat)} of {len(col) - (col['method'] == 'constant').sum()} "
+            "(method, k) cells collapsed"
+        )
+        if len(flat):
+            print(flat.to_string(index=False))
+
+    curve = ladder(cons)
+    curve.to_csv(TABLE_DIR / f"{PREFIX}_ladder.csv", index=False)
+    resp = response(curve)
+    resp.to_csv(TABLE_DIR / f"{PREFIX}_response.csv", index=False)
+
+    print("\n-- Gibbs-Duhem residual against k")
+    print(
+        curve.pivot_table(index="method", columns="k", values="gd_residual_norm_mean")
+        .round(4)
+        .to_string()
+    )
+    print("\n-- inside the 2.66 oscillation ceiling, against k")
+    print(
+        curve.pivot_table(index="method", columns="k", values="inside_ceiling_mean")
+        .round(3)
+        .to_string()
+    )
+    print("\n-- k = 0 -> k = max, and whether it clears the seed scatter")
+    cols = ["method", "gd_residual_norm_lo", "gd_residual_norm_hi",
+            "gd_residual_norm_delta", "gd_residual_norm_clears_seed_scatter",
+            "inside_ceiling_lo", "inside_ceiling_hi", "inside_ceiling_clears_seed_scatter"]
+    print(resp[[c for c in cols if c in resp]].to_string(index=False))
+
+    n = 3 + int(bool(len(col)))
+    print(f"\nwrote {n} tables to {TABLE_DIR}")
+    print(f"configs read: {len(configs)} of {len(runs())}")
+
+
+if __name__ == "__main__":
+    main()
