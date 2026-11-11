@@ -50,7 +50,7 @@ Then confirm the cluster reproduces the dev machine before trusting anything:
 ```bash
 conda activate /work/ock/$USER/envs/thermo-tfm
 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 MKL_NUM_THREADS=4 OMP_NUM_THREADS=4 \
-  python -m pytest tests/ -q        # 576 passed, 5 skipped as of S3.6
+  python -m pytest tests/ -q        # ~580 tests, 5 skipped; 0 failed is the check
 ```
 
 **The caps are load-bearing in a shell, not decoration.** A login node caps
