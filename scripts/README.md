@@ -87,16 +87,31 @@ source scripts/make_env.sh
 
 ## Submitting
 
-**One task before eighteen.** A full array against a broken env burns 18
-allocations and leaves a partial result set, which looks like data rather than
+**Do not launch a full array blind.** A sweep against a broken env burns every
+allocation and leaves a partial result set, which looks like data rather than
 like a failure.
 
-```bash
-sbatch --array=0 scripts/s33_ablations.sbatch
-# read logs/slurm-s33-*_0.out for "controlled against 5 sibling arm(s)"
-# and a closing "SUMMARY: ok", then:
-sbatch scripts/s33_ablations.sbatch
+**`sbatch --array=0` does not do this, and never did.** Every script here calls
+`check_array_size`, which refuses an `--array` that does not match the sweep:
+
 ```
+ERROR: this sweep is 9 tasks, but '#SBATCH --array' declares 1.
+```
+
+The guard is kept — it catches the bug of changing a sweep's size and forgetting
+`--array`, which is worse than an unchecked first task. So throttle instead.
+`%N` caps how many run at once, so the first failure is visible while at most
+N allocations are in flight, and the whole array is already queued:
+
+```bash
+sbatch --array=0-17%4 scripts/s33_ablations.sbatch
+# watch the first task's log while the rest wait:
+grep -E 'threads:|GFLOP|SUMMARY' logs/slurm-s33-*_0.out
+# if it is wrong:  scancel <jobid>
+```
+
+`squeue` names which limit is holding a task: `(Resources)` is the cluster,
+`(JobArrayTaskLimit)` is your own `%N`.
 
 ## Why S3.3 asks for no GPU
 
@@ -126,9 +141,8 @@ submitting environment so exporting it on the login node is enough.
 
 ```bash
 export TABPFN_TOKEN="<key>"
-sbatch --array=0 scripts/s26_gp.sbatch     # ONE seed first, ~7 h
-# check the log for "SUMMARY: ok", then:
-sbatch scripts/s26_gp.sbatch               # all three
+sbatch --array=0-2%1 scripts/s26_gp.sbatch   # serialised: ~7 h per seed
+# check seed 0's log for "SUMMARY: ok"; scancel if it is wrong
 ```
 
 **Why it is here rather than on the laptop.** Measured in a local smoke: the
@@ -176,8 +190,8 @@ export MAX_STEPS=2000
 sbatch scripts/s34_prior.sbatch           # CPU array, ~5.25 GB per prior dir
 # CONFIRM every directory is complete before spending a GPU:
 for d in results/s34_prior/*/; do echo "$(ls $d/batch_*.pt | wc -l) $d"; done
-sbatch --array=0 scripts/s34_pretrain.sbatch   # ONE task first
-sbatch scripts/s34_pretrain.sbatch             # then all six
+sbatch --array=0-5%1 scripts/s34_pretrain.sbatch  # serialised, one GPU at a time
+# watch task 0; scancel if it is wrong
 sbatch scripts/s34_eval.sbatch                 # 18 cells: 2 arms x D1-D3 x 3 seeds
 python experiments/s34_report.py               # locally, after rsync
 ```
@@ -255,14 +269,29 @@ alone and add the others once the checkpoints are back.
 
 ```bash
 export TABPFN_TOKEN="<key>"               # the base pass refuses to start without it
-sbatch --array=0 scripts/s36_kshot.sbatch # ONE task first
-# read logs/slurm-s36-*_0.out for the thread diagnostic and "SUMMARY: ok", then:
-sbatch scripts/s36_kshot.sbatch           # all 27
+sbatch --array=0-26%4 scripts/s36_kshot.sbatch  # all 27, four at a time
+# read logs/slurm-s36-*_0.out for the thread diagnostic and "SUMMARY: ok";
+# scancel the array if task 0 is wrong -- at most four will have burned
 ```
 
 Resubmitting is safe: `config.json` is written last, so finished cells are
-skipped in seconds. `--array=0-26%6` caps concurrency if the node looks
-oversubscribed — see the time-limit section below for how that failure looks.
+skipped in seconds — so a `scancel` costs only the cells that were mid-flight.
+Raise or lower the `%4` to taste; the time-limit section below shows what an
+oversubscribed node looks like.
+
+**What it actually cost**, from `sacct` (2026-11-11, partition `ock`, 8 CPUs
+per task, all 27 `COMPLETED`):
+
+| pass | D1 | D2 | D3 |
+|---|---|---|---|
+| `base` (9 methods) | 10:47–17:36 | **48:08–48:35** | 24:55–31:46 |
+| `s34_thermo` / `s34_general` (2 methods) | 2:51–4:39 | 12:27–12:47 | 6:48–8:27 |
+
+Wall clock for all 27 was **1 h 53 min** (first submit 11:28, last end 13:21),
+with the two arrays in flight together at `%4` each — so up to eight tasks at
+once, not four. D2 under the base pass is the cell to size `--time` from: it is
+four to five times a D1 cell, because nine methods and 50 systems and five k
+rungs multiply.
 
 One pass only, with `--array` adjusted to match (`check_array_size` enforces
 the pair):
