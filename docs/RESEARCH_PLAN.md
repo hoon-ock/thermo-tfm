@@ -787,7 +787,7 @@ to the steps behind them, not the place to read status from.
   discussion): does putting measurements in the context repair the Gibbs–Duhem
   coupling? D2, 40 systems, k = 0/2/5, 27 cells.
   `docs/log/2026-11-12-s36b-consistency-vs-k.md`, `reports/tables/s36b_*.csv`,
-  `scripts/s36b_consistency.sbatch`
+  `reports/figures/s36b_consistency_ladder.png`, `scripts/s36b_consistency.sbatch`
   - **Every consistency number this project had was measured at k = 0**, while
     S3.6's win happens at k ≥ 2. This closed that gap.
   - **The coupling improves, slightly.** The integral mismatch falls for all
@@ -809,7 +809,8 @@ to the steps behind them, not the place to read status from.
     S3.4 stay reproducible.
 - [x] **S3.6c Bubble point** (added 2026-11-11): what the coupling violation
   costs in pressure. `docs/log/2026-11-12-s36c-bubble-point.md`,
-  `reports/tables/s36c_*.csv`, `experiments/s36c_bubble_point.py`
+  `reports/tables/s36c_*.csv`, `reports/figures/s36c_decoupling.png`,
+  `experiments/s36c_bubble_point.py`
   - **The first pressure and the first vapour composition this project has
     produced.** Plan §4's "later a unified VLE output" had never been built.
   - **A closed loop**: D2's ln γ were derived from measured (T, P, x, y) by

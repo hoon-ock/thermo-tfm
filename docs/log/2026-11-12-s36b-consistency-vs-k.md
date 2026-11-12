@@ -33,7 +33,8 @@ limits (0.0202 vs 0.0089). S2.6 found the same dissociation in the GP.
 **Smoothness is not consistency**, now on a second pair of models.
 
 Reproduce: `python experiments/s36b_report.py`. Tables
-`reports/tables/s36b_{pairing,collapse,ladder,response}.csv`. Runs:
+`reports/tables/s36b_{pairing,collapse,ladder,response}.csv`; figure
+`reports/figures/s36b_consistency_ladder.png`. Runs:
 `scripts/s36b_consistency.sbatch`, 27 cells (3 passes × k ∈ {0, 2, 5} × 3
 seeds), configs `configs/eval/s36b_d2.yaml`, `s36b_s34_d2.yaml`.
 
@@ -140,6 +141,12 @@ TabICL at k = 5 is about twice the data's noise floor, down from 3.6× at k = 0.
 | TabPFN | 0.000 | 0.000 | 0.000 |
 | UNIFAC | 1.000 | 1.000 | 1.000 |
 
+`reports/figures/s36b_consistency_ladder.png` draws all four axes against
+k. The crossing is the reason it exists: TabDPT's line falls away in the
+third panel while every other line is flat, and in the second panel its
+integral mismatch keeps improving — two columns of a CSV say *compare
+these*; one line going the wrong way says it.
+
 Only TabDPT's change clears its seed scatter. TabPFN is outside the ceiling on
 every curve at every k — unchanged from S2.4b, and it means any
 derivative-consuming calculation on a TabPFN curve is operating on noise.
@@ -184,6 +191,7 @@ S3.4 measured this at k = 0 and the ladder does not overturn it.
 | collapse guard, against the data's own span | `s36b_collapse.csv` |
 | every metric against k | `s36b_ladder.csv` |
 | k = 0 → k = 5, with the seed-scatter column | `s36b_response.csv` |
+| the four axes against k | `reports/figures/s36b_consistency_ladder.png` |
 | runs | `scripts/s36b_consistency.sbatch`, `configs/eval/s36b_{d2,s34_d2}.yaml` |
 | the k plumbing and its k = 0 identity test | `src/thermotfm/tasks/dense_grid.py`, `tests/test_tasks.py` |
 | what this costs in pressure | `docs/log/2026-11-12-s36c-bubble-point.md` |

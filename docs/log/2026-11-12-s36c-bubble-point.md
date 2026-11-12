@@ -38,7 +38,8 @@ control (0.985). Everything else this project has measured about that prior
 says the same thing; this says it in the units a process engineer uses.
 
 Reproduce: `python experiments/s36c_bubble_point.py`. Tables
-`reports/tables/s36c_{bubble_point,per_system,round_trip,run_overlap}.csv`.
+`reports/tables/s36c_{bubble_point,per_system,round_trip,run_overlap}.csv`;
+figure `reports/figures/s36c_decoupling.png`.
 
 ---
 
@@ -125,6 +126,12 @@ The two steps ran on the same ladder, the same systems, the same curves.
 | Gibbs–Duhem residual (TabICL) | 0.1539 → 0.1377, **−10%**, still ~8,200× UNIFAC |
 | Bubble-point error (TabICL) | 3.353% → 0.545%, **−84%**, 6× better than UNIFAC |
 
+`reports/figures/s36c_decoupling.png` puts the two panels on one k axis,
+because the claim *is* the contrast and two tables make the reader hold one
+column in their head while reading the other. Left: the residual flat, four
+decades above UNIFAC. Right: the pressure computed from those very curves,
+falling past it.
+
 **Measurements do not make the curve obey thermodynamics; they put it in the
 right place.** The coupling violation stays four orders of magnitude from a
 parametric model while the engineering output becomes good enough to use. Any
@@ -164,6 +171,7 @@ ceiling 0.634 → 0.059, S3.6b) while its bubble point improves to 0.653%.
 | per (method, k, seed, system) | `s36c_per_system.csv` |
 | the identity gate | `s36c_round_trip.csv` |
 | two run families on the same cell | `s36c_run_overlap.csv` |
+| the diagnostic and its cost, one k axis | `reports/figures/s36c_decoupling.png` |
 | the script | `experiments/s36c_bubble_point.py` |
 | its guards | `tests/test_s36c_bubble_point.py` |
 | the consistency half | `docs/log/2026-11-12-s36b-consistency-vs-k.md` |
