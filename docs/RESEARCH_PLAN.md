@@ -815,19 +815,24 @@ to the steps behind them, not the place to read status from.
     produced.** Plan §4's "later a unified VLE output" had never been built.
   - **A closed loop**: D2's ln γ were derived from measured (T, P, x, y) by
     inverting modified Raoult, so running it forward returns the measured
-    pressure — worst reconstruction error **8.84e-15 %** over 108 systems. The
+    pressure — worst reconstruction error **8.84e-15 %** over all 108 systems. The
     script refuses to print a pressure if that identity does not close.
   - **The diagnostic metric and the engineering quantity are nearly
     decoupled.** Gibbs–Duhem at 12,122× the parametric reference becomes, in
-    pressure at k = 0, **3.353% for frozen TabICL against UNIFAC's 3.320%**.
-  - **At k = 5 the frozen TFMs are ~6× better than practice**: 0.509–0.653%
-    against UNIFAC's 3.234%, which does not move because it cannot use a
-    measurement. Worst system within that rung: TabICL 3.36% vs UNIFAC 28.71%.
-  - **The thermodynamic variant is the worst TFM at every rung** (4.087 /
-    2.128 / 1.818), behind its own control at k = 5.
-  - **A contamination was found and removed**: the k shots sat inside the
-    scored rows, 195 of 571 (34.2%) at k = 5. Excluding them moves TabICL from
-    0.466 to 0.545 — the conclusion survives, and both figures stay in the table.
+    pressure at k = 0, **3.528% for frozen TabICL against UNIFAC's 3.287%**.
+  - **At k = 5 the frozen TFMs are ~6× better than practice**: 0.518–0.655%
+    against UNIFAC's 3.109%, which does not move because it cannot use a
+    measurement. Worst system within that rung: 3.17–4.64% vs UNIFAC 28.71%.
+  - **The thermodynamic variant is the worst TFM at every rung** (4.145 /
+    2.168 / 1.858), behind its own control at k = 5.
+  - **Two defects were found and fixed, and both changed only the third
+    digit.** The k shots sat inside the scored rows — 195 of 571 (34.2%) at
+    k = 5 — so the model was graded partly on its own context; excluding them
+    moves TabICL from 0.477 to 0.555. And `CAS_from_any` read `O`, `N`, `C` and
+    `CO` as the **elements**, dropping two water/ammonia systems silently while
+    the round-trip gate stepped over their NaN; `CO` would have returned a
+    finite 8.2e11 Pa for methanol. The lookup now validates itself and the gate
+    refuses on NaN.
 - [ ] **S3.7 Paper**
 - Scope limit: the first paper covers activity-coefficient models + low-pressure VLE + at most one each of PR and PC-SAFT. High-pressure and near-critical regions (most of D4) go to a follow-up paper
 
