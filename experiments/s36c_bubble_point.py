@@ -392,6 +392,13 @@ DRAWN = (
     "tabicl_general", "tabicl_thermo", "xgboost", "unifac", "constant",
 )
 
+#: `constant` is kept off the diagnostic panel **by name**, not by a test for a
+#: zero residual. Its Gibbs-Duhem is 2.99e-14, not 0, so a `y > 0` filter lets
+#: it through -- and at 1e-14 it stretches a log axis over fourteen decades and
+#: crushes the four that carry the result. The first render did exactly that
+#: while the caption said it had been omitted.
+LEFT_DRAWN = tuple(m for m in DRAWN if m != "constant")
+
 
 def _save_fig(fig_, name: str):
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
@@ -434,16 +441,16 @@ def decoupling_figure(summary: pd.DataFrame, consistency_path):
     if len(ks) < 2:
         return None
     pos = {int(k): i for i, k in enumerate(ks)}
-    fig_, axes = plt.subplots(1, 2, figsize=(12.6, 4.8))
+    fig_, axes = plt.subplots(1, 2, figsize=(12.6, 5.6))
 
     # Left: what the diagnostic says.
-    for method in DRAWN:
+    for method in LEFT_DRAWN:
         g = cons[(cons["method"] == method) & (cons["k"].isin(ks))].sort_values("k")
         if g.empty or "gd_residual_norm_mean" not in g:
             continue
         y = g["gd_residual_norm_mean"].to_numpy()
         if not np.all(y > 0):
-            continue  # `constant` is exactly zero and has no place on a log axis
+            continue
         ls, marker = _style(method)
         axes[0].plot([pos[int(k)] for k in g["k"]], y, color=_color(method),
                      label=method, ls=ls, marker=marker,
@@ -484,9 +491,9 @@ def decoupling_figure(summary: pd.DataFrame, consistency_path):
             ax.spines[spine].set_visible(False)
 
     handles, labels = axes[1].get_legend_handles_labels()
-    fig_.tight_layout(rect=(0, 0.22, 1, 0.91))
-    fig_.legend(handles, labels, frameon=False, fontsize=9, ncol=9,
-                loc="upper center", bbox_to_anchor=(0.5, 0.195))
+    fig_.tight_layout(rect=(0, 0.30, 1, 0.91))
+    fig_.legend(handles, labels, frameon=False, fontsize=9, ncol=5,
+                loc="upper center", bbox_to_anchor=(0.5, 0.275))
     fig_.suptitle(
         "S3.6b/c - the same measurements barely move the coupling and improve "
         "the pressure six-fold",

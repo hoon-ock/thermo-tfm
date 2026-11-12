@@ -138,3 +138,14 @@ def test_the_two_s34_variants_are_renamed_to_match_the_consistency_table():
     out = S36C._ladder_frame(summary)
     assert set(out["method"]) == {"tabicl_thermo", "tabicl_general", "constant"}
     assert (out["method"] == "constant").sum() == 1, "one copy of the floor"
+
+
+def test_constant_is_excluded_from_the_diagnostic_panel_by_name():
+    """A `y > 0` filter does not exclude it: its residual is 2.99e-14, not 0.
+
+    Left in, it stretches a log axis over fourteen decades and flattens the
+    four that carry the result -- which the first render did, while the caption
+    claimed it had been dropped.
+    """
+    assert "constant" in S36C.DRAWN, "it belongs on the pressure panel"
+    assert "constant" not in S36C.LEFT_DRAWN
