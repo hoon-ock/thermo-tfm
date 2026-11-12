@@ -90,7 +90,7 @@ def test_the_report_refuses_a_ladder_that_is_not_paired(tmp_path, monkeypatch):
     monkeypatch.setattr(S36B, "SEEDS", (0,))
     monkeypatch.setattr(S36B, "PASSES", ("base",))
     with pytest.raises(SystemExit, match="not paired"):
-        S36B.main()
+        S36B.main([])
 
 
 def test_load_rejects_a_run_filed_under_the_wrong_k(tmp_path, monkeypatch):

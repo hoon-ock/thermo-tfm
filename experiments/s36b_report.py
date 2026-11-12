@@ -550,7 +550,10 @@ def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
     return _save_fig(fig, "s36b_gibbs_duhem_mechanism.png")
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    # `argv` is a parameter and not just `sys.argv` so that tests can call
+    # `main([])`; under pytest, argparse would otherwise try to parse pytest's
+    # own flags and exit before the code under test ever runs.
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--mechanism-only",
@@ -559,7 +562,7 @@ def main() -> None:
              "That figure reads a single run by design, so it is the one "
              "output that a partial local copy of results/ can honestly make.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     if args.mechanism_only:
