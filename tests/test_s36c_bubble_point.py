@@ -84,6 +84,29 @@ def test_the_excluded_rows_are_the_ones_the_model_was_given():
     assert len(scored) == len(window) - len(shots) > 0
 
 
+def test_bubble_point_actually_drops_the_shots_it_was_given():
+    """The wiring, not just the helper.
+
+    The first version of this correction read k off the curves frame, which the
+    runner never writes, so the exclusion ran at k = 0 for every cell and
+    changed nothing. The helper was right and unused.
+    """
+    t = _table()
+    curves = pd.DataFrame(
+        {
+            "method": ["m"] * 21, "seed": [0] * 21, "system_id": ["s"] * 21,
+            "T_K": [330.0] * 21, "x1": np.linspace(0.01, 0.99, 21),
+            "ln_gamma1": np.linspace(0.6, 0.0, 21),
+            "ln_gamma2": np.linspace(0.0, 0.6, 21),
+        }
+    )
+    at0 = S36C.bubble_point(curves, t, {}, 0).iloc[0]
+    at5 = S36C.bubble_point(curves, t, {}, 5).iloc[0]
+    assert at0["n_rows_shot_excluded"] == 0
+    assert at5["n_rows_shot_excluded"] > 0, "k = 5 must remove rows from the score"
+    assert at5["n_rows"] == at0["n_rows"] - at5["n_rows_shot_excluded"]
+
+
 def test_round_trip_tolerance_is_tight_enough_to_catch_a_wrong_psat():
     """The gate is an identity check, not a fit: it must not tolerate percents."""
     assert S36C.ROUND_TRIP_TOL_PCT <= 0.1

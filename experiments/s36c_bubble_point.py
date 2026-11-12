@@ -128,7 +128,10 @@ def shot_rows(table: pd.DataFrame, T_grid: float, k: int) -> np.ndarray:
 
 
 def bubble_point(
-    curves: pd.DataFrame, measured: pd.DataFrame, cas_cache: dict[str, str | None]
+    curves: pd.DataFrame,
+    measured: pd.DataFrame,
+    cas_cache: dict[str, str | None],
+    k: int,
 ) -> pd.DataFrame:
     """One row per (method, seed, system): pressure error and the azeotrope call.
 
@@ -141,6 +144,11 @@ def bubble_point(
     grade the model on its own context -- 34.2% of the rows at k = 5.
     `P_mape_pct_with_shots` keeps the contaminated figure beside the clean one
     so the size of that effect stays visible rather than being quietly removed.
+
+    ``k`` is an argument and not a column read off ``curves`` because the first
+    version read it off the frame, the runner never writes it there, and the
+    exclusion silently did nothing -- the same shape of failure as the knob it
+    exists to correct for.
     """
     rows: list[dict] = []
     for (method, seed, sid), g in curves.groupby(["method", "seed", schema.SYSTEM_ID]):
@@ -167,8 +175,7 @@ def bubble_point(
         # Drop the rows the model was handed. `sys_rows` is reset so the
         # positional indices `shot_rows` returns line up with it.
         sys_reset = sys_rows.reset_index(drop=True)
-        k = int(g["k"].iloc[0]) if "k" in g else 0
-        shots = shot_rows(sys_reset, T_grid, k)
+        shots = shot_rows(sys_reset, T_grid, int(k))
         in_window = np.flatnonzero(
             (sys_reset[schema.T_K] - T_grid).abs().to_numpy() <= WINDOW_K
         )
@@ -375,7 +382,7 @@ def main() -> None:
         c = c[c["split"] == SPLIT] if "split" in c else c
         if c.empty:
             continue
-        d = bubble_point(c, measured, cas_cache)
+        d = bubble_point(c, measured, cas_cache, run_k(run))
         if d.empty:
             continue
         d["run"] = run
