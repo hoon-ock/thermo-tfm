@@ -49,6 +49,47 @@ The claim is kept as written rather than rewritten, because a claim that
 quietly changes once the data arrives is exactly what a reader should be able
 to check.
 
+### The framing the paper will take (user, 2026-11-11/12)
+
+Recorded as a decision with its evidence, not as a rewrite of the claim above.
+**The core claim sentence in §1 is deliberately left as written**; changing it
+is the user's call and has not been made.
+
+**Core message: "Tabular Foundation Models as a thermodynamic engine."** The
+support the user named is not irony but generality — *a general-purpose
+tabular foundation model performs prediction in a domain as scientific as
+mixture thermodynamics*. **Audience: chemical engineering and applied
+thermodynamics.**
+
+**Positive and negative results both go in the body, as one argument**: the
+obvious move — putting physics into the pretraining prior — cost accuracy and
+consistency, while general-prior models with a handful of measurements in
+context already beat current practice. That splits the §1 claim "physics as
+prior, data as context" precisely in half: the *prior* half is refuted, the
+*context* half is confirmed, and the two were separated by matched controls
+rather than argued.
+
+**What S3.6b and S3.6c added to that framing, and it was not what was
+expected.** The audience decision made "engine" risky, because to a chemical
+engineer a property engine is something a flash calculation runs on, and the
+Gibbs–Duhem coupling — the axis a bubble point actually consumes — is the one
+`stage2_rq1_verdict.csv` marks `failed`, at 12,122× the parametric reference.
+Measured rather than argued, that ratio is worth **0.03 percentage points of
+pressure**: 3.353% for frozen TabICL against UNIFAC's 3.320% at k = 0. With
+five measurements the frozen TFMs reach 0.509–0.653% against UNIFAC's
+unmoving 3.234%. **The diagnostic metric overstates the engineering
+consequence by about six-fold**, and the earlier judgement in this project —
+that "engine" ran ahead of the evidence — rested on the ratio and was wrong.
+
+**What still bounds it.** Measurements do not repair the coupling, they
+relocate the curve: Gibbs–Duhem improves 10% over the same ladder on which
+pressure improves 84%, and stays four orders of magnitude from a parametric
+model. A workflow that consumes γ₁ and γ₂ separately, or differentiates the
+curve, is therefore not covered by the pressure result — TabDPT is the
+existence proof, its curves falling apart as k rises while its bubble point
+improves. And a bubble point at known (T, x) is one evaluation of modified
+Raoult, not an equilibrium solve: no flash, no dew point, no phase split.
+
 ### What Stage 1 established, and the regime it bounds (2026-11-01)
 
 Consistency and calibration transfer from synthetic to real measurements essentially intact, and they are the prior's distinctive contribution. Parametric models get consistency free from their functional form but are rigid and poorly calibrated (`nrtl_fit` 1/8 tasks inside the calibration band, UNIFAC 0/8); flexible data-driven models are neither consistent nor calibrated (GP 3/8, general-prior TFM 6/8). The thermodynamic prior is the only route tested that delivers both at once (7/8).
@@ -522,7 +563,7 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
 
 ## Stage 3: Comparison and remedy (Tier 2 TFMs × D1–D5; RQ2–RQ5)
 
-**Status (2026-11-11): S3.1–S3.6 done. Open: S3.7.** Three negative
+**Status (2026-11-12): S3.1–S3.6c done. Open: S3.7.** Three negative
 results carry the stage. S3.4 found continued pretraining on the thermodynamic
 prior made TabICLv2 worse in domain, and narrowed §1 to the one toy TFM
 (`docs/log/2026-11-08-s34-continued-pretraining.md`). S3.5 found no model-form
@@ -742,6 +783,50 @@ to the steps behind them, not the place to read status from.
   - Not done: the optional NRTL refit for process simulators; the GP (cost);
     `nrtl_fit`'s delta-method/bootstrap interval, so this step ranks accuracy
     and not calibration against the parametric baselines.
+- [x] **S3.6b Consistency against k** (added 2026-11-11, after the S3.6 narrative
+  discussion): does putting measurements in the context repair the Gibbs–Duhem
+  coupling? D2, 40 systems, k = 0/2/5, 27 cells.
+  `docs/log/2026-11-12-s36b-consistency-vs-k.md`, `reports/tables/s36b_*.csv`,
+  `scripts/s36b_consistency.sbatch`
+  - **Every consistency number this project had was measured at k = 0**, while
+    S3.6's win happens at k ≥ 2. This closed that gap.
+  - **The coupling improves, slightly.** The integral mismatch falls for all
+    six TFM-family methods (TabICL 0.0719 → 0.0441) and 4 of 6 clear their seed
+    scatter. But TabICL at k = 5 is still **~8,200×** UNIFAC's residual.
+    *Repaired* is not the word.
+  - **TabDPT goes the other way and the mechanism is legible**: inside the
+    oscillation ceiling 0.634 → 0.329 → **0.059**, roughness 11.84 → 36.47,
+    while its *integral* mismatch still improves. Derivatives degrade, integrals
+    do not — it fits the target points and thrashes between them.
+  - **Smoothness is not consistency, on a second pair of models.** The S3.4
+    general-prior control has the smoothest curves of any learned method (99.1%
+    inside the ceiling, roughness 5.03) while being worse than frozen TabICL on
+    Gibbs–Duhem and 2.3× worse on the pure limits. S2.6 found the same in the GP.
+  - **A pipeline bug was found and fixed here**: `cross_system.k` never reached
+    the dense-grid context, so the first 18 cells returned bit-identical metrics
+    at every rung. No prior result was affected — all fifteen dense-grid configs
+    set `k: 0` — and `k = 0` is now bit-identical by test, so S2.4b, S2.6 and
+    S3.4 stay reproducible.
+- [x] **S3.6c Bubble point** (added 2026-11-11): what the coupling violation
+  costs in pressure. `docs/log/2026-11-12-s36c-bubble-point.md`,
+  `reports/tables/s36c_*.csv`, `experiments/s36c_bubble_point.py`
+  - **The first pressure and the first vapour composition this project has
+    produced.** Plan §4's "later a unified VLE output" had never been built.
+  - **A closed loop**: D2's ln γ were derived from measured (T, P, x, y) by
+    inverting modified Raoult, so running it forward returns the measured
+    pressure — worst reconstruction error **8.84e-15 %** over 108 systems. The
+    script refuses to print a pressure if that identity does not close.
+  - **The diagnostic metric and the engineering quantity are nearly
+    decoupled.** Gibbs–Duhem at 12,122× the parametric reference becomes, in
+    pressure at k = 0, **3.353% for frozen TabICL against UNIFAC's 3.320%**.
+  - **At k = 5 the frozen TFMs are ~6× better than practice**: 0.509–0.653%
+    against UNIFAC's 3.234%, which does not move because it cannot use a
+    measurement. Worst system within that rung: TabICL 3.36% vs UNIFAC 28.71%.
+  - **The thermodynamic variant is the worst TFM at every rung** (4.087 /
+    2.128 / 1.818), behind its own control at k = 5.
+  - **A contamination was found and removed**: the k shots sat inside the
+    scored rows, 195 of 571 (34.2%) at k = 5. Excluding them moves TabICL from
+    0.466 to 0.545 — the conclusion survives, and both figures stay in the table.
 - [ ] **S3.7 Paper**
 - Scope limit: the first paper covers activity-coefficient models + low-pressure VLE + at most one each of PR and PC-SAFT. High-pressure and near-critical regions (most of D4) go to a follow-up paper
 
