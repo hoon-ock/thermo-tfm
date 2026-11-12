@@ -149,3 +149,36 @@ def test_constant_is_excluded_from_the_diagnostic_panel_by_name():
     """
     assert "constant" in S36C.DRAWN, "it belongs on the pressure panel"
     assert "constant" not in S36C.LEFT_DRAWN
+
+
+def test_short_smiles_resolve_to_the_molecule_not_the_element():
+    """`CAS_from_any` reads `O`, `N`, `C` and `CO` as elements.
+
+    Three return NaN Psat and silently drop their systems; `CO` returns a
+    finite 8.2e11 Pa for carbon monoxide where methanol is 74 kPa, which no
+    NaN check catches and which lands under a model's name.
+    """
+    cache: dict = {}
+    assert S36C._cas_lookup("O", cache) == "7732-18-5", "water"
+    assert S36C._cas_lookup("N", cache) == "7664-41-7", "ammonia"
+    assert S36C._cas_lookup("C", cache) == "74-82-8", "methane"
+    assert S36C._cas_lookup("CO", cache) == "67-56-1", "methanol"
+
+
+def test_an_unvalidated_resolution_is_refused_rather_than_used():
+    """A dropped system shows up in `n_systems`; a wrong Psat does not."""
+    cache: dict = {}
+    # Ordinary components still resolve.
+    assert S36C._cas_lookup("CCO", cache) == "64-17-5"
+    assert S36C._cas_lookup("CCCO", cache) == "71-23-8"
+    # Something unresolvable must come back None, not a guess.
+    assert S36C._cas_lookup("not-a-smiles", cache) is None
+
+
+def test_the_round_trip_gate_does_not_step_over_nan():
+    """`max()` skips NaN, which is how two mis-resolved systems passed."""
+    import inspect
+
+    src = inspect.getsource(S36C.main)
+    assert "isna().sum()" in src, "the gate must count undefined round trips"
+    assert "undefined round trip" in src, "and refuse on them"

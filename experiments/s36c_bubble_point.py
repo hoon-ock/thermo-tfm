@@ -81,16 +81,59 @@ WINDOW_K = 8.0
 ROUND_TRIP_TOL_PCT = 0.05
 
 
-def _cas_lookup(smiles: str, cache: dict[str, str | None]) -> str | None:
-    """SMILES -> CAS, memoised. ``None`` when the identifier does not resolve."""
-    if smiles not in cache:
-        try:
-            from chemicals import CAS_from_any
+#: Single- and two-atom SMILES that `chemicals.CAS_from_any` reads as the
+#: **element** rather than the molecule. All four are ordinary VLE components.
+#:
+#: Two of them fail loudly enough to notice -- atomic oxygen and atomic
+#: nitrogen have no vapour-pressure correlation and return NaN, which dropped
+#: two of this step's forty systems without a word. ``CO`` is the dangerous
+#: one: it resolves to **carbon monoxide** and returns a perfectly finite
+#: 8.2e11 Pa at 330 K where methanol is 74 kPa, so a NaN check never sees it
+#: and the error lands under a model's name.
+CAS_OVERRIDES = {
+    "O": "7732-18-5",    # water, not atomic oxygen (17778-80-2)
+    "N": "7664-41-7",    # ammonia, not atomic nitrogen (17778-88-0)
+    "C": "74-82-8",      # methane, not carbon (7440-44-0)
+    "CO": "67-56-1",     # methanol, not carbon monoxide (630-08-0)
+}
 
-            cache[smiles] = str(CAS_from_any(smiles))
+
+def _canonical(smiles: str) -> str | None:
+    from rdkit import Chem
+
+    m = Chem.MolFromSmiles(smiles)
+    return Chem.MolToSmiles(m) if m is not None else None
+
+
+def _cas_lookup(smiles: str, cache: dict[str, str | None]) -> str | None:
+    """SMILES -> CAS, memoised and **validated**. ``None`` if it cannot be trusted.
+
+    The lookup is checked by asking the resolved CAS for its own structure and
+    comparing canonical SMILES. That round trip catches every mis-resolution
+    found on D2 -- `O`, `N`, `C` and `CO` -- and passes every correct one, so
+    it is a general guard rather than a list of known bad cases. The list in
+    `CAS_OVERRIDES` exists only to *rescue* four common components that would
+    otherwise be refused; anything else that fails validation is refused, which
+    is the safe direction: a dropped system is visible in `n_systems`, a
+    silently wrong Psat is not.
+    """
+    if smiles in cache:
+        return cache[smiles]
+    cas = None
+    if smiles in CAS_OVERRIDES:
+        cas = CAS_OVERRIDES[smiles]
+    else:
+        try:
+            from chemicals import CAS_from_any, search_chemical
+
+            candidate = str(CAS_from_any(smiles))
+            back = getattr(search_chemical(candidate), "smiles", None)
+            if back is not None and _canonical(back) == _canonical(smiles):
+                cas = candidate
         except Exception:
-            cache[smiles] = None
-    return cache[smiles]
+            cas = None
+    cache[smiles] = cas
+    return cas
 
 
 def _psat(cas: str, T_K: np.ndarray) -> np.ndarray:
@@ -553,9 +596,21 @@ def main() -> None:
         measured[measured[schema.SYSTEM_ID].astype(str).isin(covered)], cas_cache
     )
     rt.to_csv(TABLE_DIR / f"{PREFIX}_round_trip.csv", index=False)
-    worst = float(rt["P_mape_pct"].max())
+    n_nan = int(rt["P_mape_pct"].isna().sum())
+    worst = float(rt["P_mape_pct"].max())  # skips NaN, which is why n_nan is checked
     print("-- round trip: dataset gamma -> measured P")
-    print(f"  worst system MAPE {worst:.4f}%  over {len(rt)} systems")
+    print(f"  worst system MAPE {worst:.4f}%  over {len(rt) - n_nan} of {len(rt)} systems")
+    if n_nan:
+        # A NaN here is a Psat the correlation could not produce, and `max()`
+        # steps over it -- which is how two mis-resolved components passed the
+        # gate unnoticed.
+        bad = rt[rt["P_mape_pct"].isna()]["system_id"].tolist()
+        raise SystemExit(
+            f"{n_nan} system(s) have an undefined round trip, so the gate cannot "
+            f"vouch for them: {', '.join(str(b) for b in bad[:4])}"
+            f"{' ...' if n_nan > 4 else ''}. That is a component whose Psat is "
+            "missing, not a model error."
+        )
     if worst > ROUND_TRIP_TOL_PCT:
         raise SystemExit(
             f"the round trip does not close ({worst:.3f}% > {ROUND_TRIP_TOL_PCT}%). "
