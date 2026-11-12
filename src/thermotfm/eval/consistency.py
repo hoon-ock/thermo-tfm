@@ -143,6 +143,41 @@ def gibbs_duhem_residual(
     }
 
 
+def gibbs_duhem_implied_ln_gamma2(
+    x1: np.ndarray,
+    ln_gamma1: np.ndarray,
+    *,
+    x_max: float = 0.9,
+) -> tuple[np.ndarray, np.ndarray]:
+    """``ln gamma2`` as Gibbs-Duhem implies it from the ``ln gamma1`` curve alone.
+
+    Integrating ``dln(gamma2) = -(x1 / x2) dln(gamma1)`` outward from the
+    dilute end determines one coefficient from the other. The result is
+    anchored at zero on the first grid point, because the integration begins
+    at the grid's lowest ``x1`` rather than at exactly 0 — so it is a *shape*,
+    to be compared against ``ln gamma2 - ln gamma2[0]``.
+
+    **This exists so that a figure can draw the curve behind the number.**
+    :func:`gibbs_duhem_integral_mismatch` used to compute this array and
+    discard it, which left a plot with two bad options: re-derive the three
+    lines and risk the anchoring convention or the ``x_max`` truncation
+    drifting, or plot something that is not quite what the published residual
+    measures. Both callers now share one implementation, so the curve in a
+    figure is by construction the curve the metric scored.
+
+    Returns:
+        ``(x, implied)`` on the truncated grid. The integrand diverges as
+        ``x1 -> 1``, which is what ``x_max`` is for.
+    """
+    x = np.asarray(x1, dtype=float)
+    g1 = np.asarray(ln_gamma1, dtype=float)
+    mask = x <= x_max
+    x, g1 = x[mask], g1[mask]
+    integrand = -(x / np.maximum(1.0 - x, EPS)) * np.gradient(g1, x)
+    implied = cumulative_trapezoid(integrand, x, initial=0.0)
+    return x, implied - implied[0]
+
+
 def gibbs_duhem_integral_mismatch(
     x1: np.ndarray,
     ln_gamma1: np.ndarray,
@@ -170,11 +205,10 @@ def gibbs_duhem_integral_mismatch(
         return nan
     x, g1, g2 = x[mask], g1[mask], g2[mask]
 
-    integrand = -(x / np.maximum(1.0 - x, EPS)) * np.gradient(g1, x)
-    g2_from_g1 = cumulative_trapezoid(integrand, x, initial=0.0)
-    # The integration starts at the grid's lowest x1 rather than exactly 0, so
-    # anchor both curves to their value there before comparing shapes.
-    diff = (g2_from_g1 - g2_from_g1[0]) - (g2 - g2[0])
+    _, implied = gibbs_duhem_implied_ln_gamma2(x, g1, x_max=x_max)
+    # Both curves are anchored at the grid's lowest x1 before comparing, since
+    # the integration starts there rather than at exactly 0.
+    diff = implied - (g2 - g2[0])
     rms = float(np.sqrt(np.mean(diff**2)))
     return {
         "gd_integral_mismatch": rms,

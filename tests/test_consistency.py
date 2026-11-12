@@ -232,3 +232,62 @@ def test_adequacy_fits_both_activity_coefficients_jointly() -> None:
     assert not np.allclose(
         list(joint.params.values()), list(moved.params.values()), rtol=1e-3
     )
+
+
+# -- the curve behind the number -------------------------------------------- #
+
+
+def test_implied_ln_gamma2_recovers_an_exact_curve():
+    """On a thermodynamically exact pair, the implied curve *is* the other one.
+
+    This is the property that makes the helper worth plotting: where the two
+    coefficients really do come from one excess Gibbs energy, integrating one
+    reproduces the other, so any visible gap in a figure is the model's
+    inconsistency and not the method's.
+    """
+    from thermotfm.eval.consistency import gibbs_duhem_implied_ln_gamma2
+
+    # Two-suffix Margules: ln g1 = A x2^2, ln g2 = A x1^2 — exact by
+    # construction, and the simplest pair that is not symmetric in x.
+    A = 0.9
+    x = np.linspace(0.005, 0.995, 401)
+    g1, g2 = A * (1 - x) ** 2, A * x**2
+    xi, implied = gibbs_duhem_implied_ln_gamma2(x, g1)
+    anchored = g2[x <= 0.9] - g2[x <= 0.9][0]
+    assert np.max(np.abs(implied - anchored)) < 2e-3
+
+
+def test_the_metric_and_the_plottable_curve_are_one_implementation():
+    """The figure must not be able to drift from the published residual.
+
+    `gibbs_duhem_integral_mismatch` now calls the helper rather than repeating
+    its three lines, so this asserts the identity directly: the RMS of the gap
+    the helper exposes equals the RMS the metric reports.
+    """
+    from thermotfm.eval.consistency import (
+        gibbs_duhem_implied_ln_gamma2,
+        gibbs_duhem_integral_mismatch,
+    )
+
+    rng = np.random.default_rng(0)
+    x = np.linspace(0.005, 0.995, 201)
+    g1 = 0.8 * (1 - x) ** 2 + 0.05 * rng.standard_normal(x.size)
+    g2 = 0.8 * x**2 + 0.05 * rng.standard_normal(x.size)
+
+    xi, implied = gibbs_duhem_implied_ln_gamma2(x, g1)
+    mask = x <= 0.9
+    by_hand = float(np.sqrt(np.mean((implied - (g2[mask] - g2[mask][0])) ** 2)))
+    reported = gibbs_duhem_integral_mismatch(x, g1, g2)["gd_integral_mismatch"]
+    assert by_hand == pytest.approx(reported, rel=1e-12)
+
+
+def test_the_helper_stops_where_the_integrand_diverges():
+    """`x_max` is load-bearing: -(x/(1-x)) blows up as x1 -> 1."""
+    from thermotfm.eval.consistency import gibbs_duhem_implied_ln_gamma2
+
+    x = np.linspace(0.005, 0.995, 201)
+    g1 = 0.8 * (1 - x) ** 2
+    xi, implied = gibbs_duhem_implied_ln_gamma2(x, g1)
+    assert xi.max() <= 0.9
+    assert xi.size == implied.size
+    assert implied[0] == 0.0, "the curve is anchored at the first grid point"
