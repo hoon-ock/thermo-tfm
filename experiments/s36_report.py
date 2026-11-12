@@ -160,7 +160,15 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
     if not frames:
         raise SystemExit("no S3.6 results found; rsync results/eval/ back first.")
     if missing:
-        print(f"WARNING: {len(missing)} of {len(runs())} runs absent: {', '.join(missing)}")
+        # Refuse rather than warn, for the reason s36b_report.py records: the
+        # tables here are committed artifacts over 27 cells, and writing them
+        # from a subset replaces three-seed statistics with fewer, silently.
+        raise SystemExit(
+            f"{len(missing)} of {len(runs())} runs are absent, so these tables "
+            "would describe a subset while being named for the full sweep. "
+            "rsync results/eval/ back first.\n"
+            f"  missing: {', '.join(missing[:4])}{' ...' if len(missing) > 4 else ''}"
+        )
 
     joined = pd.concat(frames, ignore_index=True)
     joined["k"] = joined["task"].str.extract(r"_k(\d+)$", expand=False).astype(int)

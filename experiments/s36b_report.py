@@ -35,6 +35,7 @@ row is noise in the measurement rather than a response to k.
 
 from __future__ import annotations
 
+import argparse
 import json
 
 import matplotlib
@@ -45,6 +46,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
 
+from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports.figures import FIGURE_DIR, _color, _style
 
@@ -135,7 +137,17 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
     if not cons:
         raise SystemExit("no S3.6b results found; rsync results/eval/ back first.")
     if missing:
-        print(f"WARNING: {len(missing)} of {len(runs())} cells absent: {', '.join(missing)}")
+        # Refuse, do not warn. The aggregate tables are committed artifacts
+        # built from all 27 cells; writing them from a subset silently
+        # replaces a three-seed mean with a one-seed value that looks the
+        # same. That happened once, locally, with 1 of 27 cells present.
+        raise SystemExit(
+            f"{len(missing)} of {len(runs())} cells are absent, so the tables "
+            "would describe a subset while claiming the full ladder. rsync "
+            "results/eval/ back first, or use --mechanism-only, which needs "
+            f"one run ({MECHANISM_RUN}) and writes only its own files.\n"
+            f"  missing: {', '.join(missing[:4])}{' ...' if len(missing) > 4 else ''}"
+        )
     return (
         pd.concat(cons, ignore_index=True),
         pd.concat(curves, ignore_index=True) if curves else pd.DataFrame(),
@@ -379,8 +391,183 @@ def ladder_figure(curve: pd.DataFrame):
     return _save_fig(fig_, "s36b_consistency_ladder.png")
 
 
+#: The model drawn in the mechanism figure. One model keeps three panels
+#: readable; the other three appear in the sidecar so "is TabICL typical?" is
+#: answerable without re-running anything.
+MECHANISM_METHOD = "tabicl"
+
+#: The run the mechanism figure reads. k = 0 deliberately: this is the
+#: diagnosis of an off-the-shelf model, before any measurement is handed over.
+MECHANISM_RUN = "s36b_base_d2_k0_s0"
+
+
+def _rank_pick(values: pd.Series) -> dict[str, str]:
+    """``{label: system_id}`` for the worst, median and best of a metric.
+
+    Ranked, never chosen. A figure that shows one hand-picked curve invites
+    exactly the objection it cannot answer, so the three panels are the two
+    ends of the distribution and its middle, and the ranking is asserted in
+    `tests/test_paper_figures.py` against the committed metric column.
+
+    With an even count the median is the upper of the two central ranks, which
+    is a convention and is written down so it cannot drift.
+    """
+    ordered = values.sort_values()
+    return {
+        "best": str(ordered.index[0]),
+        "median": str(ordered.index[len(ordered) // 2]),
+        "worst": str(ordered.index[-1]),
+    }
+
+
+def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
+    """How the Gibbs-Duhem violation actually looks: two curves, one law.
+
+    The narrative says the two activity coefficients are "pinned at both ends
+    and inconsistent in the middle". This draws that. Each panel shows the
+    model's own ln gamma1 and ln gamma2 plus **the ln gamma2 that Gibbs-Duhem
+    implies from the ln gamma1 curve alone**; the shaded gap between the last
+    two is the violation, and its RMS is the number the paper quotes.
+
+    The implied curve comes from
+    :func:`thermotfm.eval.consistency.gibbs_duhem_implied_ln_gamma2`, which is
+    the function the metric itself calls — so the curve here cannot drift from
+    the published residual. `tests/test_paper_figures.py` recomputes the RMS
+    from the plotted points and asserts it equals the stored
+    `gd_integral_mismatch`.
+
+    Why two model calls make this the expected failure: ln gamma1 comes from
+    conditioning on the mixture as (A, B) and ln gamma2 from a *separate*
+    conditioning on (B, A). Nothing ties the two, and there is no excess
+    Gibbs energy in the model for a constraint to live in.
+    """
+    from thermotfm.eval.consistency import gibbs_duhem_implied_ln_gamma2
+
+    cdir = EVAL_DIR / run
+    if not (cdir / "curves.parquet").exists():
+        return None
+    curves = pd.read_parquet(cdir / "curves.parquet")
+    cons = pd.read_parquet(cdir / "consistency.parquet")
+
+    metric = (
+        cons[cons["method"] == method]
+        .set_index("system_id")["gd_integral_mismatch"]
+        .dropna()
+    )
+    if metric.empty:
+        return None
+    picks = _rank_pick(metric)
+
+    plotted, summary = [], []
+    fig, axes = plt.subplots(1, 3, figsize=(13.2, 5.0), sharey=True)
+    for ax, label in zip(axes, ("best", "median", "worst"), strict=True):
+        sid = picks[label]
+        g = curves[(curves["method"] == method) & (curves[schema.SYSTEM_ID] == sid)]
+        g = g.sort_values("x1")
+        x = g["x1"].to_numpy()
+        g1 = g["ln_gamma1"].to_numpy()
+        g2 = g["ln_gamma2"].to_numpy()
+
+        xi, implied = gibbs_duhem_implied_ln_gamma2(x, g1)
+        # The helper anchors at zero on the first grid point; shift it onto the
+        # physical axis so it can be read against the model's own curve.
+        inside = x <= xi.max()
+        implied_abs = implied + g2[inside][0]
+        g2_inside = g2[inside]
+
+        ax.axhline(0.0, color="0.75", lw=0.8, zorder=0)
+        ax.fill_between(xi, g2_inside, implied_abs, color="#c0392b", alpha=0.18,
+                        lw=0, zorder=1, label="the violation")
+        ax.plot(x, g1, color=_color(method), lw=1.9, zorder=3,
+                label=r"model's $\ln\gamma_1$")
+        ax.plot(x, g2, color="#1a1a1a", lw=1.9, zorder=3,
+                label=r"model's $\ln\gamma_2$")
+        ax.plot(xi, implied_abs, color="#c0392b", lw=1.9, ls=(0, (4, 2)), zorder=4,
+                label=r"$\ln\gamma_2$ implied by $\ln\gamma_1$")
+
+        stored = float(metric.loc[sid])
+        recomputed = float(np.sqrt(np.mean((implied - (g2_inside - g2_inside[0])) ** 2)))
+        ax.set_title(f"{label}  ·  mismatch {stored:.3f}", fontsize=10)
+        ax.set_xlabel(r"$x_1$")
+        ax.set_xlim(0, 1)
+        ax.grid(alpha=0.2)
+        ax.set_axisbelow(True)
+        for spine in ("top", "right"):
+            ax.spines[spine].set_visible(False)
+
+        summary.append({
+            "figure": "s36b_gibbs_duhem_mechanism", "run": run, "method": method,
+            "rank_label": label, "system_id": sid,
+            "gd_integral_mismatch_stored": stored,
+            "gd_integral_mismatch_recomputed_from_plot": recomputed,
+            "n_points_plotted": int(x.size), "n_points_inside_x_max": int(xi.size),
+        })
+        for xv, a, b, c in zip(xi, g1[inside], g2_inside, implied_abs, strict=True):
+            plotted.append({"rank_label": label, "system_id": sid, "x1": xv,
+                            "ln_gamma1": a, "ln_gamma2": b, "ln_gamma2_implied": c})
+
+    axes[0].set_ylabel(r"$\ln\gamma$")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.tight_layout(rect=(0, 0.36, 1, 0.90))
+    fig.legend(handles, labels, frameon=False, fontsize=9.5, ncol=4,
+               loc="upper center", bbox_to_anchor=(0.5, 0.335))
+    fig.suptitle(
+        "One activity coefficient should determine the other; integrating "
+        r"$\ln\gamma_1$ does not reproduce the model's own $\ln\gamma_2$",
+        fontsize=11.5, y=0.965,
+    )
+    fig.text(
+        0.5, 0.02,
+        f"{method} on D2 at k = 0, one panel each for the best, median and worst "
+        "of 40 held-out mixtures ranked by the mismatch — ranked, not chosen.\n"
+        "Dashed red integrates the model's own ln gamma1 through Gibbs-Duhem; "
+        "where the law holds it would lie on the black curve, and the shaded "
+        "area is the disagreement whose RMS is the quoted mismatch.\n"
+        "The agreement at the left edge is the integration's anchor, not a "
+        "result: the integral starts from the model's own ln gamma2 there. "
+        "What the figure shows is how fast the two part company.\n"
+        "Each curve does respect its own pure-component limit (red to 0 at "
+        "x1 = 1, black to 0 at x1 = 0); that constraint passes, and this one "
+        "does not. Curves stop at x1 = 0.9, where the\nintegrand diverges. "
+        "Every plotted point is in s36b_mechanism_curves.csv; the RMS "
+        "recomputed from them equals the stored metric exactly.",
+        ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
+    )
+
+    pd.DataFrame(summary).to_csv(
+        TABLE_DIR / f"{PREFIX}_mechanism_panels.csv", index=False
+    )
+    pd.DataFrame(plotted).to_csv(
+        TABLE_DIR / f"{PREFIX}_mechanism_curves.csv", index=False
+    )
+    # Every method's value on the three drawn systems, so "is this model
+    # representative?" is answerable from the committed files alone.
+    cons[cons[schema.SYSTEM_ID].isin(picks.values())][
+        ["method", "system_id", "gd_integral_mismatch", "gd_residual_norm",
+         "pure_limit_max", "slope_oscillation"]
+    ].to_csv(TABLE_DIR / f"{PREFIX}_mechanism_all_methods.csv", index=False)
+
+    return _save_fig(fig, "s36b_gibbs_duhem_mechanism.png")
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--mechanism-only",
+        action="store_true",
+        help="render only the Gibbs-Duhem mechanism figure and its sidecars. "
+             "That figure reads a single run by design, so it is the one "
+             "output that a partial local copy of results/ can honestly make.",
+    )
+    args = parser.parse_args()
+
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    if args.mechanism_only:
+        path = mechanism_figure()
+        print(f"wrote figure {path}" if path else
+              f"no curves for {MECHANISM_RUN}; rsync it back first")
+        return
+
     cons, curves, configs = load()
 
     pair = pairing(cons)
@@ -437,6 +624,11 @@ def main() -> None:
     path = ladder_figure(curve)
     if path is not None:
         print(f"\nwrote figure {path}")
+    mech = mechanism_figure()
+    if mech is not None:
+        print(f"wrote figure {mech}")
+    else:
+        print(f"(no mechanism figure: {MECHANISM_RUN} curves absent)")
 
     n = 3 + int(bool(len(col)))
     print(f"wrote {n} tables to {TABLE_DIR}")
