@@ -508,8 +508,9 @@ def decoupling_figure(summary: pd.DataFrame, consistency_path):
         "(34.2% of them at k = 5);\nthe residual movement in UNIFAC's right-hand "
         "row, 0.09 points, is the size of that changing row set, against 2.8 "
         "points for the learned methods. `constant` is absent on the left: its\n"
-        "Gibbs-Duhem residual is exactly zero, which is what a flat prediction "
-        "earns and why three of the five consistency metrics need a collapse guard.",
+        "Gibbs-Duhem residual is 3e-14 -- zero to the resolution of the "
+        "finite-difference grid, which is what a flat prediction earns and why "
+        "three of the five consistency metrics need a collapse guard.",
         ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
     )
     return _save_fig(fig_, "s36c_decoupling.png")

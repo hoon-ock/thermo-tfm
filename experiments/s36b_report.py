@@ -320,7 +320,7 @@ def ladder_figure(curve: pd.DataFrame):
         return None
     ks = sorted(curve["k"].unique())
     pos = {int(k): i for i, k in enumerate(ks)}
-    fig_, axes = plt.subplots(1, len(PANELS), figsize=(4.6 * len(PANELS), 4.4))
+    fig_, axes = plt.subplots(1, len(PANELS), figsize=(4.6 * len(PANELS), 5.2))
 
     for ax, (col, label, scale) in zip(axes, PANELS, strict=True):
         mean, std = f"{col}_mean", f"{col}_std"
@@ -354,9 +354,9 @@ def ladder_figure(curve: pd.DataFrame):
             ax.spines[spine].set_visible(False)
 
     handles, labels = axes[0].get_legend_handles_labels()
-    fig_.tight_layout(rect=(0, 0.20, 1, 0.92))
+    fig_.tight_layout(rect=(0, 0.30, 1, 0.92))
     fig_.legend(handles, labels, frameon=False, fontsize=9, ncol=8,
-                loc="upper center", bbox_to_anchor=(0.5, 0.175))
+                loc="upper center", bbox_to_anchor=(0.5, 0.275))
     fig_.suptitle(
         "S3.6b - measurements in the context move the coupling a little; "
         "TabDPT's curves come apart instead",
@@ -369,8 +369,11 @@ def ladder_figure(curve: pd.DataFrame):
         "UNIFAC is the control -- it cannot read a context and its row is flat to "
         "the digit, so movement elsewhere is a response to k. It also sets the "
         "scale: four decades below\nevery learned method on both Gibbs-Duhem "
-        "panels. `constant` is omitted; three of these metrics are exactly zero "
-        "for a flat prediction, which is the trap the collapse table guards.",
+        "panels. `constant` is omitted: a flat prediction scores 0.00 roughness, "
+        "0.000 oscillation and 3e-14 on Gibbs-Duhem -- zero to the grid's "
+        "resolution -- which is\nthe trap the collapse table guards and the "
+        "reason it is checked against the data's own range rather than against "
+        "this floor.",
         ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
     )
     return _save_fig(fig_, "s36b_consistency_ladder.png")
