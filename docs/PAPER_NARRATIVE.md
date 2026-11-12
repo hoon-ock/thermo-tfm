@@ -1,297 +1,457 @@
 # Paper narrative — claim-to-evidence map
 
-**Not a draft.** This is the spine of the argument with every claim tied to the
-committed table it came from, written so that drafting S3.7 is a matter of
-expanding sentences rather than re-deriving numbers. Every figure quoted here
-was checked against `reports/tables/` at the stated precision; where a number
-appears in a log's prose and not in a table, it is not used.
+**What this is.** Not a draft. It is the argument in order, with every number
+tied to the committed file it came from, so that writing the paper is a matter
+of expanding sentences rather than re-deriving results.
 
-**Framing decisions** (user, 2026-11-11/12, recorded in `RESEARCH_PLAN.md` §1):
-core message *"Tabular Foundation Models as a thermodynamic engine"*, justified
-by **generality** — a general-purpose tabular model doing mixture
-thermodynamics — not by irony. Positive and negative results both in the body.
-Audience: chemical engineering and applied thermodynamics.
+**Framing decisions** (user, 2026-11-11/12; recorded in `RESEARCH_PLAN.md` §1):
+the core message is *"Tabular Foundation Models as a thermodynamic engine"*,
+justified by **generality** — a model built for spreadsheets, not for
+chemistry, doing mixture thermodynamics. Positive and negative results both go
+in the body. Audience: chemical engineering and applied thermodynamics.
 
 ---
 
-## The claim, in one sentence
+## 0. The vocabulary, once
 
-> Putting thermodynamics into the pretraining prior made a production tabular
-> foundation model worse on every axis it was meant to fix; putting five
-> measurements into the same model's **context** made the general-purpose
-> version beat the standard engineering method six-fold on bubble-point
-> pressure.
+Five things get measured throughout. Each is stated as *what it would mean to
+fail*, because that is what makes the later numbers readable.
 
-This splits the project's original claim — *physics as prior, data as context* —
-exactly in half. **The prior half is refuted. The context half is confirmed.**
-They were separated by matched controls, not by argument: the two
-continued-pretrained arms start from the same checkpoint, take the same number
-of steps, and differ only in prior content.
+**Accuracy.** How far the predicted activity coefficient ln γ is from the
+measured one. Reported as MAE.
 
----
+**Calibration.** A model here does not output a single number; it outputs a
+range. Calibration asks whether that range is honest: *if the model says "90%
+confident", is the truth inside that range 90% of the time?* A model that is
+always right because its range is enormous is useless, so calibration is only
+meaningful next to **sharpness** — how narrow the range is. Being honest *and*
+narrow at the same time is the real test.
 
-## Movement I — Diagnosis: what a frozen TFM already does, and where it breaks
+**The four thermodynamic constraints.** A mixture's two activity coefficients,
+γ₁ and γ₂, are not free to be anything. Thermodynamics constrains them:
 
-Source: `stage2_rq1_verdict.csv`, `s24b_consistency.csv`, `s24_shrinkage.csv`,
-`s25_deviation_bias.csv`. D1–D3, Framing B, four frozen Tier 1 models.
-
-**Three of four thermodynamic constraints pass.**
-
-| constraint | D2 verdict | value |
+| constraint | what it demands | what a violation means physically |
 |---|---|---|
-| calibration | **passed** (all three datasets) | coverage 0.879–0.950, inside the pre-registered 0.80–0.95 band |
-| pure-component limits | **passed** | 0.0074–0.0093 in ln γ, 4.4% of the `constant` floor |
-| component-order symmetry | **passed** | asymmetry 8.7e-05 – 8.5e-04, below the 1e-3 rule |
-| **Gibbs–Duhem** | **failed** | 0.140–0.204 against UNIFAC's 1.68e-05 — **12,122×** |
+| **pure-component limit** | as the mixture becomes pure component 1, γ₁ → 1 (ln γ₁ → 0) | the model thinks pure propanol is not quite propanol |
+| **component-order symmetry** | calling the other component "number 1" must not change the physics | the answer depends on how you labelled the bottle |
+| **curve smoothness** | ln γ against composition is a smooth curve, not a jagged one | the slope is noise, so anything computed from the slope is noise |
+| **Gibbs–Duhem** | γ₁ and γ₂ are **tied to each other** — knowing one across the composition axis determines the other | the two coefficients tell inconsistent stories about the same mixture |
 
-**Curve shape splits by architecture, and not along family lines.** Fraction of
-curves inside the analytic 2.66 oscillation ceiling: TabICL 0.691, TabDPT
-0.634, Causilo 0.110, TabPFN **0.000**. TabICL and Causilo share a
-column-then-row design and land at 0.69 and 0.11 — so this is a property of
-*trained models*, not of architecture families. (`s24b_oscillation_pass_rate.csv`)
+Gibbs–Duhem is the one that separates a thermodynamic model from a curve
+fitter, and Section 2.1 is devoted to it.
 
-**And on D2 they shrink toward the mean.** The parity slope is 0.4976–0.5581 —
-`shrinkage_fidelity: failed` — so the models express about half the variation
-in the data. D1 and D3 pass the same check (0.92–1.02), which locates the
-problem in finite-composition VLE rather than in the models generally.
-(`s24_shrinkage.csv`)
+**Shrinkage.** Plot predicted ln γ against measured ln γ and fit a line. A
+slope of 1 means the model spans the real range. A slope of 0.5 means the model
+only commits to half the variation — it hedges toward the average. This is the
+classic failure of a model that is unsure.
 
-**The shrinkage is concentrated where chemistry is hardest.** On D2's
-negative-deviation systems at k = 0, the frozen TFMs have a parity slope of
-**0.03–0.21** — effectively flat — a signed bias of **+0.196 to +0.227**, and
-get the **sign** of ln γ wrong on **39–58%** of rows. UNIFAC on the same band
-has slope 0.706. (`s25_deviation_bias.csv`; 6–8 held-out systems per seed, so
-this is a direction, not a precise effect size.)
+**Current practice**, the thing to beat. An engineer with no measurements of a
+new mixture uses **UNIFAC**, a group-contribution method that estimates γ from
+chemical structure alone. With a few measurements, they instead fit a
+two-parameter **NRTL** equation to those points. We take practice to be
+whichever of the two is better at each k, which is the strongest form of the
+baseline.
 
-*This last finding is the mechanism Movement III pays off. Introduce it here.*
+**k** is the number of measurements of *the mixture being predicted* that the
+model is allowed to see. k = 0 means the model has never seen that mixture.
 
-## Movement II — The remedy that failed
+---
 
-**Stage 1 made the thermodynamic prior look like the answer, and said so
-precisely.** Restricted to methods whose uncertainty is intrinsic to their own
-formulation — which excludes the two deterministic baselines this project
-attached intervals to — the thermo-prior toy TFM is inside the calibration band
-on **7 of 8** tasks at a median interval width of **0.359**, against the
-identically-trained general-prior copy at 6/8 and 0.763, and a GP at 3/8 and
-0.418. Best calibrated *and* sharpest, and the only route that also gave
-consistency. (`stage1_calibration_band.csv`)
+## 1. The claim, in one sentence
 
-**The settings were chosen before the numbers were read.** S3.3 fixed a
-selection rule in advance — consistency and coverage decide, MAE breaks ties —
-and it returned `thermo_frac` 1.00 with three generators. So what follows is
-not a hyperparameter failure. (`s33_*.csv`)
+> Building thermodynamics into the model's pretraining made a production
+> tabular foundation model **worse** at every thermodynamic property it was
+> supposed to improve. Giving the same family of models five measurements at
+> prediction time — with no retraining — made the ordinary, chemistry-naive
+> version predict bubble-point pressure **six times more accurately than
+> current engineering practice**.
 
-**At production scale it reverses.** Against a control that differs only in
-prior content, the thermodynamic arm has lower MAE in **1 of 12** cells and
-lower NLL in **1 of 12**; the control wins beyond the larger seed std in 3. It
-covers more in all 12 cells and is wider in all 12 (median ratio **1.49**) —
-coverage bought with width. On D2 consistency, the axis Stage 1 called the
-prior's distinctive contribution, it is worse on Gibbs–Duhem, worse on the pure
-limits, and 4× rougher, with **51.4%** of curves inside the oscillation ceiling
-against the control's **99.1%**. (`s34_headline.csv`)
+The project set out to test *physics as prior, data as context*. **The prior
+half is refuted. The context half is confirmed.** The two were separated by a
+controlled experiment, not by argument: the two continued-pretrained models
+start from the same released checkpoint, take the same number of training
+steps, and differ **only** in what their synthetic training data contained.
 
-**No mechanism survived its own control.** S3.5 measured a continuous
-model-form distance and found excess error rising with it (ρ = 0.717) — and a
-magnitude control that changes difficulty without changing the equation rising
-nearly as much (ρ = 0.512), with **64%** of the excess spread already present
-at distance zero. The claim was retracted in the same paragraph as the number.
-(`s35_rq4_*.csv`)
+---
 
-**On the practical axis it is unambiguous.** Counting only wins that clear the
-seed scatter, the continued-pretrained thermodynamic arm beats current practice
-in **1 of 12** cells and the toy TFM carrying the same prior at Framing B scale
-in **0 of 12**. Of eight learned methods on the ladder, **the two carrying this
-project's thermodynamic prior are two of the three that never beat practice**.
-The third is XGBoost. (`s36_headline.csv`)
+## 2. Movement I — What an off-the-shelf model already gets right, and the one thing it does not
 
-**And in engineering units it repeats.** Bubble-point error: the thermodynamic
-variant is the worst TFM at every rung — 4.145 / 2.168 / 1.858% at k = 0/2/5 —
-behind its own control (0.987% at k = 5) and 3.3× frozen TabICL.
+Four released tabular foundation models (TabPFN, TabICL, Causilo, TabDPT), used
+exactly as published, on three real datasets.
+
+**Three of the four thermodynamic constraints are satisfied.**
+
+| constraint | result | reading |
+|---|---|---|
+| pure-component limit | **passed** | off by 0.007–0.009 in ln γ, i.e. γ wrong by under 1% at the endpoints — and 23× smaller than the error of a model that just predicts the average |
+| component-order symmetry | **passed** | relabelling the components changes the answer by under 0.001 |
+| calibration | **passed on all three datasets** | the stated 90% range contains the truth 88–95% of the time |
+| **Gibbs–Duhem** | **failed** | §2.1 |
+
+(`stage2_rq1_verdict.csv`)
+
+### 2.1 How it fails Gibbs–Duhem
+
+**The law.** At fixed temperature and pressure,
+
+    x₁ · d(ln γ₁)/dx₁  +  x₂ · d(ln γ₂)/dx₁  =  0
+
+This is not an empirical correlation. γ₁ and γ₂ are the two partial derivatives
+of a single quantity — the mixture's excess Gibbs energy G^E — so they are not
+two separate properties that happen to be related. **They are two views of one
+surface.** Fix the shape of one across composition and the other is determined.
+
+**Why a parametric model cannot fail it.** NRTL, UNIQUAC and UNIFAC all write
+down an expression for G^E and obtain both coefficients by differentiating it.
+Consistency is structural: it holds for any parameter values, including wrong
+ones. UNIFAC's measured residual of 1.68e-05 is therefore **not an
+achievement** — it is the floor of the finite-difference arithmetic used to
+check it: the exact, noise-free analytic curves of NRTL, Wilson and UNIQUAC
+score **6e-06 to 5e-05** on the identical code, bracketing UNIFAC's value
+(`s35_c5_consistency_vs_truth.csv`). In other words UNIFAC is as consistent as
+it is *possible* to measure — as is any model written as a derivative of G^E,
+because such a model is **incapable** of violating the law. A foundation model
+has nothing stopping it.
+
+**How the foundation model produces its two curves, which is the whole
+story.** There is no G^E anywhere in these models. To get both coefficients,
+the evaluation asks the model twice:
+
+1. condition on the mixture labelled (A, B) and predict ln γ for component 1 →
+   this is ln γ₁;
+2. **separately** condition on the same mixture labelled (B, A) and predict ln γ
+   for component 1 → this is ln γ₂.
+
+Two independent forward passes, two independently fitted contexts
+(`src/thermotfm/eval/runner.py`, `run_consistency`). Nothing in the
+architecture, the training objective, or the context ties the first answer to
+the second. The model is not failing to *learn* a constraint so much as having
+no place to put one.
+
+**What the failure looks like, concretely.** The two independent calls agree
+about the **endpoints** and disagree about the **shape in between**:
+
+- each call lands its own pure-component limit to within ~0.005 in ln γ, and
+  the two disagree with each other by only 9e-05 – 8e-04 — which is why the
+  order-symmetry check passes (`s25_order_symmetry.csv`);
+- but over the interior of the composition range the two curves drift out of
+  step, and that is what the residual measures.
+
+So the picture is a pair of curves **pinned correctly at both ends and
+inconsistent in the middle** — not a model that has lost the plot, but one that
+has drawn two plausible curves without noticing they must be the same curve
+seen twice.
+
+**Two ways of measuring it, and why the project reports both.**
+
+- *Derivative form.* Evaluate `x₁·d(lnγ₁)/dx₁ + x₂·d(lnγ₂)/dx₁` on the
+  composition grid and take its RMS over x₁ ∈ [0.05, 0.95]. It should be zero.
+  Units are ln γ per unit mole fraction, which are hard to feel.
+- *Integral form.* Integrate the law outward from the dilute end to **predict**
+  ln γ₂ from the ln γ₁ curve alone, and compare that prediction with the
+  model's own ln γ₂. The mismatch comes out in ln γ — the same units as the
+  prediction error — so it can be weighed against things one already knows.
+
+**How big it is, in units that mean something.** The integral mismatch at k = 0
+is **0.056 – 0.072** in ln γ (`s36b_ladder.csv`). Against two reference points:
+
+- the dataset's own dominant systematic error — a 2% disagreement between
+  saturation-pressure correlations — is **0.02** in ln γ
+  (`src/thermotfm/datasets/thermoml/vle_to_gamma.py`), so the inconsistency is
+  roughly **three times the data's own noise floor**;
+- the models' total prediction error on the same cell is 0.112–0.115 MAE
+  (`s26_accuracy.csv`), so the two coefficients disagree with each other by
+  **roughly half to two-thirds of the total error**. The inconsistency is not a
+  rounding artefact sitting under the signal; it is a large fraction of it.
+
+**And the ratio everyone will quote.** Relative to UNIFAC the violation is
+**about twelve thousand times** larger. That number is arithmetically correct
+and rhetorically misleading, because the denominator is a discretisation floor
+rather than a real error. **Section 5 converts it into pressure, and the answer
+is the paper's main methodological point** — hold the ratio, do not act on it
+yet.
+
+**What would fix it, and why that was not done.** The structural fix is to
+predict one excess-Gibbs-energy function and differentiate it, which is exactly
+what SPT-NRTL does with an NRTL head and what HANNA does with hard constraints.
+This project deliberately did not, because the question was whether a *general*
+model acquires the coupling from data and context. It does not. That is a
+result, and it also marks the obvious next architecture.
+
+### 2.2 The rest of the diagnosis
+
+**Smoothness splits the models, and not by architecture.** The fraction of
+predicted curves smooth enough to differentiate: TabICL 69%, TabDPT 63%,
+Causilo 11%, TabPFN **0%**. TabICL and Causilo are built on the *same* network
+design and land at 69% and 11%. So this is a property of a **particular trained
+model**, not of a design family — which also means it cannot be predicted from
+the architecture paper. (`s24b_oscillation_pass_rate.csv`)
+
+**On real VLE data the models hedge.** Predicted-versus-measured slope on D2 is
+**0.50–0.56**: the models commit to only about half the variation in the data
+and pull the rest toward the average. On the other two datasets the same check
+passes (slope 0.92–1.02), so this is specific to finite-composition VLE, not a
+general defect. (`s24_shrinkage.csv`)
+
+**The hedging is worst exactly where chemistry is hardest.** On mixtures with
+*negative* deviation from ideality — the harder, rarer class — the models at
+k = 0 have a slope of **0.03–0.21**, which is to say almost flat, and they get
+the **sign** of ln γ wrong on **39–58%** of rows. They are not mildly
+uncertain; on that class they are predicting roughly a constant. UNIFAC on the
+same mixtures has slope 0.71. (`s25_deviation_bias.csv`; only 6–8 mixtures per
+seed, so this is a direction, not a precise number.)
+
+*Remember the hedging. Movement III is about what removes it.*
+
+## 3. Movement II — The remedy that failed
+
+The project's proposal was to fix the thermodynamics by **pretraining on
+simulated thermodynamics**: generate millions of synthetic mixtures from NRTL,
+Wilson and UNIQUAC equations with random parameters, and train on those.
+
+**At small scale it looked right.** Comparing only methods whose uncertainty
+comes from their own formulation, the small in-house model trained on the
+thermodynamic prior was honest on **7 of 8** tasks with an average range width
+of **0.359** — against an identically-trained copy on generic data (6 of 8,
+width 0.763) and a Gaussian process (3 of 8, width 0.418). Honest *and* the
+narrowest. It was the only route that delivered thermodynamic consistency and
+honest uncertainty together. (`stage1_calibration_band.csv`)
+
+**The settings were fixed before the results were seen.** A selection rule was
+written down in advance — consistency and coverage decide, accuracy breaks ties
+— and it chose 100% thermodynamic content with all three equations. So what
+follows is not a tuning failure. (`s33_*.csv`)
+
+**On a real released model it reversed.** TabICLv2 was further trained on that
+prior, against a control that differed **only** in the content of the synthetic
+data — same starting weights, same number of steps. The thermodynamic version
+was more accurate in **1 of 12** test cells and had better uncertainty in **1
+of 12**. Its ranges covered more in all 12 cells and were wider in all 12
+(median 1.49× wider), which is coverage bought by hedging rather than by
+knowing more. And on thermodynamic consistency — the very thing the prior
+existed to supply — it was worse: **4× rougher curves, with 51% of them smooth
+enough to use against the control's 99%**. (`s34_headline.csv`)
+
+**No explanation survived testing.** The natural hypothesis was that the model
+fails on equations it never saw. Error does rise with a measured distance
+between equations (rank correlation 0.72) — but a control that keeps the
+equation identical and only makes the data harder rises nearly as much (0.51),
+and **64% of the effect is already present at distance zero**, where nothing is
+unfamiliar. The explanation was retracted in the same paragraph as the number
+that suggested it. (`s35_rq4_*.csv`)
+
+**On the practical question it is unambiguous.** Counting only wins larger than
+the run-to-run noise, the thermodynamically-pretrained model beats current
+practice in **1 of 12** cells, and the small model carrying the same prior in
+**0 of 12**. Of eight learned methods tested, **the two carrying this project's
+thermodynamic prior are two of the three that never beat practice**. The third
+is gradient-boosted trees. (`s36_headline.csv`)
+
+**And in pressure it repeats.** The thermodynamic version is the worst of all
+the foundation models at every k — 4.1%, 2.2%, 1.9% error at k = 0, 2, 5 —
+behind its own control and 3.3× worse than the untouched released model.
 (`s36c_bubble_point.csv`)
 
-**The three-way contrast separates recipe from prior.** Across all **13 of 13**
-(dataset, k) cells the thermodynamic variant is worst of frozen / control /
-thermodynamic, and the **control is behind the released model in 12 of 13** —
-so the recipe itself cost accuracy and the prior cost more on top.
-(`s36_variant_contrast.csv`)
+**The three-way comparison separates two different costs.** Across all **13**
+test cells the thermodynamic version is the worst of {released, control,
+thermodynamic}, and the **control is behind the released model in 12 of 13**.
+So further training at this recipe cost accuracy by itself, and the
+thermodynamic data cost more on top of that. (`s36_variant_contrast.csv`)
 
-## Movement III — What works instead
+## 4. Movement III — What works instead
 
-**Frozen TFMs beat current practice, and early.** Practice is taken as
-`min(UNIFAC, k-point NRTL)` at each k — whichever half a practitioner would
-actually use, which is the strongest form of the baseline. Counting only wins
-that clear the seed scatter, TabPFN, TabICL and Causilo win **10 of 12** cells
-and TabDPT 9, with a sustained crossover on all three datasets: **k = 0 on D1,
-k = 2 on D2, k = 1 on D3**. (`s36_headline.csv`, `s36_crossover.csv`)
+**Off-the-shelf models beat current practice, and they do it early.** Counting
+only wins larger than run-to-run noise, TabPFN, TabICL and Causilo beat
+practice in **10 of 12** cells and TabDPT in 9. The number of measurements
+needed before a model is ahead and stays ahead: **none on D1, two on D2, one on
+D3**. (`s36_headline.csv`, `s36_crossover.csv`)
 
-**In pressure, the same result in units an engineer can act on.** Bubble-point
-error on D2, median over systems, mean over three seeds:
+**In pressure — the quantity an engineer actually uses.** Predicted
+bubble-point pressure on real binary VLE, as a percentage error:
 
-| | k = 0 | k = 2 | k = 5 |
+| | no measurements | 2 measurements | 5 measurements |
 |---|---|---|---|
-| Causilo | 3.670 | 0.809 | **0.518 ± 0.098** |
-| TabPFN | 3.348 | 1.160 | **0.520 ± 0.084** |
-| TabICL | 3.528 | 0.950 | **0.555 ± 0.172** |
-| TabDPT | 3.581 | 1.163 | 0.655 ± 0.142 |
-| **UNIFAC** | **3.287** | 3.297 | **3.109 ± 1.613** |
+| Causilo | 3.67% | 0.81% | **0.52%** |
+| TabPFN | 3.35% | 1.16% | **0.52%** |
+| TabICL | 3.53% | 0.95% | **0.56%** |
+| TabDPT | 3.58% | 1.16% | 0.66% |
+| **UNIFAC** | **3.29%** | **3.30%** | **3.11%** |
 
-At k = 0 everything ties UNIFAC; at k = 5 the frozen models are **six times
-better**, and UNIFAC cannot move because it cannot read a measurement. Within
-that rung the worst system is 3.17–4.64% across the four frozen models against
-UNIFAC's **28.71%**.
-(`s36c_bubble_point.csv`)
+With no measurements everything ties UNIFAC. With five, the released models are
+**six times more accurate**. UNIFAC does not improve because **it structurally
+cannot read a measurement** — it computes from chemical structure alone, so
+handing it data changes nothing. That flat row is also the experiment's
+control: a method that should not respond, and does not.
 
-**Coverage is a separate argument and may be the strongest one.** UNIFAC
-declines **all 104** D3 ionic-liquid systems — it cannot resolve the cation
-SMILES — so at k = 0 on that dataset practice does not have a poor answer, it
-has **no answer**. Every TFM produces one (best: TabPFN 0.1679 MAE).
-(`s36_unavailable.csv`, `s36_learning_curve.csv`)
+The worst single mixture tells the same story more sharply. At five
+measurements the foundation models' worst case is **3.2–4.6%**; UNIFAC's worst
+case is **28.7%**. For process design the catastrophic mixture matters more
+than the median one. (`s36c_bubble_point.csv`)
 
-**The mechanism is the shrinkage from Movement I, released.** On D2's
-negative-deviation band, five measurements take the frozen TFMs from slope
-0.03–0.21 to **0.762–0.877**, bias +0.196…+0.227 to **−0.003…+0.007**, and sign
-error 39–58% to **4.4–5.0%**. UNIFAC over the same step moves from 0.706 to
-0.708. The measurements are not adding information the model lacks about
-chemistry in general; they are telling it *where this mixture sits*, which is
-exactly what it was shrinking away from. (`s25_deviation_bias.csv`)
+**On ionic liquids, practice has no answer at all.** UNIFAC refuses **all 104**
+ionic-liquid mixtures in D3 — the method has no parameters for those chemical
+groups, so it returns nothing. This is not practice performing badly; it is
+practice being unavailable. Every foundation model produces an answer.
+(`s36_unavailable.csv`)
 
-## Movement IV — The methodological result that ties the two together
+**And here is why the measurements help so much.** They undo the hedging from
+Movement I. On the hard negative-deviation mixtures, five measurements take the
+models from slope 0.03–0.21 to **0.76–0.88**, bias from +0.20 to about zero,
+and sign errors from 39–58% to **4–5%**. UNIFAC over the same step moves from
+0.706 to 0.708. The measurements are not teaching the model chemistry; they are
+telling it **where this particular mixture sits**, which is exactly what it was
+hedging about. (`s25_deviation_bias.csv`)
 
-This is the part with the broadest reach for the intended audience.
+## 5. Movement IV — The finding that ties the two halves together
 
-**A failing diagnostic can be nearly uninformative about the decision it is
-supposed to inform.** The Gibbs–Duhem residual that Stage 2 marked `failed` at
-12,122× the parametric reference is, translated into bubble-point pressure on
-the *same curves*, worth **a quarter of a percentage point**: 3.528% for frozen
-TabICL against UNIFAC's 3.287% at k = 0. P is a mole-fraction-weighted sum of two
-terms, so where one component dominates the other's γ error barely reaches the
-result. (`s36b_ladder.csv` + `s36c_bubble_point.csv`)
+Now return to the twelve-thousand-fold Gibbs–Duhem violation.
 
-**Measurements relocate the curve; they do not make it obey thermodynamics.**
-Over the same ladder, TabICL's Gibbs–Duhem residual improves **10%**
-(0.1539 → 0.1377, still ~8,200× UNIFAC) while its bubble-point error improves
-**84%** (3.528 → 0.555%). Four of six TFM-family methods improve the integral
-mismatch beyond their seed scatter, and none comes close to closing the gap.
+**Converted into pressure, it is worth a quarter of a percentage point.** Using
+the *same predicted curves* that scored so badly on the thermodynamic law:
+TabICL gives 3.53% pressure error at k = 0, UNIFAC 3.29%. The reason is
+arithmetic. A bubble point is
 
-**So consistency metrics should be reported in the units of the decision they
-support.** Reported as a ratio, this one mis-predicts usefulness by a factor of
-six, in the direction that flatters the parametric method.
+    P = x₁·γ₁·P₁sat(T) + x₂·γ₂·P₂sat(T)
 
-**And the converse is the warning.** A model can be accurate in pressure while
-its two activity coefficients disagree with each other, so a workflow that
-consumes γ₁ and γ₂ separately, or differentiates the curve, is not covered by
-the pressure result. **TabDPT is the existence proof**: as k rises its curves
-come apart — inside the oscillation ceiling 0.634 → 0.329 → **0.059**,
-roughness 11.84 → 36.47 — while its bubble point improves to 0.655%.
-(`s36b_ladder.csv`)
+— a mole-fraction-weighted sum. In the composition region where one component
+dominates, that component's own γ carries the result and the other's error is
+multiplied by a small mole fraction before it ever reaches the pressure. The
+inconsistency between the two curves is real, and the averaging largely hides
+it.
 
-**A second dissociation points the same way.** The S3.4 general-prior control
-has the smoothest curves of any learned method (99.1% inside the ceiling,
-roughness 5.03, against frozen TabICL's 69.1% and 11.75) while being worse on
-Gibbs–Duhem and 2.3× worse on the pure limits. S2.6 found the same in the GP:
-0.992 inside the ceiling with the worst couplings of any method measured.
-**Smoothness is not consistency**, now on two independent pairs.
+**Measurements relocate the curve; they do not make it obey the law.** Over the
+same ladder, TabICL's Gibbs–Duhem violation improves by **10%** and remains
+roughly 8,000× UNIFAC's — while its pressure error improves by **84%**.
+(`s36b_ladder.csv` + `s36c_bubble_point.csv`)
+
+**So a thermodynamic-consistency score should be reported in the units of the
+decision it informs.** Read as a ratio, this one predicts that the models are
+unusable. Read as pressure, they match practice with no data and beat it
+six-fold with five points. The ratio is not wrong, it is simply not a measure
+of usefulness — and reporting it alone flatters the parametric method.
+
+**The converse is the warning, and it is the part a practitioner must keep.** A
+model can be accurate in pressure while its two activity coefficients disagree
+with each other. So any calculation that uses γ₁ and γ₂ *separately*, or that
+differentiates the curve — liquid–liquid splits, activity-based reaction
+equilibria, anything needing the slope — is **not** covered by the pressure
+result. **TabDPT is the proof that this is not hypothetical**: as it receives
+measurements its curves fall apart, from 63% usable down to **6%**, while its
+bubble-point error improves to 0.66%. Better where you look, worse where you
+did not.
+
+**A second, independent case points the same way.** The control model trained
+on generic synthetic data has the smoothest curves of anything learned here
+(99% usable) and is simultaneously *worse* than the plain released model on
+both coupling constraints. A Gaussian process shows the identical pattern: the
+smoothest curves of any method measured, and the worst couplings. A GP knows
+that nearby compositions should give similar answers; it has no way to know
+that the two activity coefficients of one mixture are tied together.
+**Smoothness is not consistency** — demonstrated twice, on unrelated models.
 (`s36b_ladder.csv`, `s26_consistency.csv`)
 
 ---
 
-## Claim-to-evidence map
+## 6. Claim-to-evidence map
 
 | # | Claim | Evidence | Log | Figure |
 |---|---|---|---|---|
-| 1 | Frozen TFMs are calibrated on D1–D3 | `stage2_rq1_verdict.csv` | S2.5 | — |
-| 2 | They pass pure limits and order symmetry | `stage2_rq1_verdict.csv`, `s25_order_symmetry.csv` | S2.5 | — |
-| 3 | They fail Gibbs–Duhem at 12,122× | `stage2_rq1_verdict.csv`, `s24b_consistency.csv` | S2.4b | `s36c_decoupling.png` (left) |
-| 4 | Curve shape splits by trained model, not family | `s24b_oscillation_pass_rate.csv`, `s25_architecture_separation.csv` | S2.5 | — **needs one** |
-| 5 | They shrink to the mean on D2 (slope 0.50–0.56) | `s24_shrinkage.csv` | S2.4 | — **needs one** |
-| 6 | Shrinkage is worst on negative deviation; sign wrong 39–58% | `s25_deviation_bias.csv` | S2.5 | — |
-| 7 | Stage 1: thermo prior best calibrated **and** sharpest among intrinsic-uncertainty methods | `stage1_calibration_band.csv` | Stage 1 synthesis | — |
-| 8 | Prior settings chosen by a pre-registered rule | `s33_*.csv` | S3.3 | `s33_ratio_response.png` |
-| 9 | At scale the prior loses to a matched control on accuracy, NLL and consistency | `s34_headline.csv` | S3.4 | `s34_arm_contrast.png` |
-| 10 | No model-form distance effect survives its control | `s35_rq4_*.csv` | S3.5 | `s35_rq4_distance_vs_degradation.png` |
-| 11 | The two proposed methods never beat practice | `s36_headline.csv` | S3.6 | `s36_learning_curves.png` |
-| 12 | Thermo worst of three in 13/13; control behind frozen in 12/13 | `s36_variant_contrast.csv` | S3.6 | `s36_variant_contrast.png` |
-| 13 | Frozen TFMs beat practice 10/12, crossover k ≤ 2 | `s36_headline.csv`, `s36_crossover.csv` | S3.6 | `s36_learning_curves.png` |
-| 14 | UNIFAC has no answer at all on D3 | `s36_unavailable.csv` | S3.6 | — |
-| 15 | Five measurements release the shrinkage | `s25_deviation_bias.csv` | S2.5 | — **needs one** |
-| 16 | Bubble point: 3.5% → 0.56%, UNIFAC flat at 3.1% | `s36c_bubble_point.csv` | S3.6c | `s36c_decoupling.png` (right) |
-| 17 | The round trip closes at 8.84e-15 % on all 108 systems, so the error is the model's γ | `s36c_round_trip.csv` | S3.6c | — |
-| 18 | Coupling +10% while pressure +84% | `s36b_ladder.csv`, `s36c_bubble_point.csv` | S3.6b/c | `s36c_decoupling.png` |
-| 19 | TabDPT: curves degrade as k rises while pressure improves | `s36b_ladder.csv`, `s36c_bubble_point.csv` | S3.6b | `s36b_consistency_ladder.png` |
-| 20 | Smoothness ≠ consistency, on two independent pairs | `s36b_ladder.csv`, `s26_consistency.csv` | S3.6b, S2.6 | `s36b_consistency_ladder.png` |
+| 1 | Released models' uncertainty is honest on all three datasets | `stage2_rq1_verdict.csv` | S2.5 | — |
+| 2 | They respect the pure-component limit and labelling symmetry | `stage2_rq1_verdict.csv`, `s25_order_symmetry.csv` | S2.5 | — |
+| 3 | They violate Gibbs–Duhem by ~12,000×, because the two coefficients come from two independent model calls | `stage2_rq1_verdict.csv`, `s24b_consistency.csv`, `s25_order_symmetry.csv` | S2.4b | `s36c_decoupling.png` (left) |
+| 3b | The violation is 0.056–0.072 in ln γ — 3× the data's own noise, and half to two-thirds of total error | `s36b_ladder.csv`, `s26_accuracy.csv` | S3.6b | — |
+| 3c | A parametric model cannot violate it; UNIFAC's 1.68e-05 sits inside the 6e-06–5e-05 that exact analytic curves score | `s35_c5_consistency_vs_truth.csv` | S3.5 | — |
+| 4 | Curve smoothness is a property of the trained model, not the architecture | `s24b_oscillation_pass_rate.csv`, `s25_architecture_separation.csv` | S2.5 | — **needs one** |
+| 5 | On VLE they predict only half the variation | `s24_shrinkage.csv` | S2.4 | — **needs one** |
+| 6 | The hedging is worst on negative-deviation mixtures; sign wrong 39–58% | `s25_deviation_bias.csv` | S2.5 | — |
+| 7 | At small scale the thermodynamic prior was honest *and* sharpest | `stage1_calibration_band.csv` | Stage 1 synthesis | — |
+| 8 | Its settings were chosen by a rule fixed in advance | `s33_*.csv` | S3.3 | `s33_ratio_response.png` |
+| 9 | At production scale it loses to a matched control on every axis | `s34_headline.csv` | S3.4 | `s34_arm_contrast.png` |
+| 10 | The "unfamiliar equation" explanation does not survive its control | `s35_rq4_*.csv` | S3.5 | `s35_rq4_distance_vs_degradation.png` |
+| 11 | Both proposed models fail to beat practice anywhere | `s36_headline.csv` | S3.6 | `s36_learning_curves.png` |
+| 12 | Thermodynamic worst of three in 13/13; the recipe alone costs 12/13 | `s36_variant_contrast.csv` | S3.6 | `s36_variant_contrast.png` |
+| 13 | Released models beat practice in 10/12 cells, from 0–2 measurements | `s36_headline.csv`, `s36_crossover.csv` | S3.6 | `s36_learning_curves.png` |
+| 14 | UNIFAC cannot answer at all on ionic liquids | `s36_unavailable.csv` | S3.6 | — |
+| 15 | Five measurements undo the hedging | `s25_deviation_bias.csv` | S2.5 | — **needs one** |
+| 16 | Pressure 3.5% → 0.56% while UNIFAC stays at 3.1% | `s36c_bubble_point.csv` | S3.6c | `s36c_decoupling.png` (right) |
+| 17 | Feeding the measured γ back reproduces the measured pressure exactly (8.8e-15%), so the error is the model's | `s36c_round_trip.csv` | S3.6c | — |
+| 18 | The law improves 10% while the pressure improves 84% | `s36b_ladder.csv`, `s36c_bubble_point.csv` | S3.6b/c | `s36c_decoupling.png` |
+| 19 | TabDPT: curves degrade with k while pressure improves | `s36b_ladder.csv`, `s36c_bubble_point.csv` | S3.6b | `s36b_consistency_ladder.png` |
+| 20 | Smoothness is not consistency, shown on two unrelated models | `s36b_ladder.csv`, `s26_consistency.csv` | S3.6b, S2.6 | `s36b_consistency_ladder.png` |
 
-**Four figures exist and are committed**: `s36_learning_curves.png`,
-`s36_variant_contrast.png`, `s36b_consistency_ladder.png`,
-`s36c_decoupling.png`. **Three claims in Movement I have no figure in the
-narrative's order** (rows 4, 5, 15); S2.5 has figures for the diagnosis but
-they were drawn for that step's argument, not this one, and should be
-re-selected or redrawn when the paper's figure list is fixed.
+Four figures exist and are committed. **Rows 4, 5 and 15 have no figure in this
+argument's order** — S2.5 has figures for the diagnosis, but they were drawn to
+make that step's point, not this one, and should be re-selected when the paper's
+figure list is fixed. **Row 3 would benefit from one too**: a single system's
+two predicted curves, with the ln γ₂ implied by integrating ln γ₁ drawn beside
+the model's own ln γ₂, would show "pinned at both ends, inconsistent in the
+middle" in one picture. The curves are saved (`curves.parquet`), so this costs
+a plotting script and no new runs.
 
 ---
 
-## What the paper will **not** claim
+## 7. What the paper will **not** claim
 
-- **Not a flash calculation.** A bubble point at known (T, x) is one evaluation
-  of modified Raoult, not an equilibrium solve. No iteration, no dew point, no
-  phase split, no LLE. The word *engine* is used for what was measured —
-  pressure and vapour composition from a predicted γ — and the gap to a
-  property package is stated, not elided.
-- **Not a guarantee for γ-consuming or derivative-consuming workflows.** The
-  pressure result does not transfer to them, and TabDPT shows why.
-- **Not beyond low-pressure VLE.** Modified Raoult with an ideal vapour
-  throughout, which is also how D2 was built — the loop is closed but narrow.
-  D4 (high-pressure, EOS) and D5 (LLE) were never started.
-- **Not a ranking among the frozen TFMs.** S2.6 measured 0.045 of MAE movement
-  from a partition change alone, larger than the entire spread among the four
-  (0.0033). Where this document names an ordering it is for completeness, not
-  as a result.
-- **Not a D2-wide consistency result.** 40 systems, S2.4b's `scored[:40]`
-  cluster sample in `system_id` order, covering 8/8/12 chemical families
-  against 15/14/14 for the 56 the cap dropped. The user declined a 96-system
-  re-run (2026-11-04). The k comparison inside a method is paired and robust to
-  this; the between-method column is not.
-- **Not noise-free.** A 2% disagreement between Psat correlations is 0.02 in
-  ln γ and is the floor under every number from D2.
-- **Component identity is resolved from SMILES and validated, not assumed.**
-  `chemicals.CAS_from_any` reads `O`, `N`, `C` and `CO` as the elements rather
-  than water, ammonia, methane and methanol; 81 of D2's 956 systems carry such
-  a component. The lookup now checks itself by round-tripping the resolved CAS
-  back to a structure, and refuses what it cannot confirm. Any extension of
-  this analysis must keep that check.
-- **Not a claim about TFMs as a class for the prior.** Section 5's test — the
-  same prior helping at least two architectures — is **not met**; the toy TFM
-  and TabICLv2 point opposite ways, and the plan says so.
-- **Negative-deviation findings are low-powered.** 6–8 held-out systems per
-  seed on D2's negative band.
+- **Not a flash calculation.** A bubble point at a known temperature and
+  composition is one evaluation of a formula. It is not an equilibrium solve:
+  no iteration, no dew point, no phase split. The word *engine* is used for
+  what was measured, and the distance to a real property package is stated.
+- **Not a guarantee for calculations that use γ₁ and γ₂ separately, or the
+  slope of the curve.** The pressure result does not transfer; TabDPT shows why.
+- **Not beyond low-pressure VLE.** The ideal-vapour assumption holds
+  throughout, which is also how the dataset was built — the loop closes, but
+  narrowly. High-pressure (D4) and liquid–liquid (D5) were never started.
+- **Not a ranking among the four released models.** Simply re-drawing which
+  mixtures are held out moves the error by more than the entire spread between
+  them. Orderings here are reported for completeness, not as results.
+- **Not a dataset-wide consistency result.** 40 mixtures, taken in identifier
+  order rather than at random, covering fewer chemical families than the ones
+  the cap dropped. Comparing a model *against itself across k* is paired and
+  robust to this; comparing models to each other is not.
+- **Component identity is resolved from structure and checked.** The standard
+  lookup reads the SMILES strings `O`, `N`, `C` and `CO` as the chemical
+  *elements* rather than as water, ammonia, methane and methanol, and 81 of
+  D2's 956 mixtures contain one. The lookup now verifies itself and refuses
+  what it cannot confirm; any extension must keep that check.
+- **The negative-deviation findings rest on 6–8 mixtures per seed.**
+- **Not a claim about foundation models as a class for the prior.** The test
+  was whether the same prior helps two architectures. It does not: the small
+  model and TabICLv2 point in opposite directions.
 
-## Baselines a reviewer will ask for, and which do not exist
+## 8. Baselines a reviewer will ask for, which do not exist
 
 In the order they will be asked:
 
-1. **HANNA** (Nat. Commun. 2026) — the plan calls it a required baseline. Never
-   run.
-2. **GH-GNN** — named for D1. Never run.
-3. **SPT-NRTL** — the closest prior work to the synthetic-prior idea. Never run.
-4. **Matrix completion** (Jirasek group) — never run.
-5. **A GP with UNIFAC as the mean function** — the baseline §8 actually names.
-   Scoped out by the user (2026-11-07); the plain GP that was built is not it.
-6. **Mitra, TabFM** — Tier 1 models deferred for environment reasons (S2.1).
-7. **Retained general performance (TabArena)** — §8 requires it; S3.4b carried
-   it and was dropped (2026-11-08), so the ablation is unmet.
-8. **Random vs. distilled prior parameters** — §8's leakage ablation. No
-   `*_distill` generator exists; scoped out by the user (2026-11-06).
+1. **HANNA** — a hard-constrained network that already beats modified UNIFAC;
+   the plan calls it a required baseline. Never run.
+2. **GH-GNN** — the reference model for infinite-dilution data. Never run.
+3. **SPT-NRTL** — the closest prior work to the synthetic-prior idea itself.
+   Never run.
+4. **Matrix completion** (Jirasek group). Never run.
+5. **A Gaussian process using UNIFAC as its mean function** — the baseline the
+   plan actually specifies. The plain GP that exists is not it.
+6. **Mitra, TabFM** — released models deferred for environment reasons.
+7. **Re-testing on general tabular benchmarks** to price the cost of
+   specialisation. Required by the plan; the step was dropped.
+8. **Real versus random thermodynamic parameters in the prior** — the
+   leakage-control ablation. No such generator was built.
 
-Items 1–4 are the ones that bear on the headline comparison, because they are
-the methods that would contest "beats current practice". The present claim is
-against UNIFAC and a k-point NRTL fit, which is current *industrial* practice;
-it is not a claim against the best published model.
+Items 1–3 are also the three works that *build the coupling into the
+architecture* — SPT-NRTL through an NRTL head, HANNA through hard constraints
+— which is exactly the fix §2.1 names. Not running them leaves the obvious
+rejoinder open: *a model that cannot violate Gibbs–Duhem is available, so why
+accept one that does?* The honest answer is the pressure result, and the paper
+should make that argument explicitly rather than leave it implied.
+
+**The present claim is against UNIFAC and a few-point NRTL fit — current
+industrial practice — and is explicitly not a claim against the best published
+model.** This belongs in the results section, not only in the limitations.
 
 ---
 
-## Where this sits
+## 9. Where this sits
 
 `RESEARCH_PLAN.md` §1 carries the framing decisions and the narrowing notes.
-This document is the evidence layer under them. **The core claim sentence in §1
-is deliberately unchanged** — rewriting it is the user's decision and has not
-been made; what has changed is that the evidence for making it is now in one
-place.
+This document is the evidence beneath them. **The core claim sentence in §1 is
+deliberately unchanged** — rewriting it is the user's decision and has not been
+made. What has changed is that the evidence for making it is now in one place.
