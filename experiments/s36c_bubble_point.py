@@ -178,8 +178,24 @@ def bubble_point(
 
 
 def run_family(run: str) -> str:
-    """``s24b_s0`` -> ``s24b``; the seed is a column, the run family is not."""
-    return re.sub(r"_s\d+$", "", str(run))
+    """``s24b_s0`` -> ``s24b``; the seed is a column, the run family is not.
+
+    S3.6b's names carry the rung too (``s36b_base_d2_k2_s1``), and `k` is
+    pulled out separately so the ladder reads as a column rather than as three
+    unrelated families.
+    """
+    return re.sub(r"(_k\d+)?_s\d+$", "", str(run))
+
+
+def run_k(run: str) -> int:
+    """The rung a run scored, from its name. 0 for runs that predate the ladder.
+
+    S2.4b, S2.6, S3.3 and S3.4 all conditioned on other mixtures alone, which
+    is k = 0 -- and that is not an assumption about their names: every one of
+    their configs sets `cross_system_context.k: 0`.
+    """
+    m = re.search(r"_k(\d+)_s\d+$", str(run))
+    return int(m.group(1)) if m else 0
 
 
 def run_overlap(detail: pd.DataFrame) -> pd.DataFrame:
@@ -193,14 +209,14 @@ def run_overlap(detail: pd.DataFrame) -> pd.DataFrame:
     is the evidence for that choice.
     """
     rows = []
-    for k, g in detail.groupby(["method", "seed", schema.SYSTEM_ID], sort=False):
+    for k, g in detail.groupby(["method", "k", "seed", schema.SYSTEM_ID], sort=False):
         fams = sorted(set(g["run_family"]))
         if len(fams) < 2:
             continue
         v = g["P_mape_pct"].to_numpy()
         rows.append(
             {
-                "method": k[0], "seed": int(k[1]), "system_id": k[2],
+                "method": k[0], "k": int(k[1]), "seed": int(k[2]), "system_id": k[3],
                 "run_families": " | ".join(fams),
                 "P_mape_pct_min": float(np.nanmin(v)),
                 "P_mape_pct_max": float(np.nanmax(v)),
@@ -221,7 +237,7 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
     if ok.empty:
         return pd.DataFrame()
     per_seed = (
-        ok.groupby(["run_family", "method", "seed"])
+        ok.groupby(["run_family", "k", "method", "seed"])
         .agg(
             median_P_mape_pct=("P_mape_pct", "median"),
             median_P_mape_pct_exact_T=("P_mape_pct_exact_T", "median"),
@@ -242,14 +258,14 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
         ok.dropna(subset=["azeotrope_measured"])
         .assign(hit=lambda f: f["azeotrope_predicted"].astype(bool)
                 == f["azeotrope_measured"].astype(bool))
-        .groupby(["run_family", "method", "seed"])
+        .groupby(["run_family", "k", "method", "seed"])
         .agg(azeotrope_agreement=("hit", "mean"), n_azeotrope_scored=("hit", "size"))
         .reset_index()
     )
-    per_seed = per_seed.merge(agree, on=["run_family", "method", "seed"], how="left")
+    per_seed = per_seed.merge(agree, on=["run_family", "k", "method", "seed"], how="left")
 
     out = (
-        per_seed.groupby(["run_family", "method"])
+        per_seed.groupby(["run_family", "k", "method"])
         .agg(
             P_mape_pct_mean=("median_P_mape_pct", "mean"),
             P_mape_pct_std=("median_P_mape_pct", "std"),
@@ -264,7 +280,7 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
             n_seeds=("seed", "nunique"),
         )
         .reset_index()
-        .sort_values("P_mape_pct_mean")
+        .sort_values(["k", "P_mape_pct_mean"])
     )
     return out
 
@@ -295,6 +311,7 @@ def main() -> None:
         )
     detail = pd.concat(frames, ignore_index=True)
     detail["run_family"] = detail["run"].map(run_family)
+    detail["k"] = detail["run"].map(run_k)
 
     # The guard, as a row rather than a test: the dataset's own gamma must
     # return the measured pressure. Scoped to the systems the curves cover --
