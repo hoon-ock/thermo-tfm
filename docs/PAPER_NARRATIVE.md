@@ -358,11 +358,11 @@ that the two activity coefficients of one mixture are tied together.
 |---|---|---|---|---|
 | 1 | Released models' uncertainty is honest on all three datasets | `stage2_rq1_verdict.csv` | S2.5 | — |
 | 2 | They respect the pure-component limit and labelling symmetry | `stage2_rq1_verdict.csv`, `s25_order_symmetry.csv` | S2.5 | — |
-| 3 | They violate Gibbs–Duhem by ~12,000×, because the two coefficients come from two independent model calls | `stage2_rq1_verdict.csv`, `s24b_consistency.csv`, `s25_order_symmetry.csv` | S2.4b | `s36c_decoupling.png` (left) |
+| 3 | They violate Gibbs–Duhem by ~12,000×, because the two coefficients come from two independent model calls | `stage2_rq1_verdict.csv`, `s24b_consistency.csv`, `s25_order_symmetry.csv` | S2.4b | **F1** `s36b_gibbs_duhem_mechanism.png` |
 | 3b | The violation is 0.056–0.072 in ln γ — 3× the data's own noise, and half to two-thirds of total error | `s36b_ladder.csv`, `s26_accuracy.csv` | S3.6b | — |
 | 3c | A parametric model cannot violate it; UNIFAC's 1.68e-05 sits inside the 6e-06–5e-05 that exact analytic curves score | `s35_c5_consistency_vs_truth.csv` | S3.5 | — |
 | 4 | Curve smoothness is a property of the trained model, not the architecture | `s24b_oscillation_pass_rate.csv`, `s25_architecture_separation.csv` | S2.5 | — **needs one** |
-| 5 | On VLE they predict only half the variation | `s24_shrinkage.csv` | S2.4 | — **needs one** |
+| 5 | On VLE they predict only half the variation | `s24_shrinkage.csv` | S2.4 | **F2** `s24_paper_shrinkage.png` (top row) |
 | 6 | The hedging is worst on negative-deviation mixtures; sign wrong 39–58% | `s25_deviation_bias.csv` | S2.5 | — |
 | 7 | At small scale the thermodynamic prior was honest *and* sharpest | `stage1_calibration_band.csv` | Stage 1 synthesis | — |
 | 8 | Its settings were chosen by a rule fixed in advance | `s33_*.csv` | S3.3 | `s33_ratio_response.png` |
@@ -372,21 +372,42 @@ that the two activity coefficients of one mixture are tied together.
 | 12 | Thermodynamic worst of three in 13/13; the recipe alone costs 12/13 | `s36_variant_contrast.csv` | S3.6 | `s36_variant_contrast.png` |
 | 13 | Released models beat practice in 10/12 cells, from 0–2 measurements | `s36_headline.csv`, `s36_crossover.csv` | S3.6 | `s36_learning_curves.png` |
 | 14 | UNIFAC cannot answer at all on ionic liquids | `s36_unavailable.csv` | S3.6 | — |
-| 15 | Five measurements undo the hedging | `s25_deviation_bias.csv` | S2.5 | — **needs one** |
+| 15 | Five measurements undo the hedging | `s25_deviation_bias.csv`, `s24_shrinkage.csv` | S2.5, S2.4 | **F2** `s24_paper_shrinkage.png` (bottom row) |
 | 16 | Pressure 3.5% → 0.56% while UNIFAC stays at 3.1% | `s36c_bubble_point.csv` | S3.6c | `s36c_decoupling.png` (right) |
 | 17 | Feeding the measured γ back reproduces the measured pressure exactly (8.8e-15%), so the error is the model's | `s36c_round_trip.csv` | S3.6c | — |
 | 18 | The law improves 10% while the pressure improves 84% | `s36b_ladder.csv`, `s36c_bubble_point.csv` | S3.6b/c | `s36c_decoupling.png` |
 | 19 | TabDPT: curves degrade with k while pressure improves | `s36b_ladder.csv`, `s36c_bubble_point.csv` | S3.6b | `s36b_consistency_ladder.png` |
 | 20 | Smoothness is not consistency, shown on two unrelated models | `s36b_ladder.csv`, `s26_consistency.csv` | S3.6b, S2.6 | `s36b_consistency_ladder.png` |
 
-Four figures exist and are committed. **Rows 4, 5 and 15 have no figure in this
-argument's order** — S2.5 has figures for the diagnosis, but they were drawn to
-make that step's point, not this one, and should be re-selected when the paper's
-figure list is fixed. **Row 3 would benefit from one too**: a single system's
-two predicted curves, with the ln γ₂ implied by integrating ln γ₁ drawn beside
-the model's own ln γ₂, would show "pinned at both ends, inconsistent in the
-middle" in one picture. The curves are saved (`curves.parquet`), so this costs
-a plotting script and no new runs.
+### The five paper figures
+
+One per movement, so the argument survives being read from the figures alone.
+
+| | figure | what it carries | movement |
+|---|---|---|---|
+| **F1** | `s36b_gibbs_duhem_mechanism.png` | the model's two activity coefficients beside the one that integrating the first implies — the gap *is* the violation | I |
+| **F2** | `s24_paper_shrinkage.png` | parity at 0 and at 5 measurements: slope 0.50 → 0.96, UNIFAC 0.82 → 0.83 | I + III |
+| **F3** | `s36_variant_contrast.png` | released / control / thermodynamic, with the recipe's cost and the prior's cost as separate bands | II |
+| **F4** | `s36_learning_curves.png` | every method against the practice envelope, crossovers ringed | III |
+| **F5** | `s36c_decoupling.png` | the law barely moving while the pressure falls six-fold, on one k axis | IV |
+
+**Every value a figure prints is written to a committed sidecar and checked
+against its source by `tests/test_paper_figures.py`.** For F1 the check is
+decisive rather than merely consistent: the mismatch is *recomputed from the
+plotted points* and asserted equal to the stored metric, which is possible
+because the integration lives in one shared function
+(`thermotfm.eval.consistency.gibbs_duhem_implied_ln_gamma2`) that both the
+metric and the figure call. F1's three panels are the best, median and worst
+of 40 mixtures **by rank**, and a test asserts the ranking, so the panels
+cannot be chosen.
+
+**Row 4 still has no figure** — that smoothness is a property of the trained
+model rather than the architecture is carried by a table. If the paper wants
+it drawn, the data is in `s24b_oscillation_pass_rate.csv` and needs no run.
+
+F3–F5 are the diagnostic versions: eleven methods over three datasets, which
+is right for a log and probably too dense for a page. **Trim them once the
+venue's format is known**, not before.
 
 ---
 
