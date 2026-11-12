@@ -68,6 +68,13 @@ TRIVIAL_IF_COLLAPSED = (
     "roughness_norm",
 )
 
+#: The split the ladder runs on; also the source of the collapse denominator.
+SPLIT = "d2_thermoml"
+
+#: A predicted curve spanning less than this fraction of the data's own range
+#: is reported as collapsed rather than as consistent.
+COLLAPSE_FRACTION = 0.1
+
 METRICS = (
     "gd_residual_norm",
     "gd_integral_mismatch",
@@ -159,15 +166,36 @@ def pairing(cons: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def collapse(curves: pd.DataFrame) -> pd.DataFrame:
-    """Curve range per (method, k), against `constant`'s.
+def data_span(split: str = SPLIT) -> float:
+    """Median over systems of the measured ``ln gamma1`` range on this split.
+
+    The denominator the collapse check needs. `constant`'s own span is exactly
+    zero, so a criterion written against *it* -- "span < 10x the floor" -- can
+    never be true and reports "nothing collapsed" whatever happens. The first
+    version of this guard did exactly that.
+    """
+    from thermotfm import schema
+    from thermotfm.datasets.synthetic_splits import load_split
+
+    d = load_split(split)
+    d = d[~d[schema.SYSTEM_ID].astype(str).str.endswith("_swapped")]
+    per = d.groupby(schema.SYSTEM_ID)["ln_gamma1"].agg(lambda s: s.max() - s.min())
+    return float(per.median())
+
+
+def collapse(curves: pd.DataFrame, reference_span: float | None = None) -> pd.DataFrame:
+    """Curve range per (method, k), against the data's own range.
 
     A method whose predicted curve has no range is not consistent; it has
-    stopped predicting, and three of the five metrics reward that. The ratio to
-    the data's own spread is the readable form -- S3.3 used the same shape.
+    stopped predicting, and three of the five metrics reward exactly that --
+    the trap S3.3 fell into when its two collapsed arms took the best
+    Gibbs-Duhem residual in the table. `constant` rides along as the visible
+    floor, but the *criterion* is the measured spread, because the floor is
+    zero and nothing is below ten times zero.
     """
     if curves.empty:
         return pd.DataFrame()
+    ref = data_span() if reference_span is None else float(reference_span)
     rng = (
         curves.assign(
             span=lambda f: f.groupby(["method", "k", "seed", "system_id"])[
@@ -178,9 +206,11 @@ def collapse(curves: pd.DataFrame) -> pd.DataFrame:
         .median()
         .reset_index(name="median_curve_span")
     )
-    floor = rng[rng["method"] == "constant"]["median_curve_span"].median()
-    rng["over_constant"] = rng["median_curve_span"] / floor if floor else np.nan
-    rng["collapsed"] = rng["median_curve_span"] < 10.0 * (floor if floor else 0.0)
+    rng["data_span"] = ref
+    rng["over_data"] = rng["median_curve_span"] / ref if ref else np.nan
+    # A tenth of the data's own range is already a curve that says almost
+    # nothing; below that the consistency metrics are measuring flatness.
+    rng["collapsed"] = rng["over_data"] < COLLAPSE_FRACTION
     return rng.sort_values(["method", "k"])
 
 
@@ -259,7 +289,11 @@ def main() -> None:
     if len(col):
         col.to_csv(TABLE_DIR / f"{PREFIX}_collapse.csv", index=False)
         flat = col[col["collapsed"].astype(bool) & (col["method"] != "constant")]
-        print("\n-- collapse guard (curve span against the `constant` floor)")
+        ref = float(col["data_span"].iloc[0])
+        print(
+            f"\n-- collapse guard (curve span against the data's own {ref:.3f}; "
+            f"collapsed below {COLLAPSE_FRACTION:.0%})"
+        )
         print(
             f"  {len(flat)} of {len(col) - (col['method'] == 'constant').sum()} "
             "(method, k) cells collapsed"

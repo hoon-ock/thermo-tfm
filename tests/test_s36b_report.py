@@ -123,12 +123,39 @@ def _curves(entries):
 
 def test_collapse_flags_a_flat_method_and_spares_a_live_one():
     curves = _curves(
-        [("constant", 0, "a", 1e-9), ("flat", 0, "a", 2e-9), ("tabicl", 0, "a", 0.8)]
+        [("constant", 0, "a", 0.0), ("flat", 0, "a", 0.02), ("tabicl", 0, "a", 0.8)]
     )
-    out = S36B.collapse(curves).set_index("method")
-    assert out.loc["flat", "collapsed"], "2x the floor is still flat"
+    out = S36B.collapse(curves, reference_span=1.0).set_index("method")
+    assert out.loc["flat", "collapsed"], "2% of the data's range says nothing"
     assert not out.loc["tabicl", "collapsed"]
-    assert out.loc["tabicl", "over_constant"] > 1e6
+    assert out.loc["tabicl", "over_data"] == pytest.approx(0.8)
+
+
+def test_the_collapse_guard_can_actually_fire():
+    """The first version could not, and said 'nothing collapsed' regardless.
+
+    It compared each span to ten times `constant`'s, and `constant`'s span is
+    exactly zero -- so the criterion was `span < 0`, false for every method
+    including a dead one. A guard that cannot fire is worse than no guard: it
+    reports reassurance it never checked.
+    """
+    dead = _curves([("constant", 0, "a", 0.0), ("dead", 0, "a", 0.0)])
+    out = S36B.collapse(dead, reference_span=1.0).set_index("method")
+    assert out.loc["dead", "collapsed"], (
+        "a curve with no range at all must be flagged; if this passes trivially "
+        "the criterion is not measuring anything"
+    )
+
+
+def test_the_collapse_denominator_is_the_data_and_not_the_floor():
+    """Same curves, different reference: the verdict must follow the reference."""
+    curves = _curves([("constant", 0, "a", 0.0), ("m", 0, "a", 0.5)])
+    assert not S36B.collapse(curves, reference_span=1.0).set_index("method").loc[
+        "m", "collapsed"
+    ]
+    assert S36B.collapse(curves, reference_span=20.0).set_index("method").loc[
+        "m", "collapsed"
+    ], "0.5 against a data range of 20 is 2.5%, which is flat"
 
 
 def test_a_change_inside_the_seed_scatter_is_not_a_change():
