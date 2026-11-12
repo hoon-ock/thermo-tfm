@@ -49,13 +49,19 @@ from __future__ import annotations
 
 import re
 
+import matplotlib
 import numpy as np
 import pandas as pd
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt  # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.tasks.cross_system import CrossSystemTask
+from thermotfm.reports.figures import FIGURE_DIR, _color, _style
 from thermotfm.tasks.dense_grid import DEFAULT_N_GRID, DenseGridTask
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
@@ -368,6 +374,140 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+# -- figure ----------------------------------------------------------------- #
+
+
+#: S3.6b writes the two S3.4 variants under their own names; here they both
+#: arrive as `tabicl_s34` and the run family says which.
+VARIANT_FROM_FAMILY = {
+    "s36b_s34_thermo_d2": "tabicl_thermo",
+    "s36b_s34_general_d2": "tabicl_general",
+}
+
+#: The family whose rows carry the frozen methods and the baselines.
+LADDER_FAMILY = "s36b_base_d2"
+
+DRAWN = (
+    "tabicl", "tabpfn", "causilo", "tabdpt",
+    "tabicl_general", "tabicl_thermo", "xgboost", "unifac", "constant",
+)
+
+
+def _save_fig(fig_, name: str):
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = FIGURE_DIR / name
+    fig_.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig_)
+    return path
+
+
+def _ladder_frame(summary: pd.DataFrame) -> pd.DataFrame:
+    """The S3.6b-family rows, with the two variants renamed to match S3.6b."""
+    keep = summary[summary["run_family"].isin({LADDER_FAMILY, *VARIANT_FROM_FAMILY})]
+    keep = keep.copy()
+    mapped = keep["run_family"].map(VARIANT_FROM_FAMILY)
+    keep["method"] = mapped.where(mapped.notna(), keep["method"])
+    # `constant` rides in all three families; one copy is enough.
+    dup = keep["method"].isin({"constant"}) & (keep["run_family"] != LADDER_FAMILY)
+    return keep[~dup]
+
+
+def decoupling_figure(summary: pd.DataFrame, consistency_path):
+    """The point of S3.6b and S3.6c together, on one k axis.
+
+    Left: the Gibbs-Duhem residual barely moves and stays four decades above a
+    parametric model. Right: the bubble-point error computed **from those very
+    curves** falls by a factor of six and passes UNIFAC.
+
+    Two tables cannot make that comparison; the reader has to hold one column
+    in their head while reading the other, and the whole claim is the contrast.
+    One figure, same x, same models, same 40 systems.
+    """
+    if summary.empty or not consistency_path.exists():
+        return None
+    cons = pd.read_csv(consistency_path)
+    right = _ladder_frame(summary)
+    if right.empty:
+        return None
+
+    ks = sorted(set(right["k"]) & set(cons["k"]))
+    if len(ks) < 2:
+        return None
+    pos = {int(k): i for i, k in enumerate(ks)}
+    fig_, axes = plt.subplots(1, 2, figsize=(12.6, 4.8))
+
+    # Left: what the diagnostic says.
+    for method in DRAWN:
+        g = cons[(cons["method"] == method) & (cons["k"].isin(ks))].sort_values("k")
+        if g.empty or "gd_residual_norm_mean" not in g:
+            continue
+        y = g["gd_residual_norm_mean"].to_numpy()
+        if not np.all(y > 0):
+            continue  # `constant` is exactly zero and has no place on a log axis
+        ls, marker = _style(method)
+        axes[0].plot([pos[int(k)] for k in g["k"]], y, color=_color(method),
+                     label=method, ls=ls, marker=marker,
+                     lw=2.4 if method == "unifac" else 1.7, ms=5.5,
+                     zorder=4 if method == "unifac" else 3)
+
+    # Right: what it costs.
+    for method in DRAWN:
+        g = right[right["method"] == method].sort_values("k")
+        if g.empty:
+            continue
+        y = g["P_mape_pct_mean"].to_numpy()
+        e = g["P_mape_pct_std"].fillna(0.0).to_numpy()
+        x = [pos[int(k)] for k in g["k"]]
+        ls, marker = _style(method)
+        axes[1].plot(x, y, color=_color(method), label=method, ls=ls, marker=marker,
+                     lw=2.4 if method == "unifac" else 1.7, ms=5.5,
+                     zorder=4 if method == "unifac" else 3)
+        if np.all(y - e > 0):
+            axes[1].fill_between(x, y - e, y + e, color=_color(method),
+                                 alpha=0.13, lw=0, zorder=1)
+
+    for ax, title in zip(
+        axes,
+        ("the diagnostic: Gibbs-Duhem residual",
+         "what it costs: bubble-point error  [% of P]"),
+        strict=True,
+    ):
+        ax.set_yscale("log")
+        ax.set_xticks(range(len(ks)))
+        ax.set_xticklabels([str(int(k)) for k in ks])
+        ax.set_xlim(-0.3, len(ks) - 0.7)
+        ax.set_xlabel("k measurements on the target system")
+        ax.set_title(title, fontsize=10.5)
+        ax.grid(alpha=0.22, which="both")
+        ax.set_axisbelow(True)
+        for spine in ("top", "right"):
+            ax.spines[spine].set_visible(False)
+
+    handles, labels = axes[1].get_legend_handles_labels()
+    fig_.tight_layout(rect=(0, 0.22, 1, 0.91))
+    fig_.legend(handles, labels, frameon=False, fontsize=9, ncol=9,
+                loc="upper center", bbox_to_anchor=(0.5, 0.195))
+    fig_.suptitle(
+        "S3.6b/c - the same measurements barely move the coupling and improve "
+        "the pressure six-fold",
+        fontsize=12, y=0.97,
+    )
+    fig_.text(
+        0.5, 0.015,
+        "Same models, same k ladder, same 40 D2 systems, same predicted curves: "
+        "the left panel is scored on them and the right panel is computed from "
+        "them.\nUNIFAC is the control on both -- it cannot use a measurement. "
+        "Rows handed to the model as shots are excluded from the right panel "
+        "(34.2% of them at k = 5);\nthe residual movement in UNIFAC's right-hand "
+        "row, 0.09 points, is the size of that changing row set, against 2.8 "
+        "points for the learned methods. `constant` is absent on the left: its\n"
+        "Gibbs-Duhem residual is exactly zero, which is what a flat prediction "
+        "earns and why three of the five consistency metrics need a collapse guard.",
+        ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
+    )
+    return _save_fig(fig_, "s36c_decoupling.png")
+
+
 def main() -> None:
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     measured = load_split(SPLIT)
@@ -430,7 +570,13 @@ def main() -> None:
 
     print("\n-- bubble-point error on D2 (median over systems, mean over seeds)")
     print(summary.to_string(index=False))
-    print(f"\nwrote 3 tables to {TABLE_DIR}")
+
+    path = decoupling_figure(summary, TABLE_DIR / "s36b_ladder.csv")
+    if path is not None:
+        print(f"\nwrote figure {path}")
+    else:
+        print("\n(no decoupling figure: s36b_ladder.csv absent -- run s36b_report.py)")
+    print(f"wrote 3 tables to {TABLE_DIR}")
 
 
 def round_trip(measured: pd.DataFrame, cas_cache: dict[str, str | None]) -> pd.DataFrame:

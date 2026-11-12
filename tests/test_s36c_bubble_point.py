@@ -110,3 +110,31 @@ def test_bubble_point_actually_drops_the_shots_it_was_given():
 def test_round_trip_tolerance_is_tight_enough_to_catch_a_wrong_psat():
     """The gate is an identity check, not a fit: it must not tolerate percents."""
     assert S36C.ROUND_TRIP_TOL_PCT <= 0.1
+
+
+def test_the_decoupling_figure_needs_both_halves(tmp_path, monkeypatch):
+    """It is the contrast or it is nothing: no consistency table, no figure."""
+    monkeypatch.setattr(S36C, "FIGURE_DIR", tmp_path)
+    summary = pd.DataFrame(
+        {"run_family": ["s36b_base_d2"], "k": [0], "method": ["tabicl"],
+         "P_mape_pct_mean": [3.3], "P_mape_pct_std": [0.4]}
+    )
+    assert S36C.decoupling_figure(summary, tmp_path / "absent.csv") is None
+
+
+def test_the_two_s34_variants_are_renamed_to_match_the_consistency_table():
+    """Both arrive as `tabicl_s34`; the run family is the only thing that
+    distinguishes them, and the left panel keys on the S3.6b names."""
+    summary = pd.DataFrame(
+        {
+            "run_family": ["s36b_s34_thermo_d2", "s36b_s34_general_d2",
+                           "s36b_base_d2", "s36b_s34_thermo_d2"],
+            "k": [0, 0, 0, 0],
+            "method": ["tabicl_s34", "tabicl_s34", "constant", "constant"],
+            "P_mape_pct_mean": [4.1, 3.5, 17.0, 17.0],
+            "P_mape_pct_std": [0.7, 0.3, 3.1, 3.1],
+        }
+    )
+    out = S36C._ladder_frame(summary)
+    assert set(out["method"]) == {"tabicl_thermo", "tabicl_general", "constant"}
+    assert (out["method"] == "constant").sum() == 1, "one copy of the floor"

@@ -37,10 +37,16 @@ from __future__ import annotations
 
 import json
 
+import matplotlib
 import numpy as np
 import pandas as pd
 
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt  # noqa: E402
+
 from thermotfm.config import REPO_ROOT
+from thermotfm.reports.figures import FIGURE_DIR, _color, _style
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -269,6 +275,107 @@ def response(curve: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# -- figure ----------------------------------------------------------------- #
+
+
+#: Panels, in reading order: the two Gibbs-Duhem views, then the two axes that
+#: a flat prediction cannot fake.
+PANELS = (
+    ("gd_residual_norm", "Gibbs-Duhem residual (normalised)", "log"),
+    ("gd_integral_mismatch", r"Gibbs-Duhem integral mismatch  [$\ln\gamma$]", "log"),
+    ("inside_ceiling", "fraction inside the 2.66 oscillation ceiling", "linear"),
+    ("pure_limit_max", r"pure-component limit violation  [$\ln\gamma$]", "log"),
+)
+
+#: Drawn in every panel; `constant` is omitted because three of these metrics
+#: are exactly zero for it and a log axis cannot show that.
+DRAWN = (
+    "tabicl", "tabpfn", "causilo", "tabdpt",
+    "tabicl_general", "tabicl_thermo", "xgboost", "unifac",
+)
+
+
+def _save_fig(fig_, name: str):
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = FIGURE_DIR / name
+    fig_.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig_)
+    return path
+
+
+def ladder_figure(curve: pd.DataFrame):
+    """Every consistency axis against k, one panel each.
+
+    The figure exists for a crossing the tables cannot show in one glance:
+    **TabDPT's curve shape collapses while its integral mismatch improves.**
+    Two columns of a CSV say "compare these"; one line going the wrong way
+    while the others go the right way says it.
+
+    UNIFAC is the control line -- it cannot read a context, so a flat row is
+    what a non-response looks like, and it also sets the scale: on the
+    Gibbs-Duhem panels it sits four decades below everything else, which is the
+    gap S3.6c then prices in pressure.
+    """
+    if curve.empty:
+        return None
+    ks = sorted(curve["k"].unique())
+    pos = {int(k): i for i, k in enumerate(ks)}
+    fig_, axes = plt.subplots(1, len(PANELS), figsize=(4.6 * len(PANELS), 4.4))
+
+    for ax, (col, label, scale) in zip(axes, PANELS, strict=True):
+        mean, std = f"{col}_mean", f"{col}_std"
+        for method in DRAWN:
+            g = curve[curve["method"] == method].sort_values("k")
+            if g.empty or mean not in g:
+                continue
+            x = [pos[int(k)] for k in g["k"]]
+            y = g[mean].to_numpy()
+            e = g[std].fillna(0.0).to_numpy() if std in g else np.zeros_like(y)
+            ls, marker = _style(method)
+            ax.plot(x, y, color=_color(method), label=method, ls=ls, marker=marker,
+                    lw=2.4 if method == "unifac" else 1.7, ms=5.5,
+                    zorder=4 if method == "unifac" else 3)
+            if scale != "log" or np.all(y - e > 0):
+                ax.fill_between(x, y - e, y + e, color=_color(method),
+                                alpha=0.13, lw=0, zorder=1)
+        if scale == "log":
+            ax.set_yscale("log")
+        else:
+            ax.set_ylim(-0.03, 1.03)
+            ax.axhline(1.0, color="0.6", lw=0.8, ls=":", zorder=0)
+        ax.set_xticks(range(len(ks)))
+        ax.set_xticklabels([str(int(k)) for k in ks])
+        ax.set_xlim(-0.3, len(ks) - 0.7)
+        ax.set_xlabel("k measurements on the target system")
+        ax.set_title(label, fontsize=9.5)
+        ax.grid(alpha=0.22, which="both")
+        ax.set_axisbelow(True)
+        for spine in ("top", "right"):
+            ax.spines[spine].set_visible(False)
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig_.tight_layout(rect=(0, 0.20, 1, 0.92))
+    fig_.legend(handles, labels, frameon=False, fontsize=9, ncol=8,
+                loc="upper center", bbox_to_anchor=(0.5, 0.175))
+    fig_.suptitle(
+        "S3.6b - measurements in the context move the coupling a little; "
+        "TabDPT's curves come apart instead",
+        fontsize=11.5, y=0.975,
+    )
+    fig_.text(
+        0.5, 0.015,
+        "D2, 40 held-out systems (38 at seed 2), mean +/- 1 std over three seeds. "
+        "Rungs evenly spaced: k = 0 has no place on a log axis.\n"
+        "UNIFAC is the control -- it cannot read a context and its row is flat to "
+        "the digit, so movement elsewhere is a response to k. It also sets the "
+        "scale: four decades below\nevery learned method on both Gibbs-Duhem "
+        "panels. `constant` is omitted; three of these metrics are exactly zero "
+        "for a flat prediction, which is the trap the collapse table guards.",
+        ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
+    )
+    return _save_fig(fig_, "s36b_consistency_ladder.png")
+
+
 def main() -> None:
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     cons, curves, configs = load()
@@ -324,8 +431,12 @@ def main() -> None:
             "inside_ceiling_lo", "inside_ceiling_hi", "inside_ceiling_clears_seed_scatter"]
     print(resp[[c for c in cols if c in resp]].to_string(index=False))
 
+    path = ladder_figure(curve)
+    if path is not None:
+        print(f"\nwrote figure {path}")
+
     n = 3 + int(bool(len(col)))
-    print(f"\nwrote {n} tables to {TABLE_DIR}")
+    print(f"wrote {n} tables to {TABLE_DIR}")
     print(f"configs read: {len(configs)} of {len(runs())}")
 
 
