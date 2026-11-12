@@ -55,6 +55,8 @@ import pandas as pd
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
+from thermotfm.tasks.cross_system import CrossSystemTask
+from thermotfm.tasks.dense_grid import DEFAULT_N_GRID, DenseGridTask
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -98,6 +100,33 @@ def runs_with_curves() -> list[str]:
     )
 
 
+def shot_rows(table: pd.DataFrame, T_grid: float, k: int) -> np.ndarray:
+    """Positional indices of the rows handed to the model as its k measurements.
+
+    Reconstructed rather than recorded, which is sound because the selection is
+    deterministic: `DenseGridTask.select_rows` picks the window around the grid
+    temperature and `CrossSystemTask._spread_positions` picks k positions in
+    it, and neither draws a random number.
+
+    **This is the correction that matters.** The shots come from the rows
+    around the grid temperature and the bubble point is scored on the rows
+    around the grid temperature, so without this the model is graded partly on
+    its own inputs. Measured on the k = 5 ladder: **195 of 571 scored rows
+    (34.2%)** were shots, a median of 5 of 11 per system.
+    """
+    if int(k) <= 0:
+        return np.array([], dtype=int)
+    task = DenseGridTask(n_grid=DEFAULT_N_GRID, max_window_K=WINDOW_K)
+    try:
+        at_T, _ = task.select_rows(table, T_grid)
+    except Exception:
+        return np.array([], dtype=int)
+    if at_T.size == 0:
+        return np.array([], dtype=int)
+    picks = CrossSystemTask._spread_positions(table.iloc[at_T], int(k))
+    return np.asarray(at_T)[picks]
+
+
 def bubble_point(
     curves: pd.DataFrame, measured: pd.DataFrame, cas_cache: dict[str, str | None]
 ) -> pd.DataFrame:
@@ -106,6 +135,12 @@ def bubble_point(
     The gamma curve is interpolated onto each measured composition rather than
     the measurement being snapped to the grid: the grid is ours and dense, the
     measurements are the data.
+
+    **Rows given to the model as shots are excluded from the score.** They sit
+    in the same temperature window the grid was built on, so scoring them would
+    grade the model on its own context -- 34.2% of the rows at k = 5.
+    `P_mape_pct_with_shots` keeps the contaminated figure beside the clean one
+    so the size of that effect stays visible rather than being quietly removed.
     """
     rows: list[dict] = []
     for (method, seed, sid), g in curves.groupby(["method", "seed", schema.SYSTEM_ID]):
@@ -129,9 +164,31 @@ def bubble_point(
             )
             continue
 
-        x1 = near["x1"].to_numpy()
-        T = near[schema.T_K].to_numpy()
-        P_meas = near["P_Pa"].to_numpy()
+        # Drop the rows the model was handed. `sys_rows` is reset so the
+        # positional indices `shot_rows` returns line up with it.
+        sys_reset = sys_rows.reset_index(drop=True)
+        k = int(g["k"].iloc[0]) if "k" in g else 0
+        shots = shot_rows(sys_reset, T_grid, k)
+        in_window = np.flatnonzero(
+            (sys_reset[schema.T_K] - T_grid).abs().to_numpy() <= WINDOW_K
+        )
+        held_out = np.setdiff1d(in_window, shots)
+        n_shot_excluded = int(in_window.size - held_out.size)
+        if held_out.size == 0:
+            rows.append(
+                {
+                    "method": method, "seed": int(seed), "system_id": sid,
+                    "n_rows": 0, "n_rows_shot_excluded": n_shot_excluded,
+                    "all_rows_were_shots": True, "unresolved_component": False,
+                }
+            )
+            continue
+        scored = sys_reset.iloc[held_out]
+        with_shots = sys_reset.iloc[in_window]
+
+        x1 = scored["x1"].to_numpy()
+        T = scored[schema.T_K].to_numpy()
+        P_meas = scored["P_Pa"].to_numpy()
         p1, p2 = _psat(cas1, T), _psat(cas2, T)
 
         # The model's curve, read at the measured compositions.
@@ -139,6 +196,16 @@ def bubble_point(
         g2 = np.exp(np.interp(x1, g["x1"].to_numpy(), g["ln_gamma2"].to_numpy()))
         P_pred = x1 * g1 * p1 + (1.0 - x1) * g2 * p2
         err = 100.0 * (P_pred - P_meas) / P_meas
+
+        # The same quantity on every window row, shots included -- what this
+        # script reported before the contamination was found.
+        xw = with_shots["x1"].to_numpy()
+        Tw = with_shots[schema.T_K].to_numpy()
+        Pw = with_shots["P_Pa"].to_numpy()
+        gw1 = np.exp(np.interp(xw, g["x1"].to_numpy(), g["ln_gamma1"].to_numpy()))
+        gw2 = np.exp(np.interp(xw, g["x1"].to_numpy(), g["ln_gamma2"].to_numpy()))
+        Pw_pred = xw * gw1 * _psat(cas1, Tw) + (1.0 - xw) * gw2 * _psat(cas2, Tw)
+        err_with_shots = 100.0 * (Pw_pred - Pw) / Pw
 
         # The azeotrope, from the dense grid rather than the few measured rows:
         # a sign change of y1 - x1 anywhere the curve covers.
@@ -151,7 +218,7 @@ def bubble_point(
         pred_az = bool(np.any(np.diff(np.sign(y1_grid - gx)) != 0))
 
         # The measurement's own answer, where the rows bracket it at all.
-        meas_delta = near["y1"].to_numpy() - x1 if "y1" in near else np.array([])
+        meas_delta = scored["y1"].to_numpy() - x1 if "y1" in scored else np.array([])
         meas_az = bool(np.any(np.diff(np.sign(meas_delta)) != 0)) if meas_delta.size > 1 else None
 
         exact = np.isclose(T, T_grid)
@@ -162,9 +229,12 @@ def bubble_point(
                 "system_id": sid,
                 "T_grid_K": T_grid,
                 "n_rows": int(len(x1)),
+                "n_rows_shot_excluded": n_shot_excluded,
+                "all_rows_were_shots": False,
                 "n_rows_exact_T": int(exact.sum()),
                 "median_abs_dT_K": float(np.median(np.abs(T - T_grid))),
                 "P_mape_pct": float(np.mean(np.abs(err))),
+                "P_mape_pct_with_shots": float(np.mean(np.abs(err_with_shots))),
                 "P_mape_pct_exact_T": float(np.mean(np.abs(err[exact]))) if exact.any() else np.nan,
                 "P_bias_pct": float(np.mean(err)),
                 "P_rmse_kPa": float(np.sqrt(np.mean((P_pred - P_meas) ** 2)) / 1000.0),
@@ -234,12 +304,16 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
     decide the comparison.
     """
     ok = detail[~detail["unresolved_component"].astype(bool)]
+    if "all_rows_were_shots" in ok:
+        ok = ok[~ok["all_rows_were_shots"].astype(bool)]
     if ok.empty:
         return pd.DataFrame()
     per_seed = (
         ok.groupby(["run_family", "k", "method", "seed"])
         .agg(
             median_P_mape_pct=("P_mape_pct", "median"),
+            median_P_mape_pct_with_shots=("P_mape_pct_with_shots", "median"),
+            n_rows_shot_excluded=("n_rows_shot_excluded", "sum"),
             median_P_mape_pct_exact_T=("P_mape_pct_exact_T", "median"),
             median_P_bias_pct=("P_bias_pct", "median"),
             median_P_rmse_kPa=("P_rmse_kPa", "median"),
@@ -269,6 +343,8 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
         .agg(
             P_mape_pct_mean=("median_P_mape_pct", "mean"),
             P_mape_pct_std=("median_P_mape_pct", "std"),
+            P_mape_pct_with_shots_mean=("median_P_mape_pct_with_shots", "mean"),
+            n_rows_shot_excluded=("n_rows_shot_excluded", "max"),
             P_mape_pct_exact_T_mean=("median_P_mape_pct_exact_T", "mean"),
             P_bias_pct_mean=("median_P_bias_pct", "mean"),
             P_rmse_kPa_mean=("median_P_rmse_kPa", "mean"),
