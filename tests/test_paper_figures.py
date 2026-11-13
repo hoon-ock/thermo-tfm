@@ -58,18 +58,20 @@ def test_shrinkage_figure_prints_only_slopes_from_the_committed_table():
         )
 
 
-def test_shrinkage_figure_covers_both_rungs_and_keeps_the_control():
+def test_shrinkage_figure_covers_three_rungs_and_keeps_the_control():
     """The figure's claim is a *change* with k, with UNIFAC as the null.
 
-    Drop either rung and there is no change to show; drop UNIFAC and nothing
-    distinguishes "the models responded to k" from "the row set moved".
+    Drop a rung and there is less change to show; drop UNIFAC and nothing
+    distinguishes "the models responded to k" from "the row set moved". The
+    middle rung carries the headline — most of the correction has arrived by
+    the second measurement — so its absence would falsify the title.
     """
     # `panel_row >= 0` is the parity grid; -1 marks the all-dataset summary,
     # whose rows would otherwise overwrite the grid's by (k, method).
     side = [r for r in _rows("F2_shrinkage_parity_data.csv")
             if int(r["panel_row"]) >= 0]
     assert side, "no parity-grid rows in the sidecar"
-    assert {int(r["k"]) for r in side} == {0, 5}
+    assert {int(r["k"]) for r in side} == {0, 2, 5}
     assert "unifac" in {r["method"] for r in side}
     # The empty-panel row carries no slope; it has its own test.
     by = {(int(r["k"]), r["method"]): float(r["slope_printed"])
@@ -79,9 +81,36 @@ def test_shrinkage_figure_covers_both_rungs_and_keeps_the_control():
     assert models, "no learned method is drawn"
     for m in models:
         assert by[(5, m)] > by[(0, m)], f"{m} must improve with k for the figure to say so"
+        assert by[(2, m)] > by[(0, m)], f"{m} must already have moved by k = 2"
     assert abs(by[(5, "unifac")] - by[(0, "unifac")]) < 0.02, (
         "UNIFAC cannot read a measurement; a moving control invalidates the panel"
     )
+
+
+def test_the_title_claim_that_two_measurements_do_most_of_the_work():
+    """The title prints a percentage range; it has to be the real one.
+
+    The first version of this title said "almost all of the correction",
+    which the numbers do not support -- two measurements close roughly
+    two-thirds of the distance from the k = 0 slope to parity, not nearly
+    all of it. The title now computes the range, and this pins the claim it
+    is allowed to make.
+    """
+    side = [r for r in _rows("F2_shrinkage_parity_data.csv")
+            if int(r["panel_row"]) >= 0 and r["slope_printed"] not in ("", "nan")]
+    by = {(int(r["k"]), r["method"]): float(r["slope_printed"]) for r in side}
+    closed = {m: (by[(2, m)] - by[(0, m)]) / (1.0 - by[(0, m)])
+              for m in ("tabpfn", "tabicl", "causilo", "tabdpt")}
+    assert all(0.55 < c < 0.85 for c in closed.values()), closed
+    # The title prints min-max as whole percents, paired by method. Pairing
+    # by sorted order instead crosses models and printed 68-70% for a real
+    # 64-74%, so the pairing is what this line actually guards.
+    assert round(min(closed.values()) * 100) == 64
+    assert round(max(closed.values()) * 100) == 74
+    # and the middle rung is where most of it happens, which is the point
+    for m, c in closed.items():
+        rest = (by[(5, m)] - by[(2, m)]) / (1.0 - by[(0, m)])
+        assert c > rest, f"{m}: k=2 closed {c:.0%}, k=2->5 a further {rest:.0%}"
 
 
 def test_the_parametric_baseline_is_present_at_k5_and_absent_at_k0():
@@ -125,27 +154,6 @@ def test_slope_is_correlation_times_dispersion_in_both_committed_tables():
                 f"{name} {r['split']}/{r['task']}/{r['method']}: "
                 f"slope {slope} but corr*dispersion {got}"
             )
-
-
-def test_the_worked_point_each_panel_prints_is_the_fitted_line_at_that_point():
-    """`2.0 -> 1.5` must be the panel's own fit, not a nearby number.
-
-    It is the one thing in the figure a reader is invited to take literally,
-    so it is checked against intercept + slope * 2.0 from the committed
-    table rather than against the figure's own arithmetic.
-    """
-    src = {(r["split"], r["task"], r["method"]): r
-           for r in _rows("s36_shrinkage.csv", step=True)}
-    drawn = [r for r in _rows("F2_shrinkage_parity_data.csv")
-             if int(r["panel_row"]) >= 0 and r["worked_pred"] not in ("", "nan")]
-    assert drawn, "no panel printed a worked point"
-    for r in drawn:
-        row = src[(r["split"], r["task"], r["method"])]
-        x = float(r["worked_true"])
-        want = float(row["intercept"]) + float(row["slope"]) * x
-        assert float(r["worked_pred"]) == pytest.approx(want, abs=5e-3)
-        # The figure prints one decimal; the claim must survive that rounding.
-        assert round(float(r["worked_pred"]), 1) == round(want, 1)
 
 
 def test_unifac_is_the_figures_example_of_why_slope_is_not_read_alone():
