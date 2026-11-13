@@ -36,13 +36,18 @@ def _rows(name, *, step: bool = False):
 
 
 def test_shrinkage_figure_prints_only_slopes_from_the_committed_table():
-    """Every printed slope and r2 must equal `s24_shrinkage.csv`."""
+    """Every printed slope and r2 must equal `s36_shrinkage.csv`."""
     side = _rows("F2_shrinkage_parity_data.csv")
-    src = {(r["dataset"], r["task"], r["method"]): r for r in _rows("s24_shrinkage.csv", step=True)}
+    src = {(r["split"], r["task"], r["method"]): r
+           for r in _rows("s36_shrinkage.csv", step=True)}
     assert side, "sidecar is empty"
     for r in side:
-        key = ("D2", r["task"], r["method"])
-        assert key in src, f"{key} is plotted but absent from s24_shrinkage.csv"
+        key = (r["split"], r["task"], r["method"])
+        if r["n_rows_plotted"] == "0":
+            # `nrtl_fit_target` at k = 0: nothing to fit, so nothing to check.
+            assert key not in src, f"{key} has rows but the panel drew none"
+            continue
+        assert key in src, f"{key} is plotted but absent from s36_shrinkage.csv"
         assert float(r["slope_printed"]) == pytest.approx(float(src[key]["slope"]), abs=5e-5)
         assert float(r["r2"]) == pytest.approx(float(src[key]["r2"]), abs=5e-5)
         assert int(r["n_rows_plotted"]) == int(src[key]["n_rows"]), (
@@ -59,13 +64,49 @@ def test_shrinkage_figure_covers_both_rungs_and_keeps_the_control():
     side = _rows("F2_shrinkage_parity_data.csv")
     assert {int(r["k"]) for r in side} == {0, 5}
     assert "unifac" in {r["method"] for r in side}
-    by = {(int(r["k"]), r["method"]): float(r["slope_printed"]) for r in side}
-    models = [m for m in {r["method"] for r in side} if m != "unifac"]
+    # The empty-panel row carries no slope; it has its own test.
+    by = {(int(r["k"]), r["method"]): float(r["slope_printed"])
+          for r in side if r["slope_printed"] not in ("", "nan")}
+    models = [m for m in {r["method"] for r in side}
+              if m not in ("unifac", "nrtl_fit_target")]
+    assert models, "no learned method is drawn"
     for m in models:
         assert by[(5, m)] > by[(0, m)], f"{m} must improve with k for the figure to say so"
     assert abs(by[(5, "unifac")] - by[(0, "unifac")]) < 0.02, (
         "UNIFAC cannot read a measurement; a moving control invalidates the panel"
     )
+
+
+def test_the_parametric_baseline_is_present_at_k5_and_absent_at_k0():
+    """NRTL fitted to the k points: a real baseline at k = 5, impossible at k = 0.
+
+    Its absence from the top row is a fact about the method, not a gap in the
+    figure, and the panel prints that rather than being left empty.
+    """
+    side = {(int(r["k"]), r["method"]): r for r in _rows("F2_shrinkage_parity_data.csv")}
+    assert (5, "nrtl_fit_target") in side, "the parametric baseline is missing at k = 5"
+    assert int(side[(5, "nrtl_fit_target")]["n_rows_plotted"]) > 0
+    assert (0, "nrtl_fit_target") in side, "the k = 0 panel must exist and say why"
+    assert int(side[(0, "nrtl_fit_target")]["n_rows_plotted"]) == 0
+
+
+def test_the_two_rows_of_f2_are_the_same_systems():
+    """The reason F2 moved off S2.4: its two rows were different draws.
+
+    S2.4 seeded each task's stream from a name containing k, so `xsys_pair_k0`
+    and `xsys_pair_k5` shared 1 of 50 systems and a top-to-bottom contrast was
+    confounded with a change of sample. S3.6 fixes both halves -- `stream_key`
+    excludes k and `min_rows` is k-independent -- and `s36_pairing.csv`
+    records 50 shared systems at every rung and seed. Asserted, not assumed.
+    """
+    pair = _rows("s36_pairing.csv", step=True)
+    d2 = [r for r in pair if r["dataset"] == "d2" and int(r["k"]) in (0, 5)]
+    assert d2, "s36_pairing.csv carries no D2 rows at the two rungs"
+    for r in d2:
+        assert r["ladder_identical"] == "True", (
+            f"seed {r['seed']} k={r['k']} is not paired across the ladder"
+        )
+        assert int(r["ladder_n_shared"]) == int(r["n_systems"])
 
 
 def test_shrinkage_figure_exists_beside_its_sidecar():

@@ -48,9 +48,10 @@ FIGURES = (
      "ends and inconsistent between them",
      "s36b_report.py", None),
     ("F2", "F2_shrinkage_parity.png",
-     "with no measurement the models commit to about half the variation; five "
-     "measurements undo the hedge",
-     "s24_report.py", None),
+     "with no measurement the models track about two-thirds of the variation; "
+     "five measurements take them to nearly all of it, on a paired ladder "
+     "with NRTL and UNIFAC as controls",
+     "s36_report.py", None),
     ("F3", "F3_variant_contrast.png",
      "continued pretraining on the thermodynamic prior made the production "
      "model worse, against a matched control",
@@ -105,17 +106,23 @@ def render() -> list[str]:
     if s36b.curve_demo_figure() is None:
         missing.append("F7")
 
+    # F2 comes from S3.6, whose ladder is paired across k; S2.4's k = 0 and
+    # k = 5 held out different systems, which a top-to-bottom contrast
+    # cannot rest on. `load()` refuses a partial set of the 27 cells.
+    s36 = _load("s36_report.py")
+    try:
+        s36_pred, _refusals, _cfgs, _all_rows = s36.load()
+    except SystemExit:
+        s36_pred = None
+    if s36_pred is not None and not s36_pred.empty:
+        if s36.paper_shrinkage_figure(s36_pred, s36.shrinkage(s36_pred)) is None:
+            missing.append("F2")
+    else:
+        missing.append("F2")
+
     s24 = _load("s24_report.py")
     acc_path = s24.TABLE_DIR / f"{s24.PREFIX}_accuracy.csv"
     cal_path = s24.TABLE_DIR / f"{s24.PREFIX}_calibration.csv"
-    shr_path = s24.TABLE_DIR / f"{s24.PREFIX}_shrinkage.csv"
-    # The report's own loader, not a reconstruction of it: the paper figure
-    # has to be drawn from the frame the committed tables were computed from.
-    predictions, _avail, _missing_runs = s24.load_predictions()
-    if shr_path.exists() and not predictions.empty:
-        s24.paper_shrinkage_figure(predictions, pd.read_csv(shr_path))
-    else:
-        missing.append("F2")
     if acc_path.exists() and cal_path.exists():
         s24.paper_accuracy_coverage_figure(
             pd.read_csv(acc_path), pd.read_csv(cal_path)

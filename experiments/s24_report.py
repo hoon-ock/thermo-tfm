@@ -172,36 +172,9 @@ def availability(run_dir) -> pd.DataFrame:
 
 
 def shrinkage(predictions: pd.DataFrame) -> pd.DataFrame:
-    """Regress ``predicted = a + b * true`` per (split, task, method).
-
-    The diagnostic MAE cannot give. ``b < 1`` means the model is pulling its
-    predictions toward the mean, and on a target clustered near zero that is an
-    excellent way to minimise MAE while tracking little of the real variation.
-    S2.4's D2 numbers are exactly that case: the lowest MAE of the three
-    datasets and the worst skill against a predict-the-mean floor.
-    """
-    rows = []
-    for (split, task, method), g in predictions.groupby(["split", "task", "method"]):
-        g = g[np.isfinite(g.pred_mean) & np.isfinite(g.y_true)]
-        if len(g) < 10 or g.y_true.std() == 0:
-            continue
-        slope, intercept = np.polyfit(g.y_true, g.pred_mean, 1)
-        resid = g.pred_mean - (intercept + slope * g.y_true)
-        ss_tot = float(((g.pred_mean - g.pred_mean.mean()) ** 2).sum())
-        rows.append(
-            {
-                "split": split,
-                "dataset": DATASET_LABEL.get(split, split),
-                "task": task,
-                "method": method,
-                "slope": round(float(slope), 4),
-                "intercept": round(float(intercept), 4),
-                "r2": round(1 - float((resid**2).sum()) / ss_tot, 4) if ss_tot else np.nan,
-                "n_rows": len(g),
-            }
-        )
-    return pd.DataFrame(rows).sort_values(["dataset", "task", "method"])
-
+    """S2.4's parity slopes. The statistic itself is shared -- see
+    :func:`thermotfm.reports.tables.shrinkage_table`."""
+    return tables.shrinkage_table(predictions, DATASET_LABEL)
 
 def parity_figure(
     predictions: pd.DataFrame, shrink: pd.DataFrame, *, task: str = HEADLINE_TASK
@@ -288,7 +261,10 @@ UNIFAC_CROSS_SAMPLE = (
     "parametric model does on this dataset, not as a paired comparison."
 )
 
-#: The paper figure draws the four released foundation models against UNIFAC.
+#: F2 moved to `s36_report.py` once its source run changed: S2.4's k = 0
+#: and k = 5 held out different systems (1 of 50 shared), and S3.6's
+#: ladder is paired at every rung. The constants below are still used by
+#: this report's own parity figure.
 #: XGBoost and `constant` are left out: at slope 0.19 and 0.002 they compress
 #: the panels without adding to the point, and both are in the sidecar.
 PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "unifac")
@@ -296,122 +272,6 @@ PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "unifac")
 #: D2 only. D1 and D3 pass the shrinkage check (slope 0.92-1.02), so the
 #: finding and the figure are about finite-composition VLE.
 PAPER_PARITY_SPLIT = "d2_thermoml"
-
-
-def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> Path:
-    """One figure for the paper: the hedge at k = 0, and five measurements undoing it.
-
-    The same picture carries two movements of the argument. Reading down a
-    column is the diagnosis — predictions hugging a line of slope ~0.5 instead
-    of the diagonal, i.e. a model committing to half the variation in the data.
-    Reading across the two rows is the remedy, and the mechanism behind the
-    pressure result: the measurements do not teach the model chemistry, they
-    tell it where this mixture sits, which is exactly what it was hedging over.
-
-    **UNIFAC is in the figure as the control.** It cannot read a measurement,
-    so its two panels should be the same panel; that they are is what licenses
-    reading the others' change as a response to k rather than to the row set.
-
-    Every number the figure prints is written to
-    ``reports/tables/paper/F2_shrinkage_parity_data.csv`` and checked against
-    `s24_shrinkage.csv` by `tests/test_s24_paper_figure.py`.
-    """
-    tasks = ("xsys_pair_k0", "xsys_pair_k5")
-    methods = [m for m in PAPER_PARITY_METHODS if m in set(predictions.method)]
-    rows = predictions[predictions.split == PAPER_PARITY_SPLIT]
-
-    # One shared range for all eight panels: the comparison is between panels,
-    # so a per-panel range would hide the very thing being compared.
-    finite = rows[np.isfinite(rows.y_true)]
-    lo = float(np.nanpercentile(finite.y_true, 0.5)) - 0.2
-    hi = float(np.nanpercentile(finite.y_true, 99.5)) + 0.2
-
-    fig, axes = plt.subplots(len(tasks), len(methods),
-                             # +1.6in of height for the caption strip, so
-                             # reserving it does not squash the panels.
-                             figsize=(2.45 * len(methods),
-                                      2.75 * len(tasks) + 1.6),
-                             squeeze=False)
-    record = []
-    for r, task in enumerate(tasks):
-        k = task.rsplit("_k", 1)[-1]
-        for c, method in enumerate(methods):
-            ax = axes[r][c]
-            g = rows[(rows.task == task) & (rows.method == method)
-                     & np.isfinite(rows.pred_mean) & np.isfinite(rows.y_true)]
-            ax.plot([lo, hi], [lo, hi], color="k", lw=1.0, zorder=3)
-            srow = shrink[(shrink.dataset == "D2") & (shrink.task == task)
-                          & (shrink.method == method)]
-            slope = float(srow.slope.iloc[0]) if len(srow) else float("nan")
-            if len(g) >= 10:
-                ax.hexbin(g.y_true, g.pred_mean, gridsize=28, mincnt=1, bins="log",
-                          extent=(lo, hi, lo, hi), cmap="Blues", linewidths=0)
-                # The fitted line, so the slope is visible and not only stated.
-                ax.plot([lo, hi], [slope * lo, slope * hi], color="#c0392b",
-                        lw=1.3, ls=(0, (4, 2)), zorder=4)
-                ax.text(0.04, 0.93, f"slope {slope:.2f}", transform=ax.transAxes,
-                        fontsize=8.5, va="top", color=INK)
-            record.append({
-                "figure": "F2_shrinkage_parity",
-                "panel_row": r, "panel_col": c,
-                "split": PAPER_PARITY_SPLIT, "task": task, "k": int(k),
-                "method": method,
-                "slope_printed": round(slope, 4),
-                "r2": float(srow.r2.iloc[0]) if len(srow) else float("nan"),
-                "n_rows_plotted": int(len(g)),
-                "xlim_lo": round(lo, 4), "xlim_hi": round(hi, 4),
-            })
-            ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
-            ax.set_aspect("equal"); ax.tick_params(labelsize=7)
-            if r == 0:
-                ax.set_title(method, fontsize=9.5)
-            if c == 0:
-                ax.set_ylabel(f"{'no measurements' if k == '0' else 'five measurements'}"
-                              f"\n" + r"predicted $\ln\gamma$", fontsize=9)
-            else:
-                ax.set_yticklabels([])
-            if r == len(tasks) - 1:
-                ax.set_xlabel(r"measured $\ln\gamma$", fontsize=8.5)
-            else:
-                ax.set_xticklabels([])
-
-    PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(record).to_csv(
-        PAPER_TABLE_DIR / "F2_shrinkage_parity_data.csv", index=False
-    )
-    fig.suptitle(
-        "With no measurements the models commit to half the variation; with five "
-        "they track nearly all of it — and UNIFAC, which cannot read one, does not move",
-        fontsize=11,
-    )
-    # Reserve the strip before writing in it. Three figures in this project
-    # have already been shipped with a caption printed over the axis labels.
-    fig.tight_layout(rect=(0, 0.21, 1, 0.95))
-    fig.text(
-        0.5, 0.025,
-        "D2 (NIST ThermoML binary low-pressure VLE, our curation), held-out "
-        "pairs, three seeds pooled: 4,052 rows above and 3,120 below per "
-        "model. Both axes are ln gamma1 only —\nln gamma2 does not appear "
-        "here. Dashed red is the fitted line whose slope is printed; black is "
-        "parity; counts are log-scaled because D2's targets cluster near zero.\n"
-        "The two rows are not the same systems: S2.4 seeded each task's "
-        "stream from a name containing k, so k = 0 and k = 5 held out "
-        "different draws (1 of 50 shared). `constant`\nprices that sample "
-        "effect on D2 at 0.956 in MAE, against the 0.50 -> 0.96 slope move, "
-        "and `stream_key` has since been fixed — see the S2.4 log.\n"
-        + UNIFAC_CROSS_SAMPLE
-        + "\nA k-point NRTL fit is absent: at k = 0 there is nothing to fit, "
-        "and this run carries no target-only fit at k = 5. S3.6's D2 ladder "
-        "has both, paired across every rung.\nEvery printed value is in "
-        "paper/F2_shrinkage_parity_data.csv and is checked against "
-        "s24_shrinkage.csv.",
-        ha="center", fontsize=7.6, color=INK, linespacing=1.5,
-    )
-    path = PAPER_FIGURE_DIR / "F2_shrinkage_parity.png"
-    fig.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    return path
 
 
 def paper_accuracy_coverage_figure(acc: pd.DataFrame, cal: pd.DataFrame) -> Path:
@@ -897,7 +757,6 @@ def main() -> None:
     # values x 6 methods is 36 panels and unreadable in one grid.
     parity_figure(predictions, shrink, task="xsys_pair_k5")
     d2_curves_figure(predictions)
-    print(f"  paper figure: {paper_shrinkage_figure(predictions, shrink)}")
     print(f"  paper figure: {paper_accuracy_coverage_figure(acc, cal)}")
 
     print(diff.to_string(index=False))

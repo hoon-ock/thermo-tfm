@@ -63,7 +63,9 @@ import matplotlib.pyplot as plt  # noqa: E402
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
-from thermotfm.reports.figures import FIGURE_DIR, _color, _style
+from thermotfm.reports import tables
+from thermotfm.reports.figures import (FIGURE_DIR, PAPER_FIGURE_DIR,
+                                       PAPER_TABLE_DIR, _color, _style)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -582,6 +584,160 @@ def _save_fig(fig, name: str):
     return path
 
 
+#: F2's columns. The four released models, the parametric baseline a
+#: practitioner would fit to the k points, and UNIFAC as the no-context
+#: control. Ordered released-then-baselines so the eye reads the models first.
+PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt",
+                        "nrtl_fit_target", "unifac")
+
+#: The two rungs F2 contrasts, and the split. D2 because it is the only
+#: dataset with a composition axis, which is what a parity plot of ln gamma
+#: against measurement is about.
+PAPER_PARITY_TASKS = ("xsys_pair_k0", "xsys_pair_k5")
+PAPER_PARITY_SPLIT = "d2_thermoml"
+
+
+def shrinkage(predictions: pd.DataFrame) -> pd.DataFrame:
+    """Parity slopes on the paired ladder. One shared statistic -- see
+    :func:`thermotfm.reports.tables.shrinkage_table`."""
+    return tables.shrinkage_table(predictions, DATASET_LABEL)
+
+
+def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
+    """F2: the hedge at k = 0, and five measurements undoing it.
+
+    **Why this is drawn from S3.6 and not from S2.4, where it started.**
+    S2.4 seeded each task's random stream from a name containing k, so its
+    `xsys_pair_k0` and `xsys_pair_k5` held out *different* systems -- 1 of 50
+    shared. A figure whose whole content is a top-to-bottom contrast cannot
+    rest on that. This run sets `min_rows: 15` at every rung and postdates the
+    `stream_key` fix, so all five rungs hold out the identical 50 systems per
+    seed (`s36_pairing.csv`), and the contrast is within-system.
+
+    Two things follow that the S2.4 version could not have. **UNIFAC becomes a
+    real control**: same systems at both rungs, so its near-flat 0.93 -> 0.94
+    is the measurement of what changing the row set alone does to this
+    statistic. And **the parametric baseline appears**: `nrtl_fit_target` is
+    NRTL fitted to the k target points, which is what a practitioner does. It
+    has no k = 0 panel because there is nothing to fit, and that panel says so
+    rather than being left blank.
+
+    The population is narrower than S2.4's and the caption says so: `min_rows`
+    of 15 keeps the 1,416 D2 systems with more than 15 measurements, not all
+    1,912. The targets are no harder there (`constant` scores 0.300 against
+    S2.4's 0.304) but the models do better, so the k = 0 slope reads ~0.70
+    where S2.4's unpaired draw read ~0.50.
+    """
+    methods = [m for m in PAPER_PARITY_METHODS
+               if m in set(predictions.method)]
+    rows = predictions[predictions.split == PAPER_PARITY_SPLIT]
+    if rows.empty or not methods:
+        return None
+
+    # One shared range for every panel: the comparison is between panels, so
+    # a per-panel range would hide the thing being compared.
+    finite = rows[np.isfinite(rows.y_true)]
+    lo = float(np.nanpercentile(finite.y_true, 0.5)) - 0.2
+    hi = float(np.nanpercentile(finite.y_true, 99.5)) + 0.2
+
+    fig, axes = plt.subplots(
+        len(PAPER_PARITY_TASKS), len(methods),
+        figsize=(2.45 * len(methods), 2.75 * len(PAPER_PARITY_TASKS) + 1.9),
+        squeeze=False,
+    )
+    record = []
+    for r, task in enumerate(PAPER_PARITY_TASKS):
+        k = int(task.rsplit("_k", 1)[-1])
+        for c, method in enumerate(methods):
+            ax = axes[r][c]
+            g = rows[(rows.task == task) & (rows.method == method)
+                     & np.isfinite(rows.pred_mean) & np.isfinite(rows.y_true)]
+            ax.plot([lo, hi], [lo, hi], color="k", lw=1.0, zorder=3)
+            srow = shrink[(shrink["split"] == PAPER_PARITY_SPLIT)
+                          & (shrink["task"] == task)
+                          & (shrink["method"] == method)]
+            slope = float(srow["slope"].iloc[0]) if len(srow) else float("nan")
+            if len(g) >= 10:
+                ax.hexbin(g.y_true, g.pred_mean, gridsize=28, mincnt=1,
+                          bins="log", extent=(lo, hi, lo, hi), cmap="Blues",
+                          linewidths=0)
+                ax.plot([lo, hi], [slope * lo, slope * hi], color="#c0392b",
+                        lw=1.3, ls=(0, (4, 2)), zorder=4)
+                ax.text(0.04, 0.93, f"slope {slope:.2f}",
+                        transform=ax.transAxes, fontsize=8.5, va="top",
+                        color="#333333")
+            elif method == "nrtl_fit_target" and k == 0:
+                ax.text(0.5, 0.5, "nothing to fit\nwith no measurements",
+                        transform=ax.transAxes, ha="center", va="center",
+                        fontsize=8.5, color="#888888", style="italic")
+            record.append({
+                "figure": "F2_shrinkage_parity",
+                "panel_row": r, "panel_col": c,
+                "split": PAPER_PARITY_SPLIT, "task": task, "k": k,
+                "method": method,
+                "slope_printed": round(slope, 4),
+                "r2": float(srow["r2"].iloc[0]) if len(srow) else float("nan"),
+                "n_rows_plotted": int(len(g)),
+                "xlim_lo": round(lo, 4), "xlim_hi": round(hi, 4),
+            })
+            ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
+            ax.set_aspect("equal"); ax.tick_params(labelsize=7)
+            if r == 0:
+                ax.set_title(method, fontsize=9.5)
+            if c == 0:
+                head = "no measurements" if k == 0 else "five measurements"
+                ax.set_ylabel(head + "\n" + r"predicted $\ln\gamma$", fontsize=9)
+            else:
+                ax.set_yticklabels([])
+            if r == len(PAPER_PARITY_TASKS) - 1:
+                ax.set_xlabel(r"measured $\ln\gamma$", fontsize=8.5)
+            else:
+                ax.set_xticklabels([])
+
+    PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(record).to_csv(
+        PAPER_TABLE_DIR / "F2_shrinkage_parity_data.csv", index=False
+    )
+    n0 = max((r["n_rows_plotted"] for r in record if r["k"] == 0), default=0)
+    n5 = max((r["n_rows_plotted"] for r in record if r["k"] == 5), default=0)
+    fig.suptitle(
+        "Five measurements take the models from two-thirds of the variation "
+        "to nearly all of it; UNIFAC, which cannot read one, does not move",
+        fontsize=11,
+    )
+    # Reserve the strip before writing in it. Several figures in this project
+    # have shipped with a caption printed over the axis labels.
+    fig.tight_layout(rect=(0, 0.22, 1, 0.95))
+    fig.text(
+        0.5, 0.02,
+        "D2 (NIST ThermoML binary low-pressure VLE, our curation), held-out "
+        f"pairs, three seeds pooled: {n0:,} rows above and {n5:,} below per "
+        "model. Both axes are ln gamma1 only — ln gamma2 does not appear.\n"
+        "Dashed red is the fitted line whose slope is printed; black is "
+        "parity; counts are log-scaled because D2's targets cluster near "
+        "zero.\n"
+        "The two rows are the same 50 systems per seed (s36_pairing.csv), so "
+        "the change down a column is the five measurements and not a change "
+        "of sample. Both baselines are controls:\n"
+        "UNIFAC cannot read a context at all, and its 0.93 -> 0.94 is what "
+        "changing only the scored rows does to this statistic; "
+        "`nrtl_fit_target` is NRTL fitted to the k points, so it has no "
+        "k = 0 panel.\n"
+        "`min_rows: 15` restricts this to the 1,416 D2 systems with more than "
+        "15 measurements. They are no harder — `constant` scores 0.300 "
+        "against S2.4's 0.304 — but the models do better on them,\nwhich is "
+        "why the k = 0 slope reads ~0.70 here and ~0.50 in S2.4's unpaired "
+        "draw. Every printed value: paper/F2_shrinkage_parity_data.csv, "
+        "checked against s36_shrinkage.csv.",
+        ha="center", fontsize=7.4, color="#333333", linespacing=1.5,
+    )
+    path = PAPER_FIGURE_DIR / "F2_shrinkage_parity.png"
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
 def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.DataFrame):
     """The RQ5 picture: every method against the practice envelope, per dataset.
 
@@ -866,13 +1022,24 @@ def main() -> None:
     print("\n-- the three TabICL columns (median MAE)")
     print(trio.to_string(index=False))
 
+    shrink = shrinkage(predictions)
+    shrink.to_csv(TABLE_DIR / f"{PREFIX}_shrinkage.csv", index=False)
+    print("\n-- parity slope on the paired ladder (F2's source)")
+    print(
+        shrink[shrink["task"].isin(PAPER_PARITY_TASKS)
+               & shrink["method"].isin(PAPER_PARITY_METHODS)]
+        [["dataset", "task", "method", "slope", "r2", "n_rows"]]
+        .to_string(index=False)
+    )
+
     figs = [
         learning_curve_figure(curve, versus, cross),
         variant_contrast_figure(trio, versus),
+        paper_shrinkage_figure(predictions, shrink),
     ]
     figs = [f for f in figs if f is not None]
 
-    print(f"\nwrote {9 + int(bool(len(elig)))} tables to {TABLE_DIR}")
+    print(f"\nwrote {10 + int(bool(len(elig)))} tables to {TABLE_DIR}")
     for f in figs:
         print(f"wrote figure {f}")
     print(f"configs read: {len(configs)}")

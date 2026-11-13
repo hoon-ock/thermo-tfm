@@ -187,11 +187,25 @@ design and land at 69% and 11%. So this is a property of a **particular trained
 model**, not of a design family — which also means it cannot be predicted from
 the architecture paper. (`s24b_oscillation_pass_rate.csv`)
 
-**On real VLE data the models hedge.** Predicted-versus-measured slope on D2 is
-**0.50–0.56**: the models commit to only about half the variation in the data
-and pull the rest toward the average. On the other two datasets the same check
-passes (slope 0.92–1.02), so this is specific to finite-composition VLE, not a
-general defect. (`s24_shrinkage.csv`)
+**On real VLE data the models hedge.** Predicted-versus-measured slope on D2
+is **0.66–0.71**: the models commit to about two-thirds of the variation in the
+data and pull the rest toward the average. On the other two datasets the same
+check passes (slope 0.92–1.02), so this is specific to finite-composition VLE,
+not a general defect. (`s36_shrinkage.csv`)
+
+> **The number depends on which D2 systems are scored, and both versions are
+> here on purpose.** S2.4's draw gives **0.50–0.56** on all 1,912 systems;
+> S3.6's gives 0.66–0.71 on the 1,416 with more than 15 measurements. The two
+> populations are equally hard in the only model-free sense available —
+> `constant` scores 0.300 and 0.304 — so the gap is that the models do better
+> on data-rich systems, which is unsurprising and worth saying once.
+> **F2 draws the S3.6 version**, for a reason that has nothing to do with the
+> slope: S2.4 seeded each task's stream from a name containing k, so its
+> k = 0 and k = 5 rows held out *different* systems (1 of 50 shared), and a
+> figure whose content is a top-to-bottom contrast cannot rest on that.
+> S3.6's ladder shares all 50 systems at every rung
+> (`s36_pairing.csv`), which also makes UNIFAC a real control and lets the
+> k-point NRTL fit into the figure at all.
 
 **The hedging is worst exactly where chemistry is hardest.** On mixtures with
 *negative* deviation from ideality — the harder, rarer class — the models at
@@ -362,7 +376,7 @@ that the two activity coefficients of one mixture are tied together.
 | 3b | The violation is 0.056–0.072 in ln γ — 3× the data's own noise, and half to two-thirds of total error | `s36b_ladder.csv`, `s26_accuracy.csv` | S3.6b | — |
 | 3c | A parametric model cannot violate it; UNIFAC's 1.68e-05 sits inside the 6e-06–5e-05 that exact analytic curves score | `s35_c5_consistency_vs_truth.csv` | S3.5 | — |
 | 4 | Curve smoothness is a property of the trained model, not the architecture | `s24b_oscillation_pass_rate.csv`, `s25_architecture_separation.csv` | S2.5 | — **needs one** |
-| 5 | On VLE they predict only half the variation | `s24_shrinkage.csv` | S2.4 | **F2** `F2_shrinkage_parity.png` (top row) |
+| 5 | On VLE they predict two-thirds of the variation (half, on S2.4's wider and unpaired draw) | `s36_shrinkage.csv`, `s24_shrinkage.csv` | S3.6, S2.4 | **F2** (top row) |
 | 6 | The hedging is worst on negative-deviation mixtures; sign wrong 39–58% | `s25_deviation_bias.csv` | S2.5 | — |
 | 7 | At small scale the thermodynamic prior was honest *and* sharpest | `stage1_calibration_band.csv` | Stage 1 synthesis | — |
 | 8 | Its settings were chosen by a rule fixed in advance | `s33_*.csv` | S3.3 | `s33_ratio_response.png` |
@@ -372,7 +386,7 @@ that the two activity coefficients of one mixture are tied together.
 | 12 | Thermodynamic worst of three in 13/13; the recipe alone costs 12/13 | `s36_variant_contrast.csv` | S3.6 | **F3** |
 | 13 | Released models beat practice in 10/12 cells, from 0–2 measurements | `s36_headline.csv`, `s36_crossover.csv` | S3.6 | **F4** |
 | 14 | UNIFAC cannot answer at all on ionic liquids | `s36_unavailable.csv` | S3.6 | — |
-| 15 | Five measurements undo the hedging | `s25_deviation_bias.csv`, `s24_shrinkage.csv` | S2.5, S2.4 | **F2** `F2_shrinkage_parity.png` (bottom row) |
+| 15 | Five measurements undo the hedging, on the same 50 systems | `s36_shrinkage.csv`, `s36_pairing.csv`, `s25_deviation_bias.csv` | S3.6, S2.5 | **F2** (bottom row) |
 | 16 | Pressure 3.5% → 0.56% while UNIFAC stays at 3.1% | `s36c_bubble_point.csv` | S3.6c | **F5** (right) |
 | 17 | Feeding the measured γ back reproduces the measured pressure exactly (8.8e-15%), so the error is the model's | `s36c_round_trip.csv` | S3.6c | — |
 | 18 | The law improves 10% while the pressure improves 84% | `s36b_ladder.csv`, `s36c_bubble_point.csv` | S3.6b/c | **F5** |
@@ -398,7 +412,7 @@ records both hashes and a test fails if a copy ever drifts from its source.
 | | file | what it carries | movement |
 |---|---|---|---|
 | **F1** | `F1_gibbs_duhem_mechanism.png` | the model's two activity coefficients beside the one that integrating the first implies — the gap *is* the violation | I |
-| **F2** | `F2_shrinkage_parity.png` | parity at 0 and at 5 measurements: slope 0.50 → 0.96, UNIFAC 0.82 → 0.83 | I + III |
+| **F2** | `F2_shrinkage_parity.png` | parity at 0 and at 5 measurements on the same systems: slope 0.66–0.71 → 0.83–0.98, against a k-point NRTL fit at 0.93 and UNIFAC unmoving at 0.93 → 0.94 | I + III |
 | **F3** | `F3_variant_contrast.png` (from `s36_variant_contrast.png`) | released / control / thermodynamic, with the recipe's cost and the prior's cost as separate bands | II |
 | **F4** | `F4_learning_curves.png` (from `s36_learning_curves.png`) | every method against the practice envelope, crossovers ringed | III |
 | **F5** | `F5_diagnostic_decoupling.png` (from `s36c_decoupling.png`) | the law barely moving while the pressure falls six-fold, on one k axis | IV |

@@ -94,6 +94,48 @@ CONSISTENCY_METRICS = [
 ]
 
 
+def shrinkage_table(
+    predictions: pd.DataFrame, label_map: dict[str, str] | None = None
+) -> pd.DataFrame:
+    """Regress ``predicted = a + b * true`` per (split, task, method).
+
+    The diagnostic MAE cannot give. ``b < 1`` means the model is pulling its
+    predictions toward the mean, and on a target clustered near zero that is
+    an excellent way to minimise MAE while tracking little of the real
+    variation. S2.4's D2 numbers are exactly that case: the lowest MAE of the
+    three datasets and the worst skill against a predict-the-mean floor.
+
+    Shared rather than per-report because two steps now draw the same figure
+    from it -- S2.4's own run and S3.6's paired k ladder -- and a parity slope
+    computed two ways is a parity slope nobody can check.
+
+    ``label_map`` renames ``split`` into the short dataset label a report
+    prefers; unmapped splits keep their own name.
+    """
+    label_map = label_map or {}
+    rows = []
+    for (split, task, method), g in predictions.groupby(["split", "task", "method"]):
+        g = g[np.isfinite(g.pred_mean) & np.isfinite(g.y_true)]
+        if len(g) < 10 or g.y_true.std() == 0:
+            continue
+        slope, intercept = np.polyfit(g.y_true, g.pred_mean, 1)
+        resid = g.pred_mean - (intercept + slope * g.y_true)
+        ss_tot = float(((g.pred_mean - g.pred_mean.mean()) ** 2).sum())
+        rows.append(
+            {
+                "split": split,
+                "dataset": label_map.get(split, split),
+                "task": task,
+                "method": method,
+                "slope": round(float(slope), 4),
+                "intercept": round(float(intercept), 4),
+                "r2": round(1 - float((resid**2).sum()) / ss_tot, 4) if ss_tot else np.nan,
+                "n_rows": len(g),
+            }
+        )
+    return pd.DataFrame(rows).sort_values(["dataset", "task", "method"])
+
+
 def consistency_table(consistency: pd.DataFrame) -> pd.DataFrame:
     """Thermodynamic-consistency scores of the predicted curves.
 
