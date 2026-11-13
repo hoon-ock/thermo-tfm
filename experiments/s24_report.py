@@ -327,7 +327,10 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> P
     hi = float(np.nanpercentile(finite.y_true, 99.5)) + 0.2
 
     fig, axes = plt.subplots(len(tasks), len(methods),
-                             figsize=(2.45 * len(methods), 2.75 * len(tasks)),
+                             # +1.6in of height for the caption strip, so
+                             # reserving it does not squash the panels.
+                             figsize=(2.45 * len(methods),
+                                      2.75 * len(tasks) + 1.6),
                              squeeze=False)
     record = []
     for r, task in enumerate(tasks):
@@ -384,17 +387,24 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> P
     )
     # Reserve the strip before writing in it. Three figures in this project
     # have already been shipped with a caption printed over the axis labels.
-    fig.tight_layout(rect=(0, 0.13, 1, 0.95))
+    fig.tight_layout(rect=(0, 0.21, 1, 0.95))
     fig.text(
         0.5, 0.025,
-        "D2 held-out pairs, three seeds pooled. Dashed red is the fitted "
-        "line whose slope is printed; black is parity. Counts are log-scaled "
-        "because D2's targets cluster near zero.\n"
+        "D2 (NIST ThermoML binary low-pressure VLE, our curation), held-out "
+        "pairs, three seeds pooled: 4,052 rows above and 3,120 below per "
+        "model. Both axes are ln gamma1 only —\nln gamma2 does not appear "
+        "here. Dashed red is the fitted line whose slope is printed; black is "
+        "parity; counts are log-scaled because D2's targets cluster near zero.\n"
+        "The two rows are not the same systems: S2.4 seeded each task's "
+        "stream from a name containing k, so k = 0 and k = 5 held out "
+        "different draws (1 of 50 shared). `constant`\nprices that sample "
+        "effect on D2 at 0.956 in MAE, against the 0.50 -> 0.96 slope move, "
+        "and `stream_key` has since been fixed — see the S2.4 log.\n"
         + UNIFAC_CROSS_SAMPLE
         + "\nA k-point NRTL fit is absent: at k = 0 there is nothing to fit, "
         "and this run carries no target-only fit at k = 5. S3.6's D2 ladder "
-        "does, on a partition paired\nacross every rung. Every printed value "
-        "is in paper/F2_shrinkage_parity_data.csv and is checked against "
+        "has both, paired across every rung.\nEvery printed value is in "
+        "paper/F2_shrinkage_parity_data.csv and is checked against "
         "s24_shrinkage.csv.",
         ha="center", fontsize=7.6, color=INK, linespacing=1.5,
     )
