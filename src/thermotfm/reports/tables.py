@@ -99,11 +99,25 @@ def shrinkage_table(
 ) -> pd.DataFrame:
     """Regress ``predicted = a + b * true`` per (split, task, method).
 
-    The diagnostic MAE cannot give. ``b < 1`` means the model is pulling its
-    predictions toward the mean, and on a target clustered near zero that is
-    an excellent way to minimise MAE while tracking little of the real
-    variation. S2.4's D2 numbers are exactly that case: the lowest MAE of the
-    three datasets and the worst skill against a predict-the-mean floor.
+    The diagnostic MAE cannot give. ``b`` is how far the prediction moves when
+    the truth moves: ``b < 1`` means the model under-reacts, and on a target
+    clustered near zero that is an excellent way to minimise MAE while
+    tracking little of the real variation. S2.4's D2 numbers are exactly that
+    case: the lowest MAE of the three datasets and the worst skill against a
+    predict-the-mean floor.
+
+    **The slope is two things at once**, which is why ``r2`` and
+    ``dispersion_ratio`` are reported beside it::
+
+        slope = corr(pred, true) * ( sd(pred) / sd(true) )
+
+    A slope below 1 can mean narrow predictions, noisy ones, or both, and the
+    two readings are not interchangeable. UNIFAC on D2 scores 0.927 with a
+    dispersion ratio of 1.003 -- its predictions span exactly the right range
+    and the deficit is pure scatter, so calling that "hedging" would be
+    false. The same method on D1 scores 0.616 at a ratio of 0.800, where the
+    compression is real. ``dispersion_ratio`` is computed directly rather
+    than as ``slope / sqrt(r2)``, which loses the sign on a negative slope.
 
     Shared rather than per-report because two steps now draw the same figure
     from it -- S2.4's own run and S3.6's paired k ladder -- and a parity slope
@@ -130,6 +144,9 @@ def shrinkage_table(
                 "slope": round(float(slope), 4),
                 "intercept": round(float(intercept), 4),
                 "r2": round(1 - float((resid**2).sum()) / ss_tot, 4) if ss_tot else np.nan,
+                "dispersion_ratio": round(
+                    float(g.pred_mean.std() / g.y_true.std()), 4
+                ),
                 "n_rows": len(g),
             }
         )

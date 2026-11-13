@@ -40,10 +40,26 @@ narrow at the same time is the real test.
 Gibbs–Duhem is the one that separates a thermodynamic model from a curve
 fitter, and Section 2.1 is devoted to it.
 
-**Shrinkage.** Plot predicted ln γ against measured ln γ and fit a line. A
-slope of 1 means the model spans the real range. A slope of 0.5 means the model
-only commits to half the variation — it hedges toward the average. This is the
-classic failure of a model that is unsure.
+**Parity slope.** Plot predicted ln γ against measured ln γ and fit a line.
+The slope is **how far the prediction moves when the truth moves**: at 1 the
+model follows one-for-one, below 1 it under-reacts. Concretely, a slope of
+0.70 means a mixture whose true ln γ is 2.0 gets predicted at about 1.4.
+
+The slope is two things at once, and the paper reports **R²** beside it for
+that reason:
+
+```
+slope = corr(predicted, measured) × ( sd(predicted) / sd(measured) )
+```
+
+A slope below 1 can mean the predictions are too narrow, or merely noisy, or
+both — the width on its own is `slope / √R²`. The distinction is not
+pedantic. On D2 UNIFAC scores 0.927 at a width ratio of **1.003**: its
+predictions span exactly the right range and the whole deficit is scatter, so
+calling it hedging would be false. The same method on D1 scores 0.616 at
+**0.800**, where the compression is real. The TFMs on D2 sit at 0.79–0.84, so
+they are genuinely narrow *and* noisy. (`s36_shrinkage.csv`,
+`dispersion_ratio`)
 
 **Current practice**, the thing to beat. An engineer with no measurements of a
 new mixture uses **UNIFAC**, a group-contribution method that estimates γ from
@@ -188,10 +204,12 @@ model**, not of a design family — which also means it cannot be predicted from
 the architecture paper. (`s24b_oscillation_pass_rate.csv`)
 
 **On real VLE data the models hedge.** Predicted-versus-measured slope on D2
-is **0.66–0.71**: the models commit to about two-thirds of the variation in the
-data and pull the rest toward the average. On the other two datasets the same
-check passes (slope 0.92–1.02), so this is specific to finite-composition VLE,
-not a general defect. (`s36_shrinkage.csv`)
+is **0.66–0.71** — a mixture whose true ln γ is 2.0 is predicted at about
+1.4. Decomposed, the predictions span 79–84% of the measured range and track
+it with R² 0.70–0.72, so the models are both narrow and noisy here. On the
+other two datasets the same check passes (slope 0.92–1.02), so this is
+specific to finite-composition VLE, not a general defect.
+(`s36_shrinkage.csv`)
 
 > **The number depends on which D2 systems are scored, and both versions are
 > here on purpose.** S2.4's draw gives **0.50–0.56** on all 1,912 systems;
@@ -376,7 +394,7 @@ that the two activity coefficients of one mixture are tied together.
 | 3b | The violation is 0.056–0.072 in ln γ — 3× the data's own noise, and half to two-thirds of total error | `s36b_ladder.csv`, `s26_accuracy.csv` | S3.6b | — |
 | 3c | A parametric model cannot violate it; UNIFAC's 1.68e-05 sits inside the 6e-06–5e-05 that exact analytic curves score | `s35_c5_consistency_vs_truth.csv` | S3.5 | — |
 | 4 | Curve smoothness is a property of the trained model, not the architecture | `s24b_oscillation_pass_rate.csv`, `s25_architecture_separation.csv` | S2.5 | — **needs one** |
-| 5 | On VLE they predict two-thirds of the variation (half, on S2.4's wider and unpaired draw) | `s36_shrinkage.csv`, `s24_shrinkage.csv` | S3.6, S2.4 | **F2** (top row) |
+| 5 | On VLE they under-react: parity slope 0.66–0.71, spanning 79–84% of the measured range at R² 0.70–0.72. Slope ~0.50 on S2.4's wider and unpaired draw | `s36_shrinkage.csv`, `s24_shrinkage.csv` | S3.6, S2.4 | **F2** (top row) |
 | 6 | The hedging is worst on negative-deviation mixtures; sign wrong 39–58% | `s25_deviation_bias.csv` | S2.5 | — |
 | 7 | At small scale the thermodynamic prior was honest *and* sharpest | `stage1_calibration_band.csv` | Stage 1 synthesis | — |
 | 8 | Its settings were chosen by a rule fixed in advance | `s33_*.csv` | S3.3 | `s33_ratio_response.png` |
@@ -485,6 +503,15 @@ venue's format is known**, not before.
   model and TabICLv2 point in opposite directions.
 
 ## 8. Baselines a reviewer will ask for, which do not exist
+
+> **One thing a careful reviewer will notice first.** Stage 2's verdict table
+> carries a gate `shrinkage_fidelity`, "failed if any TFM parity slope is
+> below 0.75" (`experiments/stage2_summary.py`). The slope it thresholds mixes
+> width and scatter, as §0 sets out, so the gate does not separate a model
+> that hedges from one that is merely noisy. **The threshold and its verdicts
+> are left exactly as recorded** — changing a committed Stage 2 judgement
+> after the fact is not a decision to make quietly — but the ambiguity is
+> stated here so the gate is read for what it measures.
 
 In the order they will be asked:
 

@@ -50,6 +50,9 @@ def test_shrinkage_figure_prints_only_slopes_from_the_committed_table():
         assert key in src, f"{key} is plotted but absent from s36_shrinkage.csv"
         assert float(r["slope_printed"]) == pytest.approx(float(src[key]["slope"]), abs=5e-5)
         assert float(r["r2"]) == pytest.approx(float(src[key]["r2"]), abs=5e-5)
+        assert float(r["dispersion_ratio"]) == pytest.approx(
+            float(src[key]["dispersion_ratio"]), abs=5e-5
+        )
         assert int(r["n_rows_plotted"]) == int(src[key]["n_rows"]), (
             "the panel drew a different number of points than the slope was fitted on"
         )
@@ -94,6 +97,71 @@ def test_the_parametric_baseline_is_present_at_k5_and_absent_at_k0():
     assert int(side[(5, "nrtl_fit_target")]["n_rows_plotted"]) > 0
     assert (0, "nrtl_fit_target") in side, "the k = 0 panel must exist and say why"
     assert int(side[(0, "nrtl_fit_target")]["n_rows_plotted"]) == 0
+
+
+def test_slope_is_correlation_times_dispersion_in_both_committed_tables():
+    """The identity that makes the caption's decomposition legitimate.
+
+        slope = corr(pred, true) * ( sd(pred) / sd(true) )
+
+    The caption splits the slope into those two halves and reads them
+    differently for different methods, which is only allowed if the three
+    columns really are the three parts of one identity. Checked on an
+    absolute tolerance because all three are stored to four decimals, and on
+    `constant` -- whose slope is ~0.001 -- a relative test would be measuring
+    the rounding.
+    """
+    import math
+
+    for name in ("s24_shrinkage.csv", "s36_shrinkage.csv"):
+        rows = _rows(name, step=True)
+        assert rows, f"{name} is empty"
+        for r in rows:
+            slope = float(r["slope"])
+            r2 = max(float(r["r2"]), 0.0)
+            corr = math.copysign(math.sqrt(r2), slope)
+            got = corr * float(r["dispersion_ratio"])
+            assert abs(slope - got) < 1.5e-3, (
+                f"{name} {r['split']}/{r['task']}/{r['method']}: "
+                f"slope {slope} but corr*dispersion {got}"
+            )
+
+
+def test_the_worked_point_each_panel_prints_is_the_fitted_line_at_that_point():
+    """`2.0 -> 1.5` must be the panel's own fit, not a nearby number.
+
+    It is the one thing in the figure a reader is invited to take literally,
+    so it is checked against intercept + slope * 2.0 from the committed
+    table rather than against the figure's own arithmetic.
+    """
+    src = {(r["split"], r["task"], r["method"]): r
+           for r in _rows("s36_shrinkage.csv", step=True)}
+    drawn = [r for r in _rows("F2_shrinkage_parity_data.csv")
+             if int(r["panel_row"]) >= 0 and r["worked_pred"] not in ("", "nan")]
+    assert drawn, "no panel printed a worked point"
+    for r in drawn:
+        row = src[(r["split"], r["task"], r["method"])]
+        x = float(r["worked_true"])
+        want = float(row["intercept"]) + float(row["slope"]) * x
+        assert float(r["worked_pred"]) == pytest.approx(want, abs=5e-3)
+        # The figure prints one decimal; the claim must survive that rounding.
+        assert round(float(r["worked_pred"]), 1) == round(want, 1)
+
+
+def test_unifac_is_the_figures_example_of_why_slope_is_not_read_alone():
+    """Same method, same statistic, two datasets, two different phenomena.
+
+    The caption says UNIFAC's low slope on D2 is scatter at the right range
+    and on D1 is genuine compression. If that ever stopped being true the
+    sentence on the figure would be false, and nothing else would catch it.
+    """
+    src = {(r["split"], r["task"], r["method"]): r
+           for r in _rows("s36_shrinkage.csv", step=True)}
+    d2 = src[("d2_thermoml", "xsys_pair_k0", "unifac")]
+    d1 = src[("d1_brouwer", "xsys_pair_k0", "unifac")]
+    assert float(d2["dispersion_ratio"]) > 0.98, "D2 UNIFAC is no longer at full width"
+    assert float(d1["dispersion_ratio"]) < 0.85, "D1 UNIFAC is no longer compressed"
+    assert float(d1["slope"]) < float(d2["slope"])
 
 
 def test_the_specificity_panel_covers_all_three_datasets_and_shows_the_contrast():

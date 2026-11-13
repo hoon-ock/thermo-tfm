@@ -596,6 +596,12 @@ PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt",
 PAPER_PARITY_TASKS = ("xsys_pair_k0", "xsys_pair_k5")
 PAPER_PARITY_SPLIT = "d2_thermoml"
 
+#: The composition at which each panel reads its fitted line out loud. A
+#: slope is an abstraction; "a mixture whose true ln gamma is 2.0 is predicted
+#: at 1.4" is not. 2.0 sits near the top of the shared axis (0.5-99.5
+#: percentile of D2's targets) and inside the range of all three datasets.
+WORKED_POINT = 2.0
+
 #: Panel order for the summary axis, which covers all three datasets.
 PAPER_SPLIT_ORDER = ("d1_brouwer", "d2_thermoml", "d3_ilthermo")
 
@@ -673,15 +679,34 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
                           & (shrink["task"] == task)
                           & (shrink["method"] == method)]
             slope = float(srow["slope"].iloc[0]) if len(srow) else float("nan")
+            r2 = float(srow["r2"].iloc[0]) if len(srow) else float("nan")
+            intercept = (float(srow["intercept"].iloc[0]) if len(srow)
+                         else float("nan"))
+            worked = intercept + slope * WORKED_POINT
             if len(g) >= 10:
                 ax.hexbin(g.y_true, g.pred_mean, gridsize=28, mincnt=1,
                           bins="log", extent=(lo, hi, lo, hi), cmap="Blues",
                           linewidths=0)
-                ax.plot([lo, hi], [slope * lo, slope * hi], color="#c0392b",
-                        lw=1.3, ls=(0, (4, 2)), zorder=4)
-                ax.text(0.04, 0.93, f"slope {slope:.2f}",
+                ax.plot([lo, hi],
+                        [intercept + slope * lo, intercept + slope * hi],
+                        color="#c0392b", lw=1.3, ls=(0, (4, 2)), zorder=4)
+                # Read the fitted line out loud at one composition. The gap to
+                # the diagonal is the whole point of the figure and a slope
+                # alone does not show it.
+                ax.annotate(
+                    "", xy=(WORKED_POINT, worked), xytext=(WORKED_POINT, WORKED_POINT),
+                    arrowprops=dict(arrowstyle="-|>", color="#111111", lw=1.2,
+                                    shrinkA=0, shrinkB=0),
+                    zorder=6,
+                )
+                ax.plot([WORKED_POINT], [worked], "o", ms=4.5, color="#111111",
+                        zorder=7)
+                ax.text(WORKED_POINT - 0.12, (WORKED_POINT + worked) / 2,
+                        f"{WORKED_POINT:.1f}\u2192{worked:.1f}", fontsize=7.8,
+                        ha="right", va="center", color="#111111", zorder=7)
+                ax.text(0.04, 0.95, f"slope {slope:.2f}\n$R^2$ {r2:.2f}",
                         transform=ax.transAxes, fontsize=8.5, va="top",
-                        color="#333333")
+                        color="#333333", linespacing=1.3)
             elif method == "nrtl_fit_target" and k == 0:
                 ax.text(0.5, 0.5, "nothing to fit\nwith no measurements",
                         transform=ax.transAxes, ha="center", va="center",
@@ -692,7 +717,11 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
                 "split": PAPER_PARITY_SPLIT, "task": task, "k": k,
                 "method": method,
                 "slope_printed": round(slope, 4),
-                "r2": float(srow["r2"].iloc[0]) if len(srow) else float("nan"),
+                "r2": r2,
+                "dispersion_ratio": (float(srow["dispersion_ratio"].iloc[0])
+                                     if len(srow) else float("nan")),
+                "worked_true": WORKED_POINT,
+                "worked_pred": round(worked, 4) if len(g) >= 10 else "",
                 "n_rows_plotted": int(len(g)),
                 "xlim_lo": round(lo, 4), "xlim_hi": round(hi, 4),
             })
@@ -732,6 +761,8 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
                     "k": int(task.rsplit("_k", 1)[-1]), "method": method,
                     "slope_printed": round(float(row["slope"].iloc[0]), 4),
                     "r2": float(row["r2"].iloc[0]),
+                    "dispersion_ratio": float(row["dispersion_ratio"].iloc[0]),
+                    "worked_true": "", "worked_pred": "",
                     "n_rows_plotted": int(row["n_rows"].iloc[0]),
                     "xlim_lo": "", "xlim_hi": "",
                 })
@@ -766,39 +797,61 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
     grid = [r for r in record if r["panel_row"] >= 0]
     n0 = max((r["n_rows_plotted"] for r in grid if r["k"] == 0), default=0)
     n5 = max((r["n_rows_plotted"] for r in grid if r["k"] == 5), default=0)
+    def _disp(split, task, method):
+        row = shrink[(shrink["split"] == split) & (shrink["task"] == task)
+                     & (shrink["method"] == method)]
+        return float(row["dispersion_ratio"].iloc[0]) if len(row) else float("nan")
+
+    # The cleanest proof that slope must not be read alone, and it is in the
+    # figure already: the same method, the same statistic, two datasets, two
+    # different phenomena.
+    d2_u = _disp(PAPER_PARITY_SPLIT, PAPER_PARITY_TASKS[0], "unifac")
+    d1_u = _disp("d1_brouwer", PAPER_PARITY_TASKS[0], "unifac")
+    uni_note = (
+        f"Read them together: UNIFAC's 0.93 on D2 comes with a width ratio of "
+        f"{d2_u:.3f} — the right range, scatter only, not hedging — while on "
+        f"D1 (lower panel) its 0.62 comes with {d1_u:.3f}, genuinely "
+        "compressed. The models' 0.66-0.71 here sit at 0.79-0.84."
+    )
+
+    grid_rows = [r for r in record if r["panel_row"] >= 0]
+    learned = {"tabpfn", "tabicl", "causilo", "tabdpt"}
+    w0 = [r["worked_pred"] for r in grid_rows
+          if r["k"] == 0 and r["method"] in learned and r["worked_pred"] != ""]
+    w5 = [r["worked_pred"] for r in grid_rows
+          if r["k"] == 5 and r["method"] in learned and r["worked_pred"] != ""]
     fig.suptitle(
-        "Five measurements take the models from two-thirds of the variation "
-        "to nearly all of it; UNIFAC, which cannot read one, does not move",
-        fontsize=11,
+        f"A mixture whose true ln gamma is {WORKED_POINT:.1f} is predicted at "
+        f"{min(w0):.1f}-{max(w0):.1f} with no measurement and "
+        f"{min(w5):.1f}-{max(w5):.1f} with five",
+        fontsize=11.5,
     )
     # Placed just under the legend and anchored at its top: a caption pinned
     # to y = 0 leaves a blank band that `bbox_inches="tight"` cannot crop,
     # because the emptiness is *between* artists rather than outside them.
     fig.text(
         0.5, 0.265, va="top",
-        s="Parity grid: D2 (NIST ThermoML binary low-pressure VLE, our "
+        s="Each panel regresses predicted on measured ln gamma. SLOPE is "
+        "how far the prediction moves when the truth moves; R\u00b2 is how "
+        "tightly it tracks. A slope below 1 can mean narrow predictions or "
+        "noisy ones —\nthe width alone is slope/sqrt(R\u00b2). The arrow reads "
+        f"the fitted line out loud at one composition: a mixture whose true "
+        f"ln gamma is {WORKED_POINT:.1f}, and what each model predicts for it.\n"
+        f"{uni_note}\n"
+        "Parity grid: D2 (NIST ThermoML binary low-pressure VLE, our "
         f"curation), held-out pairs, three seeds pooled, {n0:,} rows above "
-        f"and {n5:,} below per model. Both axes are ln gamma1 only.\n"
-        "Lower panel: the same statistic on all three datasets, hollow at "
-        "k = 0 and filled at k = 5. D1 and D3 get no parity grid because "
-        "there is nothing to see there — the models sit on the diagonal "
-        "already.\n"
-        "Dashed red is the fitted line whose slope is printed; black is "
-        "parity; counts are log-scaled because D2's targets cluster near "
-        "zero.\n"
-        "The two rows are the same 50 systems per seed (s36_pairing.csv), so "
-        "the change down a column is the five measurements and not a change "
-        "of sample. Both baselines are controls:\n"
-        "UNIFAC cannot read a context at all, and its 0.93 -> 0.94 is what "
-        "changing only the scored rows does to this statistic; "
+        f"and {n5:,} below per model; ln gamma1 only. The two rows are the "
+        "same 50 systems per seed\n(s36_pairing.csv), so the change down a "
+        "column is the five measurements and not a change of sample. "
         "`nrtl_fit_target` is NRTL fitted to the k points, so it has no "
-        "k = 0 panel.\n"
-        "`min_rows: 15` restricts this to the 1,416 D2 systems with more than "
-        "15 measurements. They are no harder — `constant` scores 0.300 "
-        "against S2.4's 0.304 — but the models do better on them,\nwhich is "
-        "why the k = 0 slope reads ~0.70 here and ~0.50 in S2.4's unpaired "
-        "draw. Every printed value: paper/F2_shrinkage_parity_data.csv, "
-        "checked against s36_shrinkage.csv.",
+        "k = 0 panel; UNIFAC reads no context at all.\n"
+        "Lower panel: the same slope on all three datasets, hollow at k = 0 "
+        "and filled at k = 5. D1 and D3 get no parity grid because the "
+        "models sit on the diagonal there already. `min_rows: 15` restricts "
+        "this to the\n1,416 D2 systems with more than 15 measurements, which "
+        "is why the k = 0 slope reads ~0.70 here and ~0.50 in S2.4's wider, "
+        "unpaired draw. Every printed value: "
+        "paper/F2_shrinkage_parity_data.csv.",
         ha="center", fontsize=7.4, color="#333333", linespacing=1.6,
     )
     path = PAPER_FIGURE_DIR / "F2_shrinkage_parity.png"
