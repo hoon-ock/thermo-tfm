@@ -273,9 +273,13 @@ def main() -> None:
         # builds the grid, so they come out before the task is constructed.
         consistency_kwargs = {
             k: grid_cfg.pop(k)
-            for k in ("n_curve_systems", "curve_seed")
+            for k in ("n_curve_systems", "curve_seed", "shot_x_range")
             if k in grid_cfg
         }
+        if consistency_kwargs.get("shot_x_range") is not None:
+            # YAML gives a list; the task compares against a 2-tuple.
+            lo, hi = consistency_kwargs["shot_x_range"]
+            consistency_kwargs["shot_x_range"] = (float(lo), float(hi))
         # `framing_b: true` runs the consistency grid with descriptor columns
         # and a cross-system context, which is what makes the question fair --
         # S2.1 measured the violations on Framing A's worst case.

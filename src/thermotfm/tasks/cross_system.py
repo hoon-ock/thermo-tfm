@@ -70,6 +70,12 @@ from thermotfm.tasks.featurize import FramingBFeaturizer
 #: Hold-out axes, in increasing difficulty.
 HOLDOUTS = ("pair", "component", "family")
 
+#: How the k target measurements are chosen. "spread" is even over the
+#: system's condition range -- the best case, and the default every result
+#: before 2026-11-13 used. "random" is a uniform draw, which is what someone
+#: holding k measurements they did not choose actually has.
+SHOT_RULES = ("spread", "random")
+
 #: Default cap on context rows drawn from the training systems.
 #:
 #: TabPFN warns above 1,000 samples on CPU (S2.2a), and the Stage 2 sweep has
@@ -108,6 +114,15 @@ class CrossSystemTask(Task):
             Required for a ``k`` ladder -- see the module docstring. Defaults to
             ``None``, which falls back to "more rows than ``k``" and is correct
             for a single ``k``.
+        shot_rule: how the ``k`` shots are chosen from the target system.
+            ``"spread"`` samples evenly over its condition range -- the
+            best case, and what :meth:`_spread_positions` documents. 
+            ``"random"`` draws them uniformly, which is what a practitioner
+            has when the measurements they happen to own were not chosen for
+            this purpose. The difference matters: with spread shots a query
+            between them is interpolation, so the headline "two measurements
+            close 64-74% of the parity gap" is conditioned on the two points
+            being well placed.
         featurizer: defaults to Framing B, which is the point of this task.
     """
 
@@ -121,6 +136,7 @@ class CrossSystemTask(Task):
         holdout_frac: float | None = None,
         family: str | None = None,
         min_rows: int | None = None,
+        shot_rule: str = "spread",
         featurizer: Any = None,
     ) -> None:
         if holdout not in HOLDOUTS:
@@ -142,8 +158,14 @@ class CrossSystemTask(Task):
                 "supply k shots and still have a query row left"
             )
         self.min_rows = None if min_rows is None else int(min_rows)
+        if shot_rule not in SHOT_RULES:
+            raise ValueError(f"shot_rule must be one of {SHOT_RULES}, got {shot_rule!r}")
+        self.shot_rule = shot_rule
         suffix = f"_{family}" if family else ""
-        self.name = f"xsys_{holdout}{suffix}_k{self.k}"
+        # The rule is in the name so two rules can be scored side by side, and
+        # **not** in `stream_key`, so they are scored on the same systems.
+        rule = "" if shot_rule == "spread" else f"_{shot_rule}"
+        self.name = f"xsys_{holdout}{suffix}_k{self.k}{rule}"
 
     @property
     def stream_key(self) -> str:
@@ -276,12 +298,26 @@ class CrossSystemTask(Task):
                 rng.choice(targets, size=self.n_query_systems, replace=False)
             )
 
-        for system_id in targets:
+        # A *spawned* stream again, for the same reason the pool uses one: the
+        # partition and the target draw are already fixed above, and a shot
+        # draw that consumed `rng` would make "which systems are scored"
+        # depend on the shot rule. Spawned per system from a sorted list, so
+        # it is reproducible and independent of iteration order.
+        shot_seqs = (
+            rng.bit_generator.seed_seq.spawn(1)[0].spawn(len(targets))
+            if self.shot_rule != "spread" and self.k else None
+        )
+        for i, system_id in enumerate(targets):
             table = base[base[schema.SYSTEM_ID] == system_id].reset_index(drop=True)
+            shot_rng = (
+                np.random.default_rng(shot_seqs[i])
+                if shot_seqs is not None else None
+            )
             try:
                 yield self._build_one(
                     system_id, table, X_pool, y_pool, len(train),
                     n_held_out=len(held_out), n_eligible=n_eligible,
+                    shot_rng=shot_rng,
                 )
             except InsufficientRows:
                 if not skip_unusable:
@@ -305,7 +341,8 @@ class CrossSystemTask(Task):
         return sorted(sizes.index[sizes > floor])
 
     def _shot_and_query(
-        self, table: pd.DataFrame, n_rows: int
+        self, table: pd.DataFrame, n_rows: int,
+        rng: np.random.Generator | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """``(shot positions, query positions)`` within one system's table.
 
@@ -314,8 +351,20 @@ class CrossSystemTask(Task):
         cutoff and must draw its k shots from inside it -- otherwise k > 0
         quietly turns extrapolation back into interpolation.
         """
-        shot = self._spread_positions(table, self.k) if self.k else np.array([], dtype=int)
+        if not self.k:
+            return np.array([], dtype=int), np.arange(n_rows)
+        shot = self._pick_shots(table, self.k, rng)
         return shot, np.setdiff1d(np.arange(n_rows), shot)
+
+    def _pick_shots(
+        self, table: pd.DataFrame, k: int, rng: np.random.Generator | None
+    ) -> np.ndarray:
+        """``k`` positions under this task's :paramref:`shot_rule`."""
+        if self.shot_rule == "spread" or rng is None:
+            return self._spread_positions(table, k)
+        if k >= len(table):
+            return np.arange(len(table))
+        return np.sort(rng.choice(len(table), size=k, replace=False))
 
     def _context_pool(
         self, train: pd.DataFrame, rng: np.random.Generator
@@ -375,6 +424,7 @@ class CrossSystemTask(Task):
         *,
         n_held_out: int,
         n_eligible: int,
+        shot_rng: np.random.Generator | None = None,
     ) -> TaskInstance:
         X, y = self.featurizer.transform(table)
         if y.size <= self.k:
@@ -382,7 +432,7 @@ class CrossSystemTask(Task):
                 f"{self.name}: {system_id} has {y.size} rows, needs more than k={self.k}"
             )
 
-        shot, query = self._shot_and_query(table, y.size)
+        shot, query = self._shot_and_query(table, y.size, shot_rng)
         if query.size == 0:
             raise InsufficientRows(f"{self.name}: no query rows left for {system_id}")
 
@@ -411,6 +461,7 @@ class CrossSystemTask(Task):
                 # points") must slice by what it got, never by what was asked.
                 # They are the trailing rows of `X_ctx` by construction below.
                 "n_target_shots": int(shot.size),
+                "shot_rule": self.shot_rule,
                 "n_context_from_other_systems": int(X_pool.shape[0]),
                 **self.pool_composition(),
                 "n_train_rows_available": int(n_train_rows),

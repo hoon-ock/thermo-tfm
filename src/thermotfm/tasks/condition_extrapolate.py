@@ -176,15 +176,18 @@ class ConditionExtrapolationTask(CrossSystemTask):
         return keep
 
     def _shot_and_query(
-        self, table: pd.DataFrame, n_rows: int
+        self, table: pd.DataFrame, n_rows: int,
+        rng: np.random.Generator | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Query beyond the cutoff; shots spread across the in-region rows."""
+        """Query beyond the cutoff; shots chosen among the in-region rows."""
         inside = self._in_region(table)
         query = np.flatnonzero(~inside)
         if self.k == 0:
             return np.array([], dtype=int), query
         in_positions = np.flatnonzero(inside)
-        local = self._spread_positions(table.iloc[in_positions].reset_index(drop=True), self.k)
+        local = self._pick_shots(
+            table.iloc[in_positions].reset_index(drop=True), self.k, rng
+        )
         return in_positions[local], query
 
     def describe(self) -> dict[str, Any]:

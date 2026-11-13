@@ -311,3 +311,99 @@ def test_task_instances_carry_component_names() -> None:
     df = pd.concat([_continuous_T_table()], ignore_index=True)
     inst = next(iter(InterpolationTask(0.5).instances(df, rng_for(0, "t"))))
     assert inst.meta["comp1"] == "ethanol" and inst.meta["comp2"] == "water"
+
+
+# -- shot placement: spread, random, and one-sided ------------------------- #
+
+
+def test_random_shots_keep_the_partition_the_spread_rule_draws():
+    """The rule may change which rows are shown, never which systems.
+
+    A shot draw that consumed the task rng would make "which systems are
+    scored" depend on the shot rule, and the spread/random comparison would
+    be measuring its own sampling noise -- the confound `stream_key` exists
+    to prevent. The draw comes from a spawned stream for that reason.
+    """
+    import numpy as np
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.registry import build_task
+    from thermotfm.utils.seeding import rng_for
+
+    df = load_split("d2_thermoml")
+
+    def systems_and_shots(rule, k):
+        t = build_task({"type": "cross_system", "holdout": "pair", "k": k,
+                        "min_rows": 15, "shot_rule": rule})
+        rng = rng_for(0, f"task/{t.stream_key}/d2_thermoml")
+        out = [(i.system_id, tuple(np.round(i.y_ctx[-k:], 12))) for i in
+               t.instances(df, rng)]
+        return t.name, out
+
+    for k in (2, 5):
+        n_spread, spread = systems_and_shots("spread", k)
+        n_random, random_ = systems_and_shots("random", k)
+        assert [s for s, _ in spread] == [s for s, _ in random_]
+        assert n_spread != n_random, "the two rules must not share a task name"
+        differ = sum(1 for a, b in zip(spread, random_) if a[1] != b[1])
+        assert differ > len(spread) // 2, "a random draw that matches spread is suspect"
+
+
+def test_the_default_shot_rule_is_bit_identical_to_the_old_behaviour():
+    """Every committed result predates `shot_rule`; the default must not move."""
+    import numpy as np
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.registry import build_task
+    from thermotfm.utils.seeding import rng_for
+
+    df = load_split("d2_thermoml")
+    for k in (0, 2, 5):
+        a, b = (
+            build_task({"type": "cross_system", "holdout": "pair", "k": k,
+                        "min_rows": 15, **extra})
+            for extra in ({}, {"shot_rule": "spread"})
+        )
+        ia = list(a.instances(df, rng_for(0, f"task/{a.stream_key}/d2_thermoml")))
+        ib = list(b.instances(df, rng_for(0, f"task/{b.stream_key}/d2_thermoml")))
+        assert len(ia) == len(ib)
+        for x, y in zip(ia, ib):
+            assert x.system_id == y.system_id
+            assert np.array_equal(x.y_ctx, y.y_ctx)
+
+
+def test_one_sided_dense_grid_shots_mirror_on_the_swapped_half():
+    """Both halves must see the *same physical measurements*.
+
+    The swapped table's x1 is 1 - x1, so a window of [0, 0.5] on the base
+    half is [0.5, 1] on its twin. Handing both the same window would give
+    them different rows and the Gibbs-Duhem pair would stop being
+    comparable, which is the one thing `paired_dense_grid` guarantees.
+    """
+    import numpy as np
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.dense_grid import DenseGridTask, paired_dense_grid
+
+    df = load_split("d2_thermoml")
+    for sid in sorted(df["system_id"].unique()):
+        b = df[df["system_id"] == sid]
+        if len(b) >= 10 and (b["x1"] <= 0.5).sum() >= 3 and (b["x1"] > 0.5).sum() >= 3:
+            break
+    base = b.reset_index(drop=True)
+    sw = base.copy()
+    sw["x1"] = 1 - sw["x1"]
+    sw[["ln_gamma1", "ln_gamma2"]] = sw[["ln_gamma2", "ln_gamma1"]].to_numpy()
+    task = DenseGridTask(n_grid=51)
+    ctx = (np.zeros((3, 2)), np.zeros(3))
+
+    def build(**kw):
+        return paired_dense_grid(task, sid, base, sw, np.random.default_rng(0),
+                                 context=ctx, k=2, **kw)
+
+    plain, explicit_none = build(), build(shot_x_range=None)
+    assert np.array_equal(plain.base.y_ctx, explicit_none.base.y_ctx)
+
+    one_sided = build(shot_x_range=(0.0, 0.5))
+    assert not np.array_equal(plain.base.y_ctx, one_sided.base.y_ctx)
+    assert one_sided.base.meta["shot_x_range"] == (0.0, 0.5)
+    assert one_sided.swapped.meta["shot_x_range"] == (0.5, 1.0)
+    assert one_sided.base.meta["n_target_shots"] == 2
+    assert one_sided.swapped.meta["n_target_shots"] == 2

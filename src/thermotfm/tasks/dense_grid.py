@@ -114,6 +114,7 @@ class DenseGridTask(Task):
         mirror_grid: bool = False,
         context: tuple[np.ndarray, np.ndarray] | None = None,
         k: int = 0,
+        shot_x_range: tuple[float, float] | None = None,
     ) -> TaskInstance:
         """Build the dense-grid instance for one system.
 
@@ -196,9 +197,26 @@ class DenseGridTask(Task):
 
                 # Spread over the rows on this isotherm, not over the whole
                 # table: a shot from 40 K away would be a different curve.
-                near = table.iloc[at_T]
+                usable = at_T
+                if shot_x_range is not None:
+                    # One-sided shots. The grid still spans x1 in [0, 1], so
+                    # everything drawn outside the window is extrapolation --
+                    # the only way this figure can show what k buys beyond
+                    # the range it was handed. With shots spread over the
+                    # whole isotherm the curve between them is filled in, and
+                    # "two measurements fix the curve" is a statement about
+                    # interpolation whether or not it says so.
+                    lo, hi = shot_x_range
+                    x1 = table.iloc[at_T][schema.X1].to_numpy()
+                    usable = at_T[(x1 >= lo) & (x1 <= hi)]
+                    if usable.size == 0:
+                        raise InsufficientRows(
+                            f"{system_id}: no row with x1 in [{lo}, {hi}] on "
+                            "this isotherm to draw a shot from"
+                        )
+                near = table.iloc[usable]
                 picks = CrossSystemTask._spread_positions(near, int(k))
-                shot_idx = at_T[picks]
+                shot_idx = usable[picks]
                 X_ctx = np.concatenate([X_ctx, X[shot_idx]], axis=0)
                 y_ctx = np.concatenate([y_ctx, y[shot_idx]], axis=0)
                 # The *realised* count: `_spread_positions` deduplicates, so
@@ -224,6 +242,7 @@ class DenseGridTask(Task):
                 # hands this to `set_target_shots`, which is how a k-point
                 # baseline finds its own measurements in a cross-system context.
                 "n_target_shots": n_target_shots,
+                "shot_x_range": shot_x_range,
                 "n_query": int(query_x.size),
                 "grid": base_grid,
                 "mirrored": mirror_grid,
@@ -264,6 +283,7 @@ def paired_dense_grid(
     rng: np.random.Generator,
     context: tuple[np.ndarray, np.ndarray] | None = None,
     k: int = 0,
+    shot_x_range: tuple[float, float] | None = None,
 ) -> PairedDenseGrid:
     """Build the aligned dense-grid pair needed by the Gibbs-Duhem metrics.
 
@@ -278,12 +298,21 @@ def paired_dense_grid(
     """
     T = task.pick_temperature(base_table)
     grid = composition_grid(task.n_grid)
+    # The swapped half's x1 is 1 - x1, so the *same physical measurements*
+    # live in the mirrored window. Passing the base window to both halves
+    # would hand them different rows and the two curves would stop being
+    # comparable, which is the one thing this helper exists to guarantee.
+    mirrored = (
+        None if shot_x_range is None
+        else (1.0 - shot_x_range[1], 1.0 - shot_x_range[0])
+    )
     base = task.build(
-        system_id, base_table, rng, temperature=T, grid=grid, context=context, k=k
+        system_id, base_table, rng, temperature=T, grid=grid, context=context,
+        k=k, shot_x_range=shot_x_range,
     )
     swapped = task.build(
         f"{system_id}_swapped", swapped_table, rng, temperature=T, grid=grid,
-        mirror_grid=True, context=context, k=k,
+        mirror_grid=True, context=context, k=k, shot_x_range=mirrored,
     )
     return PairedDenseGrid(
         system_id=system_id,

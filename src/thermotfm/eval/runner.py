@@ -205,6 +205,7 @@ def run_consistency(
     task: DenseGridTask | None = None,
     max_systems: int | None = None,
     n_curve_systems: int = 8,
+    shot_x_range: tuple[float, float] | None = None,
     curve_seed: int | None = None,
     cross_system: CrossSystemTask | None = None,
     verbose: bool = True,
@@ -221,6 +222,11 @@ def run_consistency(
     a thermodynamically exact answer scores on this grid.
 
     Args:
+        shot_x_range: restrict the k target measurements to this composition
+            window, leaving the rest of the drawn curve as extrapolation.
+            ``None`` spreads them over the whole isotherm, which makes the
+            curve between them interpolation -- the default every result
+            before 2026-11-13 used.
         n_curve_systems: how many systems per split to keep full predicted
             curves for. Those rows are what the qualitative curve figure is
             drawn from, so that the report never has to re-run a model.
@@ -312,6 +318,7 @@ def run_consistency(
                             # the cross-system pool alone at every rung, and
                             # the metrics came back bit-identical.
                             k=(cross_system.k if cross_system is not None else 0),
+                            shot_x_range=shot_x_range,
                         )
                     )
                 except InsufficientRows:
