@@ -566,7 +566,7 @@ def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
 #: reference. Seed 0 of the base pass: the dense-grid ladder is paired by
 #: construction (`s36b_pairing.csv`, `ladder_identical` on every seed), so the
 #: same systems appear at both rungs and the contrast is within-system.
-DEMO_RUNS = {0: "s36b_base_d2_k0_s0", 5: "s36b_base_d2_k5_s0"}
+DEMO_RUNS = {0: "s36b_base_d2_k0_s0", 2: "s36b_base_d2_k2_s0"}
 DEMO_METHOD = "tabicl"
 DEMO_REFERENCE = "unifac"
 
@@ -589,7 +589,7 @@ def _demo_systems(measured: pd.DataFrame, candidates) -> dict[str, str]:
 
 
 def curve_demo_figure(runs: dict[int, str] | None = None):
-    """The activity-coefficient diagram itself, before and after five points.
+    """The activity-coefficient diagram itself, before and after k points.
 
     Everything else in this report is an aggregate. A chemical engineer reads
     a `ln gamma` against `x1` diagram, and the question "is this curve usable"
@@ -598,11 +598,17 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
 
     Left column: no measurement of the mixture, the model conditioned on 1,000
     rows of *other* mixtures. Right column: the same model and the same system
-    with five of its own points in the context, drawn as rings. UNIFAC is the
+    with k of its own points in the context, drawn as rings. UNIFAC is the
     dashed reference and is identical between columns, because it cannot read
-    a context -- so any difference between the two columns is the five points.
+    a context -- so any difference between the two columns is those points.
 
-    The five rings are reconstructed with `s36c_bubble_point.shot_rows`, the
+    **The right rung is k = 2** (user, 2026-11-13), matching F2's headline:
+    two measurements close 64-74% of the distance to parity on D2, so the
+    diagram a reader is shown is the one at the rung where most of the
+    correction has already happened. The k = 5 run is still on disk; passing
+    `runs={0: ..., 5: ...}` draws it.
+
+    The rings are reconstructed with `s36c_bubble_point.shot_rows`, the
     same function that excludes them from that step's score, so the points
     marked here as given to the model are exactly the ones counted there.
     """
@@ -745,15 +751,17 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
     ]
     fig.legend(handles=handles, loc="lower center", ncol=5, frameon=False,
                bbox_to_anchor=(0.5, -0.035), fontsize=9)
+    word = {1: "one measurement", 2: "two measurements",
+            5: "five measurements"}.get(ks[-1], f"{ks[-1]} measurements")
     title = (
-        "Activity-coefficient diagrams, before and after five measurements"
+        f"Activity-coefficient diagrams, before and after {word}"
         if len(ks) > 1 else
         "Activity-coefficient diagrams with no measurement of the mixture"
     )
     fig.suptitle(title, fontsize=13, y=0.995)
     columns_note = (
         "UNIFAC reads no context, so its two columns are identical by "
-        "construction and are the control; rings mark the five rows handed "
+        f"construction and are the control; rings mark the {ks[-1]} rows handed "
         "over,\nreconstructed by the same function that excludes them from "
         "the S3.6c score.\n"
         if len(ks) > 1 else

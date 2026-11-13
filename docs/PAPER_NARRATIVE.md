@@ -448,7 +448,7 @@ records both hashes and a test fails if a copy ever drifts from its source.
 | **F4** | `F4_learning_curves.png` (from `s36_learning_curves.png`) | every method against the practice envelope, crossovers ringed | III |
 | **F5** | `F5_diagnostic_decoupling.png` (from `s36c_decoupling.png`) | the law barely moving while the pressure falls six-fold, on one k axis | IV |
 | **F6** | `F6_accuracy_vs_coverage.png` | accuracy against interval width on **all three datasets**, 0 → 5 measurements. The mean-predictor is in band everywhere, so coverage ranks nothing and width is what separates the methods. Two cells are overconfident and both are TabDPT at k = 5 (0.621 on D1, 0.783 on D3) | I + III |
-| **F7** | `F7_curve_demo.png` | the diagram a chemical engineer actually reads: ln γ against composition, model and UNIFAC over the measurements, without and with five points of the mixture | I + III |
+| **F7** | `F7_curve_demo.png` | the diagram a chemical engineer actually reads: ln γ against composition, model and UNIFAC over the measurements, without and with **two** points of the mixture — the rung F2 identifies as where most of the correction arrives | I + III |
 
 **F6 and F7 answer the two questions the other five leave to a table.** F6
 because "well calibrated" is the project's own claim and coverage alone cannot

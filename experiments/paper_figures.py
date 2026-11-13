@@ -78,8 +78,9 @@ FIGURES = (
      "width is what separates them",
      "s24_report.py", None),
     ("F7", "F7_curve_demo.png",
-     "the activity-coefficient diagram itself, with and without five "
-     "measurements of the mixture",
+     "the activity-coefficient diagram itself, with and without two "
+     "measurements of the mixture — the rung at which F2 says most of the "
+     "correction has arrived",
      "s36b_report.py", None),
 )
 
