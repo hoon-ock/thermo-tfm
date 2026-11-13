@@ -270,6 +270,24 @@ def parity_figure(
     plt.close(fig)
 
 
+#: UNIFAC in S2.4 was **not scored on the TFMs' query systems**: the three
+#: dataset sweeps predate commit 519d59a ("fix a partition confound") and the
+#: separate ``s24_unifac`` run postdates it, so the two drew from different
+#: streams -- 0-7 of 50 systems shared per cell on D2, 0 of 50 on D1 and D3
+#: (`s25_overlap_audit.csv`). The in-sweep UNIFAC rows *were* matched but are
+#: the ones `REPLACED_METHODS` discards as predating the feature-layout fix,
+#: so no correct-and-matched UNIFAC exists in the saved S2.4 results. The user
+#: decided on 2026-11-05 to document rather than re-run.
+#:
+#: Consequence for these figures: UNIFAC may be read as *what a parametric
+#: model does on this dataset*, and not as a paired per-row comparison against
+#: the model beside it. Every caption that shows UNIFAC says so.
+UNIFAC_CROSS_SAMPLE = (
+    "UNIFAC was drawn from a different sample of systems than the models "
+    "(0-7 of 50 shared per cell, s25_overlap_audit.csv), so read it as what a "
+    "parametric model does on this dataset, not as a paired comparison."
+)
+
 #: The paper figure draws the four released foundation models against UNIFAC.
 #: XGBoost and `constant` are left out: at slope 0.19 and 0.002 they compress
 #: the panels without adding to the point, and both are in the sidecar.
@@ -372,8 +390,12 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> P
         "D2 held-out pairs, three seeds pooled. Dashed red is the fitted "
         "line whose slope is printed; black is parity. Counts are log-scaled "
         "because D2's targets cluster near zero.\n"
-        "Every printed value is in paper/F2_shrinkage_parity_data.csv and is "
-        "checked against s24_shrinkage.csv.",
+        + UNIFAC_CROSS_SAMPLE
+        + "\nA k-point NRTL fit is absent: at k = 0 there is nothing to fit, "
+        "and this run carries no target-only fit at k = 5. S3.6's D2 ladder "
+        "does, on a partition paired\nacross every rung. Every printed value "
+        "is in paper/F2_shrinkage_parity_data.csv and is checked against "
+        "s24_shrinkage.csv.",
         ha="center", fontsize=7.6, color=INK, linespacing=1.5,
     )
     path = PAPER_FIGURE_DIR / "F2_shrinkage_parity.png"
@@ -461,18 +483,28 @@ def paper_accuracy_coverage_figure(acc: pd.DataFrame, cal: pd.DataFrame) -> Path
         "Every method's intervals are honest — only their width tells them apart",
         fontsize=11.5,
     )
-    fig.tight_layout(rect=(0, 0.11, 1, 0.95))
+    # The sharpest method sits on the bottom spine and its label was clipped;
+    # widen the limits rather than special-casing the offset.
+    lo, hi = ax.get_ylim()
+    ax.set_ylim(lo * 0.82, hi)
+    xlo, xhi = ax.get_xlim()
+    ax.set_xlim(xlo * 0.92, xhi * 1.08)
+
+    # Four caption lines need the strip reserved for four, not three: the
+    # first render put them over the x-axis label.
+    fig.tight_layout(rect=(0, 0.20, 1, 0.95))
     fig.text(
-        0.5, 0.02,
+        0.5, 0.015,
         "D2 held-out pairs, three seeds, coverage and width pooled over rows. "
         "Coverage of the nominal 90% interval runs 0.879-0.946 across every "
-        "method and both rungs —\nall inside the 0.80-0.95 band, so the axis "
+        "method and both rungs — all inside\nthe 0.80-0.95 band, so the axis "
         "would be flat and is printed instead. `constant` predicts the mean "
-        "and is covered 0.91-0.92 of the time at a width of 1.44-1.46.\nUNIFAC's arrow is "
-        "almost a point — its interval width is identical at both rungs "
-        "(0.658) and its MAE moves 0.004 — because it cannot read a "
-        "measurement; that is what\nthe other arrows are measured against. "
-        "Every value, coverage included: paper/F6_accuracy_vs_coverage_data.csv.",
+        "and is covered 0.91-0.92 of the time at a width of 1.44-1.46.\n"
+        + UNIFAC_CROSS_SAMPLE
+        + "\nIts arrow is almost a point — width identical at both rungs "
+        "(0.658), MAE moving 0.004 — because it cannot read a measurement. "
+        "Every value, coverage included:\n"
+        "paper/F6_accuracy_vs_coverage_data.csv.",
         ha="center", va="bottom", fontsize=7.6, color=INK, linespacing=1.5,
     )
     PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
