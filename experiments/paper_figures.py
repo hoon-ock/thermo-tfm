@@ -48,9 +48,9 @@ FIGURES = (
      "ends and inconsistent between them",
      "s36b_report.py", None),
     ("F2", "F2_shrinkage_parity.png",
-     "with no measurement the models track about two-thirds of the variation; "
-     "five measurements take them to nearly all of it, on a paired ladder "
-     "with NRTL and UNIFAC as controls",
+     "two measurements close 64-74% of the distance to parity on D2, on a "
+     "ladder paired across rungs, with NRTL and UNIFAC as controls; the "
+     "cross-dataset comparison is T1_parity_by_dataset",
      "s36_report.py", None),
     ("F2-2", "F2-2_shrinkage_parity_d1.png",
      "the same parity grid on D1: the released models are on the diagonal "
@@ -124,12 +124,21 @@ def render() -> list[str]:
         s36_pred = None
     if s36_pred is not None and not s36_pred.empty:
         s36_shrink = s36.shrinkage(s36_pred)
+        # T1 replaced F2's lower panel, so it belongs to the paper set even
+        # though it is a table: without it the "D2-specific" claim has no
+        # artifact behind it.
+        ptab = s36.parity_table(s36_shrink)
+        PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+        ptab.to_csv(PAPER_TABLE_DIR / "T1_parity_by_dataset.csv", index=False)
+        (PAPER_TABLE_DIR / "T1_parity_by_dataset.md").write_text(
+            s36.parity_table_markdown(ptab)
+        )
         for fid, kwargs in (
             ("F2", {}),
             ("F2-2", {"split": "d1_brouwer",
-                      "name": "F2-2_shrinkage_parity_d1", "summary": False}),
+                      "name": "F2-2_shrinkage_parity_d1"}),
             ("F2-3", {"split": "d3_ilthermo",
-                      "name": "F2-3_shrinkage_parity_d3", "summary": False}),
+                      "name": "F2-3_shrinkage_parity_d3"}),
         ):
             if s36.paper_shrinkage_figure(s36_pred, s36_shrink, **kwargs) is None:
                 missing.append(fid)

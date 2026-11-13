@@ -440,9 +440,10 @@ records both hashes and a test fails if a copy ever drifts from its source.
 | | file | what it carries | movement |
 |---|---|---|---|
 | **F1** | `F1_gibbs_duhem_mechanism.png` | the model's two activity coefficients beside the one that integrating the first implies — the gap *is* the violation | I |
-| **F2** | `F2_shrinkage_parity.png` | parity at 0 and at 5 measurements on the same systems: slope 0.66–0.71 → 0.83–0.98, against a k-point NRTL fit at 0.93 and UNIFAC unmoving at 0.93 → 0.94. A lower panel carries the same statistic on **all three datasets**, which is where the hedge is shown to be D2's and not the models' | I + III |
+| **F2** | `F2_shrinkage_parity.png` | parity on D2 at 0, 2 and 5 measurements of the same systems: slope 0.66–0.71 → 0.90–0.91 → 0.83–0.98, against a k-point NRTL fit and UNIFAC unmoving at 0.93 → 0.94 | I + III |
 | **F2-2** | `F2-2_shrinkage_parity_d1.png` | the same grid on D1: the four released models at 0.97–0.99 before any measurement, and UNIFAC at 0.62 — the lowest point in the whole set | I |
 | **F2-3** | `F2-3_shrinkage_parity_d3.png` | the same grid on D3, with no UNIFAC column at all because it declines every ionic liquid | I |
+| **T1** | `T1_parity_by_dataset.csv` / `.md` (a table, not a figure) | slope **and** R² for every method on D1–D3 at k = 0/2/5 — the released models, this project's own three proposals, and the baselines in one place. Replaces F2's former lower panel, which could show one number per cell | I + II |
 | **F3** | `F3_variant_contrast.png` (from `s36_variant_contrast.png`) | released / control / thermodynamic, with the recipe's cost and the prior's cost as separate bands | II |
 | **F4** | `F4_learning_curves.png` (from `s36_learning_curves.png`) | every method against the practice envelope, crossovers ringed | III |
 | **F5** | `F5_diagnostic_decoupling.png` (from `s36c_decoupling.png`) | the law barely moving while the pressure falls six-fold, on one k axis | IV |
@@ -461,8 +462,19 @@ coefficients on a composition axis, and only D2 has one: D1 sits at x₁ = 0
 exactly with no ln γ₂ at all, and D3 has no finite ln γ₂ and only 57 of its
 8,881 systems span more than 0.3 in composition. Gibbs–Duhem, a bubble point
 and a γ–x diagram are therefore undefined there rather than unmeasured. F2, F2-2 and
-F2-3 are the same grid on each dataset in turn, with the all-dataset summary
-panel attached to F2 only. F3, F4 and F6 cover D1–D3 throughout.
+F2-3 are the same grid on each dataset in turn, and the cross-dataset
+comparison they used to carry as a panel is now **T1**, which has room for
+R² beside each slope. F3, F4 and F6 cover D1–D3 throughout.
+
+**Why that panel became a table** (user, 2026-11-13). A scatter of markers
+can carry one number per cell, and the figure's own caption insists the
+slope must be read with R² — a slope below 1 can be narrow predictions or
+noisy ones. The clearest case is in T1 and was invisible in the panel:
+`nrtl_fit_target` on D2 at k = 2 scores slope **0.79** with R² **0.18**.
+The slope reads as a respectable fit; the R² says the panel is almost all
+scatter, which is what two parameters on two points buys. T1 also has room
+for `tabicl_thermo`, its matched control and the toy TFM, which trail the
+released models in every one of the nine dataset × rung cells.
 
 **Every value a figure prints is written to a committed sidecar and checked
 against its source by `tests/test_paper_figures.py`.** For F1 the check is

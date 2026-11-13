@@ -228,28 +228,77 @@ def test_unifac_is_the_figures_example_of_why_slope_is_not_read_alone():
     assert float(d1["slope"]) < float(d2["slope"])
 
 
-def test_the_specificity_panel_covers_all_three_datasets_and_shows_the_contrast():
-    """The lower panel's claim: the hedge is D2's, not the models'.
+# -- T1: the cross-dataset table that replaced F2's lower panel ------------- #
 
-    D1 and D3 get no parity grid, so the only evidence a reader has for
-    "already at parity there" is this panel. If it ever stopped covering all
-    three datasets, or if D2 stopped being the outlier, the sentence printed
-    on the figure would be false.
+
+def _t1():
+    return _rows("T1_parity_by_dataset.csv")
+
+
+def test_the_table_covers_every_dataset_and_every_drawn_rung():
+    """T1 carries what the removed panel carried, plus R-squared.
+
+    The panel showed one marker per (method, dataset) at two rungs. The
+    table has to cover all three datasets and all three rungs the grids
+    draw, or it is not a replacement.
     """
-    summary = [r for r in _rows("F2_shrinkage_parity_data.csv")
-               if int(r["panel_row"]) == -1]
-    assert summary, "the summary panel wrote no rows"
-    splits = {r["split"] for r in summary}
-    assert len(splits) == 3, f"the panel covers {sorted(splits)}"
-    learned = {"tabpfn", "tabicl", "causilo", "tabdpt"}
-    k0 = {(r["split"], r["method"]): float(r["slope_printed"])
-          for r in summary if int(r["k"]) == 0 and r["method"] in learned}
-    d2 = [v for (sp, _m), v in k0.items() if sp.startswith("d2")]
-    other = [v for (sp, _m), v in k0.items() if not sp.startswith("d2")]
-    assert d2 and other
-    assert max(d2) < min(other), (
-        "D2 is no longer the outlier; the panel's caption would be wrong"
-    )
+    rows = _t1()
+    assert rows, "T1 is empty"
+    assert {r["dataset"] for r in rows} == {"D1", "D2", "D3"}
+    assert {int(r["k"]) for r in rows} == {0, 2, 5}
+    for r in rows:
+        assert r["group"], f"{r['method']} has no group label"
+
+
+def test_every_table_cell_comes_from_the_committed_shrinkage_table():
+    src = {(r["split"], r["task"], r["method"]): r
+           for r in _rows("s36_shrinkage.csv", step=True)}
+    for r in _t1():
+        key = (r["split"], f"xsys_pair_k{r['k']}", r["method"])
+        assert key in src, f"{key} is in T1 but not in s36_shrinkage.csv"
+        for col in ("slope", "r2", "dispersion_ratio"):
+            assert float(r[col]) == pytest.approx(float(src[key][col]), abs=5e-5)
+        assert int(r["n_rows"]) == int(src[key]["n_rows"])
+
+
+def test_the_table_keeps_d2_as_the_outlier_the_figures_claim_it_is():
+    """The claim the removed panel existed to make, now checked on T1.
+
+    D1 and D3 get no parity grid of their own in the paper's main sequence
+    unless a reader opens F2-2/F2-3, so this is the only place the
+    "D2-specific" claim is asserted against data.
+    """
+    k0 = {(r["dataset"], r["method"]): float(r["slope"]) for r in _t1()
+          if int(r["k"]) == 0}
+    learned = ("tabpfn", "tabicl", "causilo", "tabdpt")
+    d2 = [k0[("D2", m)] for m in learned]
+    other = [k0[(d, m)] for d in ("D1", "D3") for m in learned]
+    assert max(d2) < min(other), "D2 is no longer the outlier"
+
+
+def test_the_table_includes_this_projects_own_proposals():
+    """A table has room a six-column panel did not, and the argument needs it.
+
+    `tabicl_thermo`, its matched control and the toy TFM are the paper's own
+    proposals; on this axis they sit below the released models everywhere,
+    which is the same verdict S3.4 and S3.6 reached on accuracy.
+    """
+    rows = [r for r in _t1() if int(r["k"]) == 0]
+    by = {(r["dataset"], r["method"]): float(r["slope"]) for r in rows}
+    assert ("D2", "tabicl_thermo") in by, "the thermodynamic variant is absent"
+    assert ("D2", "fb_three") in by, "the toy TFM is absent"
+    for d in ("D1", "D2", "D3"):
+        assert by[(d, "tabicl_thermo")] < by[(d, "tabicl")], (
+            f"on {d} the thermodynamic variant no longer trails frozen TabICL"
+        )
+
+
+def test_no_parity_figure_still_writes_summary_rows():
+    """The lower panel was removed; a stray `panel_row = -1` means it is back."""
+    for sidecar, _split in PARITY_FIGURES:
+        assert all(int(r["panel_row"]) >= 0 for r in _rows(sidecar)), (
+            f"{sidecar} still carries summary rows"
+        )
 
 
 def test_the_two_rows_of_f2_are_the_same_systems():

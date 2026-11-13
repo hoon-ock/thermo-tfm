@@ -1,0 +1,94 @@
+dataset,split,group,method,k,slope,r2,dispersion_ratio,n_rows
+D1,d1_brouwer,released TFM,tabpfn,0,0.9835,0.9654,1.001,1176
+D1,d1_brouwer,released TFM,tabpfn,2,0.9751,0.9904,0.9799,1064
+D1,d1_brouwer,released TFM,tabpfn,5,0.9943,0.9924,0.9981,896
+D1,d1_brouwer,released TFM,tabicl,0,0.9717,0.9448,0.9996,1176
+D1,d1_brouwer,released TFM,tabicl,2,0.9653,0.9909,0.9697,1064
+D1,d1_brouwer,released TFM,tabicl,5,0.9903,0.9919,0.9943,896
+D1,d1_brouwer,released TFM,causilo,0,0.9862,0.9683,1.0023,1176
+D1,d1_brouwer,released TFM,causilo,2,0.9703,0.9912,0.9746,1064
+D1,d1_brouwer,released TFM,causilo,5,0.9943,0.9921,0.9982,896
+D1,d1_brouwer,released TFM,tabdpt,0,0.9684,0.9696,0.9835,1176
+D1,d1_brouwer,released TFM,tabdpt,2,0.9711,0.9908,0.9756,1064
+D1,d1_brouwer,released TFM,tabdpt,5,0.9973,0.9917,1.0014,896
+D1,d1_brouwer,ours: thermodynamic prior,tabicl_thermo,0,0.8862,0.9311,0.9184,1176
+D1,d1_brouwer,ours: thermodynamic prior,tabicl_thermo,2,0.9084,0.988,0.9139,1064
+D1,d1_brouwer,ours: thermodynamic prior,tabicl_thermo,5,0.9302,0.9897,0.935,896
+D1,d1_brouwer,ours: matched control,tabicl_general,0,0.9024,0.9743,0.9142,1176
+D1,d1_brouwer,ours: matched control,tabicl_general,2,0.9238,0.9904,0.9283,1064
+D1,d1_brouwer,ours: matched control,tabicl_general,5,0.9453,0.9922,0.949,896
+D1,d1_brouwer,ours: toy TFM,fb_three,0,0.6516,0.6047,0.8379,1176
+D1,d1_brouwer,ours: toy TFM,fb_three,2,0.7404,0.7132,0.8767,1064
+D1,d1_brouwer,ours: toy TFM,fb_three,5,0.7815,0.7715,0.8898,896
+D1,d1_brouwer,practice,unifac,0,0.6162,0.5939,0.7996,1097
+D1,d1_brouwer,practice,unifac,2,0.6118,0.5875,0.7981,997
+D1,d1_brouwer,practice,unifac,5,0.6066,0.5756,0.7996,847
+D1,d1_brouwer,practice,nrtl_fit_target,2,0.9585,0.98,0.9682,1064
+D1,d1_brouwer,practice,nrtl_fit_target,5,0.9849,0.9831,0.9934,896
+D1,d1_brouwer,baseline,xgboost,0,0.6528,0.8333,0.7152,1176
+D1,d1_brouwer,baseline,xgboost,2,0.6647,0.8886,0.7051,1064
+D1,d1_brouwer,baseline,xgboost,5,0.6987,0.9221,0.7276,896
+D1,d1_brouwer,baseline,constant,0,0.0066,0.0388,0.0338,1176
+D1,d1_brouwer,baseline,constant,2,0.0092,0.0714,0.0343,1064
+D1,d1_brouwer,baseline,constant,5,0.0134,0.1396,0.0358,896
+D2,d2_thermoml,released TFM,tabpfn,0,0.6885,0.7131,0.8154,4807
+D2,d2_thermoml,released TFM,tabpfn,2,0.907,0.9073,0.9522,4507
+D2,d2_thermoml,released TFM,tabpfn,5,0.8291,0.782,0.9376,4057
+D2,d2_thermoml,released TFM,tabicl,0,0.6982,0.7059,0.831,4807
+D2,d2_thermoml,released TFM,tabicl,2,0.8992,0.9173,0.9388,4507
+D2,d2_thermoml,released TFM,tabicl,5,0.9504,0.9606,0.9697,4057
+D2,d2_thermoml,released TFM,causilo,0,0.6602,0.6999,0.7891,4807
+D2,d2_thermoml,released TFM,causilo,2,0.9113,0.9203,0.9499,4507
+D2,d2_thermoml,released TFM,causilo,5,0.9785,0.9592,0.9991,4057
+D2,d2_thermoml,released TFM,tabdpt,0,0.7088,0.7196,0.8355,4807
+D2,d2_thermoml,released TFM,tabdpt,2,0.8962,0.903,0.9431,4507
+D2,d2_thermoml,released TFM,tabdpt,5,0.8557,0.8072,0.9524,4057
+D2,d2_thermoml,ours: thermodynamic prior,tabicl_thermo,0,0.6171,0.7212,0.7266,4807
+D2,d2_thermoml,ours: thermodynamic prior,tabicl_thermo,2,0.8133,0.914,0.8507,4507
+D2,d2_thermoml,ours: thermodynamic prior,tabicl_thermo,5,0.9151,0.9622,0.9329,4057
+D2,d2_thermoml,ours: matched control,tabicl_general,0,0.6162,0.6979,0.7376,4807
+D2,d2_thermoml,ours: matched control,tabicl_general,2,0.8298,0.925,0.8628,4507
+D2,d2_thermoml,ours: matched control,tabicl_general,5,0.8847,0.9537,0.9059,4057
+D2,d2_thermoml,ours: toy TFM,fb_three,0,0.3282,0.3752,0.5358,4807
+D2,d2_thermoml,ours: toy TFM,fb_three,2,0.457,0.5793,0.6004,4507
+D2,d2_thermoml,ours: toy TFM,fb_three,5,0.5053,0.6648,0.6197,4057
+D2,d2_thermoml,practice,unifac,0,0.927,0.8545,1.0028,4425
+D2,d2_thermoml,practice,unifac,2,0.9305,0.8736,0.9955,4145
+D2,d2_thermoml,practice,unifac,5,0.9359,0.8792,0.9981,3725
+D2,d2_thermoml,practice,nrtl_fit_target,2,0.7854,0.1764,1.87,4507
+D2,d2_thermoml,practice,nrtl_fit_target,5,0.9331,0.8961,0.9857,4057
+D2,d2_thermoml,baseline,xgboost,0,0.2816,0.4607,0.4149,4807
+D2,d2_thermoml,baseline,xgboost,2,0.3264,0.5796,0.4287,4507
+D2,d2_thermoml,baseline,xgboost,5,0.357,0.6588,0.4399,4057
+D2,d2_thermoml,baseline,constant,0,0.0006,0.0004,0.026,4807
+D2,d2_thermoml,baseline,constant,2,0.0016,0.0036,0.0269,4507
+D2,d2_thermoml,baseline,constant,5,0.0024,0.0087,0.0262,4057
+D3,d3_ilthermo,released TFM,tabpfn,0,0.9533,0.9542,0.9759,1838
+D3,d3_ilthermo,released TFM,tabpfn,2,0.993,0.981,1.0026,1612
+D3,d3_ilthermo,released TFM,tabpfn,5,0.9895,0.9856,0.9967,1273
+D3,d3_ilthermo,released TFM,tabicl,0,0.9484,0.9362,0.9801,1838
+D3,d3_ilthermo,released TFM,tabicl,2,0.9815,0.9761,0.9935,1612
+D3,d3_ilthermo,released TFM,tabicl,5,0.9788,0.9823,0.9875,1273
+D3,d3_ilthermo,released TFM,causilo,0,0.9592,0.9408,0.989,1838
+D3,d3_ilthermo,released TFM,causilo,2,0.9896,0.9753,1.0021,1612
+D3,d3_ilthermo,released TFM,causilo,5,0.9834,0.9802,0.9933,1273
+D3,d3_ilthermo,released TFM,tabdpt,0,0.922,0.9285,0.9569,1838
+D3,d3_ilthermo,released TFM,tabdpt,2,0.9765,0.9686,0.9922,1612
+D3,d3_ilthermo,released TFM,tabdpt,5,0.9703,0.9773,0.9816,1273
+D3,d3_ilthermo,ours: thermodynamic prior,tabicl_thermo,0,0.8518,0.9283,0.8841,1838
+D3,d3_ilthermo,ours: thermodynamic prior,tabicl_thermo,2,0.9053,0.9731,0.9178,1612
+D3,d3_ilthermo,ours: thermodynamic prior,tabicl_thermo,5,0.9064,0.9777,0.9166,1273
+D3,d3_ilthermo,ours: matched control,tabicl_general,0,0.8812,0.9406,0.9086,1838
+D3,d3_ilthermo,ours: matched control,tabicl_general,2,0.918,0.9737,0.9303,1612
+D3,d3_ilthermo,ours: matched control,tabicl_general,5,0.922,0.9808,0.931,1273
+D3,d3_ilthermo,ours: toy TFM,fb_three,0,0.5757,0.4949,0.8184,1838
+D3,d3_ilthermo,ours: toy TFM,fb_three,2,0.621,0.5857,0.8114,1612
+D3,d3_ilthermo,ours: toy TFM,fb_three,5,0.6403,0.6671,0.7839,1273
+D3,d3_ilthermo,practice,nrtl_fit_target,2,0.9706,0.9752,0.9829,1612
+D3,d3_ilthermo,practice,nrtl_fit_target,5,0.9768,0.9808,0.9864,1273
+D3,d3_ilthermo,baseline,xgboost,0,0.7121,0.8435,0.7753,1838
+D3,d3_ilthermo,baseline,xgboost,2,0.7419,0.8776,0.7919,1612
+D3,d3_ilthermo,baseline,xgboost,5,0.751,0.8998,0.7917,1273
+D3,d3_ilthermo,baseline,constant,0,-0.0006,0.0004,0.0313,1838
+D3,d3_ilthermo,baseline,constant,2,0.0012,0.0014,0.0313,1612
+D3,d3_ilthermo,baseline,constant,5,0.0035,0.0128,0.0311,1273
