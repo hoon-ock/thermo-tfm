@@ -35,9 +35,20 @@ def _rows(name, *, step: bool = False):
 # -- F2: the shrinkage parity figure ---------------------------------------- #
 
 
-def test_shrinkage_figure_prints_only_slopes_from_the_committed_table():
-    """Every printed slope and r2 must equal `s36_shrinkage.csv`."""
-    side = _rows("F2_shrinkage_parity_data.csv")
+#: The three parity figures: (sidecar, the split each is allowed to draw).
+PARITY_FIGURES = (
+    ("F2_shrinkage_parity_data.csv", "d2_thermoml"),
+    ("F2-2_shrinkage_parity_d1_data.csv", "d1_brouwer"),
+    ("F2-3_shrinkage_parity_d3_data.csv", "d3_ilthermo"),
+)
+
+
+@pytest.mark.parametrize("sidecar,_split", PARITY_FIGURES)
+def test_shrinkage_figures_print_only_slopes_from_the_committed_table(
+    sidecar, _split
+):
+    """Every printed slope, R2 and width must equal `s36_shrinkage.csv`."""
+    side = _rows(sidecar)
     src = {(r["split"], r["task"], r["method"]): r
            for r in _rows("s36_shrinkage.csv", step=True)}
     assert side, "sidecar is empty"
@@ -56,6 +67,51 @@ def test_shrinkage_figure_prints_only_slopes_from_the_committed_table():
         assert int(r["n_rows_plotted"]) == int(src[key]["n_rows"]), (
             "the panel drew a different number of points than the slope was fitted on"
         )
+
+
+@pytest.mark.parametrize("sidecar,split", PARITY_FIGURES)
+def test_each_parity_grid_draws_exactly_one_dataset(sidecar, split):
+    """The split must not leak between the three calls.
+
+    One function now draws all three figures, parameterised by split. A
+    stale `PAPER_PARITY_SPLIT` left anywhere inside it would silently plot
+    D2's rows under D1's title, which no eyeball check would catch.
+    """
+    grid = [r for r in _rows(sidecar) if int(r["panel_row"]) >= 0]
+    assert grid, f"{sidecar} has no parity-grid rows"
+    assert {r["split"] for r in grid} == {split}
+
+
+def test_unifac_has_no_column_on_d3_and_does_on_the_others():
+    """It declines every ionic liquid, so an empty D3 column would be a bug.
+
+    The method list is filtered within the split for exactly this reason; a
+    filter over the whole frame would draw UNIFAC on D3 as a blank panel and
+    imply it had been asked and failed.
+    """
+    for sidecar, split in PARITY_FIGURES:
+        methods = {r["method"] for r in _rows(sidecar)
+                   if int(r["panel_row"]) >= 0}
+        if split == "d3_ilthermo":
+            assert "unifac" not in methods, "UNIFAC serves no ionic liquid"
+        else:
+            assert "unifac" in methods, f"{split} lost its no-context control"
+
+
+def test_d1_is_where_unifac_is_worst_which_is_why_f2_2_exists():
+    """F2-2's title prints UNIFAC's slope; it has to be the real one.
+
+    On D1 the four released models sit at 0.97-0.99 while UNIFAC spans only
+    about 62% of the measured range. That contrast is the reason the figure
+    was drawn, so it is asserted rather than assumed.
+    """
+    grid = [r for r in _rows("F2-2_shrinkage_parity_d1_data.csv")
+            if int(r["panel_row"]) >= 0 and int(r["k"]) == 0
+            and r["slope_printed"] not in ("", "nan")]
+    by = {r["method"]: float(r["slope_printed"]) for r in grid}
+    assert by["unifac"] < 0.70, by
+    for m in ("tabpfn", "tabicl", "causilo", "tabdpt"):
+        assert by[m] > 0.95, f"{m} is no longer at parity on D1: {by[m]}"
 
 
 def test_shrinkage_figure_covers_three_rungs_and_keeps_the_control():
@@ -518,7 +574,7 @@ def test_the_manifest_lists_the_whole_numbered_set_and_nothing_else():
     """F1 to F7, each once, each named for its own number."""
     rows = _manifest()
     ids = [r["figure"] for r in rows]
-    assert ids == [f"F{i}" for i in range(1, 8)], ids
+    assert ids == ["F1", "F2", "F2-2", "F2-3", "F3", "F4", "F5", "F6", "F7"], ids
     for r in rows:
         assert r["file"].startswith(r["figure"] + "_"), r["file"]
         assert r["file"].endswith(".png")

@@ -207,9 +207,18 @@ the architecture paper. (`s24b_oscillation_pass_rate.csv`)
 is **0.66–0.71** — a mixture whose true ln γ is 2.0 is predicted at about
 1.4. Decomposed, the predictions span 79–84% of the measured range and track
 it with R² 0.70–0.72, so the models are both narrow and noisy here. On the
-other two datasets the same check passes (slope 0.92–1.02), so this is
-specific to finite-composition VLE, not a general defect.
-(`s36_shrinkage.csv`)
+other two datasets the same check passes (slope 0.92–0.99, **F2-2** and
+**F2-3**), so this is specific to finite-composition VLE, not a general
+defect.
+
+**The baselines do not travel with them.** On D1 — infinite dilution, the
+easiest of the three for every model — UNIFAC's parity slope is **0.616** at
+a width ratio of 0.800, the lowest point anywhere in the figure set, while
+the four released models sit at 0.968–0.986 with no measurement at all. On
+D3 UNIFAC has no slope because it declines every ionic liquid. So the
+sentence "the models hedge on VLE" has a companion that is easy to miss:
+*current practice is further from parity on the data where the models are
+closest to it.* (`s36_shrinkage.csv`)
 
 > **The number depends on which D2 systems are scored, and both versions are
 > here on purpose.** S2.4's draw gives **0.50–0.56** on all 1,912 systems;
@@ -432,6 +441,8 @@ records both hashes and a test fails if a copy ever drifts from its source.
 |---|---|---|---|
 | **F1** | `F1_gibbs_duhem_mechanism.png` | the model's two activity coefficients beside the one that integrating the first implies — the gap *is* the violation | I |
 | **F2** | `F2_shrinkage_parity.png` | parity at 0 and at 5 measurements on the same systems: slope 0.66–0.71 → 0.83–0.98, against a k-point NRTL fit at 0.93 and UNIFAC unmoving at 0.93 → 0.94. A lower panel carries the same statistic on **all three datasets**, which is where the hedge is shown to be D2's and not the models' | I + III |
+| **F2-2** | `F2-2_shrinkage_parity_d1.png` | the same grid on D1: the four released models at 0.97–0.99 before any measurement, and UNIFAC at 0.62 — the lowest point in the whole set | I |
+| **F2-3** | `F2-3_shrinkage_parity_d3.png` | the same grid on D3, with no UNIFAC column at all because it declines every ionic liquid | I |
 | **F3** | `F3_variant_contrast.png` (from `s36_variant_contrast.png`) | released / control / thermodynamic, with the recipe's cost and the prior's cost as separate bands | II |
 | **F4** | `F4_learning_curves.png` (from `s36_learning_curves.png`) | every method against the practice envelope, crossovers ringed | III |
 | **F5** | `F5_diagnostic_decoupling.png` (from `s36c_decoupling.png`) | the law barely moving while the pressure falls six-fold, on one k axis | IV |
@@ -449,10 +460,9 @@ its curve goes through the points.
 coefficients on a composition axis, and only D2 has one: D1 sits at x₁ = 0
 exactly with no ln γ₂ at all, and D3 has no finite ln γ₂ and only 57 of its
 8,881 systems span more than 0.3 in composition. Gibbs–Duhem, a bubble point
-and a γ–x diagram are therefore undefined there rather than unmeasured. F2's
-parity *grid* is D2 for a different reason — it is the only dataset where the
-models are off the diagonal — and its lower panel carries all three so the
-reader can see that. F3, F4 and F6 cover D1–D3 throughout.
+and a γ–x diagram are therefore undefined there rather than unmeasured. F2, F2-2 and
+F2-3 are the same grid on each dataset in turn, with the all-dataset summary
+panel attached to F2 only. F3, F4 and F6 cover D1–D3 throughout.
 
 **Every value a figure prints is written to a committed sidecar and checked
 against its source by `tests/test_paper_figures.py`.** For F1 the check is

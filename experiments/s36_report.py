@@ -616,8 +616,21 @@ def shrinkage(predictions: pd.DataFrame) -> pd.DataFrame:
     return tables.shrinkage_table(predictions, DATASET_LABEL)
 
 
-def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
-    """F2: the hedge at k = 0, and five measurements undoing it.
+def paper_shrinkage_figure(
+    predictions: pd.DataFrame,
+    shrink: pd.DataFrame,
+    *,
+    split: str = PAPER_PARITY_SPLIT,
+    name: str = "F2_shrinkage_parity",
+    summary: bool = True,
+):
+    """F2: the hedge at k = 0, and measurements undoing it.
+
+    Called three times, once per dataset. D2 is F2 and carries the
+    all-dataset summary axis; D1 and D3 are F2-2 and F2-3 and do not, because
+    repeating one panel three times teaches nobody anything. Everything else
+    -- the method set, the axis range, the title -- is computed from the
+    split, so the three figures cannot drift apart.
 
     **Why this is drawn from S3.6 and not from S2.4, where it started.**
     S2.4 seeded each task's random stream from a name containing k, so its
@@ -641,9 +654,10 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
     S2.4's 0.304) but the models do better, so the k = 0 slope reads ~0.70
     where S2.4's unpaired draw read ~0.50.
     """
-    methods = [m for m in PAPER_PARITY_METHODS
-               if m in set(predictions.method)]
-    rows = predictions[predictions.split == PAPER_PARITY_SPLIT]
+    rows = predictions[predictions.split == split]
+    # Filtered **within** the split: UNIFAC serves no ionic liquid, so on D3
+    # it must be absent rather than drawn as an empty column.
+    methods = [m for m in PAPER_PARITY_METHODS if m in set(rows.method)]
     if rows.empty or not methods:
         return None
 
@@ -655,17 +669,25 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
 
     nrow = len(PAPER_PARITY_TASKS)
     width = 2.45 * len(methods)
-    fig = plt.figure(figsize=(width, 2.6 * nrow + 2.8 + 2.1))
     # Two gridspecs with explicit fractions. `tight_layout` cannot place a
     # single wide axis beneath a grid of square ones -- it opened a third of
     # the page as blank and then printed the caption over the legend.
-    grid_gs = fig.add_gridspec(nrow, len(methods), top=0.950, bottom=0.515,
-                               hspace=0.10, wspace=0.08)
+    if summary:
+        fig = plt.figure(figsize=(width, 2.6 * nrow + 2.8 + 2.1))
+        grid_gs = fig.add_gridspec(nrow, len(methods), top=0.950, bottom=0.515,
+                                   hspace=0.10, wspace=0.08)
+        summary_ax = fig.add_subplot(
+            fig.add_gridspec(1, 1, top=0.435, bottom=0.285)[0, 0]
+        )
+        caption_y = 0.215
+    else:
+        fig = plt.figure(figsize=(width, 2.6 * nrow + 1.9))
+        grid_gs = fig.add_gridspec(nrow, len(methods), top=0.925, bottom=0.355,
+                                   hspace=0.10, wspace=0.08)
+        summary_ax = None
+        caption_y = 0.295
     axes = [[fig.add_subplot(grid_gs[r, c]) for c in range(len(methods))]
             for r in range(nrow)]
-    summary = fig.add_subplot(
-        fig.add_gridspec(1, 1, top=0.435, bottom=0.285)[0, 0]
-    )
     record = []
     for r, task in enumerate(PAPER_PARITY_TASKS):
         k = int(task.rsplit("_k", 1)[-1])
@@ -674,7 +696,7 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
             g = rows[(rows.task == task) & (rows.method == method)
                      & np.isfinite(rows.pred_mean) & np.isfinite(rows.y_true)]
             ax.plot([lo, hi], [lo, hi], color="k", lw=1.0, zorder=3)
-            srow = shrink[(shrink["split"] == PAPER_PARITY_SPLIT)
+            srow = shrink[(shrink["split"] == split)
                           & (shrink["task"] == task)
                           & (shrink["method"] == method)]
             slope = float(srow["slope"].iloc[0]) if len(srow) else float("nan")
@@ -696,9 +718,9 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
                         transform=ax.transAxes, ha="center", va="center",
                         fontsize=8.5, color="#888888", style="italic")
             record.append({
-                "figure": "F2_shrinkage_parity",
+                "figure": name,
                 "panel_row": r, "panel_col": c,
-                "split": PAPER_PARITY_SPLIT, "task": task, "k": k,
+                "split": split, "task": task, "k": k,
                 "method": method,
                 "slope_printed": round(slope, 4),
                 "r2": r2,
@@ -728,57 +750,73 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
     # them: the hedge is a property of finite-composition VLE, not of the
     # models. Without this the reader has to take that on the prose.
     splits = [sp for sp in PAPER_SPLIT_ORDER if sp in set(shrink["split"])]
-    for method in methods:
-        for task, filled in zip(PAPER_SUMMARY_TASKS, (False, True), strict=True):
-            xs, ys = [], []
-            for i, sp in enumerate(splits):
-                row = shrink[(shrink["split"] == sp) & (shrink["task"] == task)
-                             & (shrink["method"] == method)]
-                if not len(row):
+    if summary_ax is not None:
+        for method in methods:
+            for task, filled in zip(PAPER_SUMMARY_TASKS, (False, True), strict=True):
+                xs, ys = [], []
+                for i, sp in enumerate(splits):
+                    row = shrink[(shrink["split"] == sp) & (shrink["task"] == task)
+                                 & (shrink["method"] == method)]
+                    if not len(row):
+                        continue
+                    xs.append(i + (0.16 if filled else -0.16))
+                    ys.append(float(row["slope"].iloc[0]))
+                    record.append({
+                        "figure": name, "panel_row": -1,
+                        "panel_col": -1, "split": sp, "task": task,
+                        "k": int(task.rsplit("_k", 1)[-1]), "method": method,
+                        "slope_printed": round(float(row["slope"].iloc[0]), 4),
+                        "r2": float(row["r2"].iloc[0]),
+                        "dispersion_ratio": float(row["dispersion_ratio"].iloc[0]),
+                        "n_rows_plotted": int(row["n_rows"].iloc[0]),
+                        "xlim_lo": "", "xlim_hi": "",
+                    })
+                if not xs:
                     continue
-                xs.append(i + (0.16 if filled else -0.16))
-                ys.append(float(row["slope"].iloc[0]))
-                record.append({
-                    "figure": "F2_shrinkage_parity", "panel_row": -1,
-                    "panel_col": -1, "split": sp, "task": task,
-                    "k": int(task.rsplit("_k", 1)[-1]), "method": method,
-                    "slope_printed": round(float(row["slope"].iloc[0]), 4),
-                    "r2": float(row["r2"].iloc[0]),
-                    "dispersion_ratio": float(row["dispersion_ratio"].iloc[0]),
-                    "n_rows_plotted": int(row["n_rows"].iloc[0]),
-                    "xlim_lo": "", "xlim_hi": "",
-                })
-            if not xs:
-                continue
-            colour, (_ls, marker) = _color(method), _style(method)
-            summary.plot(xs, ys, marker, ms=9, ls="none", color=colour,
-                         mfc=colour if filled else "white", mec=colour, mew=1.6,
-                         label=method if filled else None)
-    summary.axhline(1.0, color="#999999", lw=1.0, ls=(0, (4, 3)))
-    summary.text(len(splits) - 0.45, 1.005, "parity", fontsize=8,
-                 color="#777777", va="bottom", ha="right")
-    summary.set_xticks(range(len(splits)))
-    summary.set_xticklabels([_short_dataset(sp) for sp in splits], fontsize=11)
-    summary.set_xlim(-0.6, len(splits) - 0.4)
-    summary.set_ylabel("parity slope", fontsize=9)
-    summary.set_title(
-        "The hedge is specific to finite-composition VLE: on the two "
-        "infinite-dilution datasets the models are already at parity "
-        "with no measurement",
-        fontsize=10,
-    )
-    summary.grid(axis="y", alpha=0.25, lw=0.5)
-    summary.legend(ncol=len(methods), frameon=False, fontsize=8.5,
-                   loc="upper center", bbox_to_anchor=(0.5, -0.09))
+                colour, (_ls, marker) = _color(method), _style(method)
+                summary_ax.plot(xs, ys, marker, ms=9, ls="none", color=colour,
+                             mfc=colour if filled else "white", mec=colour, mew=1.6,
+                             label=method if filled else None)
+        summary_ax.axhline(1.0, color="#999999", lw=1.0, ls=(0, (4, 3)))
+        summary_ax.text(len(splits) - 0.45, 1.005, "parity", fontsize=8,
+                     color="#777777", va="bottom", ha="right")
+        summary_ax.set_xticks(range(len(splits)))
+        summary_ax.set_xticklabels([_short_dataset(sp) for sp in splits], fontsize=11)
+        summary_ax.set_xlim(-0.6, len(splits) - 0.4)
+        summary_ax.set_ylabel("parity slope", fontsize=9)
+        summary_ax.set_title(
+            "The hedge is specific to finite-composition VLE: on the two "
+            "infinite-dilution datasets the models are already at parity "
+            "with no measurement",
+            fontsize=10,
+        )
+        summary_ax.grid(axis="y", alpha=0.25, lw=0.5)
+        summary_ax.legend(ncol=len(methods), frameon=False, fontsize=8.5,
+                       loc="upper center", bbox_to_anchor=(0.5, -0.09))
 
     PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(record).to_csv(
-        PAPER_TABLE_DIR / "F2_shrinkage_parity_data.csv", index=False
+        PAPER_TABLE_DIR / f"{name}_data.csv", index=False
     )
     grid = [r for r in record if r["panel_row"] >= 0]
     n0 = max((r["n_rows_plotted"] for r in grid if r["k"] == 0), default=0)
     n5 = max((r["n_rows_plotted"] for r in grid if r["k"] == 5), default=0)
+    def _r2(split, task, method):
+        row = shrink[(shrink["split"] == split) & (shrink["task"] == task)
+                     & (shrink["method"] == method)]
+        return float(row["r2"].iloc[0]) if len(row) else float("nan")
+
+    nrtl_k2 = _r2(split, "xsys_pair_k2", "nrtl_fit_target")
+
+    def _slope(task, method):
+        return _slope_in(split, task, method)
+
+    def _slope_in(sp, task, method):
+        row = shrink[(shrink["split"] == sp)
+                     & (shrink["task"] == task) & (shrink["method"] == method)]
+        return float(row["slope"].iloc[0]) if len(row) else float("nan")
+
     def _disp(split, task, method):
         row = shrink[(shrink["split"] == split) & (shrink["task"] == task)
                      & (shrink["method"] == method)]
@@ -787,51 +825,74 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
     # The cleanest proof that slope must not be read alone, and it is in the
     # figure already: the same method, the same statistic, two datasets, two
     # different phenomena.
-    d2_u = _disp(PAPER_PARITY_SPLIT, PAPER_PARITY_TASKS[0], "unifac")
+    d2_u = _disp("d2_thermoml", PAPER_PARITY_TASKS[0], "unifac")
     d1_u = _disp("d1_brouwer", PAPER_PARITY_TASKS[0], "unifac")
-    uni_note = (
-        f"Read them together: UNIFAC's 0.93 on D2 comes with a width ratio of "
-        f"{d2_u:.3f} — the right range, scatter only, not hedging — while on "
-        f"D1 (lower panel) its 0.62 comes with {d1_u:.3f}, genuinely "
-        "compressed. The models' 0.66-0.71 here sit at 0.79-0.84."
+    d2_s = _slope_in("d2_thermoml", PAPER_PARITY_TASKS[0], "unifac")
+    d1_s = _slope_in("d1_brouwer", PAPER_PARITY_TASKS[0], "unifac")
+    learned_disp = [_disp(split, PAPER_PARITY_TASKS[0], m)
+                    for m in ("tabpfn", "tabicl", "causilo", "tabdpt")]
+    learned_disp = [d for d in learned_disp if d == d]
+    if "unifac" in methods:
+        # Written from the dataset on the page, not always from D2's side:
+        # on F2-2 "while on D1 its 0.62..." reads as someone else's result
+        # when D1 is exactly what the reader is looking at.
+        here, there = (("D2", "D1") if split == "d2_thermoml"
+                       else ("D1", "D2"))
+        here_s, here_u = ((d2_s, d2_u) if here == "D2" else (d1_s, d1_u))
+        there_s, there_u = ((d1_s, d1_u) if here == "D2" else (d2_s, d2_u))
+        reading = ("the right range, scatter only, not hedging"
+                   if here_u > 0.95 else "genuinely compressed")
+        other = ("genuinely compressed" if there_u < 0.95
+                 else "the right range with scatter only")
+        uni_note = (
+            f"Read them together: UNIFAC's {here_s:.2f} here comes with a "
+            f"width ratio of {here_u:.3f} — {reading} — while on {there} its "
+            f"{there_s:.2f} comes with {there_u:.3f}, {other}. "
+        )
+    else:
+        uni_note = (
+            "UNIFAC has no column here: it carries no groups for an ionic "
+            "liquid and declines every system on this dataset. "
+        )
+    uni_note += (
+        f"The models' width ratios on this dataset run "
+        f"{min(learned_disp):.2f}-{max(learned_disp):.2f} at k = 0."
     )
-
-    def _r2(split, task, method):
-        row = shrink[(shrink["split"] == split) & (shrink["task"] == task)
-                     & (shrink["method"] == method)]
-        return float(row["r2"].iloc[0]) if len(row) else float("nan")
-
-    nrtl_k2 = _r2(PAPER_PARITY_SPLIT, "xsys_pair_k2", "nrtl_fit_target")
-
-    def _slope(task, method):
-        row = shrink[(shrink["split"] == PAPER_PARITY_SPLIT)
-                     & (shrink["task"] == task) & (shrink["method"] == method)]
-        return float(row["slope"].iloc[0]) if len(row) else float("nan")
 
     # Two of the four dip between k = 2 and k = 5 and recover by k = 10. It is
     # visible in the grid, so it is named here rather than left to be read as
     # a trend -- the ladder's own k = 10 rung, which this figure does not
     # draw, is what settles it.
+    # A dip worth naming, not any decrease: on D3 every model moves by 0.01
+    # or less between the rungs, which is rounding, and calling that "not
+    # monotone" buries the real 0.08 on D2.
+    ks = [int(t.rsplit("_k", 1)[-1]) for t in PAPER_PARITY_TASKS]
+    DIP = 0.02
     dippers = [m for m in ("tabpfn", "tabicl", "causilo", "tabdpt")
-               if _slope("xsys_pair_k5", m) < _slope("xsys_pair_k2", m)]
+               if _slope("xsys_pair_k2", m) - _slope("xsys_pair_k5", m) > DIP]
+    # k = 10 exists on D2 only; D1 and D3 stop at k = 5 by design.
+    has_k10 = all(_slope("xsys_pair_k10", m) == _slope("xsys_pair_k10", m)
+                  for m in dippers) and bool(dippers)
     wobble_note = (
         ("Not monotone: "
          + " and ".join(
              f"{m} {_slope('xsys_pair_k2', m):.2f}\u2192"
              f"{_slope('xsys_pair_k5', m):.2f}"
              for m in dippers)
-         + " from k = 2 to k = 5, both back at "
-         + "/".join(f"{_slope('xsys_pair_k10', m):.2f}" for m in dippers)
-         + " by k = 10, a rung this figure does not draw. Read the k = 5 "
-           "column as scatter around parity, not as a decline.")
+         + " from k = 2 to k = 5"
+         + ((", both back at "
+             + "/".join(f"{_slope('xsys_pair_k10', m):.2f}" for m in dippers)
+             + " by k = 10, a rung this figure does not draw")
+            if has_k10 else "")
+         + ". Read the k = 5 column as scatter around parity, not as a "
+           "decline.")
         if dippers else
-        "Every model's slope rises monotonically across the three rungs."
+        f"No learned model's slope falls by more than {DIP:.2f} between "
+        f"k = {ks[1]} and k = {ks[-1]}."
     )
 
     grid_rows = [r for r in record if r["panel_row"] >= 0]
     learned = {"tabpfn", "tabicl", "causilo", "tabdpt"}
-    ks = [int(t.rsplit("_k", 1)[-1]) for t in PAPER_PARITY_TASKS]
-
     def _slopes(k):
         return [r["slope_printed"] for r in grid_rows
                 if r["k"] == k and r["method"] in learned
@@ -851,46 +912,102 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
         / (1.0 - slope_by[(ks[0], m)])
         for m in sorted(learned) if (ks[0], m) in slope_by and (ks[1], m) in slope_by
     ]
-    fig.suptitle(
-        f"Two measurements close {min(closed):.0%}-{max(closed):.0%} of the "
-        f"distance to parity: slope {min(s0):.2f}-{max(s0):.2f} with none, "
-        f"{min(s2):.2f}-{max(s2):.2f} with two",
-        fontsize=11.5,
-    )
+    label = _short_dataset(split)
+    if min(s0) >= 0.90:
+        # Nothing to correct: the sentence about measurements closing a gap
+        # would be false here, so the title says what is actually on the page.
+        others = [r["slope_printed"] for r in grid_rows
+                  if r["k"] == ks[0] and r["method"] not in learned
+                  and r["slope_printed"] == r["slope_printed"]]
+        if not others:
+            tail = ""
+        elif len(others) == 1:
+            one = [r["method"] for r in grid_rows
+                   if r["k"] == ks[0] and r["method"] not in learned
+                   and r["slope_printed"] == r["slope_printed"]][0]
+            tail = f"; {one} sits at {others[0]:.2f}"
+        else:
+            tail = f"; the baselines sit at {min(others):.2f}-{max(others):.2f}"
+        fig.suptitle(
+            f"On {label} the models are at parity before any measurement: "
+            f"slope {min(s0):.2f}-{max(s0):.2f} at k = 0{tail}",
+            fontsize=11.5,
+        )
+    else:
+        fig.suptitle(
+            f"On {label}, two measurements close {min(closed):.0%}-"
+            f"{max(closed):.0%} of the distance to parity: slope "
+            f"{min(s0):.2f}-{max(s0):.2f} with none, "
+            f"{min(s2):.2f}-{max(s2):.2f} with two",
+            fontsize=11.5,
+        )
     per_rung = ", ".join(
         f"k={k}: {max(r['n_rows_plotted'] for r in grid_rows if r['k'] == k):,}"
         for k in ks
     )
-    # Placed just under the legend and anchored at its top: a caption pinned
+    DATASET_BLURB = {
+        "d1_brouwer": "D1 (Brouwer et al. infinite-dilution activity "
+                      "coefficients, curated by Winter et al.)",
+        "d2_thermoml": "D2 (NIST ThermoML binary low-pressure VLE, our "
+                       "curation)",
+        "d3_ilthermo": "D3 (NIST ILThermo ionic-liquid mixtures, our "
+                       "curation)",
+    }
+    rung_words = "/".join(str(k) for k in ks)
+    dataset_note = (
+        f"Parity grid: {DATASET_BLURB.get(split, split)}, held-out pairs, "
+        f"three seeds pooled ({per_rung} rows per model); ln gamma1 only. "
+        f"All {nrow} rows are the same 50 systems\nper seed "
+        f"(s36_pairing.csv), so the change down a column is the k = "
+        f"{rung_words} measurements and not a change of sample."
+    )
+    base_cols = [m for m in methods if m in ("unifac", "nrtl_fit_target")]
+    # Two parameters on two points is a real hazard, but it only *bites*
+    # where the curve has shape to miss. On D1, where each target is one
+    # ln gamma at infinite dilution, the same fit scores R2 0.98 -- so the
+    # sentence is written from the number rather than asserted.
+    k2_clause = (
+        "\nand at k = 2 it is fitting two parameters to two points, which is "
+        f"the R\u00b2 of {nrtl_k2:.2f} in that panel."
+        if nrtl_k2 < 0.5 else
+        f"\nIt fits two parameters to two points at k = 2 and still scores "
+        f"R\u00b2 {nrtl_k2:.2f} here, which it does not on D2."
+    )
+    baseline_note = (
+        "The right-hand column"
+        + ("s are the baselines: UNIFAC reads no context at all, and "
+           if len(base_cols) == 2 else " is the baseline: ")
+        + "`nrtl_fit_target` is NRTL fitted to the k target points — so it "
+          "has no k = 0 panel." + k2_clause
+    ) if "nrtl_fit_target" in methods else ""
+    summary_note = (
+        "Lower panel: the same slope on all three datasets, hollow at k = 0 "
+        "and filled at k = 5; D1 and D3 have parity grids of their own in "
+        "F2-2 and F2-3.\n`min_rows: 15` restricts D2 to the 1,416 systems "
+        "with more than 15 measurements, which is why the k = 0 slope reads "
+        "~0.70 here and ~0.50 in S2.4's wider,\nunpaired draw. "
+        if summary_ax is not None else
+        "The all-dataset summary and the D2 grid are in F2. "
+    )
+
+    # Placed just under the legend and anchored at its top:    # Placed just under the legend and anchored at its top: a caption pinned
     # to y = 0 leaves a blank band that `bbox_inches="tight"` cannot crop,
     # because the emptiness is *between* artists rather than outside them.
     fig.text(
-        0.5, 0.215, va="top",
+        0.5, caption_y, va="top",
         s="Each panel regresses predicted on measured ln gamma. SLOPE is "
         "how far the prediction moves when the truth moves; R\u00b2 is how "
         "tightly it tracks. A slope below 1 can mean narrow predictions or "
         "noisy ones —\nthe width alone is slope/sqrt(R\u00b2).\n"
         f"{uni_note}\n"
-        "Parity grid: D2 (NIST ThermoML binary low-pressure VLE, our "
-        f"curation), held-out pairs, three seeds pooled ({per_rung} rows "
-        "per model); ln gamma1 only. All three rows are the same 50 systems "
-        "per seed (s36_pairing.csv), so the change down\na column is the "
-        "measurements and not a change of sample. The two right-hand columns "
-        "are the baselines: UNIFAC reads no context at all, and "
-        "`nrtl_fit_target` is NRTL fitted\nto the k target points — so it "
-        "has no k = 0 panel, and at k = 2 it is fitting two parameters to "
-        f"two points, which is the R\u00b2 of {nrtl_k2:.2f} in that panel.\n"
+        f"{dataset_note}\n"
+        f"{baseline_note}\n"
         f"{wobble_note}\n"
-        "Lower panel: the same slope on all three datasets, hollow at k = 0 "
-        "and filled at k = 5. D1 and D3 get no parity grid because the "
-        "models sit on the diagonal there already. `min_rows: 15` restricts "
-        "this to the\n1,416 D2 systems with more than 15 measurements, which "
-        "is why the k = 0 slope reads ~0.70 here and ~0.50 in S2.4's wider, "
-        "unpaired draw. Every printed value: "
-        "paper/F2_shrinkage_parity_data.csv.",
+        f"{summary_note}"
+        f"Every printed value: paper/{name}_data.csv.",
         ha="center", fontsize=7.4, color="#333333", linespacing=1.6,
     )
-    path = PAPER_FIGURE_DIR / "F2_shrinkage_parity.png"
+    path = PAPER_FIGURE_DIR / f"{name}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     return path
@@ -1193,7 +1310,14 @@ def main() -> None:
     figs = [
         learning_curve_figure(curve, versus, cross),
         variant_contrast_figure(trio, versus),
+        # D2 carries the all-dataset summary; D1 and D3 are the same grid on
+        # their own data, so a reader can check that summary rather than
+        # taking it on trust.
         paper_shrinkage_figure(predictions, shrink),
+        paper_shrinkage_figure(predictions, shrink, split="d1_brouwer",
+                               name="F2-2_shrinkage_parity_d1", summary=False),
+        paper_shrinkage_figure(predictions, shrink, split="d3_ilthermo",
+                               name="F2-3_shrinkage_parity_d3", summary=False),
     ]
     figs = [f for f in figs if f is not None]
 

@@ -52,6 +52,14 @@ FIGURES = (
      "five measurements take them to nearly all of it, on a paired ladder "
      "with NRTL and UNIFAC as controls",
      "s36_report.py", None),
+    ("F2-2", "F2-2_shrinkage_parity_d1.png",
+     "the same parity grid on D1: the released models are on the diagonal "
+     "before any measurement, and UNIFAC is at 0.62",
+     "s36_report.py", None),
+    ("F2-3", "F2-3_shrinkage_parity_d3.png",
+     "the same parity grid on D3, where UNIFAC has no column at all because "
+     "it declines every ionic liquid",
+     "s36_report.py", None),
     ("F3", "F3_variant_contrast.png",
      "continued pretraining on the thermodynamic prior made the production "
      "model worse, against a matched control",
@@ -115,10 +123,18 @@ def render() -> list[str]:
     except SystemExit:
         s36_pred = None
     if s36_pred is not None and not s36_pred.empty:
-        if s36.paper_shrinkage_figure(s36_pred, s36.shrinkage(s36_pred)) is None:
-            missing.append("F2")
+        s36_shrink = s36.shrinkage(s36_pred)
+        for fid, kwargs in (
+            ("F2", {}),
+            ("F2-2", {"split": "d1_brouwer",
+                      "name": "F2-2_shrinkage_parity_d1", "summary": False}),
+            ("F2-3", {"split": "d3_ilthermo",
+                      "name": "F2-3_shrinkage_parity_d3", "summary": False}),
+        ):
+            if s36.paper_shrinkage_figure(s36_pred, s36_shrink, **kwargs) is None:
+                missing.append(fid)
     else:
-        missing.append("F2")
+        missing.extend(("F2", "F2-2", "F2-3"))
 
     s24 = _load("s24_report.py")
     acc_path = s24.TABLE_DIR / f"{s24.PREFIX}_accuracy.csv"
