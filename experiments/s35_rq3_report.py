@@ -50,8 +50,20 @@ AXES_BY_DATASET = {"d1": ("T",), "d2": ("x", "T"), "d3": ("T",)}
 #: are still paired: the partition comes from the seed and the split.
 TABICL_VARIANTS = ("thermo", "general")
 
+#: Every rung the report knows about. k = 2 exists on D2 only.
+RUNGS = (0, 2, 5)
+
 #: Relabelled on load, so one column distinguishes them in the joined frame.
 TABICL_METHOD = "tabicl_s34"
+
+
+#: The k = 2 rung, added 2026-11-13, lives in its own runs so that re-running
+#: it could not recompute the k = 0 and k = 5 numbers the S3.5 log quotes. It
+#: is paired with them by construction -- `stream_key` drops k and `min_shot`
+#: is 5 in both configs -- and `pairing()` measures that rather than assuming
+#: it. D2 only: composition extrapolation needs a composition axis.
+K2_PREFIX = "s35_rq3k2"
+K2_DATASETS = ("d2",)
 
 
 def runs() -> list[tuple[str, str, str | None, int | None]]:
@@ -63,6 +75,13 @@ def runs() -> list[tuple[str, str, str | None, int | None]]:
         (f"{PREFIX}_{v}_{ds}_s{seed}", ds, v, seed)
         for v in TABICL_VARIANTS
         for ds in DATASETS
+        for seed in SEEDS
+    ]
+    out += [(f"{K2_PREFIX}_{ds}", ds, None, None) for ds in K2_DATASETS]
+    out += [
+        (f"{K2_PREFIX}_{v}_{ds}_s{seed}", ds, v, seed)
+        for v in TABICL_VARIANTS
+        for ds in K2_DATASETS
         for seed in SEEDS
     ]
     return out
@@ -93,12 +112,26 @@ def load() -> tuple[pd.DataFrame, list[dict]]:
     if not frames:
         raise SystemExit("no RQ3 results found; rsync results/eval/ back first.")
     if missing:
-        print(f"WARNING: {len(missing)} of {len(runs())} runs absent: "
-              f"{', '.join(missing)}")
+        # Refuse, do not warn. Run with only the k = 2 runs present, this
+        # wrote every committed table from 7 of 28 runs -- three-seed,
+        # three-rung tables replaced by a partial set of the same shape, which
+        # a `git diff` catches only if someone looks. `s36_report.py` and
+        # `s36b_report.py` already raise here for the same reason.
+        raise SystemExit(
+            f"{len(missing)} of {len(runs())} runs absent, so every table "
+            "would be written from a partial set:\n  "
+            + "\n  ".join(missing)
+            + "\nrsync the missing run directories back first."
+        )
     joined = pd.concat(frames, ignore_index=True)
-    # `constant` is scored in every run; keep one copy per cell.
+    # `constant` is scored in every run; keep one copy per cell. One frozen
+    # run per prefix, not one overall: the k = 2 rung lives under its own
+    # prefix, and keeping only `s35_rq3_{ds}` dropped its floor rows
+    # entirely -- which made `pairing()`, whose instrument is `constant`,
+    # report a two-rung ladder while three rungs were on disk.
     floor = joined["method"] == "constant"
-    keep_floor = floor & (joined["run"] == joined["dataset"].radd(f"{PREFIX}_"))
+    frozen_runs = {f"{pre}_{ds}" for pre in (PREFIX, K2_PREFIX) for ds in DATASETS}
+    keep_floor = floor & joined["run"].isin(frozen_runs)
     return joined[~floor | keep_floor].reset_index(drop=True), configs
 
 
@@ -160,20 +193,33 @@ def coverage(predictions: pd.DataFrame) -> pd.DataFrame:
 
 
 def pairing(predictions: pd.DataFrame) -> pd.DataFrame:
-    """Do k=0 and k=5 hold out the same systems? The k delta is void if not."""
+    """Do the rungs hold out the same systems? Every k delta is void if not.
+
+    Covers whichever rungs are present, which since 2026-11-13 is k = 0, 2 and
+    5 on D2 and the two ends elsewhere. The k = 2 rung is scored in a separate
+    run, so this is the measurement that licenses comparing it with the other
+    two rather than an assumption about `stream_key`.
+    """
     rows = []
     base = predictions[predictions["method"] == "constant"]
     for (ds, seed), g in base.groupby(["dataset", "seed"], sort=True):
         for axis in AXES_BY_DATASET[ds]:
-            a = set(g[g["task"] == f"cond_{axis}_pair_k0"]["system_id"])
-            b = set(g[g["task"] == f"cond_{axis}_pair_k5"]["system_id"])
-            rows.append(
-                {
-                    "dataset": ds, "axis": axis, "seed": int(seed),
-                    "n_k0": len(a), "n_k5": len(b), "n_shared": len(a & b),
-                    "identical": bool(a) and a == b,
-                }
-            )
+            per_k = {}
+            for k in sorted(RUNGS):
+                ids = set(g[g["task"] == f"cond_{axis}_pair_k{k}"]["system_id"])
+                if ids:
+                    per_k[k] = ids
+            if not per_k:
+                continue
+            shared = set.intersection(*per_k.values())
+            row = {"dataset": ds, "axis": axis, "seed": int(seed),
+                   "n_rungs": len(per_k),
+                   "rungs": "/".join(str(k) for k in sorted(per_k))}
+            for k, ids in per_k.items():
+                row[f"n_k{k}"] = len(ids)
+            row["n_shared"] = len(shared)
+            row["identical"] = all(ids == shared for ids in per_k.values())
+            rows.append(row)
     return pd.DataFrame(rows)
 
 
@@ -199,7 +245,20 @@ def calibration(predictions: pd.DataFrame) -> pd.DataFrame:
 
 
 def kshot_delta(acc: pd.DataFrame) -> pd.DataFrame:
-    """What five measurements from the target system buy, paired by construction."""
+    """What target-system measurements buy, paired by construction.
+
+    `mae_k0`, `mae_k5` and `delta` keep their names and values: the S3.5 log
+    quotes them. `mae_k2` and `frac_realised_at_k2` were added 2026-11-13 and
+    are blank wherever the middle rung was not run.
+
+    **`frac_realised_at_k2` is the point of that rung.** F2 found that two
+    measurements close 64-74% of the parity gap on D2 *by interpolation* --
+    the shots are spread across composition and the query sits between them.
+    Here every query row lies beyond the cutoff and the shots come from
+    inside it. The fraction is unitless, so it survives the two regimes
+    scoring different system populations, which they do: this run requires
+    five in-region rows, S3.6's ladder requires sixteen rows in total.
+    """
     rows = []
     for (split, method), g in acc.groupby(["split", "method"], sort=True):
         for axis in ("x", "T"):
@@ -207,15 +266,29 @@ def kshot_delta(acc: pd.DataFrame) -> pd.DataFrame:
             k5 = g[g["task"] == f"cond_{axis}_pair_k5"]
             if k0.empty or k5.empty:
                 continue
+            k2 = g[g["task"] == f"cond_{axis}_pair_k2"]
             a, b = float(k0["mae_mean"].iloc[0]), float(k5["mae_mean"].iloc[0])
-            rows.append(
-                {
-                    "split": split, "axis": axis, "method": method,
-                    "mae_k0": a, "mae_k5": b, "delta": b - a,
-                    "improves_with_k": b < a,
-                    "max_seed_std": float(max(k0["mae_std"].iloc[0], k5["mae_std"].iloc[0])),
-                }
+            mid = float(k2["mae_mean"].iloc[0]) if not k2.empty else None
+            stds = [k0["mae_std"].iloc[0], k5["mae_std"].iloc[0]]
+            if not k2.empty:
+                stds.append(k2["mae_std"].iloc[0])
+            row = {
+                "split": split, "axis": axis, "method": method,
+                "mae_k0": a, "mae_k2": mid, "mae_k5": b, "delta": b - a,
+                "improves_with_k": b < a,
+                "max_seed_std": float(max(stds)),
+            }
+            # The denominator has to be a real improvement, not a wobble.
+            # `constant` moves 0.2989 -> 0.2972 between the ends and the
+            # ratio comes out at 4.86; UNIFAC moves 0.005 and gets 0.90.
+            # Requiring the k = 0 -> k = 5 gain to clear the seed scatter
+            # drops exactly those two, which is the intent.
+            row["frac_realised_at_k2"] = (
+                (a - mid) / (a - b)
+                if mid is not None and (a - b) > row["max_seed_std"]
+                else None
             )
+            rows.append(row)
     out = pd.DataFrame(rows)
     if not out.empty:
         out["delta_exceeds_seed_std"] = out["delta"].abs() > out["max_seed_std"]

@@ -682,7 +682,7 @@ def test_the_aggregate_reports_refuse_a_partial_run():
     """
     import re
 
-    for name in ("s36b_report.py", "s36_report.py"):
+    for name in ("s36b_report.py", "s36_report.py", "s35_rq3_report.py"):
         src = (REPO / "experiments" / name).read_text()
         block = src[src.index("if missing:"):]
         head = block[: block.index("\n\n")]
