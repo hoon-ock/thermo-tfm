@@ -1,0 +1,15 @@
+figure,split,task,k,method,mae,interval_width_90,coverage_90,in_band
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k0,0,tabpfn,0.15545552657454403,0.6025490062686222,0.8792207118174059,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k5,5,tabpfn,0.0381205090013337,0.19618206315975414,0.9462528669293299,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k0,0,tabicl,0.16011151201089055,0.6498017958330286,0.8964292916416435,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k5,5,tabicl,0.030924930404554574,0.1541104757865809,0.9245482376078957,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k0,0,causilo,0.14907821998639942,0.633782047401801,0.9145432114286765,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k5,5,causilo,0.030170883495240244,0.15865067320805556,0.934676175576748,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k0,0,tabdpt,0.14833724208131668,0.5694755876488461,0.8790639233871418,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k5,5,tabdpt,0.03676737127709831,0.20496963752182984,0.934131697949935,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k0,0,unifac,0.11888453518952347,0.657941450780589,0.9147466991350638,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k5,5,unifac,0.11497425992257193,0.6579414507805889,0.9204188449724363,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k0,0,xgboost,0.23682957102141636,1.025747718113816,0.901819825917356,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k5,5,xgboost,0.2092374859667486,1.0146142072511883,0.9253026123186271,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k0,0,constant,0.3019339333067676,1.4437965588136852,0.909221554942664,True
+F6_accuracy_vs_coverage,d2_thermoml,xsys_pair_k5,5,constant,0.2887739053016741,1.4612866561612974,0.9230254415984245,True

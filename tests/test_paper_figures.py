@@ -19,12 +19,14 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-TABLES = REPO / "reports" / "tables"
-FIGURES = REPO / "reports" / "figures"
+TABLES = REPO / "reports" / "tables" / "paper"
+FIGURES = REPO / "reports" / "figures" / "paper"
+STEP_TABLES = REPO / "reports" / "tables"
+STEP_FIGURES = REPO / "reports" / "figures"
 
 
-def _rows(name):
-    path = TABLES / name
+def _rows(name, *, step: bool = False):
+    path = (STEP_TABLES if step else TABLES) / name
     if not path.exists():
         pytest.skip(f"{name} not built; run its report script")
     return list(csv.DictReader(open(path)))
@@ -35,8 +37,8 @@ def _rows(name):
 
 def test_shrinkage_figure_prints_only_slopes_from_the_committed_table():
     """Every printed slope and r2 must equal `s24_shrinkage.csv`."""
-    side = _rows("s24_paper_shrinkage_figure_data.csv")
-    src = {(r["dataset"], r["task"], r["method"]): r for r in _rows("s24_shrinkage.csv")}
+    side = _rows("F2_shrinkage_parity_data.csv")
+    src = {(r["dataset"], r["task"], r["method"]): r for r in _rows("s24_shrinkage.csv", step=True)}
     assert side, "sidecar is empty"
     for r in side:
         key = ("D2", r["task"], r["method"])
@@ -54,7 +56,7 @@ def test_shrinkage_figure_covers_both_rungs_and_keeps_the_control():
     Drop either rung and there is no change to show; drop UNIFAC and nothing
     distinguishes "the models responded to k" from "the row set moved".
     """
-    side = _rows("s24_paper_shrinkage_figure_data.csv")
+    side = _rows("F2_shrinkage_parity_data.csv")
     assert {int(r["k"]) for r in side} == {0, 5}
     assert "unifac" in {r["method"] for r in side}
     by = {(int(r["k"]), r["method"]): float(r["slope_printed"]) for r in side}
@@ -67,8 +69,8 @@ def test_shrinkage_figure_covers_both_rungs_and_keeps_the_control():
 
 
 def test_shrinkage_figure_exists_beside_its_sidecar():
-    _rows("s24_paper_shrinkage_figure_data.csv")
-    assert (FIGURES / "s24_paper_shrinkage.png").exists()
+    _rows("F2_shrinkage_parity_data.csv")
+    assert (FIGURES / "F2_shrinkage_parity.png").exists()
 
 
 # -- F1: the Gibbs-Duhem mechanism figure ----------------------------------- #
@@ -81,7 +83,7 @@ def test_mechanism_figure_draws_the_curve_behind_the_published_number():
     residual the paper quotes, and it must not be used. Equality here is what
     licenses the sentence "the shaded area is the quoted mismatch".
     """
-    panels = _rows("s36b_mechanism_panels.csv")
+    panels = _rows("F1_gibbs_duhem_panels.csv")
     assert len(panels) == 3, "best, median and worst"
     for r in panels:
         stored = float(r["gd_integral_mismatch_stored"])
@@ -98,8 +100,8 @@ def test_mechanism_panels_are_ranked_not_chosen():
     metric column for the drawn method — checked against the whole 40, not
     against the figure's own claim about itself.
     """
-    panels = {r["rank_label"]: r for r in _rows("s36b_mechanism_panels.csv")}
-    allm = _rows("s36b_mechanism_all_methods.csv")
+    panels = {r["rank_label"]: r for r in _rows("F1_gibbs_duhem_panels.csv")}
+    allm = _rows("F1_gibbs_duhem_all_methods.csv")
     method = panels["best"]["method"]
     drawn = {r["system_id"] for r in allm if r["method"] == method}
     assert drawn == {p["system_id"] for p in panels.values()}
@@ -112,8 +114,8 @@ def test_mechanism_panels_are_ranked_not_chosen():
 
 def test_mechanism_curves_sidecar_matches_the_panels():
     """Every plotted point is on disk, and only inside the truncation."""
-    curves = _rows("s36b_mechanism_curves.csv")
-    panels = {r["rank_label"]: r for r in _rows("s36b_mechanism_panels.csv")}
+    curves = _rows("F1_gibbs_duhem_curves.csv")
+    panels = {r["rank_label"]: r for r in _rows("F1_gibbs_duhem_panels.csv")}
     assert {r["rank_label"] for r in curves} == set(panels)
     for label, p in panels.items():
         pts = [r for r in curves if r["rank_label"] == label]
@@ -125,10 +127,232 @@ def test_mechanism_curves_sidecar_matches_the_panels():
 
 def test_the_other_methods_are_recorded_so_representativeness_is_checkable():
     """One model is drawn; the reader must be able to ask whether it is typical."""
-    allm = _rows("s36b_mechanism_all_methods.csv")
+    allm = _rows("F1_gibbs_duhem_all_methods.csv")
     methods = {r["method"] for r in allm}
     assert {"tabicl", "tabpfn", "causilo", "tabdpt"} <= methods
     assert "unifac" in methods, "the parametric reference belongs in the comparison"
+
+
+# -- F6: accuracy against interval width ------------------------------------ #
+
+
+def test_accuracy_coverage_figure_matches_the_committed_accuracy_and_calibration():
+    """Every plotted MAE, width and coverage must come from S2.4's own tables."""
+    side = _rows("F6_accuracy_vs_coverage_data.csv")
+    acc = {(r["split"], r["task"], r["method"]): r for r in _rows("s24_accuracy.csv", step=True)}
+    cal = {(r["split"], r["task"], r["method"]): r for r in _rows("s24_calibration.csv", step=True)}
+    assert side, "sidecar is empty"
+    for row in side:
+        key = (row["split"], row["task"], row["method"])
+        assert key in acc and key in cal, f"{key} is not in the committed tables"
+        assert float(row["mae"]) == pytest.approx(float(acc[key]["mae_mean"]), rel=1e-12)
+        assert float(row["coverage_90"]) == pytest.approx(
+            float(cal[key]["coverage_90_mean"]), rel=1e-12
+        )
+        assert float(row["interval_width_90"]) == pytest.approx(
+            float(cal[key]["interval_width_90_mean"]), rel=1e-12
+        )
+
+
+def test_the_caption_claim_that_unifac_cannot_move_is_true_of_the_plotted_values():
+    """The caption says UNIFAC's width is identical at both rungs. Check it.
+
+    This is the control the other arrows are measured against, so a UNIFAC
+    that quietly moved would invalidate the reading rather than decorate it.
+    """
+    side = {r["task"]: r for r in _rows("F6_accuracy_vs_coverage_data.csv")
+            if r["method"] == "unifac"}
+    assert set(side) == {"xsys_pair_k0", "xsys_pair_k5"}
+    w0 = float(side["xsys_pair_k0"]["interval_width_90"])
+    w5 = float(side["xsys_pair_k5"]["interval_width_90"])
+    assert w0 == pytest.approx(w5, rel=1e-12), "UNIFAC's interval moved"
+    assert round(w0, 3) == 0.658, "the caption prints 0.658"
+    d_mae = abs(float(side["xsys_pair_k0"]["mae"]) - float(side["xsys_pair_k5"]["mae"]))
+    assert round(d_mae, 3) == 0.004, "the caption prints a 0.004 MAE move"
+
+
+def test_the_caption_coverage_range_is_the_range_actually_plotted():
+    """`0.879-0.946, all inside the 0.80-0.95 band` is a claim about the data."""
+    cov = [float(r["coverage_90"]) for r in
+           _rows("F6_accuracy_vs_coverage_data.csv")]
+    assert round(min(cov), 3) == 0.879
+    assert round(max(cov), 3) == 0.946
+    assert all(0.80 <= c <= 0.95 for c in cov), "a point falls outside the band"
+    assert all(r["in_band"] == "True"
+               for r in _rows("F6_accuracy_vs_coverage_data.csv"))
+
+
+def test_the_constant_baseline_is_the_figures_argument_and_its_numbers_hold():
+    """Coverage ranks nothing: the mean-predictor is in band at 5x the width."""
+    side = {r["task"]: r for r in _rows("F6_accuracy_vs_coverage_data.csv")
+            if r["method"] == "constant"}
+    widths = [float(r["interval_width_90"]) for r in side.values()]
+    covs = [float(r["coverage_90"]) for r in side.values()]
+    assert all(0.80 <= c <= 0.95 for c in covs), "the caption calls it in band"
+    assert round(min(covs), 2) == 0.91 and round(max(covs), 2) == 0.92
+    assert round(min(widths), 2) == 1.44 and round(max(widths), 2) == 1.46
+    best = min(float(r["interval_width_90"])
+               for r in _rows("F6_accuracy_vs_coverage_data.csv")
+               if r["task"] == "xsys_pair_k5" and r["method"] != "constant")
+    assert min(widths) / best > 5, "the width gap the figure rests on has closed"
+
+
+def test_accuracy_coverage_figure_exists():
+    assert (FIGURES / "F6_accuracy_vs_coverage.png").exists()
+
+
+# -- F7: the curve demonstration -------------------------------------------- #
+
+
+def _demo():
+    return _rows("F7_curve_demo_systems.csv")
+
+
+def test_the_three_demo_systems_are_ranked_not_chosen():
+    """The panels must be the ends and middle of measured non-ideality.
+
+    Ranked on `max_abs_ln_gamma`, which comes from the measurements and from
+    no model, so the selection cannot favour the method being drawn.
+    """
+    rows = _demo()
+    assert rows, "sidecar is empty"
+    by_band = {}
+    for r in rows:
+        by_band.setdefault(r["band"], set()).add(float(r["max_abs_ln_gamma"]))
+    assert set(by_band) == {"near-ideal", "moderate", "strongly non-ideal"}
+    for band, vals in by_band.items():
+        assert len(vals) == 1, f"{band} is not one system across the rungs"
+    near = next(iter(by_band["near-ideal"]))
+    mid = next(iter(by_band["moderate"]))
+    far = next(iter(by_band["strongly non-ideal"]))
+    assert near < mid < far, "the panels are not ordered by non-ideality"
+
+
+def test_every_plotted_curve_point_is_in_the_sidecar_and_nothing_else_is():
+    """The drawn series and the recorded series must be the same set."""
+    curves = _rows("F7_curve_demo_curves.csv")
+    panels = _demo()
+    assert curves, "curve sidecar is empty"
+    want = {(r["system_id"], r["k"]) for r in panels}
+    have = {(r["system_id"], r["k"]) for r in curves}
+    assert have == want, "a panel was drawn that the systems table does not list"
+    for r in curves:
+        assert r["series"] in {"ln_gamma1", "ln_gamma2"}
+        assert 0.0 <= float(r["x1"]) <= 1.0
+
+
+def test_measured_points_match_the_split_the_model_was_scored_on():
+    """The markers are measurements, so they must equal D2's own rows.
+
+    A demonstration figure whose points were re-derived would be a second
+    dataset. These are asserted against `data/splits/d2_thermoml.parquet`.
+    """
+    pd = pytest.importorskip("pandas")
+    split = REPO / "data" / "splits" / "d2_thermoml.parquet"
+    if not split.exists():
+        pytest.skip("d2 split not present")
+    d2 = pd.read_parquet(split)
+    curves = [r for r in _rows("F7_curve_demo_curves.csv")
+              if r["method"] == "measured"]
+    assert curves, "no measured points were recorded"
+    for r in curves:
+        sub = d2[d2["system_id"] == r["system_id"]]
+        col = sub[r["series"]].to_numpy()
+        x = sub["x1"].to_numpy()
+        hit = [abs(float(v) - float(r["value"])) < 1e-9
+               for v, xx in zip(col, x, strict=True)
+               if abs(xx - float(r["x1"])) < 1e-9]
+        assert any(hit), f"plotted point {r['x1']}, {r['value']} is not in D2"
+
+
+def test_unifac_is_labelled_absent_rather_than_dropped():
+    """A missing reference curve must be a recorded fact, not a gap.
+
+    UNIFAC declines systems whose groups it does not carry. If one of the
+    three panels has no UNIFAC curve, the sidecar has to say so, because the
+    figure prints `UNIFAC declines this system` on exactly that condition.
+    """
+    curves = _rows("F7_curve_demo_curves.csv")
+    drawn = {(r["system_id"], r["k"]) for r in curves if r["method"] == "unifac"}
+    for r in _demo():
+        key = (r["system_id"], r["k"])
+        assert (r["unifac_available"] == "True") == (key in drawn), (
+            f"{r['band']}: unifac_available disagrees with what was drawn"
+        )
+
+
+def test_the_rings_are_only_claimed_where_measurements_were_given():
+    """`n_shots_marked` must be zero at k = 0 and positive at k > 0."""
+    for r in _demo():
+        k = int(r["k"])
+        n = int(r["n_shots_marked"])
+        if k == 0:
+            assert n == 0, "rings drawn on the no-measurement panel"
+        else:
+            assert 0 < n <= k, f"k={k} marked {n} rows"
+        assert int(r["n_measured"]) >= n
+
+
+def test_curve_demo_figure_exists():
+    _demo()  # skips when the k = 5 run has not been fetched back
+    assert (FIGURES / "F7_curve_demo.png").exists()
+
+
+# -- the figure set as a whole ---------------------------------------------- #
+
+
+def _manifest():
+    return _rows("figure_manifest.csv")
+
+
+def test_the_manifest_lists_the_whole_numbered_set_and_nothing_else():
+    """F1 to F7, each once, each named for its own number."""
+    rows = _manifest()
+    ids = [r["figure"] for r in rows]
+    assert ids == [f"F{i}" for i in range(1, 8)], ids
+    for r in rows:
+        assert r["file"].startswith(r["figure"] + "_"), r["file"]
+        assert r["file"].endswith(".png")
+        assert r["claim"].strip(), f"{r['figure']} supports no stated claim"
+
+
+def test_a_promoted_figure_is_byte_identical_to_the_step_figure_it_names():
+    """Three of the seven are copies, and a copy can go stale in silence.
+
+    The manifest records both hashes; if a step figure is re-rendered and the
+    paper copy is not refreshed, the paper would carry a picture that no
+    longer matches the step that produced it. That failure is invisible by
+    inspection and trivial to catch here.
+    """
+    import hashlib
+
+    promoted = [r for r in _manifest() if r["promoted_from"]]
+    assert promoted, "no figures are promoted; the collector changed shape"
+    for r in promoted:
+        if r["present"] != "True":
+            continue
+        src = STEP_FIGURES / r["promoted_from"]
+        assert src.exists(), f"{r['figure']} names a step figure that is gone"
+        here = FIGURES / r["file"]
+        assert hashlib.sha256(here.read_bytes()).hexdigest() == r["sha256"]
+        assert r["sha256"] == r["source_sha256"], (
+            f"{r['figure']} has drifted from {r['promoted_from']}; "
+            "re-run experiments/paper_figures.py"
+        )
+
+
+def test_every_figure_the_manifest_calls_present_is_actually_there():
+    for r in _manifest():
+        assert (FIGURES / r["file"]).exists() == (r["present"] == "True")
+
+
+def test_nothing_unnumbered_sits_in_the_paper_figure_tree():
+    """One naming scheme, so the manuscript can be assembled by listing."""
+    if not FIGURES.exists():
+        pytest.skip("paper figure tree not built")
+    stray = [f.name for f in FIGURES.iterdir()
+             if f.is_file() and not f.name.startswith("F")]
+    assert not stray, f"unnumbered files in the paper tree: {stray}"
 
 
 # -- the guard that protects every committed table -------------------------- #

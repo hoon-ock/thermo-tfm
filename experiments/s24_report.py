@@ -36,7 +36,7 @@ import pandas as pd
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
-from thermotfm.reports.figures import FIGURE_DIR, _color, _style
+from thermotfm.reports.figures import FIGURE_DIR, PAPER_FIGURE_DIR, PAPER_TABLE_DIR, _color, _style
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 
@@ -295,7 +295,7 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> P
     reading the others' change as a response to k rather than to the row set.
 
     Every number the figure prints is written to
-    ``reports/tables/s24_paper_shrinkage_figure_data.csv`` and checked against
+    ``reports/tables/paper/F2_shrinkage_parity_data.csv`` and checked against
     `s24_shrinkage.csv` by `tests/test_s24_paper_figure.py`.
     """
     tasks = ("xsys_pair_k0", "xsys_pair_k5")
@@ -331,7 +331,7 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> P
                 ax.text(0.04, 0.93, f"slope {slope:.2f}", transform=ax.transAxes,
                         fontsize=8.5, va="top", color=INK)
             record.append({
-                "figure": "s24_paper_shrinkage",
+                "figure": "F2_shrinkage_parity",
                 "panel_row": r, "panel_col": c,
                 "split": PAPER_PARITY_SPLIT, "task": task, "k": int(k),
                 "method": method,
@@ -354,8 +354,10 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> P
             else:
                 ax.set_xticklabels([])
 
+    PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(record).to_csv(
-        TABLE_DIR / f"{PREFIX}_paper_shrinkage_figure_data.csv", index=False
+        PAPER_TABLE_DIR / "F2_shrinkage_parity_data.csv", index=False
     )
     fig.suptitle(
         "With no measurements the models commit to half the variation; with five "
@@ -370,11 +372,115 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame) -> P
         "D2 held-out pairs, three seeds pooled. Dashed red is the fitted "
         "line whose slope is printed; black is parity. Counts are log-scaled "
         "because D2's targets cluster near zero.\n"
-        "Every printed value is in s24_paper_shrinkage_figure_data.csv and is "
+        "Every printed value is in paper/F2_shrinkage_parity_data.csv and is "
         "checked against s24_shrinkage.csv.",
         ha="center", fontsize=7.6, color=INK, linespacing=1.5,
     )
-    path = FIGURE_DIR / f"{PREFIX}_paper_shrinkage.png"
+    path = PAPER_FIGURE_DIR / "F2_shrinkage_parity.png"
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
+def paper_accuracy_coverage_figure(acc: pd.DataFrame, cal: pd.DataFrame) -> Path:
+    """Accuracy, sharpness and coverage in one panel — and why coverage alone ranks nothing.
+
+    A 90% interval is honest if it contains the truth 90% of the time, and
+    **every method here is honest**: pooled coverage runs 0.879-0.946 on D2,
+    all inside the pre-registered band. Including `constant`, which predicts
+    the dataset mean. It earns its coverage by being vague — interval width
+    1.44 against TabICL's 0.154 at five measurements — and a reader shown only
+    coverage would rank it alongside the models.
+
+    So the figure puts accuracy on one axis and interval width on the other,
+    and writes the coverage beside each point. Down-and-left is better: a
+    model that is both right and willing to commit. The arrow is what five
+    measurements buy; UNIFAC has no arrow because it cannot read one, which
+    is the control that makes the other arrows mean something.
+    """
+    m = cal.merge(acc, on=["split", "task", "method"], suffixes=("", "_a"))
+    m = m[m.split == PAPER_PARITY_SPLIT]
+    tasks = ("xsys_pair_k0", "xsys_pair_k5")
+    methods = [x for x in (*PAPER_PARITY_METHODS, "xgboost", "constant")
+               if x in set(m.method)]
+
+    fig, ax = plt.subplots(figsize=(7.6, 6.0))
+    record = []
+    for method in methods:
+        pts = {}
+        for task in tasks:
+            r = m[(m.task == task) & (m.method == method)]
+            if not len(r):
+                continue
+            pts[task] = (float(r.mae_mean.iloc[0]),
+                         float(r.interval_width_90_mean.iloc[0]),
+                         float(r.coverage_90_mean.iloc[0]))
+            record.append({
+                "figure": "F6_accuracy_vs_coverage", "split": PAPER_PARITY_SPLIT,
+                "task": task, "k": int(task.rsplit("_k", 1)[-1]), "method": method,
+                "mae": pts[task][0], "interval_width_90": pts[task][1],
+                "coverage_90": pts[task][2],
+                "in_band": bool(0.80 <= pts[task][2] <= 0.95),
+            })
+        if len(pts) == 2:
+            (x0, y0, _), (x1, y1, c1) = pts[tasks[0]], pts[tasks[1]]
+            ax.annotate("", xy=(x1, y1), xytext=(x0, y0),
+                        arrowprops={"arrowstyle": "-|>", "color": _color(method),
+                                    "lw": 1.4, "alpha": 0.75,
+                                    "shrinkA": 4, "shrinkB": 5})
+        for task, (x, y, c) in pts.items():
+            first = task == tasks[0]
+            ax.plot(x, y, marker=_style(method)[1], ms=9,
+                    color=_color(method),
+                    markerfacecolor=_color(method) if not first else "white",
+                    markeredgewidth=1.6, zorder=3)
+        if tasks[1] in pts:
+            x, y, _ = pts[tasks[1]]
+            # Alternating offsets: the four frozen models land within a factor
+            # of 1.3 of each other and a single offset stacks their labels.
+            dy = 9 if methods.index(method) % 2 == 0 else -11
+            ax.annotate(method, (x, y), fontsize=8.5, color=INK,
+                        xytext=(9, dy), textcoords="offset points", va="center")
+
+    ax.set_xscale("log"); ax.set_yscale("log")
+    ax.set_xlabel(r"MAE of $\ln\gamma$   (log, lower is better)")
+    ax.set_ylabel("width of the 90% interval   (log, lower is sharper)")
+    ax.grid(alpha=0.25, which="both"); ax.set_axisbelow(True)
+    for spine in ("top", "right"):
+        ax.spines[spine].set_visible(False)
+
+    handles = [
+        plt.Line2D([], [], marker="o", color=INK, markerfacecolor="white",
+                   linestyle="none", ms=9, markeredgewidth=1.6,
+                   label="no measurements"),
+        plt.Line2D([], [], marker="o", color=INK, linestyle="none", ms=9,
+                   label="five measurements"),
+    ]
+    ax.legend(handles=handles, frameon=False, fontsize=9, loc="upper left")
+    fig.suptitle(
+        "Every method's intervals are honest — only their width tells them apart",
+        fontsize=11.5,
+    )
+    fig.tight_layout(rect=(0, 0.11, 1, 0.95))
+    fig.text(
+        0.5, 0.02,
+        "D2 held-out pairs, three seeds, coverage and width pooled over rows. "
+        "Coverage of the nominal 90% interval runs 0.879-0.946 across every "
+        "method and both rungs —\nall inside the 0.80-0.95 band, so the axis "
+        "would be flat and is printed instead. `constant` predicts the mean "
+        "and is covered 0.91-0.92 of the time at a width of 1.44-1.46.\nUNIFAC's arrow is "
+        "almost a point — its interval width is identical at both rungs "
+        "(0.658) and its MAE moves 0.004 — because it cannot read a "
+        "measurement; that is what\nthe other arrows are measured against. "
+        "Every value, coverage included: paper/F6_accuracy_vs_coverage_data.csv.",
+        ha="center", va="bottom", fontsize=7.6, color=INK, linespacing=1.5,
+    )
+    PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(record).to_csv(
+        PAPER_TABLE_DIR / "F6_accuracy_vs_coverage_data.csv", index=False
+    )
+    path = PAPER_FIGURE_DIR / "F6_accuracy_vs_coverage.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     return path
@@ -654,6 +760,41 @@ def to_markdown(
     return "\n".join(lines) + "\n"
 
 
+def load_predictions(runs=None):
+    """``(predictions, availabilities, missing_runs)`` across the named runs.
+
+    Factored out of `main` so that `experiments/paper_figures.py` draws the
+    paper figures from **the same frame this report's tables come from**. It
+    previously rebuilt an approximation of it -- one dataset's run directory,
+    without the separate UNIFAC run and without dropping `REPLACED_METHODS` --
+    and a parity panel then drew 3,659 points for a slope fitted on 3,741.
+    The number printed on the figure was right and the picture under it was
+    not, which is the failure mode a sidecar alone does not catch.
+    """
+    frames, avails, missing = [], [], []
+    for run in list(DEFAULT_RUNS if runs is None else runs):
+        run_dir = EVAL_DIR / run
+        path = run_dir / "predictions.parquet"
+        if not path.exists():
+            missing.append(run)
+            continue
+        frame = pd.read_parquet(path)
+        frame = frame[~frame.method.isin(REPLACED_METHODS)]
+        frames.append(frame)
+        avails.append(availability(run_dir))
+
+    unifac_dir = EVAL_DIR / UNIFAC_RUN
+    if (unifac_dir / "predictions.parquet").exists():
+        frames.append(pd.read_parquet(unifac_dir / "predictions.parquet"))
+        avails.append(availability(unifac_dir))
+    else:
+        missing.append(UNIFAC_RUN)
+    predictions = (
+        pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    )
+    return predictions, avails, missing
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", nargs="*", default=list(DEFAULT_RUNS))
@@ -696,10 +837,10 @@ def main() -> None:
     )
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    tables.accuracy_table(predictions).to_csv(TABLE_DIR / f"{PREFIX}_accuracy.csv", index=False)
-    tables.calibration_table(predictions).to_csv(
-        TABLE_DIR / f"{PREFIX}_calibration.csv", index=False
-    )
+    acc = tables.accuracy_table(predictions)
+    cal = tables.calibration_table(predictions)
+    acc.to_csv(TABLE_DIR / f"{PREFIX}_accuracy.csv", index=False)
+    cal.to_csv(TABLE_DIR / f"{PREFIX}_calibration.csv", index=False)
     seeded.to_csv(TABLE_DIR / f"{PREFIX}_per_seed.csv", index=False)
     diff.to_csv(TABLE_DIR / f"{PREFIX}_holdout_difficulty.csv", index=False)
     keff.to_csv(TABLE_DIR / f"{PREFIX}_k_effect.csv", index=False)
@@ -715,6 +856,7 @@ def main() -> None:
     parity_figure(predictions, shrink, task="xsys_pair_k5")
     d2_curves_figure(predictions)
     print(f"  paper figure: {paper_shrinkage_figure(predictions, shrink)}")
+    print(f"  paper figure: {paper_accuracy_coverage_figure(acc, cal)}")
 
     print(diff.to_string(index=False))
     print()

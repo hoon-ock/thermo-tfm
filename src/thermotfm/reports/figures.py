@@ -160,6 +160,18 @@ def _style(method: str) -> tuple[str, str]:
     return METHOD_STYLES.get(method, ("-", "o"))
 
 
+#: Where the manuscript's own numbered figures live. Separate from the
+#: per-step figures because the paper set is a *selection*: some of its
+#: members are step figures promoted unchanged, and a reader assembling the
+#: manuscript should not have to know which. `experiments/paper_figures.py`
+#: is the only writer; every file in here is named F1..F7.
+PAPER_FIGURE_DIR = FIGURE_DIR / "paper"
+
+#: Sidecars for those figures -- one CSV of exactly what was plotted, so a
+#: printed value can be checked without rerunning anything.
+PAPER_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "paper"
+
+
 def _save(fig, name: str) -> Path:
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / name

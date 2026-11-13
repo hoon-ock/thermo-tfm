@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
 import matplotlib
 import numpy as np
@@ -48,7 +49,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
-from thermotfm.reports.figures import FIGURE_DIR, _color, _style
+from thermotfm.reports.figures import (FIGURE_DIR, PAPER_FIGURE_DIR,
+                                       PAPER_TABLE_DIR, _color, _style)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -315,6 +317,16 @@ def _save_fig(fig_, name: str):
     return path
 
 
+def _save_paper_fig(fig_, name: str):
+    """Same as `_save_fig`, into the manuscript's own numbered-figure tree."""
+    PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    path = PAPER_FIGURE_DIR / name
+    fig_.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig_)
+    return path
+
+
 def ladder_figure(curve: pd.DataFrame):
     """Every consistency axis against k, one panel each.
 
@@ -496,7 +508,7 @@ def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
             ax.spines[spine].set_visible(False)
 
         summary.append({
-            "figure": "s36b_gibbs_duhem_mechanism", "run": run, "method": method,
+            "figure": "F1_gibbs_duhem_mechanism", "run": run, "method": method,
             "rank_label": label, "system_id": sid,
             "gd_integral_mismatch_stored": stored,
             "gd_integral_mismatch_recomputed_from_plot": recomputed,
@@ -529,25 +541,241 @@ def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
         "Each curve does respect its own pure-component limit (red to 0 at "
         "x1 = 1, black to 0 at x1 = 0); that constraint passes, and this one "
         "does not. Curves stop at x1 = 0.9, where the\nintegrand diverges. "
-        "Every plotted point is in s36b_mechanism_curves.csv; the RMS "
+        "Every plotted point is in paper/F1_gibbs_duhem_curves.csv; the RMS "
         "recomputed from them equals the stored metric exactly.",
         ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
     )
 
     pd.DataFrame(summary).to_csv(
-        TABLE_DIR / f"{PREFIX}_mechanism_panels.csv", index=False
+        PAPER_TABLE_DIR / "F1_gibbs_duhem_panels.csv", index=False
     )
     pd.DataFrame(plotted).to_csv(
-        TABLE_DIR / f"{PREFIX}_mechanism_curves.csv", index=False
+        PAPER_TABLE_DIR / "F1_gibbs_duhem_curves.csv", index=False
     )
     # Every method's value on the three drawn systems, so "is this model
     # representative?" is answerable from the committed files alone.
     cons[cons[schema.SYSTEM_ID].isin(picks.values())][
         ["method", "system_id", "gd_integral_mismatch", "gd_residual_norm",
          "pure_limit_max", "slope_oscillation"]
-    ].to_csv(TABLE_DIR / f"{PREFIX}_mechanism_all_methods.csv", index=False)
+    ].to_csv(PAPER_TABLE_DIR / "F1_gibbs_duhem_all_methods.csv", index=False)
 
-    return _save_fig(fig, "s36b_gibbs_duhem_mechanism.png")
+    return _save_paper_fig(fig, "F1_gibbs_duhem_mechanism.png")
+
+
+#: The two rungs F7 contrasts, and the model drawn against the parametric
+#: reference. Seed 0 of the base pass: the dense-grid ladder is paired by
+#: construction (`s36b_pairing.csv`, `ladder_identical` on every seed), so the
+#: same systems appear at both rungs and the contrast is within-system.
+DEMO_RUNS = {0: "s36b_base_d2_k0_s0", 5: "s36b_base_d2_k5_s0"}
+DEMO_METHOD = "tabicl"
+DEMO_REFERENCE = "unifac"
+
+
+def _demo_systems(measured: pd.DataFrame, candidates) -> dict[str, str]:
+    """Three systems spanning non-ideality, ranked from the measurements.
+
+    The ranking statistic is the largest measured |ln gamma| in the system --
+    how far it departs from Raoult's law -- which is a property of the data
+    and of no model, so no method can be favoured by the choice. Ranked, not
+    picked: `_rank_pick` takes the two ends and the middle.
+    """
+    strength = (
+        measured[measured[schema.SYSTEM_ID].isin(set(candidates))]
+        .assign(dev=lambda d: d[["ln_gamma1", "ln_gamma2"]].abs().max(axis=1))
+        .groupby(schema.SYSTEM_ID)["dev"]
+        .max()
+    )
+    return _rank_pick(strength)
+
+
+def curve_demo_figure(runs: dict[int, str] | None = None):
+    """The activity-coefficient diagram itself, before and after five points.
+
+    Everything else in this report is an aggregate. A chemical engineer reads
+    a `ln gamma` against `x1` diagram, and the question "is this curve usable"
+    is answered by looking at one -- so three are drawn, at the two ends of
+    the non-ideality range and its middle, with the measurements on top.
+
+    Left column: no measurement of the mixture, the model conditioned on 1,000
+    rows of *other* mixtures. Right column: the same model and the same system
+    with five of its own points in the context, drawn as rings. UNIFAC is the
+    dashed reference and is identical between columns, because it cannot read
+    a context -- so any difference between the two columns is the five points.
+
+    The five rings are reconstructed with `s36c_bubble_point.shot_rows`, the
+    same function that excludes them from that step's score, so the points
+    marked here as given to the model are exactly the ones counted there.
+    """
+    import importlib.util
+
+    runs = dict(DEMO_RUNS if runs is None else runs)
+    frames = {}
+    for k, run in runs.items():
+        path = EVAL_DIR / run / "curves.parquet"
+        if not path.exists():
+            return None
+        frames[k] = pd.read_parquet(path)
+
+    spec = importlib.util.spec_from_file_location(
+        "s36c_bubble_point", Path(__file__).parent / "s36c_bubble_point.py"
+    )
+    s36c = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(s36c)
+
+    from thermotfm.datasets.synthetic_splits import load_split
+
+    measured = load_split(SPLIT)
+    shared = set.intersection(
+        *(set(f[f["method"] == DEMO_METHOD][schema.SYSTEM_ID]) for f in frames.values())
+    )
+    if len(shared) < 3:
+        return None
+    picks = _demo_systems(measured, shared)
+    order = [("best", "near-ideal"), ("median", "moderate"), ("worst", "strongly non-ideal")]
+
+    ks = sorted(frames)
+    plotted, labels = [], []
+    fig, axes = plt.subplots(
+        len(order), len(ks), figsize=(5.6 * len(ks), 3.5 * len(order)), squeeze=False
+    )
+    for row, (rank, band) in enumerate(order):
+        sid = picks[rank]
+        pts = measured[measured[schema.SYSTEM_ID] == sid]
+        name = f"{pts['comp1_name'].iloc[0]} + {pts['comp2_name'].iloc[0]}"
+        for col, k in enumerate(ks):
+            ax = axes[row][col]
+            cur = frames[k]
+            sub = cur[cur[schema.SYSTEM_ID] == sid]
+            T = float(sub["T_K"].iloc[0])
+            # The measurements the grid was built on, taken through the task's
+            # own row selector rather than an exact-temperature filter: it
+            # widens the window when too few rows sit at T, and a filter that
+            # did not would show one point where the model saw eleven.
+            picked, window = s36c.DenseGridTask(
+                n_grid=s36c.DEFAULT_N_GRID, max_window_K=s36c.WINDOW_K
+            ).select_rows(pts.reset_index(drop=True), T)
+            at_T = pts.reset_index(drop=True).iloc[picked].sort_values("x1")
+
+            for method, dash in ((DEMO_REFERENCE, (3, 2)), (DEMO_METHOD, None)):
+                g = sub[sub["method"] == method].sort_values("x1")
+                if g.empty:
+                    continue
+                for comp, alpha in (("ln_gamma1", 1.0), ("ln_gamma2", 0.55)):
+                    ax.plot(
+                        g["x1"], g[comp],
+                        color=_color(method), alpha=alpha, lw=1.9,
+                        dashes=dash if dash else (None, None),
+                        solid_capstyle="round",
+                    )
+                    plotted.append(
+                        pd.DataFrame({
+                            "figure": "F7_curve_demo", "k": k, "band": band,
+                            "system_id": sid, "method": method, "series": comp,
+                            "T_K": T, "x1": g["x1"].to_numpy(),
+                            "value": g[comp].to_numpy(),
+                        })
+                    )
+
+            shots = s36c.shot_rows(pts.reset_index(drop=True), T, k)
+            given = (pts.reset_index(drop=True).iloc[shots] if len(shots)
+                     else pts.iloc[:0])
+            for comp, marker in (("ln_gamma1", "o"), ("ln_gamma2", "s")):
+                ax.plot(at_T["x1"], at_T[comp], marker, ms=4.5, mfc="white",
+                        mec="#444444", mew=1.0, ls="none", zorder=4)
+                if len(given):
+                    ax.plot(given["x1"], given[comp], marker, ms=11, mfc="none",
+                            mec="#111111", mew=1.6, ls="none", zorder=5)
+            plotted.append(
+                pd.DataFrame({
+                    "figure": "F7_curve_demo", "k": k, "band": band,
+                    "system_id": sid, "method": "measured", "series": "ln_gamma1",
+                    "T_K": T, "x1": at_T["x1"].to_numpy(),
+                    "value": at_T["ln_gamma1"].to_numpy(),
+                })
+            )
+            plotted.append(
+                pd.DataFrame({
+                    "figure": "F7_curve_demo", "k": k, "band": band,
+                    "system_id": sid, "method": "measured", "series": "ln_gamma2",
+                    "T_K": T, "x1": at_T["x1"].to_numpy(),
+                    "value": at_T["ln_gamma2"].to_numpy(),
+                })
+            )
+            labels.append({
+                "band": band, "rank": rank, "system_id": sid, "system": name,
+                "T_K": T, "k": k, "window_K": float(window),
+                "n_measured": int(len(at_T)),
+                "n_shots_marked": int(len(given)),
+                "unifac_available": bool((sub["method"] == DEMO_REFERENCE).any()),
+                "max_abs_ln_gamma": float(
+                    pts[["ln_gamma1", "ln_gamma2"]].abs().to_numpy().max()
+                ),
+            })
+
+            if not (sub["method"] == DEMO_REFERENCE).any():
+                ax.text(0.5, 0.06, "UNIFAC declines this system",
+                        transform=ax.transAxes, ha="center", fontsize=8.5,
+                        color=_color(DEMO_REFERENCE), style="italic")
+            ax.axhline(0.0, color="#cccccc", lw=0.8, zorder=0)
+            head = "no measurements" if k == 0 else f"{k} measurements (rings)"
+            ax.set_title(f"{band} - {head}", fontsize=10)
+            if col == 0:
+                ax.set_ylabel(r"$\ln\gamma$")
+            if row == len(order) - 1:
+                ax.set_xlabel(r"$x_1$")
+            ax.text(0.5, 0.97, f"{name}  |  {T:.1f} K", transform=ax.transAxes,
+                    ha="center", va="top", fontsize=8, color="#666666")
+            ax.grid(alpha=0.25, lw=0.5)
+
+    handles = [
+        plt.Line2D([], [], color=_color(DEMO_METHOD), lw=1.9, label="TabICL"),
+        plt.Line2D([], [], color=_color(DEMO_REFERENCE), lw=1.9,
+                   dashes=(3, 2), label="UNIFAC"),
+        plt.Line2D([], [], color="#444444", marker="o", mfc="white", ls="none",
+                   label=r"measured $\ln\gamma_1$"),
+        plt.Line2D([], [], color="#444444", marker="s", mfc="white", ls="none",
+                   label=r"measured $\ln\gamma_2$"),
+        plt.Line2D([], [], color="#111111", marker="o", mfc="none", ms=10,
+                   ls="none", label="given to the model"),
+    ]
+    fig.legend(handles=handles, loc="lower center", ncol=5, frameon=False,
+               bbox_to_anchor=(0.5, -0.035), fontsize=9)
+    title = (
+        "Activity-coefficient diagrams, before and after five measurements"
+        if len(ks) > 1 else
+        "Activity-coefficient diagrams with no measurement of the mixture"
+    )
+    fig.suptitle(title, fontsize=13, y=0.995)
+    columns_note = (
+        "UNIFAC reads no context, so its two columns are identical by "
+        "construction and are the control; rings mark the five rows handed "
+        "over,\nreconstructed by the same function that excludes them from "
+        "the S3.6c score. "
+        if len(ks) > 1 else
+        "Only the no-measurement rung is drawn here. "
+    )
+    fig.text(
+        0.5, -0.085,
+        "D2 held-out pairs, seed 0, one temperature per system, the model's own "
+        "201-point grid. The solid-coloured curve in each panel is ln gamma1 "
+        "and the fainter one ln gamma2.\nThe three systems are the two ends and the "
+        "middle of the measured non-ideality range (largest |ln gamma| in the "
+        "system), ranked rather than chosen.\n" + columns_note +
+        "A system UNIFAC declines is labelled as such rather than left blank. "
+        "Every plotted point: paper/F7_curve_demo_curves.csv; the panels, "
+        "their ranking and\ntheir temperature window: "
+        "paper/F7_curve_demo_systems.csv.",
+        ha="center", va="top", fontsize=8.5, color="#555555",
+    )
+    fig.tight_layout(rect=(0, 0.01, 1, 0.98))
+
+    pd.concat(plotted, ignore_index=True).to_csv(
+        PAPER_TABLE_DIR / "F7_curve_demo_curves.csv", index=False
+    )
+    pd.DataFrame(labels).to_csv(
+        PAPER_TABLE_DIR / "F7_curve_demo_systems.csv", index=False
+    )
+    return _save_paper_fig(fig, "F7_curve_demo.png")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -558,14 +786,19 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--mechanism-only",
         action="store_true",
-        help="render only the Gibbs-Duhem mechanism figure and its sidecars. "
-             "That figure reads a single run by design, so it is the one "
-             "output that a partial local copy of results/ can honestly make.",
+        help="render only the per-run paper figures and their sidecars -- the "
+             "Gibbs-Duhem mechanism figure and the curve demonstration. Both "
+             "read named run directories rather than the full 27-cell set, so "
+             "they are the outputs a partial local copy of results/ can "
+             "honestly make.",
     )
     args = parser.parse_args(argv)
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     if args.mechanism_only:
+        demo = curve_demo_figure()
+        if demo is not None:
+            print(f"wrote figure {demo}")
         path = mechanism_figure()
         print(f"wrote figure {path}" if path else
               f"no curves for {MECHANISM_RUN}; rsync it back first")
@@ -632,6 +865,12 @@ def main(argv: list[str] | None = None) -> None:
         print(f"wrote figure {mech}")
     else:
         print(f"(no mechanism figure: {MECHANISM_RUN} curves absent)")
+    demo = curve_demo_figure()
+    if demo is not None:
+        print(f"wrote figure {demo}")
+    else:
+        print("(no curve demonstration: "
+              f"{' and '.join(DEMO_RUNS.values())} curves absent)")
 
     n = 3 + int(bool(len(col)))
     print(f"wrote {n} tables to {TABLE_DIR}")
