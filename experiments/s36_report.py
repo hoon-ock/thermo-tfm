@@ -596,6 +596,14 @@ PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt",
 PAPER_PARITY_TASKS = ("xsys_pair_k0", "xsys_pair_k5")
 PAPER_PARITY_SPLIT = "d2_thermoml"
 
+#: Panel order for the summary axis, which covers all three datasets.
+PAPER_SPLIT_ORDER = ("d1_brouwer", "d2_thermoml", "d3_ilthermo")
+
+
+def _short_dataset(split: str) -> str:
+    """``d2_thermoml`` -> ``D2``. `DATASET_LABEL` keys on the short id."""
+    return split.split("_", 1)[0].upper()
+
 
 def shrinkage(predictions: pd.DataFrame) -> pd.DataFrame:
     """Parity slopes on the paired ladder. One shared statistic -- see
@@ -640,10 +648,18 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
     lo = float(np.nanpercentile(finite.y_true, 0.5)) - 0.2
     hi = float(np.nanpercentile(finite.y_true, 99.5)) + 0.2
 
-    fig, axes = plt.subplots(
-        len(PAPER_PARITY_TASKS), len(methods),
-        figsize=(2.45 * len(methods), 2.75 * len(PAPER_PARITY_TASKS) + 1.9),
-        squeeze=False,
+    nrow = len(PAPER_PARITY_TASKS)
+    width = 2.45 * len(methods)
+    fig = plt.figure(figsize=(width, 2.6 * nrow + 2.6 + 1.9))
+    # Two gridspecs with explicit fractions. `tight_layout` cannot place a
+    # single wide axis beneath a grid of square ones -- it opened a third of
+    # the page as blank and then printed the caption over the legend.
+    grid_gs = fig.add_gridspec(nrow, len(methods), top=0.945, bottom=0.60,
+                               hspace=0.10, wspace=0.08)
+    axes = [[fig.add_subplot(grid_gs[r, c]) for c in range(len(methods))]
+            for r in range(nrow)]
+    summary = fig.add_subplot(
+        fig.add_gridspec(1, 1, top=0.505, bottom=0.335)[0, 0]
     )
     record = []
     for r, task in enumerate(PAPER_PARITY_TASKS):
@@ -694,26 +710,79 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
             else:
                 ax.set_xticklabels([])
 
+    # The specificity panel. Six parity grids would be 36 panels and only
+    # one of them has anything to look at, so the other two datasets appear
+    # as the statistic itself -- which is also the claim being made about
+    # them: the hedge is a property of finite-composition VLE, not of the
+    # models. Without this the reader has to take that on the prose.
+    splits = [sp for sp in PAPER_SPLIT_ORDER if sp in set(shrink["split"])]
+    for method in methods:
+        for task, filled in zip(PAPER_PARITY_TASKS, (False, True), strict=True):
+            xs, ys = [], []
+            for i, sp in enumerate(splits):
+                row = shrink[(shrink["split"] == sp) & (shrink["task"] == task)
+                             & (shrink["method"] == method)]
+                if not len(row):
+                    continue
+                xs.append(i + (0.16 if filled else -0.16))
+                ys.append(float(row["slope"].iloc[0]))
+                record.append({
+                    "figure": "F2_shrinkage_parity", "panel_row": -1,
+                    "panel_col": -1, "split": sp, "task": task,
+                    "k": int(task.rsplit("_k", 1)[-1]), "method": method,
+                    "slope_printed": round(float(row["slope"].iloc[0]), 4),
+                    "r2": float(row["r2"].iloc[0]),
+                    "n_rows_plotted": int(row["n_rows"].iloc[0]),
+                    "xlim_lo": "", "xlim_hi": "",
+                })
+            if not xs:
+                continue
+            colour, (_ls, marker) = _color(method), _style(method)
+            summary.plot(xs, ys, marker, ms=9, ls="none", color=colour,
+                         mfc=colour if filled else "white", mec=colour, mew=1.6,
+                         label=method if filled else None)
+    summary.axhline(1.0, color="#999999", lw=1.0, ls=(0, (4, 3)))
+    summary.text(len(splits) - 0.45, 1.005, "parity", fontsize=8,
+                 color="#777777", va="bottom", ha="right")
+    summary.set_xticks(range(len(splits)))
+    summary.set_xticklabels([_short_dataset(sp) for sp in splits], fontsize=11)
+    summary.set_xlim(-0.6, len(splits) - 0.4)
+    summary.set_ylabel("parity slope", fontsize=9)
+    summary.set_title(
+        "The hedge is specific to finite-composition VLE: on the two "
+        "infinite-dilution datasets the models are already at parity "
+        "with no measurement",
+        fontsize=10,
+    )
+    summary.grid(axis="y", alpha=0.25, lw=0.5)
+    summary.legend(ncol=len(methods), frameon=False, fontsize=8.5,
+                   loc="upper center", bbox_to_anchor=(0.5, -0.09))
+
     PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(record).to_csv(
         PAPER_TABLE_DIR / "F2_shrinkage_parity_data.csv", index=False
     )
-    n0 = max((r["n_rows_plotted"] for r in record if r["k"] == 0), default=0)
-    n5 = max((r["n_rows_plotted"] for r in record if r["k"] == 5), default=0)
+    grid = [r for r in record if r["panel_row"] >= 0]
+    n0 = max((r["n_rows_plotted"] for r in grid if r["k"] == 0), default=0)
+    n5 = max((r["n_rows_plotted"] for r in grid if r["k"] == 5), default=0)
     fig.suptitle(
         "Five measurements take the models from two-thirds of the variation "
         "to nearly all of it; UNIFAC, which cannot read one, does not move",
         fontsize=11,
     )
-    # Reserve the strip before writing in it. Several figures in this project
-    # have shipped with a caption printed over the axis labels.
-    fig.tight_layout(rect=(0, 0.22, 1, 0.95))
+    # Placed just under the legend and anchored at its top: a caption pinned
+    # to y = 0 leaves a blank band that `bbox_inches="tight"` cannot crop,
+    # because the emptiness is *between* artists rather than outside them.
     fig.text(
-        0.5, 0.02,
-        "D2 (NIST ThermoML binary low-pressure VLE, our curation), held-out "
-        f"pairs, three seeds pooled: {n0:,} rows above and {n5:,} below per "
-        "model. Both axes are ln gamma1 only — ln gamma2 does not appear.\n"
+        0.5, 0.265, va="top",
+        s="Parity grid: D2 (NIST ThermoML binary low-pressure VLE, our "
+        f"curation), held-out pairs, three seeds pooled, {n0:,} rows above "
+        f"and {n5:,} below per model. Both axes are ln gamma1 only.\n"
+        "Lower panel: the same statistic on all three datasets, hollow at "
+        "k = 0 and filled at k = 5. D1 and D3 get no parity grid because "
+        "there is nothing to see there — the models sit on the diagonal "
+        "already.\n"
         "Dashed red is the fitted line whose slope is printed; black is "
         "parity; counts are log-scaled because D2's targets cluster near "
         "zero.\n"
@@ -730,7 +799,7 @@ def paper_shrinkage_figure(predictions: pd.DataFrame, shrink: pd.DataFrame):
         "why the k = 0 slope reads ~0.70 here and ~0.50 in S2.4's unpaired "
         "draw. Every printed value: paper/F2_shrinkage_parity_data.csv, "
         "checked against s36_shrinkage.csv.",
-        ha="center", fontsize=7.4, color="#333333", linespacing=1.5,
+        ha="center", fontsize=7.4, color="#333333", linespacing=1.6,
     )
     path = PAPER_FIGURE_DIR / "F2_shrinkage_parity.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")

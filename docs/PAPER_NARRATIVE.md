@@ -393,6 +393,7 @@ that the two activity coefficients of one mixture are tied together.
 | 19 | TabDPT: curves degrade with k while pressure improves | `s36b_ladder.csv`, `s36c_bubble_point.csv` | S3.6b | `s36b_consistency_ladder.png` |
 | 20 | Smoothness is not consistency, shown on two unrelated models | `s36b_ladder.csv`, `s26_consistency.csv` | S3.6b, S2.6 | `s36b_consistency_ladder.png` |
 | 21 | Coverage cannot rank these methods: every one is inside 0.80–0.95, including the mean-predictor at width 1.44 | `s24_calibration.csv`, `s24_accuracy.csv` | S2.4 | **F6** |
+| 21b | TabDPT's intervals become overconfident once it has measurements (0.621 on D1, 0.783 on D3 at k = 5) while every other released model stays in band | `s24_calibration.csv` | S2.4 | **F6** |
 | 22 | With no measurement UNIFAC can be wrong in the *sign* of ln γ where the model is not, and it declines systems outright | `paper/F7_curve_demo_systems.csv`, `s25_deviation_bias.csv`, `s36_unavailable.csv` | S2.5, S3.6 | **F7** |
 
 ### The seven paper figures
@@ -412,19 +413,28 @@ records both hashes and a test fails if a copy ever drifts from its source.
 | | file | what it carries | movement |
 |---|---|---|---|
 | **F1** | `F1_gibbs_duhem_mechanism.png` | the model's two activity coefficients beside the one that integrating the first implies — the gap *is* the violation | I |
-| **F2** | `F2_shrinkage_parity.png` | parity at 0 and at 5 measurements on the same systems: slope 0.66–0.71 → 0.83–0.98, against a k-point NRTL fit at 0.93 and UNIFAC unmoving at 0.93 → 0.94 | I + III |
+| **F2** | `F2_shrinkage_parity.png` | parity at 0 and at 5 measurements on the same systems: slope 0.66–0.71 → 0.83–0.98, against a k-point NRTL fit at 0.93 and UNIFAC unmoving at 0.93 → 0.94. A lower panel carries the same statistic on **all three datasets**, which is where the hedge is shown to be D2's and not the models' | I + III |
 | **F3** | `F3_variant_contrast.png` (from `s36_variant_contrast.png`) | released / control / thermodynamic, with the recipe's cost and the prior's cost as separate bands | II |
 | **F4** | `F4_learning_curves.png` (from `s36_learning_curves.png`) | every method against the practice envelope, crossovers ringed | III |
 | **F5** | `F5_diagnostic_decoupling.png` (from `s36c_decoupling.png`) | the law barely moving while the pressure falls six-fold, on one k axis | IV |
-| **F6** | `F6_accuracy_vs_coverage.png` | accuracy against interval width, 0 → 5 measurements. Coverage is in band for *every* method including the one that predicts the dataset mean, so coverage ranks nothing and width is what separates them | I + III |
+| **F6** | `F6_accuracy_vs_coverage.png` | accuracy against interval width on **all three datasets**, 0 → 5 measurements. The mean-predictor is in band everywhere, so coverage ranks nothing and width is what separates the methods. Two cells are overconfident and both are TabDPT at k = 5 (0.621 on D1, 0.783 on D3) | I + III |
 | **F7** | `F7_curve_demo.png` | the diagram a chemical engineer actually reads: ln γ against composition, model and UNIFAC over the measurements, without and with five points of the mixture | I + III |
 
 **F6 and F7 answer the two questions the other five leave to a table.** F6
 because "well calibrated" is the project's own claim and coverage alone cannot
 support it — `constant`, which predicts the dataset mean and knows nothing,
-is covered 0.91 at an interval width of 1.44, against TabICL's 0.92 at 0.154.
-F7 because every other figure is an aggregate, and the one question a reader
-asks of a mixture model is whether its curve goes through the points.
+is in band on all three datasets. F7 because every other figure is an
+aggregate, and the one question a reader asks of a mixture model is whether
+its curve goes through the points.
+
+**Which figures are D2-only, and why.** F1, F5 and F7 need both activity
+coefficients on a composition axis, and only D2 has one: D1 sits at x₁ = 0
+exactly with no ln γ₂ at all, and D3 has no finite ln γ₂ and only 57 of its
+8,881 systems span more than 0.3 in composition. Gibbs–Duhem, a bubble point
+and a γ–x diagram are therefore undefined there rather than unmeasured. F2's
+parity *grid* is D2 for a different reason — it is the only dataset where the
+models are off the diagonal — and its lower panel carries all three so the
+reader can see that. F3, F4 and F6 cover D1–D3 throughout.
 
 **Every value a figure prints is written to a committed sidecar and checked
 against its source by `tests/test_paper_figures.py`.** For F1 the check is

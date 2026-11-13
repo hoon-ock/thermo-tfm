@@ -61,7 +61,11 @@ def test_shrinkage_figure_covers_both_rungs_and_keeps_the_control():
     Drop either rung and there is no change to show; drop UNIFAC and nothing
     distinguishes "the models responded to k" from "the row set moved".
     """
-    side = _rows("F2_shrinkage_parity_data.csv")
+    # `panel_row >= 0` is the parity grid; -1 marks the all-dataset summary,
+    # whose rows would otherwise overwrite the grid's by (k, method).
+    side = [r for r in _rows("F2_shrinkage_parity_data.csv")
+            if int(r["panel_row"]) >= 0]
+    assert side, "no parity-grid rows in the sidecar"
     assert {int(r["k"]) for r in side} == {0, 5}
     assert "unifac" in {r["method"] for r in side}
     # The empty-panel row carries no slope; it has its own test.
@@ -83,11 +87,37 @@ def test_the_parametric_baseline_is_present_at_k5_and_absent_at_k0():
     Its absence from the top row is a fact about the method, not a gap in the
     figure, and the panel prints that rather than being left empty.
     """
-    side = {(int(r["k"]), r["method"]): r for r in _rows("F2_shrinkage_parity_data.csv")}
+    side = {(int(r["k"]), r["method"]): r
+            for r in _rows("F2_shrinkage_parity_data.csv")
+            if int(r["panel_row"]) >= 0}
     assert (5, "nrtl_fit_target") in side, "the parametric baseline is missing at k = 5"
     assert int(side[(5, "nrtl_fit_target")]["n_rows_plotted"]) > 0
     assert (0, "nrtl_fit_target") in side, "the k = 0 panel must exist and say why"
     assert int(side[(0, "nrtl_fit_target")]["n_rows_plotted"]) == 0
+
+
+def test_the_specificity_panel_covers_all_three_datasets_and_shows_the_contrast():
+    """The lower panel's claim: the hedge is D2's, not the models'.
+
+    D1 and D3 get no parity grid, so the only evidence a reader has for
+    "already at parity there" is this panel. If it ever stopped covering all
+    three datasets, or if D2 stopped being the outlier, the sentence printed
+    on the figure would be false.
+    """
+    summary = [r for r in _rows("F2_shrinkage_parity_data.csv")
+               if int(r["panel_row"]) == -1]
+    assert summary, "the summary panel wrote no rows"
+    splits = {r["split"] for r in summary}
+    assert len(splits) == 3, f"the panel covers {sorted(splits)}"
+    learned = {"tabpfn", "tabicl", "causilo", "tabdpt"}
+    k0 = {(r["split"], r["method"]): float(r["slope_printed"])
+          for r in summary if int(r["k"]) == 0 and r["method"] in learned}
+    d2 = [v for (sp, _m), v in k0.items() if sp.startswith("d2")]
+    other = [v for (sp, _m), v in k0.items() if not sp.startswith("d2")]
+    assert d2 and other
+    assert max(d2) < min(other), (
+        "D2 is no longer the outlier; the panel's caption would be wrong"
+    )
 
 
 def test_the_two_rows_of_f2_are_the_same_systems():
@@ -195,47 +225,67 @@ def test_accuracy_coverage_figure_matches_the_committed_accuracy_and_calibration
         )
 
 
-def test_the_caption_claim_that_unifac_cannot_move_is_true_of_the_plotted_values():
-    """The caption says UNIFAC's width is identical at both rungs. Check it.
+def test_unifacs_interval_is_the_same_width_everywhere_which_is_why_it_is_excluded():
+    """UNIFAC's interval is a hand-set sigma, and the figure says so.
 
-    This is the control the other arrows are measured against, so a UNIFAC
-    that quietly moved would invalidate the reading rather than decorate it.
+    If it were a real uncertainty model it would vary with the dataset and
+    the rung. It does not vary at all, which is the evidence for excluding it
+    from the calibration count.
     """
-    side = {r["task"]: r for r in _rows("F6_accuracy_vs_coverage_data.csv")
-            if r["method"] == "unifac"}
-    assert set(side) == {"xsys_pair_k0", "xsys_pair_k5"}
-    w0 = float(side["xsys_pair_k0"]["interval_width_90"])
-    w5 = float(side["xsys_pair_k5"]["interval_width_90"])
-    assert w0 == pytest.approx(w5, rel=1e-12), "UNIFAC's interval moved"
-    assert round(w0, 3) == 0.658, "the caption prints 0.658"
-    d_mae = abs(float(side["xsys_pair_k0"]["mae"]) - float(side["xsys_pair_k5"]["mae"]))
-    assert round(d_mae, 3) == 0.004, "the caption prints a 0.004 MAE move"
+    rows = [r for r in _rows("F6_accuracy_vs_coverage_data.csv")
+            if r["method"] == "unifac"]
+    assert len(rows) >= 2
+    widths = {round(float(r["interval_width_90"]), 9) for r in rows}
+    assert len(widths) == 1, f"UNIFAC's width varies: {sorted(widths)}"
+    assert round(widths.pop(), 3) == 0.658, "the caption prints 0.658"
 
 
-def test_the_caption_coverage_range_is_the_range_actually_plotted():
-    """`0.879-0.946, all inside the 0.80-0.95 band` is a claim about the data."""
-    cov = [float(r["coverage_90"]) for r in
-           _rows("F6_accuracy_vs_coverage_data.csv")]
-    assert round(min(cov), 3) == 0.879
-    assert round(max(cov), 3) == 0.946
-    assert all(0.80 <= c <= 0.95 for c in cov), "a point falls outside the band"
-    assert all(r["in_band"] == "True"
-               for r in _rows("F6_accuracy_vs_coverage_data.csv"))
+def test_the_in_band_column_is_the_band_and_the_named_misses_are_the_misses():
+    """`in_band` must be the 0.80-0.95 test, and the caption names the misses.
+
+    The caption singles out the *overconfident* direction because that is the
+    one that misleads someone trusting the interval. This pins which cells
+    those are, so a silent change shows up here rather than in a reviewer's
+    reading.
+    """
+    rows = _rows("F6_accuracy_vs_coverage_data.csv")
+    assert rows, "sidecar is empty"
+    for r in rows:
+        cov = float(r["coverage_90"])
+        assert (r["in_band"] == "True") == (0.80 <= cov <= 0.95)
+    attached = {"unifac", "constant"}
+    under = sorted(
+        (r["split"], int(r["k"]), r["method"])
+        for r in rows
+        if r["method"] not in attached and float(r["coverage_90"]) < 0.80
+    )
+    assert under == [("d1_brouwer", 5, "tabdpt"), ("d3_ilthermo", 5, "tabdpt")], under
 
 
 def test_the_constant_baseline_is_the_figures_argument_and_its_numbers_hold():
-    """Coverage ranks nothing: the mean-predictor is in band at 5x the width."""
-    side = {r["task"]: r for r in _rows("F6_accuracy_vs_coverage_data.csv")
-            if r["method"] == "constant"}
-    widths = [float(r["interval_width_90"]) for r in side.values()]
-    covs = [float(r["coverage_90"]) for r in side.values()]
-    assert all(0.80 <= c <= 0.95 for c in covs), "the caption calls it in band"
-    assert round(min(covs), 2) == 0.91 and round(max(covs), 2) == 0.92
-    assert round(min(widths), 2) == 1.44 and round(max(widths), 2) == 1.46
-    best = min(float(r["interval_width_90"])
-               for r in _rows("F6_accuracy_vs_coverage_data.csv")
-               if r["task"] == "xsys_pair_k5" and r["method"] != "constant")
-    assert min(widths) / best > 5, "the width gap the figure rests on has closed"
+    """Coverage ranks nothing: the mean-predictor is in band at many times the width."""
+    rows = [r for r in _rows("F6_accuracy_vs_coverage_data.csv")
+            if r["method"] == "constant"]
+    assert rows
+    covs = [float(r["coverage_90"]) for r in rows]
+    assert all(0.80 <= c <= 0.95 for c in covs), (
+        "the figure's whole argument is that the mean-predictor is in band"
+    )
+    worst_mae = max(float(r["mae"]) for r in rows)
+    others = [float(r["mae"]) for r in _rows("F6_accuracy_vs_coverage_data.csv")
+              if r["method"] != "constant"]
+    assert worst_mae >= max(others), "`constant` should be the accuracy floor"
+    narrow = min(float(r["interval_width_90"])
+                 for r in _rows("F6_accuracy_vs_coverage_data.csv")
+                 if r["method"] not in ("constant", "xgboost", "unifac"))
+    assert min(float(r["interval_width_90"]) for r in rows) / narrow > 5, (
+        "the width gap the figure rests on has closed"
+    )
+
+
+def test_the_accuracy_coverage_figure_covers_all_three_datasets():
+    splits = {r["split"] for r in _rows("F6_accuracy_vs_coverage_data.csv")}
+    assert len(splits) == 3, f"F6 covers only {sorted(splits)}"
 
 
 def test_accuracy_coverage_figure_exists():

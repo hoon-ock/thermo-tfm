@@ -271,122 +271,176 @@ PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "unifac")
 
 #: D2 only. D1 and D3 pass the shrinkage check (slope 0.92-1.02), so the
 #: finding and the figure are about finite-composition VLE.
-PAPER_PARITY_SPLIT = "d2_thermoml"
+#: Methods whose predictive interval is **not** the method's own: a hand-set
+#: sigma for UNIFAC and a residual spread for `constant`. The Stage 1
+#: synthesis established that a calibration comparison is only meaningful
+#: between methods whose uncertainty is intrinsic to their formulation, and
+#: committed the classification in `stage1_calibration_band.csv`
+#: (`uncertainty_source`, `rankable`). They are drawn, because they are the
+#: proof that coverage ranks nothing, but they are not part of any claim
+#: about calibration.
+ATTACHED_UNCERTAINTY = ("unifac", "constant")
+
+#: Panel order for the paper figures that cover all three datasets.
+PAPER_SPLIT_ORDER = ("d1_brouwer", "d2_thermoml", "d3_ilthermo")
+
+#: The two rungs the paper figures contrast.
+PAPER_PARITY_TASKS = ("xsys_pair_k0", "xsys_pair_k5")
 
 
 def paper_accuracy_coverage_figure(acc: pd.DataFrame, cal: pd.DataFrame) -> Path:
-    """Accuracy, sharpness and coverage in one panel — and why coverage alone ranks nothing.
+    """F6: accuracy against interval width, on all three datasets.
 
-    A 90% interval is honest if it contains the truth 90% of the time, and
-    **every method here is honest**: pooled coverage runs 0.879-0.946 on D2,
-    all inside the pre-registered band. Including `constant`, which predicts
-    the dataset mean. It earns its coverage by being vague — interval width
-    1.44 against TabICL's 0.154 at five measurements — and a reader shown only
-    coverage would rank it alongside the models.
+    **Coverage cannot rank these methods and the figure exists to show it.**
+    Every method on every dataset and both rungs is inside the nominal
+    0.80-0.95 band, `constant` -- which predicts the dataset mean and knows
+    nothing -- included. So coverage is printed as a range in the caption and
+    the axis is width, which is where the methods actually differ.
 
-    So the figure puts accuracy on one axis and interval width on the other,
-    and writes the coverage beside each point. Down-and-left is better: a
-    model that is both right and willing to commit. The arrow is what five
-    measurements buy; UNIFAC has no arrow because it cannot read one, which
-    is the control that makes the other arrows mean something.
+    Three panels rather than D2 alone, because the three datasets disagree
+    and the disagreement is the content: D1 and D3 are infinite-dilution
+    data where the models are already near the diagonal, and D2 is
+    finite-composition VLE where they hedge. A one-panel version would have
+    presented D2's behaviour as the behaviour.
     """
-    m = cal.merge(acc, on=["split", "task", "method"], suffixes=("", "_a"))
-    m = m[m.split == PAPER_PARITY_SPLIT]
-    tasks = ("xsys_pair_k0", "xsys_pair_k5")
+    a = acc[acc.task.isin(PAPER_PARITY_TASKS)]
+    c = cal[cal.task.isin(PAPER_PARITY_TASKS)]
+    m = a.merge(c, on=["split", "task", "method"], suffixes=("", "_cal"))
+    if m.empty:
+        return None
+    splits = [s for s in PAPER_SPLIT_ORDER if s in set(m.split)]
     methods = [x for x in (*PAPER_PARITY_METHODS, "xgboost", "constant")
                if x in set(m.method)]
 
-    fig, ax = plt.subplots(figsize=(7.6, 6.0))
+    fig, axes = plt.subplots(1, len(splits), figsize=(5.0 * len(splits), 6.4),
+                             squeeze=False)
     record = []
-    for method in methods:
-        pts = {}
-        for task in tasks:
-            r = m[(m.task == task) & (m.method == method)]
-            if not len(r):
+    for ax, split in zip(axes[0], splits, strict=True):
+        sub = m[m.split == split]
+        for method in methods:
+            pts = {}
+            for task in PAPER_PARITY_TASKS:
+                row = sub[(sub.task == task) & (sub.method == method)]
+                if not len(row):
+                    continue
+                x = float(row.mae_mean.iloc[0])
+                y = float(row.interval_width_90_mean.iloc[0])
+                cov = float(row.coverage_90_mean.iloc[0])
+                pts[task] = (x, y, cov)
+                record.append({
+                    "figure": "F6_accuracy_vs_coverage", "split": split,
+                    "task": task, "k": int(task.rsplit("_k", 1)[-1]),
+                    "method": method, "mae": x, "interval_width_90": y,
+                    "coverage_90": cov, "in_band": bool(0.80 <= cov <= 0.95),
+                })
+            if not pts:
                 continue
-            pts[task] = (float(r.mae_mean.iloc[0]),
-                         float(r.interval_width_90_mean.iloc[0]),
-                         float(r.coverage_90_mean.iloc[0]))
-            record.append({
-                "figure": "F6_accuracy_vs_coverage", "split": PAPER_PARITY_SPLIT,
-                "task": task, "k": int(task.rsplit("_k", 1)[-1]), "method": method,
-                "mae": pts[task][0], "interval_width_90": pts[task][1],
-                "coverage_90": pts[task][2],
-                "in_band": bool(0.80 <= pts[task][2] <= 0.95),
-            })
-        if len(pts) == 2:
-            (x0, y0, _), (x1, y1, c1) = pts[tasks[0]], pts[tasks[1]]
-            ax.annotate("", xy=(x1, y1), xytext=(x0, y0),
-                        arrowprops={"arrowstyle": "-|>", "color": _color(method),
-                                    "lw": 1.4, "alpha": 0.75,
-                                    "shrinkA": 4, "shrinkB": 5})
-        for task, (x, y, c) in pts.items():
-            first = task == tasks[0]
-            ax.plot(x, y, marker=_style(method)[1], ms=9,
-                    color=_color(method),
-                    markerfacecolor=_color(method) if not first else "white",
-                    markeredgewidth=1.6, zorder=3)
-        if tasks[1] in pts:
-            x, y, _ = pts[tasks[1]]
-            # Alternating offsets: the four frozen models land within a factor
-            # of 1.3 of each other and a single offset stacks their labels.
-            dy = 9 if methods.index(method) % 2 == 0 else -11
-            ax.annotate(method, (x, y), fontsize=8.5, color=INK,
-                        xytext=(9, dy), textcoords="offset points", va="center")
-
-    ax.set_xscale("log"); ax.set_yscale("log")
-    ax.set_xlabel(r"MAE of $\ln\gamma$   (log, lower is better)")
-    ax.set_ylabel("width of the 90% interval   (log, lower is sharper)")
-    ax.grid(alpha=0.25, which="both"); ax.set_axisbelow(True)
-    for spine in ("top", "right"):
-        ax.spines[spine].set_visible(False)
-
+            colour, (_ls, marker) = _color(method), _style(method)
+            if PAPER_PARITY_TASKS[0] in pts:
+                x0, y0, _ = pts[PAPER_PARITY_TASKS[0]]
+                ax.plot(x0, y0, marker, ms=10, mfc="white", mec=colour,
+                        mew=1.8, ls="none", zorder=3)
+            if len(pts) == 2:
+                x0, y0, _ = pts[PAPER_PARITY_TASKS[0]]
+                x1, y1, _ = pts[PAPER_PARITY_TASKS[1]]
+                ax.annotate("", xy=(x1, y1), xytext=(x0, y0),
+                            arrowprops=dict(arrowstyle="-|>", color=colour,
+                                            lw=1.4, alpha=0.75,
+                                            shrinkA=7, shrinkB=7))
+            if PAPER_PARITY_TASKS[1] in pts:
+                x1, y1, _ = pts[PAPER_PARITY_TASKS[1]]
+                ax.plot(x1, y1, marker, ms=10, mfc=colour, mec=colour,
+                        ls="none", zorder=3)
+            # A point outside the nominal band is the exception the title
+            # has to survive, so it is marked rather than left to the CSV.
+            for task, (xx, yy, cov) in pts.items():
+                if not 0.80 <= cov <= 0.95:
+                    ax.plot(xx, yy, "o", ms=17, mfc="none", mec="#c0392b",
+                            mew=1.5, ls="none", zorder=6)
+                dy = (12, -13, 0)[methods.index(method) % 3]
+                ax.annotate(method, (x1, y1), fontsize=8, color="#333333",
+                            xytext=(11, dy), textcoords="offset points",
+                            va="center")
+        ax.set_xscale("log"); ax.set_yscale("log")
+        lo, hi = ax.get_ylim(); ax.set_ylim(lo * 0.8, hi * 1.25)
+        xlo, xhi = ax.get_xlim(); ax.set_xlim(xlo * 0.9, xhi * 1.35)
+        ax.set_title(DATASET_LABEL.get(split, split), fontsize=11)
+        ax.set_xlabel(r"MAE of $\ln\gamma$   (log, lower is better)", fontsize=9)
+        ax.grid(alpha=0.25, lw=0.5)
+    axes[0][0].set_ylabel("width of the 90% interval   (log, lower is sharper)",
+                          fontsize=9)
     handles = [
-        plt.Line2D([], [], marker="o", color=INK, markerfacecolor="white",
-                   linestyle="none", ms=9, markeredgewidth=1.6,
-                   label="no measurements"),
-        plt.Line2D([], [], marker="o", color=INK, linestyle="none", ms=9,
+        plt.Line2D([], [], marker="o", mfc="white", mec="#555555", mew=1.8,
+                   ls="none", ms=9, label="no measurements"),
+        plt.Line2D([], [], marker="o", color="#555555", ls="none", ms=9,
                    label="five measurements"),
     ]
-    ax.legend(handles=handles, frameon=False, fontsize=9, loc="upper left")
-    fig.suptitle(
-        "Every method's intervals are honest — only their width tells them apart",
-        fontsize=11.5,
-    )
-    # The sharpest method sits on the bottom spine and its label was clipped;
-    # widen the limits rather than special-casing the offset.
-    lo, hi = ax.get_ylim()
-    ax.set_ylim(lo * 0.82, hi)
-    xlo, xhi = ax.get_xlim()
-    ax.set_xlim(xlo * 0.92, xhi * 1.08)
+    axes[0][0].legend(handles=handles, loc="upper left", frameon=False,
+                      fontsize=9)
 
-    # Four caption lines need the strip reserved for four, not three: the
-    # first render put them over the x-axis label.
-    fig.tight_layout(rect=(0, 0.20, 1, 0.95))
+    rec = pd.DataFrame(record)
+    own = rec[~rec.method.isin(ATTACHED_UNCERTAINTY)]
+    miss = own[~own.in_band]
+    inband = own[own.in_band]
+    # The two directions are not the same failure: covering too much is
+    # conservative, covering too little is overconfident, and only the
+    # second misleads a user who trusts the interval.
+    under = miss[miss.coverage_90 < 0.80].sort_values("coverage_90")
+    over = miss[miss.coverage_90 > 0.95].sort_values("coverage_90")
+
+    def _cell_name(r):
+        return (f"{r.method} on {DATASET_LABEL.get(r.split, r.split)} "
+                f"at k={r.k} ({r.coverage_90:.3f})")
+
+    intrinsic_note = (
+        f"Of the {len(own)} cells where the method supplies its own interval, "
+        f"{len(inband)} are in band. "
+        + (f"{len(over)} miss by covering slightly too much "
+           f"({over.coverage_90.min():.3f}-{over.coverage_90.max():.3f}), "
+           "which is conservative. " if len(over) else "")
+        + (("The overconfident direction, which is the one that misleads, is "
+            + " and ".join(_cell_name(r) for r in under.itertuples()) + ".")
+           if len(under) else "No method is overconfident.")
+    )
+    const = rec[rec.method == "constant"]
+    uni = rec[rec.method == "unifac"]
+    attached_note = (
+        "UNIFAC and `constant` are drawn but are not part of that count: "
+        "their intervals were attached by this project, not produced by the "
+        "method (`stage1_calibration_band.csv`). `constant` predicts the "
+        f"dataset mean and is covered "
+        f"{const.coverage_90.min():.2f}-{const.coverage_90.max():.2f} at a "
+        f"width of {const.interval_width_90.min():.2f}-"
+        f"{const.interval_width_90.max():.2f}; UNIFAC's width is the same "
+        f"{uni.interval_width_90.iloc[0]:.3f} on all three datasets, which "
+        "is the hand-set sigma showing through."
+    )
+    fig.suptitle(
+        "Coverage ranks almost nothing — even the mean-predictor is in band; "
+        "width is what separates the methods",
+        fontsize=12.5,
+    )
+    fig.tight_layout(rect=(0, 0.19, 1, 0.95))
     fig.text(
         0.5, 0.015,
-        "D2 held-out pairs, three seeds, coverage and width pooled over rows. "
-        "Coverage of the nominal 90% interval runs 0.879-0.946 across every "
-        "method and both rungs — all inside\nthe 0.80-0.95 band, so the axis "
-        "would be flat and is printed instead. `constant` predicts the mean "
-        "and is covered 0.91-0.92 of the time at a width of 1.44-1.46.\n"
+        "Held-out pairs, three seeds, coverage and width pooled over rows. A "
+        "red ring marks a point outside the nominal 0.80-0.95 band.\n"
+        + intrinsic_note + "\n"
+        + attached_note + "\n"
         + UNIFAC_CROSS_SAMPLE
-        + "\nIts arrow is almost a point — width identical at both rungs "
-        "(0.658), MAE moving 0.004 — because it cannot read a measurement. "
-        "Every value, coverage included:\n"
+        + "\nD1 and D3 are infinite-dilution data and D2 is "
+        "finite-composition VLE, which is why the three panels sit at "
+        "different scales. Every value, coverage included: "
         "paper/F6_accuracy_vs_coverage_data.csv.",
-        ha="center", va="bottom", fontsize=7.6, color=INK, linespacing=1.5,
+        ha="center", fontsize=7.6, color=INK, linespacing=1.5,
     )
     PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(record).to_csv(
-        PAPER_TABLE_DIR / "F6_accuracy_vs_coverage_data.csv", index=False
-    )
+    rec.to_csv(PAPER_TABLE_DIR / "F6_accuracy_vs_coverage_data.csv", index=False)
     path = PAPER_FIGURE_DIR / "F6_accuracy_vs_coverage.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     return path
-
 
 def d2_curves_figure(predictions: pd.DataFrame) -> None:
     """``ln gamma1`` against composition for a few held-out D2 systems.
