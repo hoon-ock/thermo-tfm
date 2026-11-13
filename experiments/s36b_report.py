@@ -635,8 +635,13 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
 
     ks = sorted(frames)
     plotted, labels = [], []
+    # `sharey="row"` is not cosmetic: the figure is a left-right contrast,
+    # and without it the near-ideal row drew a 0.30 axis on the left against
+    # a 0.10 axis on the right -- which makes the curve look like it moved
+    # when only the axis did.
     fig, axes = plt.subplots(
-        len(order), len(ks), figsize=(5.6 * len(ks), 3.5 * len(order)), squeeze=False
+        len(order), len(ks), figsize=(5.6 * len(ks), 3.5 * len(order)),
+        squeeze=False, sharey="row", sharex=True,
     )
     for row, (rank, band) in enumerate(order):
         sid = picks[rank]
@@ -750,7 +755,7 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
         "UNIFAC reads no context, so its two columns are identical by "
         "construction and are the control; rings mark the five rows handed "
         "over,\nreconstructed by the same function that excludes them from "
-        "the S3.6c score. "
+        "the S3.6c score.\n"
         if len(ks) > 1 else
         "Only the no-measurement rung is drawn here. "
     )
@@ -761,9 +766,9 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
         "and the fainter one ln gamma2.\nThe three systems are the two ends and the "
         "middle of the measured non-ideality range (largest |ln gamma| in the "
         "system), ranked rather than chosen.\n" + columns_note +
-        "A system UNIFAC declines is labelled as such rather than left blank. "
+        "A system UNIFAC declines is labelled as such rather than left blank.\n"
         "Every plotted point: paper/F7_curve_demo_curves.csv; the panels, "
-        "their ranking and\ntheir temperature window: "
+        "their ranking and their temperature window: "
         "paper/F7_curve_demo_systems.csv.",
         ha="center", va="top", fontsize=8.5, color="#555555",
     )

@@ -293,6 +293,48 @@ def test_the_rings_are_only_claimed_where_measurements_were_given():
         assert int(r["n_measured"]) >= n
 
 
+def test_unifacs_two_columns_are_identical_which_is_the_control_claim():
+    """The caption says UNIFAC's two columns are identical by construction.
+
+    That is the whole reason the figure can attribute the left-right
+    difference to the five measurements: a reference that also moved would
+    leave the change unattributable. UNIFAC reads no context, so its curve
+    must be the same at k = 0 and k = 5 point for point.
+    """
+    rows = [r for r in _rows("F7_curve_demo_curves.csv") if r["method"] == "unifac"]
+    if not rows:
+        pytest.skip("UNIFAC declines every demonstrated system")
+    by_rung = {}
+    for r in rows:
+        by_rung.setdefault(r["k"], {})[
+            (r["system_id"], r["series"], r["x1"])
+        ] = float(r["value"])
+    ks = sorted(by_rung)
+    assert len(ks) == 2, f"expected two rungs, got {ks}"
+    a, b = by_rung[ks[0]], by_rung[ks[1]]
+    assert set(a) == set(b), "the two columns do not cover the same grid"
+    for key, va in a.items():
+        assert va == pytest.approx(b[key], abs=0.0, rel=0.0), (
+            f"UNIFAC moved between rungs at {key}"
+        )
+
+
+def test_the_two_columns_show_the_same_systems():
+    """Within-system contrast, or the comparison is a change of sample.
+
+    S2.4's k = 0 and k = 5 tasks shared 1 of 50 systems, which is why F2
+    cannot be read down its columns. The dense-grid ladder is paired by
+    construction and this asserts it held here.
+    """
+    rows = _demo()
+    by_k = {}
+    for r in rows:
+        by_k.setdefault(r["k"], set()).add(r["system_id"])
+    assert len(by_k) == 2, f"expected two rungs, got {sorted(by_k)}"
+    first, second = (by_k[k] for k in sorted(by_k))
+    assert first == second, "the two columns draw different systems"
+
+
 def test_curve_demo_figure_exists():
     _demo()  # skips when the k = 5 run has not been fetched back
     assert (FIGURES / "F7_curve_demo.png").exists()
