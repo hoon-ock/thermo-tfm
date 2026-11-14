@@ -218,6 +218,16 @@ def main() -> None:
              "rung. S3.6b varies it from the array instead.",
     )
     parser.add_argument(
+        "--n-context",
+        type=int,
+        default=None,
+        help="override `n_context` on every cross_system task. The context "
+             "size has never been swept -- `DEFAULT_N_CONTEXT` is 1,000 "
+             "because TabPFN warns above that on CPU, not because anything "
+             "measured it -- and the task name does not carry it, so each "
+             "point of a sweep needs its own --run-name.",
+    )
+    parser.add_argument(
         "--curve-systems",
         type=int,
         default=None,
@@ -233,6 +243,19 @@ def main() -> None:
         cfg = cfg.merged({"cross_system_context": {"k": int(args.context_k)}})
     if args.curve_systems is not None:
         cfg = cfg.merged({"dense_grid": {"n_curve_systems": int(args.curve_systems)}})
+    if args.n_context is not None:
+        # Per task, because `tasks` is a list and `_deep_merge` cannot reach
+        # into one. Only cross_system tasks have the knob.
+        tasks = [
+            {**t, "n_context": int(args.n_context)}
+            if str(t.get("type", "")).startswith("cross_system") else t
+            for t in cfg.tasks
+        ]
+        cfg = cfg.merged({"tasks": tasks})
+        if cfg.to_dict().get("cross_system_context"):
+            cfg = cfg.merged(
+                {"cross_system_context": {"n_context": int(args.n_context)}}
+            )
     if args.model_path is not None:
         cfg = _with_model_path(cfg, args.model_path)
     run_name = args.run_name if args.run_name is not None else cfg.run_name

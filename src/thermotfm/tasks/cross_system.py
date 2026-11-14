@@ -79,8 +79,14 @@ SHOT_RULES = ("spread", "random")
 #: Default cap on context rows drawn from the training systems.
 #:
 #: TabPFN warns above 1,000 samples on CPU (S2.2a), and the Stage 2 sweep has
-#: to run on this hardware. It is a knob, not a claim about what is optimal --
-#: S2.4 sweeps it.
+#: to run on this hardware. **That is the whole provenance of this number: a
+#: hardware limit, not a measured optimum.**
+#:
+#: This comment used to end "S2.4 sweeps it". S2.4 does not, and nothing else
+#: did either -- every eval config in the repository set 1,000 and every
+#: saved prediction carried it. The sweep that settles it is
+#: `configs/eval/s36n_d2.yaml` with `--n-context`; until its result is
+#: written up, read 1,000 as an untested default.
 DEFAULT_N_CONTEXT = 1000
 
 #: Default cap on how many held-out systems are scored per seed.
