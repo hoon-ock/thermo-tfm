@@ -171,6 +171,25 @@ PAPER_FIGURE_DIR = FIGURE_DIR / "paper"
 #: printed value can be checked without rerunning anything.
 PAPER_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "paper"
 
+#: The parity family and its sidecars. One grid per (dataset, shot rule,
+#: extrapolation axis), and there are now eight, so they live together under
+#: a name that says what each one is instead of a number that does not:
+#:
+#:     parity_<dataset>_<rule>[_<axis>].png
+#:
+#: `<rule>` is spread, random or onesided; `<axis>` is composition or
+#: temperature and appears only for onesided, which is the only rule that
+#: has to choose one.
+PARITY_FIGURE_DIR = FIGURE_DIR / "parity"
+PARITY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "parity"
+
+
+def parity_name(split: str, rule: str, axis: str | None = None) -> str:
+    """``parity_d2_onesided_composition``-style stem for one grid."""
+    ds = split.split("_", 1)[0].lower()
+    stem = f"parity_{ds}_{rule}"
+    return f"{stem}_{axis}" if axis else stem
+
 
 def _save(fig, name: str) -> Path:
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)

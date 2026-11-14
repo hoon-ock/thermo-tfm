@@ -21,12 +21,14 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 TABLES = REPO / "reports" / "tables" / "paper"
 FIGURES = REPO / "reports" / "figures" / "paper"
+PARITY_TABLES = REPO / "reports" / "tables" / "parity"
+PARITY_FIGURES = REPO / "reports" / "figures" / "parity"
 STEP_TABLES = REPO / "reports" / "tables"
 STEP_FIGURES = REPO / "reports" / "figures"
 
 
-def _rows(name, *, step: bool = False):
-    path = (STEP_TABLES if step else TABLES) / name
+def _rows(name, *, step: bool = False, parity: bool = False):
+    path = (PARITY_TABLES if parity else STEP_TABLES if step else TABLES) / name
     if not path.exists():
         pytest.skip(f"{name} not built; run its report script")
     return list(csv.DictReader(open(path)))
@@ -36,21 +38,43 @@ def _rows(name, *, step: bool = False):
 
 
 #: The three parity figures: (sidecar, the split each is allowed to draw).
-PARITY_FIGURES = (
-    ("F2_shrinkage_parity_data.csv", "d2_thermoml"),
-    ("F2-2_shrinkage_parity_d1_data.csv", "d1_brouwer"),
-    ("F2-3_shrinkage_parity_d3_data.csv", "d3_ilthermo"),
-    ("F2-4_shrinkage_parity_random_data.csv", "d2_thermoml"),
-    ("F2-5_shrinkage_parity_onesided_data.csv", "d2_thermoml"),
-    ("F2-6_shrinkage_parity_onesided_T_d1_data.csv", "d1_brouwer"),
-    ("F2-7_shrinkage_parity_onesided_T_d2_data.csv", "d2_thermoml"),
-    ("F2-8_shrinkage_parity_onesided_T_d3_data.csv", "d3_ilthermo"),
+#: (sidecar, split, shot rule). The filename says all three, which is why
+#: the family left the numbered paper set: `parity_d3_onesided_temperature`
+#: identifies itself and `F2-8` does not.
+PARITY_GRIDS = (
+    ("parity_d1_spread_data.csv", "d1_brouwer", "spread"),
+    ("parity_d2_spread_data.csv", "d2_thermoml", "spread"),
+    ("parity_d3_spread_data.csv", "d3_ilthermo", "spread"),
+    ("parity_d2_random_data.csv", "d2_thermoml", "random"),
+    ("parity_d2_onesided_composition_data.csv", "d2_thermoml", "one-sided"),
+    ("parity_d1_onesided_temperature_data.csv", "d1_brouwer", "one-sided-T"),
+    ("parity_d2_onesided_temperature_data.csv", "d2_thermoml", "one-sided-T"),
+    ("parity_d3_onesided_temperature_data.csv", "d3_ilthermo", "one-sided-T"),
 )
 
 
-@pytest.mark.parametrize("sidecar,_split", PARITY_FIGURES)
+def test_every_parity_filename_describes_its_own_contents():
+    """The name must match the dataset and rule recorded inside it.
+
+    The whole reason this family left the numbered set is that the name is
+    the documentation. A file called `parity_d3_onesided_temperature` whose
+    rows say D1 would be worse than one called F2-8.
+    """
+    for sidecar, split, rule in PARITY_GRIDS:
+        rows = _rows(sidecar, parity=True)
+        stem = sidecar.removesuffix("_data.csv")
+        assert stem.split("_")[1] == split.split("_")[0], stem
+        assert {r["split"] for r in rows} == {split}, stem
+        assert {r["shot_rule"] for r in rows} == {rule}, stem
+        if rule.startswith("one-sided"):
+            axis = "temperature" if rule.endswith("-T") else "composition"
+            assert stem.endswith(axis), stem
+        assert (PARITY_FIGURES / f"{stem}.png").exists(), stem
+
+
+@pytest.mark.parametrize("sidecar,_split,_rule", PARITY_GRIDS)
 def test_shrinkage_figures_print_only_slopes_from_the_committed_table(
-    sidecar, _split
+    sidecar, _split, _rule
 ):
     """Every printed slope, R2 and width must equal a committed source.
 
@@ -58,7 +82,7 @@ def test_shrinkage_figures_print_only_slopes_from_the_committed_table(
     variants against `T4_parity_variant_slopes.csv`, which exists so that
     their numbers live somewhere other than the figures that print them.
     """
-    side = _rows(sidecar)
+    side = _rows(sidecar, parity=True)
     rule = {r["shot_rule"] for r in side}.pop()
     if rule == "spread":
         src = {(r["split"], r["task"], r["method"]): r
@@ -85,15 +109,15 @@ def test_shrinkage_figures_print_only_slopes_from_the_committed_table(
         )
 
 
-@pytest.mark.parametrize("sidecar,split", PARITY_FIGURES)
-def test_each_parity_grid_draws_exactly_one_dataset(sidecar, split):
+@pytest.mark.parametrize("sidecar,split,_rule", PARITY_GRIDS)
+def test_each_parity_grid_draws_exactly_one_dataset(sidecar, split, _rule):
     """The split must not leak between the three calls.
 
     One function now draws all three figures, parameterised by split. A
     stale `PAPER_PARITY_SPLIT` left anywhere inside it would silently plot
     D2's rows under D1's title, which no eyeball check would catch.
     """
-    grid = [r for r in _rows(sidecar) if int(r["panel_row"]) >= 0]
+    grid = [r for r in _rows(sidecar, parity=True) if int(r["panel_row"]) >= 0]
     assert grid, f"{sidecar} has no parity-grid rows"
     assert {r["split"] for r in grid} == {split}
 
@@ -107,10 +131,10 @@ def test_unifac_appears_only_where_it_actually_served_systems():
     caption says the slope means almost nothing rather than reporting it as
     a result.
     """
-    for sidecar, split in PARITY_FIGURES:
-        methods = {r["method"] for r in _rows(sidecar)
+    for sidecar, split, _r in PARITY_GRIDS:
+        methods = {r["method"] for r in _rows(sidecar, parity=True)
                    if int(r["panel_row"]) >= 0}
-        if sidecar.startswith("F2-3"):
+        if sidecar.startswith("parity_d3_spread"):
             assert "unifac" not in methods, "UNIFAC serves no ionic liquid here"
         elif split != "d3_ilthermo":
             assert "unifac" in methods, f"{split} lost its no-context control"
@@ -132,14 +156,14 @@ def test_unifacs_d3_temperature_column_is_flagged_as_near_empty():
     assert "is a statistic about almost nothing" in src
 
 
-def test_d1_is_where_unifac_is_worst_which_is_why_f2_2_exists():
-    """F2-2's title prints UNIFAC's slope; it has to be the real one.
+def test_d1_is_where_unifac_is_worst_which_is_why_the_d1_grid_exists():
+    """parity_d1_spread's title prints UNIFAC's slope; it must be real.
 
     On D1 the four released models sit at 0.97-0.99 while UNIFAC spans only
     about 62% of the measured range. That contrast is the reason the figure
     was drawn, so it is asserted rather than assumed.
     """
-    grid = [r for r in _rows("F2-2_shrinkage_parity_d1_data.csv")
+    grid = [r for r in _rows("parity_d1_spread_data.csv", parity=True)
             if int(r["panel_row"]) >= 0 and int(r["k"]) == 0
             and r["slope_printed"] not in ("", "nan")]
     by = {r["method"]: float(r["slope_printed"]) for r in grid}
@@ -158,7 +182,7 @@ def test_shrinkage_figure_covers_three_rungs_and_keeps_the_control():
     """
     # `panel_row >= 0` is the parity grid; -1 marks the all-dataset summary,
     # whose rows would otherwise overwrite the grid's by (k, method).
-    side = [r for r in _rows("F2_shrinkage_parity_data.csv")
+    side = [r for r in _rows("parity_d2_spread_data.csv", parity=True)
             if int(r["panel_row"]) >= 0]
     assert side, "no parity-grid rows in the sidecar"
     assert {int(r["k"]) for r in side} == {0, 2, 5}
@@ -186,7 +210,7 @@ def test_the_title_claim_that_two_measurements_do_most_of_the_work():
     all of it. The title now computes the range, and this pins the claim it
     is allowed to make.
     """
-    side = [r for r in _rows("F2_shrinkage_parity_data.csv")
+    side = [r for r in _rows("parity_d2_spread_data.csv", parity=True)
             if int(r["panel_row"]) >= 0 and r["slope_printed"] not in ("", "nan")]
     by = {(int(r["k"]), r["method"]): float(r["slope_printed"]) for r in side}
     closed = {m: (by[(2, m)] - by[(0, m)]) / (1.0 - by[(0, m)])
@@ -210,7 +234,7 @@ def test_the_parametric_baseline_is_present_at_k5_and_absent_at_k0():
     figure, and the panel prints that rather than being left empty.
     """
     side = {(int(r["k"]), r["method"]): r
-            for r in _rows("F2_shrinkage_parity_data.csv")
+            for r in _rows("parity_d2_spread_data.csv", parity=True)
             if int(r["panel_row"]) >= 0}
     assert (5, "nrtl_fit_target") in side, "the parametric baseline is missing at k = 5"
     assert int(side[(5, "nrtl_fit_target")]["n_rows_plotted"]) > 0
@@ -329,8 +353,8 @@ def test_the_table_includes_this_projects_own_proposals():
 
 def test_no_parity_figure_still_writes_summary_rows():
     """The lower panel was removed; a stray `panel_row = -1` means it is back."""
-    for sidecar, _split in PARITY_FIGURES:
-        assert all(int(r["panel_row"]) >= 0 for r in _rows(sidecar)), (
+    for sidecar, _split, _r in PARITY_GRIDS:
+        assert all(int(r["panel_row"]) >= 0 for r in _rows(sidecar, parity=True)), (
             f"{sidecar} still carries summary rows"
         )
 
@@ -355,8 +379,9 @@ def test_the_two_rows_of_f2_are_the_same_systems():
 
 
 def test_shrinkage_figure_exists_beside_its_sidecar():
-    _rows("F2_shrinkage_parity_data.csv")
+    _rows("parity_d2_spread_data.csv", parity=True)
     assert (FIGURES / "F2_shrinkage_parity.png").exists()
+    assert (PARITY_FIGURES / "parity_d2_spread.png").exists()
 
 
 # -- F1: the Gibbs-Duhem mechanism figure ----------------------------------- #
@@ -735,17 +760,17 @@ def test_each_parity_grid_declares_which_shot_rule_it_drew():
     apart, so the figure that forgot to record it would be unfalsifiable.
     """
     expected = {
-        "F2_shrinkage_parity_data.csv": "spread",
-        "F2-2_shrinkage_parity_d1_data.csv": "spread",
-        "F2-3_shrinkage_parity_d3_data.csv": "spread",
-        "F2-4_shrinkage_parity_random_data.csv": "random",
-        "F2-5_shrinkage_parity_onesided_data.csv": "one-sided",
-        "F2-6_shrinkage_parity_onesided_T_d1_data.csv": "one-sided-T",
-        "F2-7_shrinkage_parity_onesided_T_d2_data.csv": "one-sided-T",
-        "F2-8_shrinkage_parity_onesided_T_d3_data.csv": "one-sided-T",
+        "parity_d2_spread_data.csv": "spread",
+        "parity_d1_spread_data.csv": "spread",
+        "parity_d3_spread_data.csv": "spread",
+        "parity_d2_random_data.csv": "random",
+        "parity_d2_onesided_composition_data.csv": "one-sided",
+        "parity_d1_onesided_temperature_data.csv": "one-sided-T",
+        "parity_d2_onesided_temperature_data.csv": "one-sided-T",
+        "parity_d3_onesided_temperature_data.csv": "one-sided-T",
     }
     for sidecar, rule in expected.items():
-        rules = {r["shot_rule"] for r in _rows(sidecar)}
+        rules = {r["shot_rule"] for r in _rows(sidecar, parity=True)}
         assert rules == {rule}, f"{sidecar}: {rules}"
 
 
@@ -753,13 +778,13 @@ def test_the_three_rules_disagree_in_the_direction_the_captions_claim():
     """Placed beats drawn beats extrapolating, at k = 2, on the released models."""
     def slopes(sidecar, k):
         return {r["method"]: float(r["slope_printed"])
-                for r in _rows(sidecar)
+                for r in _rows(sidecar, parity=True)
                 if int(r["panel_row"]) >= 0 and int(r["k"]) == k
                 and r["slope_printed"] not in ("", "nan")}
 
-    spread = slopes("F2_shrinkage_parity_data.csv", 2)
-    random_ = slopes("F2-4_shrinkage_parity_random_data.csv", 2)
-    one = slopes("F2-5_shrinkage_parity_onesided_data.csv", 2)
+    spread = slopes("parity_d2_spread_data.csv", 2)
+    random_ = slopes("parity_d2_random_data.csv", 2)
+    one = slopes("parity_d2_onesided_composition_data.csv", 2)
     for m in ("tabpfn", "tabicl", "causilo", "tabdpt"):
         assert spread[m] > random_[m] > one[m], (
             f"{m}: spread {spread[m]}, random {random_[m]}, one-sided {one[m]}"
@@ -775,13 +800,13 @@ def test_the_one_sided_grid_shares_k0_with_nothing_it_should_not():
     """
     def k0(sidecar):
         return {r["method"]: float(r["slope_printed"])
-                for r in _rows(sidecar)
+                for r in _rows(sidecar, parity=True)
                 if int(r["panel_row"]) >= 0 and int(r["k"]) == 0
                 and r["slope_printed"] not in ("", "nan")}
 
-    base, rnd, one = (k0("F2_shrinkage_parity_data.csv"),
-                      k0("F2-4_shrinkage_parity_random_data.csv"),
-                      k0("F2-5_shrinkage_parity_onesided_data.csv"))
+    base, rnd, one = (k0("parity_d2_spread_data.csv"),
+                      k0("parity_d2_random_data.csv"),
+                      k0("parity_d2_onesided_composition_data.csv"))
     for m in ("tabpfn", "tabicl", "causilo", "tabdpt"):
         assert base[m] == pytest.approx(rnd[m], abs=5e-5), m
         assert abs(base[m] - one[m]) > 0.1, (
@@ -800,9 +825,7 @@ def test_the_manifest_lists_the_whole_numbered_set_and_nothing_else():
     """F1 to F7, each once, each named for its own number."""
     rows = _manifest()
     ids = [r["figure"] for r in rows]
-    assert ids == ["F1", "F2", "F2-2", "F2-3", "F2-4", "F2-5",
-                   "F2-6", "F2-7", "F2-8",
-                   "F3", "F4", "F5", "F6", "F7"], ids
+    assert ids == [f"F{i}" for i in range(1, 8)], ids
     for r in rows:
         assert r["file"].startswith(r["figure"] + "_"), r["file"]
         assert r["file"].endswith(".png")

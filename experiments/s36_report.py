@@ -65,7 +65,9 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.reports import tables
 from thermotfm.reports.figures import (FIGURE_DIR, PAPER_FIGURE_DIR,
-                                       PAPER_TABLE_DIR, _color, _style)
+                                       PAPER_TABLE_DIR, PARITY_FIGURE_DIR,
+                                       PARITY_TABLE_DIR, _color, _style,
+                                       parity_name)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -882,7 +884,7 @@ def paper_shrinkage_figure(
     """F2: the hedge at k = 0, and measurements undoing it.
 
     Called three times, once per dataset. D2 is F2 and carries the
-    all-dataset summary axis; D1 and D3 are F2-2 and F2-3 and do not, because
+    all-dataset summary axis; D1 and D3 do not, because
     repeating one panel three times teaches nobody anything. Everything else
     -- the method set, the axis range, the title -- is computed from the
     split, so the three figures cannot drift apart.
@@ -995,10 +997,10 @@ def paper_shrinkage_figure(
             else:
                 ax.set_xticklabels([])
 
-    PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    PARITY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    PARITY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(record).to_csv(
-        PAPER_TABLE_DIR / f"{name}_data.csv", index=False
+        PARITY_TABLE_DIR / f"{name}_data.csv", index=False
     )
     grid = [r for r in record if r["panel_row"] >= 0]
     n0 = max((r["n_rows_plotted"] for r in grid if r["k"] == 0), default=0)
@@ -1025,7 +1027,8 @@ def paper_shrinkage_figure(
 
     # `shrink` is this figure's own; `ref` is the full spread table and is
     # used **only** for the other-dataset comparison. Reading "here" values
-    # off `ref` made F2-5 print UNIFAC's 0.93 when its own panel says 0.29.
+    # off `ref` made the one-sided grid print UNIFAC's 0.93 when its own
+    # panel says 0.29.
     ref = shrink if shrink_all is None else shrink_all
 
     def _disp(split, task, method):
@@ -1048,10 +1051,10 @@ def paper_shrinkage_figure(
     learned_disp = [d for d in learned_disp if d == d]
     if "unifac" in methods:
         # Written from the dataset on the page, not always from D2's side:
-        # on F2-2 "while on D1 its 0.62..." reads as someone else's result
+        # on parity_d1_* "while on D1 its 0.62..." reads as someone else's
         # when D1 is exactly what the reader is looking at.
         # `here` is always this figure's own dataset. Hardcoding the pair as
-        # D2-or-D1 made F2-8 (D3) print D1's UNIFAC as "here": 0.62 where
+        # D2-or-D1 made parity_d3_* print D1's UNIFAC as "here": 0.62 where
         # its own panel says 1.26.
         here = _short_dataset(split)
         there = "D1" if here != "D1" else "D2"
@@ -1158,13 +1161,13 @@ def paper_shrinkage_figure(
     # The spread rule is the best case, so the headline has to say so.
     # `contrast` is T2, always computed from the **spread** run. Deriving it
     # from `predictions` put the random frame on both sides of the
-    # comparison on F2-4, and the title printed the same range twice.
+    # comparison on the random grid, and the title printed one range twice.
     place = (contrast if contrast is not None else
              (shot_placement(predictions) if split == PAPER_PARITY_SPLIT
               else pd.DataFrame()))
     rnd = (place[(place["k"] == ks[1]) & place["method"].isin(learned)]
            if not place.empty else place)
-    # On F2 this is the random comparison; on F2-4, which *is* the random
+    # On the spread grid this is the random comparison; on the random grid
     # grid, the contrast runs the other way and the column flips.
     other = "gap_closed_spread" if rule == "random" else "gap_closed_random"
     rnd_closed = rnd[other].dropna().tolist() if len(rnd) else []
@@ -1176,7 +1179,9 @@ def paper_shrinkage_figure(
             "`cond_extrap_T` runs. Composition extrapolation does not exist "
             "on D1 or D3 -- D1 sits at x1 = 0 and 57 of D3's 8,881 systems "
             "span more than 0.3 --\nso temperature is the axis all three "
-            "datasets share; F2-5 is the composition version on D2. "
+            "datasets share; "
+            f"{parity_name('d2_thermoml', 'onesided', 'composition')} is "
+            "the composition version. "
             "`nrtl_fit_target` was not in that run, so it has no column.\n"
         )
     elif rule == "one-sided":
@@ -1197,7 +1202,8 @@ def paper_shrinkage_figure(
             "query between them interpolation and is\nthe best case; this is "
             "the same ladder, the same 50 systems per seed, with the two "
             "measurements chosen the way someone who already owns them "
-            "has them. The k = 0 row is shared\nwith F2 because with no "
+            "has them. The k = 0 row is shared\nwith "
+            f"{parity_name(split, 'spread')} because with no "
             "shots the two rules are the same computation. Side by side: "
             "paper/T2_shot_placement.csv.\n"
         )
@@ -1207,7 +1213,8 @@ def paper_shrinkage_figure(
             "range, so a query between them is interpolation -- the best case. "
             "Drawn at random instead,\nthe same two measurements close only "
             f"{min(rnd_closed):.0%}-{max(rnd_closed):.0%} of the gap "
-            "(F2-4, paper/T2_shot_placement.csv, same 50 systems per seed). "
+            f"({parity_name(split, 'random')}, paper/T2_shot_placement.csv, "
+            "same 50 systems per seed). "
             "The k-point NRTL fit moves the other way: spreading two points "
             "to the ends of\nthe range is what gives it the R\u00b2 below, "
             "and a random pair does better.\n"
@@ -1313,14 +1320,16 @@ def paper_shrinkage_figure(
            "and ~0.50 in S2.4's wider, unpaired draw. "
            if split == "d2_thermoml" and rule == "spread" else
            ("The other two datasets on this axis are "
-            + {"d1_brouwer": "F2-7 and F2-8",
-               "d2_thermoml": "F2-6 and F2-8",
-               "d3_ilthermo": "F2-6 and F2-7"}[split] + ".\n")
+            + " and ".join(
+                parity_name(o, "onesided", "temperature")
+                for o in PAPER_SPLIT_ORDER if o != split) + ".\n")
            if rule == "one-sided-T" else
-           "The other two datasets are F2" + ("-2" if split == "d3_ilthermo"
-                                              else "-3") + " and F2.\n"
+           ("The other two datasets are "
+            + " and ".join(parity_name(o, "spread")
+                           for o in PAPER_SPLIT_ORDER if o != split) + ".\n")
            if split != "d2_thermoml" else
-           "The spread version of this grid is F2.\n")
+           f"The spread version of this grid is "
+           f"{parity_name(split, 'spread')}.\n")
     )
 
     # Placed just under the legend and anchored at its top:    # Placed just under the legend and anchored at its top: a caption pinned
@@ -1341,7 +1350,7 @@ def paper_shrinkage_figure(
         f"Every printed value: paper/{name}_data.csv.",
         ha="center", fontsize=7.4, color="#333333", linespacing=1.6,
     )
-    path = PAPER_FIGURE_DIR / f"{name}.png"
+    path = PARITY_FIGURE_DIR / f"{name}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     return path
@@ -1648,25 +1657,26 @@ def main() -> None:
         # D2 carries the all-dataset summary; D1 and D3 are the same grid on
         # their own data, so a reader can check that summary rather than
         # taking it on trust.
-        paper_shrinkage_figure(predictions, shrink, contrast=place_t2),
+        paper_shrinkage_figure(predictions, shrink, contrast=place_t2,
+                               name=parity_name("d2_thermoml", "spread")),
         paper_shrinkage_figure(predictions, shrink, split="d1_brouwer",
-                               name="F2-2_shrinkage_parity_d1"),
+                               name=parity_name("d1_brouwer", "spread")),
         paper_shrinkage_figure(predictions, shrink, split="d3_ilthermo",
-                               name="F2-3_shrinkage_parity_d3"),
+                               name=parity_name("d3_ilthermo", "spread")),
     ]
-    # F2-4: the same D2 grid with the shots drawn instead of placed. Built
+    # The random grid: the same D2 ladder with the shots drawn. Built
     # from a frame that stitches the random run's k = 2 and k = 5 onto the
     # shared k = 0, so every statistic is computed the same way F2's is.
     rnd_pred = random_shot_predictions(predictions)
     if not rnd_pred.empty:
         figs.append(paper_shrinkage_figure(
             rnd_pred, shrinkage(rnd_pred),
-            name="F2-4_shrinkage_parity_random", rule="random",
+            name=parity_name("d2_thermoml", "random"), rule="random",
             contrast=place_t2, shrink_all=shrink,
         ))
     # The variants' slopes are not in `s36_shrinkage.csv`, which covers the
     # spread run only, so they get their own source table. Without it the
-    # numbers printed on F2-4 and F2-5 would exist nowhere but the figures.
+    # numbers printed on the two variants would exist nowhere but the figures.
     variant_shrink = []
     for rule_name, frame in (("random", rnd_pred),):
         if not frame.empty:
@@ -1674,30 +1684,29 @@ def main() -> None:
             v.insert(0, "shot_rule", rule_name)
             variant_shrink.append(v)
 
-    # F2-5: the one-sided grid. No new inference -- RQ3's composition
+    # The one-sided grid. No new inference -- RQ3's composition
     # extrapolation already puts the shots below x1 = 0.5 and every query row
     # above it, which is exactly a one-sided parity.
     one_pred = one_sided_predictions()
     if not one_pred.empty:
         figs.append(paper_shrinkage_figure(
             one_pred, shrinkage(one_pred),
-            name="F2-5_shrinkage_parity_onesided", rule="one-sided",
+            name=parity_name("d2_thermoml", "onesided", "composition"),
+            rule="one-sided",
             contrast=place_t2, shrink_all=shrink,
         ))
         v = shrinkage(one_pred)
         v.insert(0, "shot_rule", "one-sided")
         variant_shrink.append(v)
     # The temperature axis, which unlike composition exists on all three.
-    for fid, ds, label in (("F2-6", "d1_brouwer", "d1"),
-                           ("F2-7", "d2_thermoml", "d2"),
-                           ("F2-8", "d3_ilthermo", "d3")):
+    for ds in ("d1_brouwer", "d2_thermoml", "d3_ilthermo"):
         tpred = one_sided_predictions(axis="T", split=ds)
         if tpred.empty:
             continue
         tsh = shrinkage(tpred)
         figs.append(paper_shrinkage_figure(
             tpred, tsh, split=ds,
-            name=f"{fid}_shrinkage_parity_onesided_T_{label}",
+            name=parity_name(ds, "onesided", "temperature"),
             rule="one-sided-T", contrast=place_t2, shrink_all=shrink,
         ))
         tv = tsh.copy()

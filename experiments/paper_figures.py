@@ -36,7 +36,7 @@ from pathlib import Path
 import pandas as pd
 
 from thermotfm.reports.figures import (FIGURE_DIR, PAPER_FIGURE_DIR,
-                                       PAPER_TABLE_DIR)
+                                       PAPER_TABLE_DIR, parity_name)
 
 EXPERIMENTS = Path(__file__).resolve().parent
 
@@ -50,36 +50,8 @@ FIGURES = (
     ("F2", "F2_shrinkage_parity.png",
      "two measurements close 64-74% of the distance to parity on D2, on a "
      "ladder paired across rungs, with NRTL and UNIFAC as controls; the "
-     "cross-dataset comparison is T1_parity_by_dataset",
-     "s36_report.py", None),
-    ("F2-2", "F2-2_shrinkage_parity_d1.png",
-     "the same parity grid on D1: the released models are on the diagonal "
-     "before any measurement, and UNIFAC is at 0.62",
-     "s36_report.py", None),
-    ("F2-3", "F2-3_shrinkage_parity_d3.png",
-     "the same parity grid on D3, where UNIFAC has no column at all because "
-     "it declines every ionic liquid",
-     "s36_report.py", None),
-    ("F2-4", "F2-4_shrinkage_parity_random.png",
-     "the same D2 grid with the k measurements drawn instead of spread: two "
-     "close 46-57% of the distance to parity, against 64-74% when placed",
-     "s36_report.py", None),
-    ("F2-5", "F2-5_shrinkage_parity_onesided.png",
-     "the same grid extrapolating: the k measurements all come from "
-     "x1 <= 0.5 and every query row lies above it",
-     "s36_report.py", None),
-    ("F2-6", "F2-6_shrinkage_parity_onesided_T_d1.png",
-     "the one-sided grid on D1, extrapolating in temperature -- the axis "
-     "all three datasets share, since composition extrapolation needs a "
-     "composition axis",
-     "s36_report.py", None),
-    ("F2-7", "F2-7_shrinkage_parity_onesided_T_d2.png",
-     "the same on D2, which also has the composition version in F2-5",
-     "s36_report.py", None),
-    ("F2-8", "F2-8_shrinkage_parity_onesided_T_d3.png",
-     "the same on D3, where UNIFAC serves 12 rows and its slope means "
-     "almost nothing",
-     "s36_report.py", None),
+     "other seven grids of the family are in reports/figures/parity/",
+     "s36_report.py", "parity/parity_d2_spread.png"),
     ("F3", "F3_variant_contrast.png",
      "continued pretraining on the thermodynamic prior made the production "
      "model worse, against a matched control",
@@ -154,44 +126,38 @@ def render() -> list[str]:
         (PAPER_TABLE_DIR / "T1_parity_by_dataset.md").write_text(
             s36.parity_table_markdown(ptab)
         )
-        for fid, kwargs in (
-            ("F2", {}),
-            ("F2-2", {"split": "d1_brouwer",
-                      "name": "F2-2_shrinkage_parity_d1"}),
-            ("F2-3", {"split": "d3_ilthermo",
-                      "name": "F2-3_shrinkage_parity_d3"}),
-        ):
-            if s36.paper_shrinkage_figure(s36_pred, s36_shrink, **kwargs) is None:
-                missing.append(fid)
-        # The two shot-placement variants. Each reads its own run and draws
-        # the same grid, so a missing run shows up as a missing figure
-        # rather than as a figure quietly drawn from the wrong data.
+        # The three spread grids, one per dataset.
+        for ds in ("d1_brouwer", "d2_thermoml", "d3_ilthermo"):
+            drawn = s36.paper_shrinkage_figure(
+                s36_pred, s36_shrink, split=ds,
+                name=parity_name(ds, "spread"),
+            )
+            if drawn is None and ds == "d2_thermoml":
+                missing.append("F2")   # the one the paper promotes
+        # The rest of the parity family. They are not numbered paper
+        # figures: there are eight, and a name that says dataset, shot rule
+        # and extrapolation axis tells a reader more than an index would.
+        # They live in reports/figures/parity/; F2 is one of them, promoted.
         contrast = s36.shot_placement(s36_pred)
-        for fid, loader, name, rule in (
-            ("F2-4", lambda: s36.random_shot_predictions(s36_pred),
-             "F2-4_shrinkage_parity_random", "random"),
-            ("F2-5", s36.one_sided_predictions,
-             "F2-5_shrinkage_parity_onesided", "one-sided"),
+        for loader, kwargs in (
+            (lambda: s36.random_shot_predictions(s36_pred),
+             {"name": parity_name("d2_thermoml", "random"), "rule": "random"}),
+            (s36.one_sided_predictions,
+             {"name": parity_name("d2_thermoml", "onesided", "composition"),
+              "rule": "one-sided"}),
+            *[(lambda ds=ds: s36.one_sided_predictions(axis="T", split=ds),
+               {"split": ds, "rule": "one-sided-T",
+                "name": parity_name(ds, "onesided", "temperature")})
+              for ds in ("d1_brouwer", "d2_thermoml", "d3_ilthermo")],
         ):
             frame = loader()
-            if frame.empty or s36.paper_shrinkage_figure(
-                frame, s36.shrinkage(frame), name=name, rule=rule,
-                contrast=contrast, shrink_all=s36_shrink,
-            ) is None:
-                missing.append(fid)
-        # The temperature axis, which all three datasets have.
-        for fid, ds, lab in (("F2-6", "d1_brouwer", "d1"),
-                             ("F2-7", "d2_thermoml", "d2"),
-                             ("F2-8", "d3_ilthermo", "d3")):
-            frame = s36.one_sided_predictions(axis="T", split=ds)
-            if frame.empty or s36.paper_shrinkage_figure(
-                frame, s36.shrinkage(frame), split=ds,
-                name=f"{fid}_shrinkage_parity_onesided_T_{lab}",
-                rule="one-sided-T", contrast=contrast, shrink_all=s36_shrink,
-            ) is None:
-                missing.append(fid)
+            if not frame.empty:
+                s36.paper_shrinkage_figure(
+                    frame, s36.shrinkage(frame),
+                    contrast=contrast, shrink_all=s36_shrink, **kwargs,
+                )
     else:
-        missing.extend(("F2", "F2-2", "F2-3"))
+        missing.append("F2")
 
     s24 = _load("s24_report.py")
     acc_path = s24.TABLE_DIR / f"{s24.PREFIX}_accuracy.csv"
