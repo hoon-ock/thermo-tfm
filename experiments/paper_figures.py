@@ -140,8 +140,10 @@ def render() -> list[str]:
         # They live in reports/figures/parity/; F2 is one of them, promoted.
         contrast = s36.shot_placement(s36_pred)
         for loader, kwargs in (
-            (lambda: s36.random_shot_predictions(s36_pred),
-             {"name": parity_name("d2_thermoml", "random"), "rule": "random"}),
+            *[(lambda ds=ds: s36.random_shot_predictions(s36_pred, split=ds),
+               {"split": ds, "rule": "random",
+                "name": parity_name(ds, "random")})
+              for ds in ("d1_brouwer", "d2_thermoml", "d3_ilthermo")],
             (s36.one_sided_predictions,
              {"name": parity_name("d2_thermoml", "onesided", "composition"),
               "rule": "one-sided"}),

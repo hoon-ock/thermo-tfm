@@ -45,7 +45,9 @@ PARITY_GRIDS = (
     ("parity_d1_spread_data.csv", "d1_brouwer", "spread"),
     ("parity_d2_spread_data.csv", "d2_thermoml", "spread"),
     ("parity_d3_spread_data.csv", "d3_ilthermo", "spread"),
+    ("parity_d1_random_data.csv", "d1_brouwer", "random"),
     ("parity_d2_random_data.csv", "d2_thermoml", "random"),
+    ("parity_d3_random_data.csv", "d3_ilthermo", "random"),
     ("parity_d2_onesided_composition_data.csv", "d2_thermoml", "one-sided"),
     ("parity_d1_onesided_temperature_data.csv", "d1_brouwer", "one-sided-T"),
     ("parity_d2_onesided_temperature_data.csv", "d2_thermoml", "one-sided-T"),
@@ -812,6 +814,43 @@ def test_the_one_sided_grid_shares_k0_with_nothing_it_should_not():
         assert abs(base[m] - one[m]) > 0.1, (
             f"{m}: F2-5's k = 0 matches F2's, so it is not the one-sided question"
         )
+
+
+def test_the_one_sided_captions_say_the_context_pool_is_cut_too():
+    """The k = 0 difference comes from the pool, not from the shots.
+
+    A reader who takes "k = 0" to mean "no context" -- the Framing A
+    reading -- cannot explain why the one-sided grid's k = 0 row differs
+    from the spread grid's at all. In Framing B the 1,000 cross-system rows
+    *are* the context at k = 0, and `ConditionExtrapolationTask` draws them
+    from inside the cutoff too. The captions have to say so.
+    """
+    # Matched against the source with its line breaks removed: the captions
+    # are built from wrapped string literals, so a phrase that reads as one
+    # sentence is split across two lines in the file.
+    src = " ".join((REPO / "experiments" / "s36_report.py").read_text().split())
+    # Short phrases only: a caption is concatenated string literals, so the
+    # quote marks between them survive the whitespace collapse and a longer
+    # phrase can straddle a boundary that is not whitespace.
+    for phrase in ("SO DOES the 1,000-row", "pool is the whole"):
+        assert src.count(phrase) >= 2, (
+            f"{phrase!r} appears in fewer than both one-sided captions"
+        )
+
+
+def test_k0_is_shared_between_spread_and_random_on_every_dataset():
+    """No shots, so the two rules are one computation -- on all three."""
+    for ds in ("d1", "d2", "d3"):
+        def k0(rule):
+            return {r["method"]: float(r["slope_printed"])
+                    for r in _rows(f"parity_{ds}_{rule}_data.csv", parity=True)
+                    if int(r["panel_row"]) >= 0 and int(r["k"]) == 0
+                    and r["slope_printed"] not in ("", "nan")}
+        a, b = k0("spread"), k0("random")
+        shared = set(a) & set(b)
+        assert shared, ds
+        for m in shared:
+            assert a[m] == pytest.approx(b[m], abs=5e-5), (ds, m, a[m], b[m])
 
 
 # -- the figure set as a whole ---------------------------------------------- #

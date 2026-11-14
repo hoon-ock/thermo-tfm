@@ -731,7 +731,9 @@ def parity_table_markdown(table: pd.DataFrame) -> str:
 #: The random-shot twin of the D2 ladder. Separate run so that adding it
 #: could not disturb the committed ladder tables; it is paired with them by
 #: construction, which `shot_placement()` checks rather than assumes.
-RANDOM_SHOT_RUN = "s36r_d2"
+RANDOM_SHOT_RUNS = {"d1_brouwer": "s36r_d1", "d2_thermoml": "s36r_d2",
+                    "d3_ilthermo": "s36r_d3"}
+RANDOM_SHOT_RUN = RANDOM_SHOT_RUNS["d2_thermoml"]
 
 
 def shot_placement(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -805,7 +807,8 @@ def shot_placement(predictions: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def random_shot_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
+def random_shot_predictions(predictions: pd.DataFrame,
+                            split: str = PAPER_PARITY_SPLIT) -> pd.DataFrame:
     """The D2 ladder with k = 2 and k = 5 taken from the random-shot run.
 
     The k = 0 row comes from the spread run unchanged, because with no shots
@@ -814,15 +817,16 @@ def random_shot_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
     every downstream statistic keys on them exactly as it does for F2, and
     `shot_rule` records which run each row came from.
     """
-    path = EVAL_DIR / RANDOM_SHOT_RUN / "predictions.parquet"
-    if not path.exists():
+    run = RANDOM_SHOT_RUNS.get(split)
+    path = EVAL_DIR / run / "predictions.parquet" if run else None
+    if path is None or not path.exists():
         return pd.DataFrame()
     rand = pd.read_parquet(path)
     rand = rand[rand["task"].str.endswith("_random")].copy()
     rand["shot_rule"] = "random"
     rand["task"] = rand["task"].str.removesuffix("_random")
-    zero = predictions[(predictions["split"] == PAPER_PARITY_SPLIT)
-                       & (predictions["task"] == f"xsys_pair_k{PAPER_PARITY_TASKS[0].rsplit('_k', 1)[-1]}")].copy()
+    zero = predictions[(predictions["split"] == split)
+                       & (predictions["task"] == PAPER_PARITY_TASKS[0])].copy()
     zero["shot_rule"] = "spread (k = 0 is rule-independent)"
     return pd.concat([zero, rand], ignore_index=True)
 
@@ -841,7 +845,7 @@ def one_sided_predictions(axis: str = "x",
     side of a cutoff and every query row from the other, which *is* a
     one-sided parity. Renaming the tasks lets the same grid draw them.
 
-    A different population from F2's, and the captions say so: these systems
+    A different population from the spread grid's, and the captions say so: these systems
     need five rows below the cutoff and at least one above, where F2's need
     sixteen rows in total.
 
@@ -1173,9 +1177,12 @@ def paper_shrinkage_figure(
     rnd_closed = rnd[other].dropna().tolist() if len(rnd) else []
     if rule == "one-sided-T":
         placement_note = (
-            "THE K SHOTS HERE ALL COME FROM BELOW THE MEDIAN TEMPERATURE and "
-            "every query row lies above it, so each panel extrapolates in "
-            "temperature rather than filling in.\nThese are RQ3's "
+            "THE K SHOTS HERE ALL COME FROM BELOW THE MEDIAN TEMPERATURE "
+            "and every query row lies above it. SO DOES the 1,000-row "
+            "cross-system context, which is why the k = 0 row differs from "
+            "the spread grid's\neven though k = 0 has no shots at all: at "
+            "k = 0 that pool is the whole context, and here it has never "
+            "seen a temperature above the cutoff.\nThese are RQ3's "
             "`cond_extrap_T` runs. Composition extrapolation does not exist "
             "on D1 or D3 -- D1 sits at x1 = 0 and 57 of D3's 8,881 systems "
             "span more than 0.3 --\nso temperature is the axis all three "
@@ -1187,11 +1194,15 @@ def paper_shrinkage_figure(
     elif rule == "one-sided":
         placement_note = (
             "THE K SHOTS HERE ALL COME FROM x1 <= 0.5 and every query row "
-            "lies above it, so each panel is extrapolation rather than "
-            "filling in between given points.\nThese are RQ3's "
-            "`cond_extrap_x` runs, so the population differs from F2's: a "
+            "lies above it. SO DOES the 1,000-row cross-system context, "
+            "which is why the k = 0 row differs from the spread\ngrid's even "
+            "though k = 0 has no shots: at k = 0 that pool is the whole "
+            "context, and here it has never seen a composition above 0.5.\n"
+            "These are RQ3's "
+            "`cond_extrap_x` runs, so the population differs from the spread "
+            "grid's: a "
             "system needs five rows below the cutoff and at least one above, "
-            "where F2 asks for sixteen\nrows in total. The statistic and the "
+            "where the spread grid asks for\nsixteen rows in total. The statistic and the "
             "three rungs are the same. `nrtl_fit_target` was not in that "
             "run, so it has no column here.\n"
         )
@@ -1667,22 +1678,26 @@ def main() -> None:
     # The random grid: the same D2 ladder with the shots drawn. Built
     # from a frame that stitches the random run's k = 2 and k = 5 onto the
     # shared k = 0, so every statistic is computed the same way F2's is.
-    rnd_pred = random_shot_predictions(predictions)
-    if not rnd_pred.empty:
+    # Slope tables for the variants, which `s36_shrinkage.csv` does not
+    # cover; without them the figures would print numbers that live
+    # nowhere else.
+    variant_shrink = []
+    for ds in PAPER_SPLIT_ORDER:
+        rnd_pred = random_shot_predictions(predictions, split=ds)
+        if rnd_pred.empty:
+            continue
+        rsh = shrinkage(rnd_pred)
         figs.append(paper_shrinkage_figure(
-            rnd_pred, shrinkage(rnd_pred),
-            name=parity_name("d2_thermoml", "random"), rule="random",
+            rnd_pred, rsh, split=ds,
+            name=parity_name(ds, "random"), rule="random",
             contrast=place_t2, shrink_all=shrink,
         ))
+        rv = rsh.copy()
+        rv.insert(0, "shot_rule", "random")
+        variant_shrink.append(rv)
     # The variants' slopes are not in `s36_shrinkage.csv`, which covers the
     # spread run only, so they get their own source table. Without it the
     # numbers printed on the two variants would exist nowhere but the figures.
-    variant_shrink = []
-    for rule_name, frame in (("random", rnd_pred),):
-        if not frame.empty:
-            v = shrinkage(frame)
-            v.insert(0, "shot_rule", rule_name)
-            variant_shrink.append(v)
 
     # The one-sided grid. No new inference -- RQ3's composition
     # extrapolation already puts the shots below x1 = 0.5 and every query row

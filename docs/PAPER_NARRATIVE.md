@@ -441,7 +441,7 @@ records both hashes and a test fails if a copy ever drifts from its source.
 |---|---|---|---|
 | **F1** | `F1_gibbs_duhem_mechanism.png` | the model's two activity coefficients beside the one that integrating the first implies — the gap *is* the violation | I |
 | **F2** | `parity_d2_spread.png`, promoted | parity on D2 at 0, 2 and 5 measurements of the same systems: slope 0.66–0.71 → 0.90–0.91 → 0.83–0.98, against a k-point NRTL fit and UNIFAC unmoving at 0.93 → 0.94. Two measurements close 64–74% of the gap when spread, **46–57% when drawn at random** | I + III |
-| | the parity family | eight grids in `reports/figures/parity/`, named `parity_<dataset>_<rule>[_<axis>]`. F2 is `parity_d2_spread` promoted | I + III |
+| | the parity family | ten grids in `reports/figures/parity/`, named `parity_<dataset>_<rule>[_<axis>]`. F2 is `parity_d2_spread` promoted | I + III |
 | **T2** | `T2_shot_placement.csv` (a table) | the same ladder with the k shots drawn instead of spread. The released models lose a third of the gain; the k-point NRTL fit *gains* (pooled MAE 0.402 → 0.166 at k = 2), so the spread rule was differentially favourable to the in-context learners | I + III |
 | **T3** | `T3_curve_by_half.csv` (a table) | F7's curves with the measurements confined to x₁ ≤ 0.5. In the half it never saw, TabICL at k = 2 scores 0.0136 against 0.0120 spread and 0.0251 with no measurement — the curve still reaches, at 1.14× | I + III |
 | **T1** | `T1_parity_by_dataset.csv` / `.md` (a table, not a figure) | slope **and** R² for every method on D1–D3 at k = 0/2/5 — the released models, this project's own three proposals, and the baselines in one place. Replaces F2's former lower panel, which could show one number per cell | I + II |
@@ -487,7 +487,7 @@ against each other directly. The one-sided grids are free of new inference: RQ3'
 above it, which *is* a one-sided parity.
 
 **The parity family and how it is named** (user, 2026-11-14). There are
-eight grids now and a number told a reader nothing about which one they were
+ten grids now and a number told a reader nothing about which one they were
 holding, so they live in `reports/figures/parity/` under names that say it:
 
 ```
@@ -498,6 +498,22 @@ parity_<dataset>_<rule>[_<axis>]      d1|d2|d3  ·  spread|random|onesided
 Only one is a numbered paper figure: **F2 is `parity_d2_spread` promoted**,
 by the same copy-with-hash-check the step figures use. The rest are a family
 to be cited by name.
+
+**Why the k = 0 row is not the same in every grid** (user, 2026-11-14).
+With no shots, the shot *rule* cannot matter — and it does not: the spread
+and random grids share their k = 0 row exactly, on all three datasets, by
+construction and by test. The one-sided grids differ anyway, and the reason
+is worth stating because it is easy to get backwards. **In Framing B the
+context is two parts**: 1,000 rows from *other* mixtures, plus k rows from
+this one. `k` counts only the second. At k = 0 the cross-system pool is
+therefore the entire context, not an empty one — and
+`ConditionExtrapolationTask._context_pool` draws that pool from inside the
+cutoff too. So the one-sided k = 0 model has never seen a composition above
+0.5 anywhere, and is then asked only about compositions above 0.5. On D2 its
+slope is 0.26 against the spread grid's 0.70.
+
+The intuition that k = 0 means "no context" is right for Framing A, where
+the context *is* the k points — which is how Stage 1 was set up.
 
 **Dataset coverage, and why it is uneven.** The random rule works on any
 split; the one-sided rule does not. Composition extrapolation needs a
