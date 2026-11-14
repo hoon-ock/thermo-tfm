@@ -588,6 +588,70 @@ def _demo_systems(measured: pd.DataFrame, candidates) -> dict[str, str]:
     return _rank_pick(strength)
 
 
+#: The one-sided twin of the dense grid: same 40 systems, same grid, but the
+#: k shots come only from x1 <= `ONE_SIDED_CUTOFF`, so everything the curve
+#: draws above it is extrapolation.
+ONE_SIDED_RUNS = {2: "s36bx_d2_k2", 5: "s36bx_d2_k5"}
+ONE_SIDED_CUTOFF = 0.5
+
+
+def curve_by_half(cutoff: float = ONE_SIDED_CUTOFF) -> pd.DataFrame:
+    """T3: does the drawn curve still reach the half it was not measured in?
+
+    F7 hands the model k measurements spread over the whole composition
+    range, so the curve between them is interpolation -- the best case, and
+    the caption did not say so. These runs confine the shots to
+    ``x1 <= cutoff`` while the grid still spans [0, 1], which makes the upper
+    half extrapolation.
+
+    The error is against the **measurements**, not against another model: the
+    predicted curve is interpolated onto each measured composition within the
+    grid's own temperature window, averaged per system, then the median over
+    systems. Reported per half so the shown and unseen sides are separable,
+    with the k = 0 rung as the reference both are measured against.
+    """
+    from thermotfm.datasets.synthetic_splits import load_split
+
+    measured = load_split(SPLIT)
+    rows = []
+    sources = {("spread", k): f"{PREFIX}_base_d2_k{k}_s0" for k in (0, 2, 5)}
+    sources.update({("one-sided", k): run for k, run in ONE_SIDED_RUNS.items()})
+    for (rule, k), run in sorted(sources.items()):
+        path = EVAL_DIR / run / "curves.parquet"
+        if not path.exists():
+            continue
+        cur = pd.read_parquet(path)
+        if "seed" in cur:
+            cur = cur[cur["seed"] == 0]
+        for method, gm in cur.groupby("method"):
+            lo, hi, n = [], [], 0
+            for sid, g in gm.groupby(schema.SYSTEM_ID):
+                g = g.sort_values("x1")
+                T = float(g["T_K"].iloc[0])
+                m = measured[(measured[schema.SYSTEM_ID] == sid)
+                             & ((measured["T_K"] - T).abs() <= 8.0)]
+                if m.empty:
+                    continue
+                err = np.abs(
+                    np.interp(m["x1"].to_numpy(), g["x1"].to_numpy(),
+                              g["ln_gamma1"].to_numpy())
+                    - m["ln_gamma1"].to_numpy()
+                )
+                shown = m["x1"].to_numpy() <= cutoff
+                if shown.any():
+                    lo.append(float(err[shown].mean()))
+                if (~shown).any():
+                    hi.append(float(err[~shown].mean()))
+                n += 1
+            rows.append({
+                "shots": rule, "k": k, "method": method, "cutoff": cutoff,
+                "mae_shown_half": float(np.median(lo)) if lo else None,
+                "mae_unseen_half": float(np.median(hi)) if hi else None,
+                "n_systems": n,
+            })
+    return pd.DataFrame(rows)
+
+
 def curve_demo_figure(runs: dict[int, str] | None = None):
     """The activity-coefficient diagram itself, before and after k points.
 
@@ -738,6 +802,32 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
                     ha="center", va="top", fontsize=8, color="#666666")
             ax.grid(alpha=0.25, lw=0.5)
 
+    # The shots are spread over the whole isotherm, so the curve between them
+    # is interpolation. A companion run confines them to one half; the figure
+    # says what that costs rather than leaving the reader to assume it costs
+    # nothing.
+    onesided_note = ""
+    half = PAPER_TABLE_DIR / "T3_curve_by_half.csv"
+    if half.exists() and len(ks) > 1:
+        t3 = pd.read_csv(half)
+        sel = t3[(t3["k"] == ks[-1]) & (t3["method"] == DEMO_METHOD)]
+        one = sel[sel["shots"] == "one-sided"]
+        spr = sel[sel["shots"] == "spread"]
+        zero = t3[(t3["k"] == 0) & (t3["method"] == DEMO_METHOD)]
+        if len(one) and len(spr) and len(zero):
+            onesided_note = (
+                f"The shots are spread across composition, so the curve "
+                f"between them is interpolation. Given the same {ks[-1]} "
+                "measurements from x1 <= 0.5 only, TabICL's error in the "
+                "half it never saw\nis "
+                f"{float(one['mae_unseen_half'].iloc[0]):.4f} against "
+                f"{float(spr['mae_unseen_half'].iloc[0]):.4f} here and "
+                f"{float(zero['mae_unseen_half'].iloc[0]):.4f} with no "
+                "measurement at all -- so the curve still reaches, at "
+                f"{float(one['mae_unseen_half'].iloc[0]) / float(spr['mae_unseen_half'].iloc[0]):.2f}x "
+                "the error of the spread version (paper/T3_curve_by_half.csv).\n"
+            )
+
     handles = [
         plt.Line2D([], [], color=_color(DEMO_METHOD), lw=1.9, label="TabICL"),
         plt.Line2D([], [], color=_color(DEMO_REFERENCE), lw=1.9,
@@ -775,6 +865,7 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
         "middle of the measured non-ideality range (largest |ln gamma| in the "
         "system), ranked rather than chosen.\n" + columns_note +
         "A system UNIFAC declines is labelled as such rather than left blank.\n"
+        f"{onesided_note}"
         "Every plotted point: paper/F7_curve_demo_curves.csv; the panels, "
         "their ranking and their temperature window: "
         "paper/F7_curve_demo_systems.csv.",
@@ -878,6 +969,19 @@ def main(argv: list[str] | None = None) -> None:
         print(f"wrote figure {mech}")
     else:
         print(f"(no mechanism figure: {MECHANISM_RUN} curves absent)")
+    half = curve_by_half()
+    if not half.empty:
+        PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+        half.to_csv(PAPER_TABLE_DIR / "T3_curve_by_half.csv", index=False)
+        print("\n-- T3: curve error against the measurements, by half")
+        print(
+            half[half["method"].isin(
+                ("tabicl", "causilo", "tabpfn", "tabdpt", "unifac"))]
+            .pivot_table(index=["method", "k"], columns="shots",
+                         values=["mae_shown_half", "mae_unseen_half"])
+            .round(4).to_string()
+        )
+
     demo = curve_demo_figure()
     if demo is not None:
         print(f"wrote figure {demo}")

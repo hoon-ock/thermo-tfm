@@ -726,6 +726,83 @@ def parity_table_markdown(table: pd.DataFrame) -> str:
     return "\n".join(out)
 
 
+#: The random-shot twin of the D2 ladder. Separate run so that adding it
+#: could not disturb the committed ladder tables; it is paired with them by
+#: construction, which `shot_placement()` checks rather than assumes.
+RANDOM_SHOT_RUN = "s36r_d2"
+
+
+def shot_placement(predictions: pd.DataFrame) -> pd.DataFrame:
+    """T2: what F2's headline costs when the k measurements are not placed well.
+
+    `_spread_positions` samples the k shots evenly over the system's
+    condition range. That is the best case: with the shots spread, a query
+    between them is interpolation, so "two measurements close 64-74% of the
+    distance to parity" is conditioned on the two points being well chosen.
+    Someone holding two measurements they did not choose has no such
+    guarantee, and this is the same ladder with the shots drawn uniformly.
+
+    Returns one row per (method, k) carrying slope, R-squared and pooled MAE
+    under both rules, plus `gap_closed_*` -- the share of the distance from
+    the k = 0 slope to parity that the rung closes, which is the statistic
+    F2's title prints.
+    """
+    rdir = EVAL_DIR / RANDOM_SHOT_RUN / "predictions.parquet"
+    if not rdir.exists():
+        return pd.DataFrame()
+    rand = pd.read_parquet(rdir)
+    base = predictions[predictions["split"] == PAPER_PARITY_SPLIT]
+
+    # Paired or the comparison is void: the rule is in the task name and not
+    # in `stream_key`, so both runs must hold out the same systems.
+    for k in (2, 5):
+        for seed in sorted(base["seed"].unique()):
+            a = set(base[(base["task"] == f"xsys_pair_k{k}")
+                         & (base["seed"] == seed)]["system_id"])
+            b = set(rand[(rand["task"] == f"xsys_pair_k{k}_random")
+                         & (rand["seed"] == seed)]["system_id"])
+            if a and b and a != b:
+                raise SystemExit(
+                    f"shot-placement comparison is not paired at k={k}, "
+                    f"seed={seed}: {len(a & b)} of {len(a)} systems shared"
+                )
+
+    sh_s = tables.shrinkage_table(base)
+    sh_r = tables.shrinkage_table(rand)
+    ac_s = tables.accuracy_table(base)
+    ac_r = tables.accuracy_table(rand)
+
+    def pick(frame, task, method, col):
+        r = frame[(frame["task"] == task) & (frame["method"] == method)]
+        return float(r[col].iloc[0]) if len(r) else float("nan")
+
+    rows = []
+    for method in PARITY_TABLE_METHODS:
+        s0 = pick(sh_s, "xsys_pair_k0", method, "slope")
+        for k in (2, 5):
+            spread_t, random_t = f"xsys_pair_k{k}", f"xsys_pair_k{k}_random"
+            if random_t not in set(rand["task"]):
+                continue
+            row = {
+                "method": method, "group": PARITY_TABLE_GROUP.get(method, ""),
+                "k": k,
+                "slope_spread": pick(sh_s, spread_t, method, "slope"),
+                "slope_random": pick(sh_r, random_t, method, "slope"),
+                "r2_spread": pick(sh_s, spread_t, method, "r2"),
+                "r2_random": pick(sh_r, random_t, method, "r2"),
+                "mae_spread": pick(ac_s, spread_t, method, "mae_mean"),
+                "mae_random": pick(ac_r, random_t, method, "mae_mean"),
+                "slope_k0": s0,
+            }
+            for rule in ("spread", "random"):
+                sk = row[f"slope_{rule}"]
+                row[f"gap_closed_{rule}"] = (
+                    (sk - s0) / (1.0 - s0) if s0 == s0 and sk == sk and s0 < 1 else None
+                )
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def paper_shrinkage_figure(
     predictions: pd.DataFrame,
     shrink: pd.DataFrame,
@@ -962,6 +1039,24 @@ def paper_shrinkage_figure(
         for m in sorted(learned) if (ks[0], m) in slope_by and (ks[1], m) in slope_by
     ]
     label = _short_dataset(split)
+    # The spread rule is the best case, so the headline has to say so.
+    place = (shot_placement(predictions) if split == PAPER_PARITY_SPLIT
+             else pd.DataFrame())
+    rnd = (place[(place["k"] == ks[1]) & place["method"].isin(learned)]
+           if not place.empty else place)
+    rnd_closed = (rnd["gap_closed_random"].dropna().tolist()
+                  if len(rnd) else [])
+    placement_note = (
+        "The k shots here are spread evenly over each system's composition "
+        "range, so a query between them is interpolation -- the best case. "
+        "Drawn at random instead,\nthe same two measurements close only "
+        f"{min(rnd_closed):.0%}-{max(rnd_closed):.0%} of the gap "
+        "(paper/T2_shot_placement.csv, same 50 systems per seed). The "
+        "k-point NRTL fit moves the other way: spreading two points to the "
+        "ends of\nthe range is what gives it the R\u00b2 below, and a random "
+        "pair does better.\n"
+        if rnd_closed else ""
+    )
     if min(s0) >= 0.90:
         # Nothing to correct: the sentence about measurements closing a gap
         # would be false here, so the title says what is actually on the page.
@@ -983,13 +1078,18 @@ def paper_shrinkage_figure(
             fontsize=11.5,
         )
     else:
-        fig.suptitle(
+        head = (
+            f"On {label}, two measurements close {min(closed):.0%}-"
+            f"{max(closed):.0%} of the distance to parity when they are well "
+            f"placed, {min(rnd_closed):.0%}-{max(rnd_closed):.0%} when they "
+            "are not"
+            if rnd_closed else
             f"On {label}, two measurements close {min(closed):.0%}-"
             f"{max(closed):.0%} of the distance to parity: slope "
             f"{min(s0):.2f}-{max(s0):.2f} with none, "
-            f"{min(s2):.2f}-{max(s2):.2f} with two",
-            fontsize=11.5,
+            f"{min(s2):.2f}-{max(s2):.2f} with two"
         )
+        fig.suptitle(head, fontsize=11.5)
     per_rung = ", ".join(
         f"k={k}: {max(r['n_rows_plotted'] for r in grid_rows if r['k'] == k):,}"
         for k in ks
@@ -1049,7 +1149,8 @@ def paper_shrinkage_figure(
         "how far the prediction moves when the truth moves; R\u00b2 is how "
         "tightly it tracks. A slope below 1 can mean narrow predictions or "
         "noisy ones —\nthe width alone is slope/sqrt(R\u00b2).\n"
-        f"{uni_note}\n"
+        + placement_note
+        + f"{uni_note}\n"
         f"{dataset_note}\n"
         f"{baseline_note}\n"
         f"{wobble_note}\n"
@@ -1373,6 +1474,17 @@ def main() -> None:
     # T1 replaces F2's old lower panel: the same cross-dataset comparison,
     # with R-squared beside each slope, which a scatter of markers could not
     # carry.
+    place = shot_placement(predictions)
+    if not place.empty:
+        place.to_csv(PAPER_TABLE_DIR / "T2_shot_placement.csv", index=False)
+        learned = [m for m in ("tabpfn", "tabicl", "causilo", "tabdpt")]
+        sub = place[(place["k"] == 2) & place["method"].isin(learned)]
+        print("\n-- T2: distance to parity closed at k = 2, by shot placement")
+        print(sub[["method", "gap_closed_spread", "gap_closed_random",
+                   "mae_spread", "mae_random"]].round(3).to_string(index=False))
+    else:
+        print(f"\n(no T2: {RANDOM_SHOT_RUN} absent)")
+
     ptab = parity_table(shrink)
     PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     ptab.to_csv(PAPER_TABLE_DIR / "T1_parity_by_dataset.csv", index=False)

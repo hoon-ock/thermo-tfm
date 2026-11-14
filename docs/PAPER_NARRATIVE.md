@@ -440,9 +440,11 @@ records both hashes and a test fails if a copy ever drifts from its source.
 | | file | what it carries | movement |
 |---|---|---|---|
 | **F1** | `F1_gibbs_duhem_mechanism.png` | the model's two activity coefficients beside the one that integrating the first implies — the gap *is* the violation | I |
-| **F2** | `F2_shrinkage_parity.png` | parity on D2 at 0, 2 and 5 measurements of the same systems: slope 0.66–0.71 → 0.90–0.91 → 0.83–0.98, against a k-point NRTL fit and UNIFAC unmoving at 0.93 → 0.94 | I + III |
+| **F2** | `F2_shrinkage_parity.png` | parity on D2 at 0, 2 and 5 measurements of the same systems: slope 0.66–0.71 → 0.90–0.91 → 0.83–0.98, against a k-point NRTL fit and UNIFAC unmoving at 0.93 → 0.94. Two measurements close 64–74% of the gap when spread, **46–57% when drawn at random** | I + III |
 | **F2-2** | `F2-2_shrinkage_parity_d1.png` | the same grid on D1: the four released models at 0.97–0.99 before any measurement, and UNIFAC at 0.62 — the lowest point in the whole set | I |
 | **F2-3** | `F2-3_shrinkage_parity_d3.png` | the same grid on D3, with no UNIFAC column at all because it declines every ionic liquid | I |
+| **T2** | `T2_shot_placement.csv` (a table) | the same ladder with the k shots drawn instead of spread. The released models lose a third of the gain; the k-point NRTL fit *gains* (pooled MAE 0.402 → 0.166 at k = 2), so the spread rule was differentially favourable to the in-context learners | I + III |
+| **T3** | `T3_curve_by_half.csv` (a table) | F7's curves with the measurements confined to x₁ ≤ 0.5. In the half it never saw, TabICL at k = 2 scores 0.0136 against 0.0120 spread and 0.0251 with no measurement — the curve still reaches, at 1.14× | I + III |
 | **T1** | `T1_parity_by_dataset.csv` / `.md` (a table, not a figure) | slope **and** R² for every method on D1–D3 at k = 0/2/5 — the released models, this project's own three proposals, and the baselines in one place. Replaces F2's former lower panel, which could show one number per cell | I + II |
 | **F3** | `F3_variant_contrast.png` (from `s36_variant_contrast.png`) | released / control / thermodynamic, with the recipe's cost and the prior's cost as separate bands | II |
 | **F4** | `F4_learning_curves.png` (from `s36_learning_curves.png`) | every method against the practice envelope, crossovers ringed | III |
@@ -465,6 +467,34 @@ and a γ–x diagram are therefore undefined there rather than unmeasured. F2, F
 F2-3 are the same grid on each dataset in turn, and the cross-dataset
 comparison they used to carry as a panel is now **T1**, which has room for
 R² beside each slope. F3, F4 and F6 cover D1–D3 throughout.
+
+**How much of this depends on where the measurements are** (user,
+2026-11-13). Every k-shot result in this project places the k measurements
+evenly across the system's composition range. `_spread_positions` defends
+that — "a practitioner choosing k measurements would spread them" — and it is
+also the best case: with the shots spread, a query between them is
+interpolation. Three runs now bound what that assumption is worth, all on the
+same systems.
+
+| | what two measurements buy |
+|---|---|
+| spread, interpolating (F2) | 64–74% of the distance to parity |
+| **drawn at random** (T2) | **46–57%** |
+| one-sided, extrapolating (S3.5 RQ3) | the k = 0 → 5 gain is only 18% as large to begin with, though 71–106% of it still arrives by k = 2 |
+
+So the headline survives in direction and loses about a third of its
+magnitude when the measurements are not chosen well. **Two things it does not
+survive are worth saying plainly.** First, the spread rule is not merely
+optimistic, it is *differentially* optimistic: the k-point NRTL fit is the
+one method it hurts — two points at the ends of the range give a
+two-parameter fit nothing to hold onto, and a random pair scores pooled MAE
+0.166 against 0.402 at k = 2. The baseline was handicapped by the same choice
+that flattered the models. Second, on composition *extrapolation* UNIFAC at
+k = 0 beats every TFM at k = 5 except TabPFN and Causilo.
+
+What does survive cleanly is F7's claim: with the shots confined to one half,
+TabICL's error in the half it never saw is 0.0136 against 0.0120 spread and
+0.0251 with no measurement at all. The curve reaches.
 
 **Why that panel became a table** (user, 2026-11-13). A scatter of markers
 can carry one number per cell, and the figure's own caption insists the

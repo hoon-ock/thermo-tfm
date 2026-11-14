@@ -612,6 +612,87 @@ def test_curve_demo_figure_exists():
     assert (FIGURES / "F7_curve_demo.png").exists()
 
 
+# -- T2 / T3: does shot placement carry the result? ------------------------- #
+
+
+#: Scored under the spread rule only. The two continued-pretrained variants
+#: need `--model-path`, which applies to every tabicl method in a config, so
+#: the random-shot run does not carry them. A gap in coverage, not a bug --
+#: named here so the test can tell the two apart.
+NO_RANDOM_RUN = ("tabicl_thermo", "tabicl_general")
+
+
+def test_the_placement_table_covers_every_method_the_random_run_scored():
+    """Both rules present wherever the random run reached, and nowhere faked."""
+    rows = _rows("T2_shot_placement.csv")
+    assert rows, "T2 is empty"
+    assert {int(r["k"]) for r in rows} == {2, 5}
+    for r in rows:
+        for col in ("slope_spread", "mae_spread"):
+            assert r[col] not in ("", "nan"), f"{r['method']} k={r['k']}: {col}"
+        has_random = r["slope_random"] not in ("", "nan")
+        assert has_random == (r["method"] not in NO_RANDOM_RUN), (
+            f"{r['method']}: random coverage disagrees with NO_RANDOM_RUN"
+        )
+    covered = {r["method"] for r in rows if r["slope_random"] not in ("", "nan")}
+    assert {"tabpfn", "tabicl", "causilo", "tabdpt"} <= covered, (
+        "the four released models are what the title quotes"
+    )
+
+
+def test_f2s_title_range_is_the_one_in_the_placement_table():
+    """The title prints two ranges; both have to be the real ones.
+
+    The spread range is F2's original headline and the random range is what
+    the same two measurements buy when they are not placed for the model's
+    convenience. If the second drifts, the figure overstates the claim.
+    """
+    rows = [r for r in _rows("T2_shot_placement.csv")
+            if int(r["k"]) == 2 and r["group"] == "released TFM"]
+    assert len(rows) == 4, rows
+    spread = [float(r["gap_closed_spread"]) for r in rows]
+    random_ = [float(r["gap_closed_random"]) for r in rows]
+    assert (round(min(spread) * 100), round(max(spread) * 100)) == (64, 74)
+    assert (round(min(random_) * 100), round(max(random_) * 100)) == (46, 57)
+    assert max(random_) < min(spread), (
+        "placement no longer matters; the title's two ranges would overlap"
+    )
+
+
+def test_the_parametric_baseline_moves_the_other_way():
+    """Spreading two points hurts a two-parameter fit, and the caption says so.
+
+    This is the asymmetry that makes the spread rule not merely optimistic
+    but *differentially* optimistic: it favours the in-context learners and
+    penalises the k-point NRTL fit, which is the baseline they are compared
+    against.
+    """
+    rows = {r["method"]: r for r in _rows("T2_shot_placement.csv")
+            if int(r["k"]) == 2}
+    nrtl = rows.get("nrtl_fit_target")
+    if nrtl is None:
+        pytest.skip("the parametric baseline is not in this run")
+    assert float(nrtl["mae_random"]) < float(nrtl["mae_spread"]), nrtl
+    tfm = rows["tabicl"]
+    assert float(tfm["mae_random"]) >= float(tfm["mae_spread"]) * 0.9
+
+
+def test_the_curve_still_reaches_the_half_it_was_not_measured_in():
+    """F7's caption claims the one-sided curve beats having no measurement."""
+    rows = _rows("T3_curve_by_half.csv")
+    assert rows, "T3 is empty"
+    by = {(r["shots"], int(r["k"]), r["method"]): r for r in rows}
+    for m in ("tabicl", "causilo", "tabpfn"):
+        zero = float(by[("spread", 0, m)]["mae_unseen_half"])
+        one = float(by[("one-sided", 2, m)]["mae_unseen_half"])
+        assert one < zero, (
+            f"{m}: one-sided k=2 ({one}) no better than no measurement ({zero})"
+        )
+    # UNIFAC cannot read a context, so its halves must not move with k.
+    u = {k: float(by[("spread", k, "unifac")]["mae_unseen_half"]) for k in (0, 2, 5)}
+    assert len(set(round(v, 10) for v in u.values())) == 1, u
+
+
 # -- the figure set as a whole ---------------------------------------------- #
 
 
