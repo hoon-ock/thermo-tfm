@@ -445,6 +445,7 @@ records both hashes and a test fails if a copy ever drifts from its source.
 | **F2-3** | `F2-3_shrinkage_parity_d3.png` | the same grid on D3, with no UNIFAC column at all because it declines every ionic liquid | I |
 | **F2-4** | `F2-4_shrinkage_parity_random.png` | the same D2 grid with the k measurements **drawn** rather than placed: slope 0.84–0.87 at k = 2 against 0.90–0.91 spread. The k = 0 row is shared with F2, because with no shots the two rules are the same computation | I + III |
 | **F2-5** | `F2-5_shrinkage_parity_onesided.png` | the same grid **extrapolating**: every shot from x₁ ≤ 0.5, every query row above it. Slope 0.26–0.41 at k = 0 rising to 0.67–0.78 at k = 2 — the models reach, from much further back | I + III |
+| **F2-6/7/8** | `F2-6…8_shrinkage_parity_onesided_T_d{1,2,3}.png` | the one-sided grid in **temperature** on each dataset in turn. Composition extrapolation needs a composition axis and D1/D3 have none, so temperature is the axis all three share | I + III |
 | **T2** | `T2_shot_placement.csv` (a table) | the same ladder with the k shots drawn instead of spread. The released models lose a third of the gain; the k-point NRTL fit *gains* (pooled MAE 0.402 → 0.166 at k = 2), so the spread rule was differentially favourable to the in-context learners | I + III |
 | **T3** | `T3_curve_by_half.csv` (a table) | F7's curves with the measurements confined to x₁ ≤ 0.5. In the half it never saw, TabICL at k = 2 scores 0.0136 against 0.0120 spread and 0.0251 with no measurement — the curve still reaches, at 1.14× | I + III |
 | **T1** | `T1_parity_by_dataset.csv` / `.md` (a table, not a figure) | slope **and** R² for every method on D1–D3 at k = 0/2/5 — the released models, this project's own three proposals, and the baselines in one place. Replaces F2's former lower panel, which could show one number per cell | I + II |
@@ -488,6 +489,15 @@ All three are the same grid and the same statistic, so they can be read
 against each other directly. F2-5 is free of new inference: RQ3's
 `cond_extrap_x` already places every shot below x₁ = 0.5 and every query row
 above it, which *is* a one-sided parity.
+
+**Dataset coverage, and why it is uneven.** The random rule works on any
+split; the one-sided rule does not. Composition extrapolation needs a
+composition axis, and D1 sits at x₁ = 0 exactly while 57 of D3's 8,881
+systems span more than 0.3 — which is why `s35_rq3_d{1,3}.yaml` carry
+`cond_extrap_T` alone. **Temperature is the axis all three datasets share**,
+and F2-6/7/8 draw it. D1 and D3 have only the k = 0 and k = 5 rungs there
+until `s35_rq3k2_d{1,3}` runs; the grid draws whichever rungs exist rather
+than leaving a blank row.
 
 So the headline survives in direction and loses about a third of its
 magnitude when the measurements are not chosen well. **Two things it does not

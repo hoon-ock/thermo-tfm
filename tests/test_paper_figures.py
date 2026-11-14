@@ -42,6 +42,9 @@ PARITY_FIGURES = (
     ("F2-3_shrinkage_parity_d3_data.csv", "d3_ilthermo"),
     ("F2-4_shrinkage_parity_random_data.csv", "d2_thermoml"),
     ("F2-5_shrinkage_parity_onesided_data.csv", "d2_thermoml"),
+    ("F2-6_shrinkage_parity_onesided_T_d1_data.csv", "d1_brouwer"),
+    ("F2-7_shrinkage_parity_onesided_T_d2_data.csv", "d2_thermoml"),
+    ("F2-8_shrinkage_parity_onesided_T_d3_data.csv", "d3_ilthermo"),
 )
 
 
@@ -95,20 +98,38 @@ def test_each_parity_grid_draws_exactly_one_dataset(sidecar, split):
     assert {r["split"] for r in grid} == {split}
 
 
-def test_unifac_has_no_column_on_d3_and_does_on_the_others():
-    """It declines every ionic liquid, so an empty D3 column would be a bug.
+def test_unifac_appears_only_where_it_actually_served_systems():
+    """A drawn UNIFAC column must mean UNIFAC answered, not that it was asked.
 
-    The method list is filtered within the split for exactly this reason; a
-    filter over the whole frame would draw UNIFAC on D3 as a blank panel and
-    imply it had been asked and failed.
+    The method list is filtered within the split for this reason. On D3's
+    cross-system grid it declines everything and has no column at all; on
+    D3's temperature grid a dozen rows survive, so it *is* drawn -- and the
+    caption says the slope means almost nothing rather than reporting it as
+    a result.
     """
     for sidecar, split in PARITY_FIGURES:
         methods = {r["method"] for r in _rows(sidecar)
                    if int(r["panel_row"]) >= 0}
-        if split == "d3_ilthermo":
-            assert "unifac" not in methods, "UNIFAC serves no ionic liquid"
-        else:
+        if sidecar.startswith("F2-3"):
+            assert "unifac" not in methods, "UNIFAC serves no ionic liquid here"
+        elif split != "d3_ilthermo":
             assert "unifac" in methods, f"{split} lost its no-context control"
+
+
+def test_unifacs_d3_temperature_column_is_flagged_as_near_empty():
+    """12 rows is not a result, and the figure has to say so.
+
+    Without this the panel reads as UNIFAC doing well on ionic liquids,
+    when it is a slope through the handful of systems it did not decline.
+    """
+    rows = [r for r in _rows("T4_parity_variant_slopes.csv")
+            if r["shot_rule"] == "one-sided-T"
+            and r["split"] == "d3_ilthermo" and r["method"] == "unifac"]
+    if not rows:
+        pytest.skip("UNIFAC absent from the D3 temperature run")
+    assert all(int(r["n_rows"]) < 100 for r in rows), rows
+    src = (REPO / "experiments" / "s36_report.py").read_text()
+    assert "is a statistic about almost nothing" in src
 
 
 def test_d1_is_where_unifac_is_worst_which_is_why_f2_2_exists():
@@ -719,6 +740,9 @@ def test_each_parity_grid_declares_which_shot_rule_it_drew():
         "F2-3_shrinkage_parity_d3_data.csv": "spread",
         "F2-4_shrinkage_parity_random_data.csv": "random",
         "F2-5_shrinkage_parity_onesided_data.csv": "one-sided",
+        "F2-6_shrinkage_parity_onesided_T_d1_data.csv": "one-sided-T",
+        "F2-7_shrinkage_parity_onesided_T_d2_data.csv": "one-sided-T",
+        "F2-8_shrinkage_parity_onesided_T_d3_data.csv": "one-sided-T",
     }
     for sidecar, rule in expected.items():
         rules = {r["shot_rule"] for r in _rows(sidecar)}
@@ -777,6 +801,7 @@ def test_the_manifest_lists_the_whole_numbered_set_and_nothing_else():
     rows = _manifest()
     ids = [r["figure"] for r in rows]
     assert ids == ["F1", "F2", "F2-2", "F2-3", "F2-4", "F2-5",
+                   "F2-6", "F2-7", "F2-8",
                    "F3", "F4", "F5", "F6", "F7"], ids
     for r in rows:
         assert r["file"].startswith(r["figure"] + "_"), r["file"]

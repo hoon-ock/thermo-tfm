@@ -68,6 +68,18 @@ FIGURES = (
      "the same grid extrapolating: the k measurements all come from "
      "x1 <= 0.5 and every query row lies above it",
      "s36_report.py", None),
+    ("F2-6", "F2-6_shrinkage_parity_onesided_T_d1.png",
+     "the one-sided grid on D1, extrapolating in temperature -- the axis "
+     "all three datasets share, since composition extrapolation needs a "
+     "composition axis",
+     "s36_report.py", None),
+    ("F2-7", "F2-7_shrinkage_parity_onesided_T_d2.png",
+     "the same on D2, which also has the composition version in F2-5",
+     "s36_report.py", None),
+    ("F2-8", "F2-8_shrinkage_parity_onesided_T_d3.png",
+     "the same on D3, where UNIFAC serves 12 rows and its slope means "
+     "almost nothing",
+     "s36_report.py", None),
     ("F3", "F3_variant_contrast.png",
      "continued pretraining on the thermodynamic prior made the production "
      "model worse, against a matched control",
@@ -165,6 +177,17 @@ def render() -> list[str]:
             if frame.empty or s36.paper_shrinkage_figure(
                 frame, s36.shrinkage(frame), name=name, rule=rule,
                 contrast=contrast, shrink_all=s36_shrink,
+            ) is None:
+                missing.append(fid)
+        # The temperature axis, which all three datasets have.
+        for fid, ds, lab in (("F2-6", "d1_brouwer", "d1"),
+                             ("F2-7", "d2_thermoml", "d2"),
+                             ("F2-8", "d3_ilthermo", "d3")):
+            frame = s36.one_sided_predictions(axis="T", split=ds)
+            if frame.empty or s36.paper_shrinkage_figure(
+                frame, s36.shrinkage(frame), split=ds,
+                name=f"{fid}_shrinkage_parity_onesided_T_{lab}",
+                rule="one-sided-T", contrast=contrast, shrink_all=s36_shrink,
             ) is None:
                 missing.append(fid)
     else:
