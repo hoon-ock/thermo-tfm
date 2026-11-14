@@ -803,12 +803,67 @@ def shot_placement(predictions: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def random_shot_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
+    """The D2 ladder with k = 2 and k = 5 taken from the random-shot run.
+
+    The k = 0 row comes from the spread run unchanged, because with no shots
+    the two rules are the same task -- not an approximation, the same
+    computation. The random tasks are renamed to the plain `xsys_pair_k*` so
+    every downstream statistic keys on them exactly as it does for F2, and
+    `shot_rule` records which run each row came from.
+    """
+    path = EVAL_DIR / RANDOM_SHOT_RUN / "predictions.parquet"
+    if not path.exists():
+        return pd.DataFrame()
+    rand = pd.read_parquet(path)
+    rand = rand[rand["task"].str.endswith("_random")].copy()
+    rand["shot_rule"] = "random"
+    rand["task"] = rand["task"].str.removesuffix("_random")
+    zero = predictions[(predictions["split"] == PAPER_PARITY_SPLIT)
+                       & (predictions["task"] == f"xsys_pair_k{PAPER_PARITY_TASKS[0].rsplit('_k', 1)[-1]}")].copy()
+    zero["shot_rule"] = "spread (k = 0 is rule-independent)"
+    return pd.concat([zero, rand], ignore_index=True)
+
+
+#: RQ3's composition-extrapolation runs. Already on disk: no new inference
+#: is needed for a one-sided parity grid, because `cond_extrap_x` *is* one --
+#: the k shots come from x1 <= 0.5 and every query row lies above it.
+ONE_SIDED_RUNS = ("s35_rq3_d2", "s35_rq3k2_d2")
+
+
+def one_sided_predictions() -> pd.DataFrame:
+    """RQ3's `cond_x_pair_k*` rows, renamed onto the parity grid's task names.
+
+    A different population from F2's, and the caption says so: these systems
+    need five rows below the cutoff and at least one above, where F2's need
+    sixteen rows in total. The query set is the upper half of composition
+    only. What carries over is the statistic and the three rungs.
+    """
+    frames = []
+    for run in ONE_SIDED_RUNS:
+        path = EVAL_DIR / run / "predictions.parquet"
+        if path.exists():
+            frames.append(pd.read_parquet(path))
+    if not frames:
+        return pd.DataFrame()
+    d = pd.concat(frames, ignore_index=True)
+    d = d[d["task"].str.startswith("cond_x_pair_k")].copy()
+    if d.empty:
+        return d
+    d["shot_rule"] = "one-sided (x1 <= 0.5)"
+    d["task"] = d["task"].str.replace("cond_x_pair_k", "xsys_pair_k", regex=False)
+    return d
+
+
 def paper_shrinkage_figure(
     predictions: pd.DataFrame,
     shrink: pd.DataFrame,
     *,
     split: str = PAPER_PARITY_SPLIT,
     name: str = "F2_shrinkage_parity",
+    rule: str = "spread",
+    contrast: pd.DataFrame | None = None,
+    shrink_all: pd.DataFrame | None = None,
 ):
     """F2: the hedge at k = 0, and measurements undoing it.
 
@@ -894,7 +949,7 @@ def paper_shrinkage_figure(
                         transform=ax.transAxes, ha="center", va="center",
                         fontsize=8.5, color="#888888", style="italic")
             record.append({
-                "figure": name,
+                "figure": name, "shot_rule": rule,
                 "panel_row": r, "panel_col": c,
                 "split": split, "task": task, "k": k,
                 "method": method,
@@ -939,13 +994,26 @@ def paper_shrinkage_figure(
         return _slope_in(split, task, method)
 
     def _slope_in(sp, task, method):
+        # This figure's own table first; `ref` only fills datasets it does
+        # not carry, which is what the other-dataset contrast needs.
         row = shrink[(shrink["split"] == sp)
                      & (shrink["task"] == task) & (shrink["method"] == method)]
+        if not len(row):
+            row = ref[(ref["split"] == sp)
+                      & (ref["task"] == task) & (ref["method"] == method)]
         return float(row["slope"].iloc[0]) if len(row) else float("nan")
+
+    # `shrink` is this figure's own; `ref` is the full spread table and is
+    # used **only** for the other-dataset comparison. Reading "here" values
+    # off `ref` made F2-5 print UNIFAC's 0.93 when its own panel says 0.29.
+    ref = shrink if shrink_all is None else shrink_all
 
     def _disp(split, task, method):
         row = shrink[(shrink["split"] == split) & (shrink["task"] == task)
                      & (shrink["method"] == method)]
+        if not len(row):
+            row = ref[(ref["split"] == split) & (ref["task"] == task)
+                      & (ref["method"] == method)]
         return float(row["dispersion_ratio"].iloc[0]) if len(row) else float("nan")
 
     # The cleanest proof that slope must not be read alone, and it is in the
@@ -966,10 +1034,14 @@ def paper_shrinkage_figure(
                        else ("D1", "D2"))
         here_s, here_u = ((d2_s, d2_u) if here == "D2" else (d1_s, d1_u))
         there_s, there_u = ((d1_s, d1_u) if here == "D2" else (d2_s, d2_u))
-        reading = ("the right range, scatter only, not hedging"
-                   if here_u > 0.95 else "genuinely compressed")
-        other = ("genuinely compressed" if there_u < 0.95
-                 else "the right range with scatter only")
+        def _read(d):
+            if d > 1.08:
+                return "over-wide, so the slope is scatter and then some"
+            if d > 0.95:
+                return "the right range, scatter only, not hedging"
+            return "genuinely compressed"
+
+        reading, other = _read(here_u), _read(there_u)
         uni_note = (
             f"Read them together: UNIFAC's {here_s:.2f} here comes with a "
             f"width ratio of {here_u:.3f} — {reading} — while on {there} its "
@@ -997,8 +1069,11 @@ def paper_shrinkage_figure(
     dippers = [m for m in ("tabpfn", "tabicl", "causilo", "tabdpt")
                if _slope("xsys_pair_k2", m) - _slope("xsys_pair_k5", m) > DIP]
     # k = 10 exists on D2 only; D1 and D3 stop at k = 5 by design.
-    has_k10 = all(_slope("xsys_pair_k10", m) == _slope("xsys_pair_k10", m)
-                  for m in dippers) and bool(dippers)
+    has_k10 = (
+        rule == "spread" and bool(dippers)
+        and all(_slope("xsys_pair_k10", m) == _slope("xsys_pair_k10", m)
+                for m in dippers)
+    )
     wobble_note = (
         ("Not monotone: "
          + " and ".join(
@@ -1040,23 +1115,52 @@ def paper_shrinkage_figure(
     ]
     label = _short_dataset(split)
     # The spread rule is the best case, so the headline has to say so.
-    place = (shot_placement(predictions) if split == PAPER_PARITY_SPLIT
-             else pd.DataFrame())
+    # `contrast` is T2, always computed from the **spread** run. Deriving it
+    # from `predictions` put the random frame on both sides of the
+    # comparison on F2-4, and the title printed the same range twice.
+    place = (contrast if contrast is not None else
+             (shot_placement(predictions) if split == PAPER_PARITY_SPLIT
+              else pd.DataFrame()))
     rnd = (place[(place["k"] == ks[1]) & place["method"].isin(learned)]
            if not place.empty else place)
-    rnd_closed = (rnd["gap_closed_random"].dropna().tolist()
-                  if len(rnd) else [])
-    placement_note = (
-        "The k shots here are spread evenly over each system's composition "
-        "range, so a query between them is interpolation -- the best case. "
-        "Drawn at random instead,\nthe same two measurements close only "
-        f"{min(rnd_closed):.0%}-{max(rnd_closed):.0%} of the gap "
-        "(paper/T2_shot_placement.csv, same 50 systems per seed). The "
-        "k-point NRTL fit moves the other way: spreading two points to the "
-        "ends of\nthe range is what gives it the R\u00b2 below, and a random "
-        "pair does better.\n"
-        if rnd_closed else ""
-    )
+    # On F2 this is the random comparison; on F2-4, which *is* the random
+    # grid, the contrast runs the other way and the column flips.
+    other = "gap_closed_spread" if rule == "random" else "gap_closed_random"
+    rnd_closed = rnd[other].dropna().tolist() if len(rnd) else []
+    if rule == "one-sided":
+        placement_note = (
+            "THE K SHOTS HERE ALL COME FROM x1 <= 0.5 and every query row "
+            "lies above it, so each panel is extrapolation rather than "
+            "filling in between given points.\nThese are RQ3's "
+            "`cond_extrap_x` runs, so the population differs from F2's: a "
+            "system needs five rows below the cutoff and at least one above, "
+            "where F2 asks for sixteen\nrows in total. The statistic and the "
+            "three rungs are the same. `nrtl_fit_target` was not in that "
+            "run, so it has no column here.\n"
+        )
+    elif rule == "random":
+        placement_note = (
+            "THE K SHOTS HERE ARE DRAWN UNIFORMLY, not placed. F2 spreads "
+            "them evenly over each system's composition range, which makes a "
+            "query between them interpolation and is\nthe best case; this is "
+            "the same ladder, the same 50 systems per seed, with the two "
+            "measurements chosen the way someone who already owns them "
+            "has them. The k = 0 row is shared\nwith F2 because with no "
+            "shots the two rules are the same computation. Side by side: "
+            "paper/T2_shot_placement.csv.\n"
+        )
+    else:
+        placement_note = (
+            "The k shots here are spread evenly over each system's composition "
+            "range, so a query between them is interpolation -- the best case. "
+            "Drawn at random instead,\nthe same two measurements close only "
+            f"{min(rnd_closed):.0%}-{max(rnd_closed):.0%} of the gap "
+            "(F2-4, paper/T2_shot_placement.csv, same 50 systems per seed). "
+            "The k-point NRTL fit moves the other way: spreading two points "
+            "to the ends of\nthe range is what gives it the R\u00b2 below, "
+            "and a random pair does better.\n"
+            if rnd_closed else ""
+        )
     if min(s0) >= 0.90:
         # Nothing to correct: the sentence about measurements closing a gap
         # would be false here, so the title says what is actually on the page.
@@ -1079,6 +1183,15 @@ def paper_shrinkage_figure(
         )
     else:
         head = (
+            f"On {label}, extrapolating past the measured half, two "
+            f"measurements close {min(closed):.0%}-{max(closed):.0%} of the "
+            "distance to parity"
+            if rule == "one-sided" else
+            f"On {label}, two measurements drawn at random close "
+            f"{min(closed):.0%}-{max(closed):.0%} of the distance to parity "
+            f"— against {min(rnd_closed):.0%}-{max(rnd_closed):.0%} when "
+            "they are spread (F2)"
+            if rule == "random" and rnd_closed else
             f"On {label}, two measurements close {min(closed):.0%}-"
             f"{max(closed):.0%} of the distance to parity when they are well "
             f"placed, {min(rnd_closed):.0%}-{max(rnd_closed):.0%} when they "
@@ -1135,9 +1248,11 @@ def paper_shrinkage_figure(
         + ("`min_rows: 15` restricts D2 to the\n1,416 systems with more than "
            "15 measurements, which is why the k = 0 slope reads ~0.70 here "
            "and ~0.50 in S2.4's wider, unpaired draw. "
-           if split == "d2_thermoml" else
+           if split == "d2_thermoml" and rule == "spread" else
            "The other two datasets are F2" + ("-2" if split == "d3_ilthermo"
-                                              else "-3") + " and F2.\n")
+                                              else "-3") + " and F2.\n"
+           if split != "d2_thermoml" else
+           "The spread version of this grid is F2.\n")
     )
 
     # Placed just under the legend and anchored at its top:    # Placed just under the legend and anchored at its top: a caption pinned
@@ -1458,23 +1573,61 @@ def main() -> None:
         .to_string(index=False)
     )
 
+    place_t2 = shot_placement(predictions)
     figs = [
         learning_curve_figure(curve, versus, cross),
         variant_contrast_figure(trio, versus),
         # D2 carries the all-dataset summary; D1 and D3 are the same grid on
         # their own data, so a reader can check that summary rather than
         # taking it on trust.
-        paper_shrinkage_figure(predictions, shrink),
+        paper_shrinkage_figure(predictions, shrink, contrast=place_t2),
         paper_shrinkage_figure(predictions, shrink, split="d1_brouwer",
                                name="F2-2_shrinkage_parity_d1"),
         paper_shrinkage_figure(predictions, shrink, split="d3_ilthermo",
                                name="F2-3_shrinkage_parity_d3"),
     ]
+    # F2-4: the same D2 grid with the shots drawn instead of placed. Built
+    # from a frame that stitches the random run's k = 2 and k = 5 onto the
+    # shared k = 0, so every statistic is computed the same way F2's is.
+    rnd_pred = random_shot_predictions(predictions)
+    if not rnd_pred.empty:
+        figs.append(paper_shrinkage_figure(
+            rnd_pred, shrinkage(rnd_pred),
+            name="F2-4_shrinkage_parity_random", rule="random",
+            contrast=place_t2, shrink_all=shrink,
+        ))
+    # The variants' slopes are not in `s36_shrinkage.csv`, which covers the
+    # spread run only, so they get their own source table. Without it the
+    # numbers printed on F2-4 and F2-5 would exist nowhere but the figures.
+    variant_shrink = []
+    for rule_name, frame in (("random", rnd_pred),):
+        if not frame.empty:
+            v = shrinkage(frame)
+            v.insert(0, "shot_rule", rule_name)
+            variant_shrink.append(v)
+
+    # F2-5: the one-sided grid. No new inference -- RQ3's composition
+    # extrapolation already puts the shots below x1 = 0.5 and every query row
+    # above it, which is exactly a one-sided parity.
+    one_pred = one_sided_predictions()
+    if not one_pred.empty:
+        figs.append(paper_shrinkage_figure(
+            one_pred, shrinkage(one_pred),
+            name="F2-5_shrinkage_parity_onesided", rule="one-sided",
+            contrast=place_t2, shrink_all=shrink,
+        ))
+        v = shrinkage(one_pred)
+        v.insert(0, "shot_rule", "one-sided")
+        variant_shrink.append(v)
+    if variant_shrink:
+        pd.concat(variant_shrink, ignore_index=True).to_csv(
+            PAPER_TABLE_DIR / "T4_parity_variant_slopes.csv", index=False
+        )
 
     # T1 replaces F2's old lower panel: the same cross-dataset comparison,
     # with R-squared beside each slope, which a scatter of markers could not
     # carry.
-    place = shot_placement(predictions)
+    place = place_t2
     if not place.empty:
         place.to_csv(PAPER_TABLE_DIR / "T2_shot_placement.csv", index=False)
         learned = [m for m in ("tabpfn", "tabicl", "causilo", "tabdpt")]

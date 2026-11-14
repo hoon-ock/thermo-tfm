@@ -40,6 +40,8 @@ PARITY_FIGURES = (
     ("F2_shrinkage_parity_data.csv", "d2_thermoml"),
     ("F2-2_shrinkage_parity_d1_data.csv", "d1_brouwer"),
     ("F2-3_shrinkage_parity_d3_data.csv", "d3_ilthermo"),
+    ("F2-4_shrinkage_parity_random_data.csv", "d2_thermoml"),
+    ("F2-5_shrinkage_parity_onesided_data.csv", "d2_thermoml"),
 )
 
 
@@ -47,10 +49,21 @@ PARITY_FIGURES = (
 def test_shrinkage_figures_print_only_slopes_from_the_committed_table(
     sidecar, _split
 ):
-    """Every printed slope, R2 and width must equal `s36_shrinkage.csv`."""
+    """Every printed slope, R2 and width must equal a committed source.
+
+    The spread grids check against `s36_shrinkage.csv`; the two placement
+    variants against `T4_parity_variant_slopes.csv`, which exists so that
+    their numbers live somewhere other than the figures that print them.
+    """
     side = _rows(sidecar)
-    src = {(r["split"], r["task"], r["method"]): r
-           for r in _rows("s36_shrinkage.csv", step=True)}
+    rule = {r["shot_rule"] for r in side}.pop()
+    if rule == "spread":
+        src = {(r["split"], r["task"], r["method"]): r
+               for r in _rows("s36_shrinkage.csv", step=True)}
+    else:
+        src = {(r["split"], r["task"], r["method"]): r
+               for r in _rows("T4_parity_variant_slopes.csv")
+               if r["shot_rule"] == rule}
     assert side, "sidecar is empty"
     for r in side:
         key = (r["split"], r["task"], r["method"])
@@ -693,6 +706,65 @@ def test_the_curve_still_reaches_the_half_it_was_not_measured_in():
     assert len(set(round(v, 10) for v in u.values())) == 1, u
 
 
+def test_each_parity_grid_declares_which_shot_rule_it_drew():
+    """Three rules now share one drawing function; the sidecar must say which.
+
+    F2 places the k measurements, F2-4 draws them, F2-5 takes them all from
+    one half. The panels look alike and only the recorded rule tells them
+    apart, so the figure that forgot to record it would be unfalsifiable.
+    """
+    expected = {
+        "F2_shrinkage_parity_data.csv": "spread",
+        "F2-2_shrinkage_parity_d1_data.csv": "spread",
+        "F2-3_shrinkage_parity_d3_data.csv": "spread",
+        "F2-4_shrinkage_parity_random_data.csv": "random",
+        "F2-5_shrinkage_parity_onesided_data.csv": "one-sided",
+    }
+    for sidecar, rule in expected.items():
+        rules = {r["shot_rule"] for r in _rows(sidecar)}
+        assert rules == {rule}, f"{sidecar}: {rules}"
+
+
+def test_the_three_rules_disagree_in_the_direction_the_captions_claim():
+    """Placed beats drawn beats extrapolating, at k = 2, on the released models."""
+    def slopes(sidecar, k):
+        return {r["method"]: float(r["slope_printed"])
+                for r in _rows(sidecar)
+                if int(r["panel_row"]) >= 0 and int(r["k"]) == k
+                and r["slope_printed"] not in ("", "nan")}
+
+    spread = slopes("F2_shrinkage_parity_data.csv", 2)
+    random_ = slopes("F2-4_shrinkage_parity_random_data.csv", 2)
+    one = slopes("F2-5_shrinkage_parity_onesided_data.csv", 2)
+    for m in ("tabpfn", "tabicl", "causilo", "tabdpt"):
+        assert spread[m] > random_[m] > one[m], (
+            f"{m}: spread {spread[m]}, random {random_[m]}, one-sided {one[m]}"
+        )
+
+
+def test_the_one_sided_grid_shares_k0_with_nothing_it_should_not():
+    """F2-4 shares its k = 0 row with F2; F2-5 does not, and must not.
+
+    With no shots, spread and random are the same computation -- so F2-4's
+    k = 0 is F2's, deliberately. F2-5 queries only the upper composition
+    half, which is a different question at every rung including k = 0.
+    """
+    def k0(sidecar):
+        return {r["method"]: float(r["slope_printed"])
+                for r in _rows(sidecar)
+                if int(r["panel_row"]) >= 0 and int(r["k"]) == 0
+                and r["slope_printed"] not in ("", "nan")}
+
+    base, rnd, one = (k0("F2_shrinkage_parity_data.csv"),
+                      k0("F2-4_shrinkage_parity_random_data.csv"),
+                      k0("F2-5_shrinkage_parity_onesided_data.csv"))
+    for m in ("tabpfn", "tabicl", "causilo", "tabdpt"):
+        assert base[m] == pytest.approx(rnd[m], abs=5e-5), m
+        assert abs(base[m] - one[m]) > 0.1, (
+            f"{m}: F2-5's k = 0 matches F2's, so it is not the one-sided question"
+        )
+
+
 # -- the figure set as a whole ---------------------------------------------- #
 
 
@@ -704,7 +776,8 @@ def test_the_manifest_lists_the_whole_numbered_set_and_nothing_else():
     """F1 to F7, each once, each named for its own number."""
     rows = _manifest()
     ids = [r["figure"] for r in rows]
-    assert ids == ["F1", "F2", "F2-2", "F2-3", "F3", "F4", "F5", "F6", "F7"], ids
+    assert ids == ["F1", "F2", "F2-2", "F2-3", "F2-4", "F2-5",
+                   "F3", "F4", "F5", "F6", "F7"], ids
     for r in rows:
         assert r["file"].startswith(r["figure"] + "_"), r["file"]
         assert r["file"].endswith(".png")

@@ -60,6 +60,14 @@ FIGURES = (
      "the same parity grid on D3, where UNIFAC has no column at all because "
      "it declines every ionic liquid",
      "s36_report.py", None),
+    ("F2-4", "F2-4_shrinkage_parity_random.png",
+     "the same D2 grid with the k measurements drawn instead of spread: two "
+     "close 46-57% of the distance to parity, against 64-74% when placed",
+     "s36_report.py", None),
+    ("F2-5", "F2-5_shrinkage_parity_onesided.png",
+     "the same grid extrapolating: the k measurements all come from "
+     "x1 <= 0.5 and every query row lies above it",
+     "s36_report.py", None),
     ("F3", "F3_variant_contrast.png",
      "continued pretraining on the thermodynamic prior made the production "
      "model worse, against a matched control",
@@ -142,6 +150,22 @@ def render() -> list[str]:
                       "name": "F2-3_shrinkage_parity_d3"}),
         ):
             if s36.paper_shrinkage_figure(s36_pred, s36_shrink, **kwargs) is None:
+                missing.append(fid)
+        # The two shot-placement variants. Each reads its own run and draws
+        # the same grid, so a missing run shows up as a missing figure
+        # rather than as a figure quietly drawn from the wrong data.
+        contrast = s36.shot_placement(s36_pred)
+        for fid, loader, name, rule in (
+            ("F2-4", lambda: s36.random_shot_predictions(s36_pred),
+             "F2-4_shrinkage_parity_random", "random"),
+            ("F2-5", s36.one_sided_predictions,
+             "F2-5_shrinkage_parity_onesided", "one-sided"),
+        ):
+            frame = loader()
+            if frame.empty or s36.paper_shrinkage_figure(
+                frame, s36.shrinkage(frame), name=name, rule=rule,
+                contrast=contrast, shrink_all=s36_shrink,
+            ) is None:
                 missing.append(fid)
     else:
         missing.extend(("F2", "F2-2", "F2-3"))
