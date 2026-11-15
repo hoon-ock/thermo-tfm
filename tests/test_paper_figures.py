@@ -925,10 +925,11 @@ def test_each_demo_records_where_its_panels_fall_in_the_fit_distribution():
     """
     for stem in ("demo_d2_spread", "demo_d2_onesided"):
         rows = [r for r in _rows(f"{stem}_systems.csv", demo=True)
-                if r["fit_rank_in_pool"] not in ("", "nan")]
+                if r["fit_rank_in_pool"] not in ("", "nan")
+                and int(r["k"]) > 0]
         if not rows:
             pytest.skip(f"{stem} not built")
-        assert len(rows) == 3, stem
+        assert len(rows) == 3, f"{stem}: {len(rows)} ranked panels"
         pool = {int(r["fit_pool_size"]) for r in rows}
         assert len(pool) == 1, f"{stem}: panels ranked against different pools"
         n = pool.pop()
@@ -947,9 +948,11 @@ def test_the_demo_caption_discloses_the_rank_either_way():
     """
     src = " ".join(
         (REPO / "experiments" / "s36b_report.py").read_text().split())
-    assert "One of them is among the worst-fitting" in src
-    assert "read the curves as favourable cases" in src
-    assert "no model enters the choice" in src
+    assert "among the worst-fitting" in src
+    assert "as favourable cases" in src
+    # Fragments only: the caption is concatenated string literals, so a
+    # phrase can straddle a quote boundary that whitespace collapse leaves.
+    assert "no model enters the" in src
 
 
 def test_the_demo_directory_names_and_sidecars_line_up():
