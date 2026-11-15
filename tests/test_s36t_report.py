@@ -71,7 +71,7 @@ def test_the_panels_are_ranked_not_picked(sidecar):
 
 def test_every_drawn_value_is_in_the_sidecar(sidecar):
     stem, labels = sidecar
-    plotted = pd.read_csv(TABLE_DIR / f"{stem}.csv")
+    plotted = pd.read_csv(TABLE_DIR / f"{stem}_curves.csv")
     assert set(plotted["system_id"]) == set(labels["system_id"])
     assert "measured" in set(plotted["method"])
     assert "tabicl" in set(plotted["method"])

@@ -200,6 +200,10 @@ def demo_figure(label: str, split: str, runs: dict[int, str]):
                                         - pts[schema.T_K].min()),
                 "unifac_available": bool((sub["method"] == DEMO_REFERENCE).any()),
                 "max_abs_ln_gamma": float(pts["ln_gamma1"].abs().max()),
+                # The column `tests/test_paper_figures.py` reads back to check
+                # that the filename's rule is the rule that was actually run.
+                "shot_rule": "spread",
+                "axis": "T",
             })
 
             # Only where it is a reference the eye can use. D1's strongly
@@ -252,7 +256,8 @@ def demo_figure(label: str, split: str, runs: dict[int, str]):
         f"|ln gamma| -- a property of the data and of no model. Where they "
         f"land in the fit distribution of the "
         f"{int(ranks['fit_pool_size'].iloc[0])} systems they were drawn "
-        f"from: {rank_note}.  Values: {demo_name(split, 'spread', 'temperature')}.csv."
+        f"from: {rank_note}.  "
+        f"Values: {demo_name(split, 'spread', 'temperature')}_curves.csv."
     )
     fig.tight_layout(rect=(0, 0.020 + 0.019 * (caption.count("\n") + 1), 1, 0.955))
     fig.text(0.5, 0.012, caption, ha="center", fontsize=7.8, color="#333333",
@@ -273,7 +278,7 @@ def main() -> None:
         if path is None:
             continue
         stem = demo_name(split, "spread", "temperature")
-        plotted.to_csv(DEMO_TABLE_DIR / f"{stem}.csv", index=False)
+        plotted.to_csv(DEMO_TABLE_DIR / f"{stem}_curves.csv", index=False)
         labels.to_csv(DEMO_TABLE_DIR / f"{stem}_systems.csv", index=False)
         print(f"wrote {path}")
         print(labels[["band", "system", "k", "n_measured", "shot_T_span_K",
