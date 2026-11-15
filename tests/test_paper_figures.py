@@ -914,6 +914,44 @@ def test_k0_is_shared_between_spread_and_random_on_every_dataset():
             assert a[m] == pytest.approx(b[m], abs=5e-5), (ds, m, a[m], b[m])
 
 
+def test_each_demo_records_where_its_panels_fall_in_the_fit_distribution():
+    """"Did you pick the ones it fits best?" has to be answerable from the file.
+
+    The selection rule is model-free -- systems are ranked on measured
+    non-ideality -- but that is invisible in the panels, and on the
+    one-sided demonstration the rule happened to land on three of the
+    best-fitting systems. A figure that does not disclose that reads as a
+    flattering choice whether or not it was one.
+    """
+    for stem in ("demo_d2_spread", "demo_d2_onesided"):
+        rows = [r for r in _rows(f"{stem}_systems.csv", demo=True)
+                if r["fit_rank_in_pool"] not in ("", "nan")]
+        if not rows:
+            pytest.skip(f"{stem} not built")
+        assert len(rows) == 3, stem
+        pool = {int(r["fit_pool_size"]) for r in rows}
+        assert len(pool) == 1, f"{stem}: panels ranked against different pools"
+        n = pool.pop()
+        for r in rows:
+            rank = int(r["fit_rank_in_pool"])
+            assert 1 <= rank <= n, (stem, rank, n)
+            assert float(r["fit_mae"]) >= 0
+
+
+def test_the_demo_caption_discloses_the_rank_either_way():
+    """Both branches of the disclosure must exist in the source.
+
+    One figure's panels include a near-worst system and the other's are all
+    in the better half. If only the flattering branch were written, the
+    figure that needed the caveat would be the one without it.
+    """
+    src = " ".join(
+        (REPO / "experiments" / "s36b_report.py").read_text().split())
+    assert "One of them is among the worst-fitting" in src
+    assert "read the curves as favourable cases" in src
+    assert "no model enters the choice" in src
+
+
 def test_the_demo_directory_names_and_sidecars_line_up():
     """`demo_<dataset>_<rule>`, each backed by the curves it drew."""
     if not DEMO_FIGURES.exists():

@@ -592,6 +592,34 @@ DEMO_METHOD = "tabicl"
 DEMO_REFERENCE = "unifac"
 
 
+def _fit_ranks(curves: pd.DataFrame, measured: pd.DataFrame,
+               method: str) -> dict[str, tuple[int, int, float]]:
+    """``{system_id: (rank, pool size, error)}`` by curve error, 1 = best fit.
+
+    The panels are ranked on measured non-ideality, which involves no model
+    -- but "the rule is innocent" and "the three happen to be the ones it
+    fits best" are different claims, and only the second is what a reader
+    suspects. This measures it: where each drawn system falls in the fit
+    distribution of the pool it was drawn from.
+    """
+    rows = []
+    for sid, g in curves[curves["method"] == method].groupby(schema.SYSTEM_ID):
+        g = g.sort_values("x1")
+        T = float(g["T_K"].iloc[0])
+        m = measured[(measured[schema.SYSTEM_ID] == sid)
+                     & ((measured["T_K"] - T).abs() <= 8.0)]
+        if m.empty:
+            continue
+        err = float(np.abs(
+            np.interp(m["x1"].to_numpy(), g["x1"].to_numpy(),
+                      g["ln_gamma1"].to_numpy()) - m["ln_gamma1"].to_numpy()
+        ).mean())
+        rows.append((str(sid), err))
+    rows.sort(key=lambda r: r[1])
+    n = len(rows)
+    return {sid: (i + 1, n, err) for i, (sid, err) in enumerate(rows)}
+
+
 def _demo_systems(measured: pd.DataFrame, candidates) -> dict[str, str]:
     """Three systems spanning non-ideality, ranked from the measurements.
 
@@ -731,6 +759,9 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
     order = [("best", "near-ideal"), ("median", "moderate"), ("worst", "strongly non-ideal")]
 
     ks = sorted(frames)
+    # Ranked on the rung the right-hand column draws, which is the one a
+    # reader is looking at when they wonder whether these were cherry-picked.
+    fit_rank = _fit_ranks(frames[ks[-1]], measured, DEMO_METHOD)
     plotted, labels = [], []
     # `sharey="row"` is not cosmetic: the figure is a left-right contrast,
     # and without it the near-ideal row drew a 0.30 axis on the left against
@@ -804,8 +835,12 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
                     "value": at_T["ln_gamma2"].to_numpy(),
                 })
             )
+            fr = fit_rank.get(sid)
             labels.append({
                 "band": band, "rank": rank, "system_id": sid, "system": name,
+                "fit_rank_in_pool": fr[0] if fr else None,
+                "fit_pool_size": fr[1] if fr else None,
+                "fit_mae": round(fr[2], 5) if fr else None,
                 "T_K": T, "k": k, "window_K": float(window),
                 "n_measured": int(len(at_T)),
                 "n_shots_marked": int(len(given)),
@@ -858,6 +893,28 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
                 "the error of the spread version (paper/T3_curve_by_half.csv).\n"
             )
 
+    # Where the drawn systems land in the fit distribution of the pool they
+    # came from. The ranking rule is model-free, but a reader cannot see
+    # that from the panels -- and on one of these two figures the rule
+    # happened to land on three of the best-fitting systems, which would
+    # read as a flattering choice if the figure did not say so.
+    ranked = [l for l in labels if l["k"] == ks[-1] and l.get("fit_rank_in_pool")]
+    rank_note = ""
+    if ranked:
+        pool = ranked[0]["fit_pool_size"]
+        parts = ", ".join(f"{l['band']} {l['fit_rank_in_pool']}"
+                          for l in ranked)
+        worst = max(l["fit_rank_in_pool"] for l in ranked)
+        rank_note = (
+            f"By fit, these three rank {parts} of {pool} systems in the pool "
+            "(1 = best). "
+            + ("One of them is among the worst-fitting in the pool.\n"
+               if worst > 0.75 * pool else
+               "All three sit in the better-fitting half, which the "
+               "non-ideality ranking happened to select -- read the curves "
+               "as favourable cases.\n")
+        )
+
     handles = [
         plt.Line2D([], [], color=_color(DEMO_METHOD), lw=1.9, label="TabICL"),
         plt.Line2D([], [], color=_color(DEMO_REFERENCE), lw=1.9,
@@ -901,7 +958,8 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
         "201-point grid. The solid-coloured curve in each panel is ln gamma1 "
         "and the fainter one ln gamma2.\nThe three systems are the two ends and the "
         "middle of the measured non-ideality range (largest |ln gamma| in the "
-        "system), ranked rather than chosen.\n" + rule_note + columns_note +
+        "system), ranked rather than chosen -- no model enters the "
+        "choice.\n" + rank_note + rule_note + columns_note +
         "A system UNIFAC declines is labelled as such rather than left blank.\n"
         f"{onesided_note}"
         f"Every plotted point: demo/{stem}_curves.csv; the panels, their "
