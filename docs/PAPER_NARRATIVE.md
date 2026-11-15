@@ -491,9 +491,14 @@ ten grids now and a number told a reader nothing about which one they were
 holding, so they live in `reports/figures/parity/` under names that say it:
 
 ```
-parity_<dataset>_<rule>[_<axis>]      d1|d2|d3  ·  spread|random|onesided
-                                      composition|temperature, onesided only
+parity_<dataset>_<rule>[_<qualifier>]   d1|d2|d3 · spread|random|onesided
+   qualifier: the extrapolation axis for onesided (composition|temperature),
+              otherwise a variable swept within the rule (contextsize)
 ```
+
+The family also holds `parity_d2_spread_contextsize`, which is not a parity
+grid but answers the same question from the other side — not what the model
+does with what it was given, but how much it needs to be given. S3.6n.
 
 Only one is a numbered paper figure: **F2 is `parity_d2_spread` promoted**,
 by the same copy-with-hash-check the step figures use. The rest are a family

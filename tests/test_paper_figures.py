@@ -55,6 +55,54 @@ PARITY_GRIDS = (
 )
 
 
+#: Figures in the parity directory that are not parity grids. The context
+#: sweep holds the rule fixed and varies what the model is given, so it has
+#: no panel grid and no per-rung rows -- but it answers the same question
+#: and belongs beside them.
+PARITY_EXTRAS = ("parity_d2_spread_contextsize",)
+
+
+def test_the_parity_directory_holds_only_parity_named_files_with_sidecars():
+    """One naming scheme, and every figure backed by the data it drew.
+
+    The directory is browsed, not indexed: a file that does not announce
+    its dataset and rule, or that prints numbers nothing else records, is
+    the failure this layout was chosen to prevent.
+    """
+    if not PARITY_FIGURES.exists():
+        pytest.skip("parity tree not built")
+    stems = sorted(f.stem for f in PARITY_FIGURES.glob("*.png"))
+    assert stems, "no parity figures"
+    known = {s.removesuffix("_data.csv") for s, _sp, _r in PARITY_GRIDS}
+    for stem in stems:
+        assert stem.startswith("parity_"), stem
+        parts = stem.split("_")
+        assert parts[1] in ("d1", "d2", "d3"), stem
+        assert parts[2] in ("spread", "random", "onesided"), stem
+        assert stem in known or stem in PARITY_EXTRAS, (
+            f"{stem} is in the parity tree but in neither PARITY_GRIDS nor "
+            "PARITY_EXTRAS; a test has to know what it is"
+        )
+        assert (PARITY_TABLES / f"{stem}_data.csv").exists(), (
+            f"{stem} has no sidecar"
+        )
+
+
+def test_the_context_sweep_sidecar_covers_both_rungs_and_every_size():
+    """The sweep's own figure prints a curve; its sidecar has to be the curve."""
+    rows = _rows("parity_d2_spread_contextsize_data.csv", parity=True)
+    assert rows, "sidecar is empty"
+    sizes = sorted({int(r["n_requested"]) for r in rows})
+    assert sizes == [50, 100, 200, 500, 1000, 2000], sizes
+    assert {int(r["k"]) for r in rows} == {0, 2}
+    src = {(r["method"], int(r["k"]), int(r["n_requested"])): float(r["mae_mean"])
+           for r in _rows("s36n_curve.csv", step=True)}
+    for r in rows:
+        key = (r["method"], int(r["k"]), int(r["n_requested"]))
+        assert key in src
+        assert float(r["mae_mean"]) == pytest.approx(src[key], rel=1e-12)
+
+
 def test_every_parity_filename_describes_its_own_contents():
     """The name must match the dataset and rule recorded inside it.
 

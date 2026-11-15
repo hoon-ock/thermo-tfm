@@ -177,15 +177,22 @@ PAPER_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "paper"
 #:
 #:     parity_<dataset>_<rule>[_<axis>].png
 #:
-#: `<rule>` is spread, random or onesided; `<axis>` is composition or
-#: temperature and appears only for onesided, which is the only rule that
-#: has to choose one.
+#: `<rule>` is spread, random or onesided. The third slot qualifies the
+#: grid and is one of two things: for `onesided` it is the extrapolation
+#: axis (composition or temperature), the only rule that has to choose one;
+#: otherwise it names a variable swept *within* that rule, as in
+#: `parity_d2_spread_contextsize`, which holds the rule fixed and varies how
+#: many cross-system rows the model is given.
 PARITY_FIGURE_DIR = FIGURE_DIR / "parity"
 PARITY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "parity"
 
 
 def parity_name(split: str, rule: str, axis: str | None = None) -> str:
-    """``parity_d2_onesided_composition``-style stem for one grid."""
+    """``parity_d2_onesided_composition``-style stem for one figure.
+
+    `axis` fills the qualifier slot: an extrapolation axis for `onesided`,
+    or a swept variable otherwise (`contextsize`).
+    """
     ds = split.split("_", 1)[0].lower()
     stem = f"parity_{ds}_{rule}"
     return f"{stem}_{axis}" if axis else stem

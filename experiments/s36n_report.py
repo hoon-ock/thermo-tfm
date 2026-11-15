@@ -37,7 +37,9 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
-from thermotfm.reports.figures import FIGURE_DIR, _color, _style
+from thermotfm.reports.figures import (PARITY_FIGURE_DIR,
+                                       PARITY_TABLE_DIR, _color,
+                                       _style, parity_name)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -247,8 +249,16 @@ def context_figure(cur: pd.DataFrame, sat: pd.DataFrame):
         "s36n_flatness.csv.",
         ha="center", fontsize=7.6, color="#333333", linespacing=1.5,
     )
-    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    path = FIGURE_DIR / f"{PREFIX}_context_curve.png"
+    # Filed with the parity family: same question (what does the model get,
+    # and what does that buy), same dataset, same rungs. The third slot of
+    # the name is a swept variable here rather than an extrapolation axis.
+    name = parity_name(SPLIT, "spread", "contextsize")
+    PARITY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    PARITY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    cur.assign(figure=name).to_csv(
+        PARITY_TABLE_DIR / f"{name}_data.csv", index=False
+    )
+    path = PARITY_FIGURE_DIR / f"{name}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     return path
