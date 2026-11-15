@@ -476,3 +476,68 @@ def test_a_mirrored_temperature_grid_is_refused():
         DenseGridTask(n_grid=11).build(
             sid, table, np.random.default_rng(0), mirror_grid=True,
             context=(np.zeros((3, 2)), np.zeros(3)), axis="T")
+
+
+def test_temperature_shots_spread_along_the_drawn_curve_not_one_isotherm():
+    """The regression that made k = 2 behave as k = 1 on D1 and D3.
+
+    On the composition axis a shot must lie on the isotherm being drawn, so
+    the pool is `select_rows(table, T)`. Carried onto the temperature axis
+    that is backwards: the sweep *is* the curve, and confining the shots to
+    one temperature level put both of a k = 2 run within a few K of each
+    other -- at the identical temperature for 9 of the 15 systems the first
+    D1/D3 demonstration runs drew.
+    """
+    import numpy as np
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.dense_grid import DenseGridTask
+
+    d1 = load_split("d1_brouwer")
+    span = d1.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min())
+    # Several systems, not just the widest: the defect was worst where many
+    # rows sat on one level.
+    for sid in span.sort_values(ascending=False).index[:5]:
+        table = d1[d1["system_id"] == sid].reset_index(drop=True)
+        task = DenseGridTask(n_grid=21)
+        inst = task.build(sid, table, np.random.default_rng(0),
+                          context=(np.zeros((3, 2)), np.zeros(3)), k=2,
+                          axis="T")
+        n = inst.meta["n_target_shots"]
+        assert n == 2
+        t_idx = inst.meta.get("t_index", 0)
+        shot_T = inst.X_ctx[-n:, t_idx]
+        full = float(table["T_K"].max() - table["T_K"].min())
+        # Spread shots on this axis means the two ends of the system's own
+        # range, exactly as `_spread_positions` gives on the x1 axis.
+        assert np.isclose(float(shot_T.max() - shot_T.min()), full), sid
+
+
+def test_composition_axis_shot_selection_is_unchanged():
+    """The temperature fix must not move the composition path.
+
+    Every committed dense-grid result (S2.4b, S2.6, S3.4, S3.6b, S3.6c) was
+    produced on the composition axis, so this restructuring has to be
+    bit-identical there -- including the one-sided window, whose filter was
+    rewritten to read the new pool variable.
+    """
+    import numpy as np
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.dense_grid import DenseGridTask
+
+    d2 = load_split("d2_thermoml")
+    sid = d2.groupby("system_id").size().idxmax()
+    table = d2[d2["system_id"] == sid].reset_index(drop=True)
+    ctx = (np.zeros((3, 2)), np.zeros(3))
+    for window in (None, (0.0, 0.5)):
+        inst = DenseGridTask(n_grid=21).build(
+            sid, table, np.random.default_rng(0), context=ctx, k=2,
+            shot_x_range=window)
+        n = inst.meta["n_target_shots"]
+        assert n >= 1
+        x_idx = inst.meta.get("x_index", 1)
+        t_idx = inst.meta.get("t_index", 0)
+        shots = inst.X_ctx[-n:]
+        # One isotherm, as before.
+        assert float(np.ptp(shots[:, t_idx])) <= 2 * DenseGridTask().max_window_K
+        if window is not None:
+            assert shots[:, x_idx].max() <= window[1] + 1e-9

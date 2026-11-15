@@ -49,6 +49,9 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 #: A system needs enough of a temperature span for a curve to mean anything.
 MIN_T_SPAN_K = 20.0
 
+#: And a fixed composition, since the grid holds x1 while sweeping T.
+MAX_X1_SPAN = 1e-6
+
 
 def _load_config(path):
     import importlib.util
@@ -89,8 +92,17 @@ def run(cfg, k: int, n_systems: int) -> pd.DataFrame:
         span = cand.groupby(schema.SYSTEM_ID)[schema.T_K].agg(
             lambda s: float(s.max() - s.min()))
         size = cand.groupby(schema.SYSTEM_ID).size()
-        ok = span[(span >= MIN_T_SPAN_K) & (size > k + 2)].sort_values(
-            ascending=False)
+        # Fixed composition, because `DenseGridTask.build(axis="T")` holds
+        # x1 at the system's median while sweeping T. Ranking on T span
+        # happens to select fixed-composition systems on both splits today
+        # (verified: x1 span 0.000 for all six chosen, every dataset, rung
+        # and seed), but 70 of D3's 8,881 systems do move in x1 and a curve
+        # drawn at one composition through measurements taken at fifteen
+        # would read as a model failure that is a plotting mismatch.
+        x_span = cand.groupby(schema.SYSTEM_ID)[schema.X1].agg(
+            lambda s: float(s.max() - s.min()))
+        ok = span[(span >= MIN_T_SPAN_K) & (size > k + 2)
+                  & (x_span <= MAX_X1_SPAN)].sort_values(ascending=False)
         chosen = list(ok.index[:n_systems])
 
         for sid in chosen:

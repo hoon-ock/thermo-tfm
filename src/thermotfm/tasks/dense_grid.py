@@ -52,6 +52,14 @@ def temperature_grid(lo: float, hi: float, n: int = DEFAULT_N_GRID) -> np.ndarra
     return np.linspace(float(lo), float(hi), int(n))
 
 
+#: How close a row's composition must be to the grid's held composition to
+#: serve as a shot on the temperature axis. D1 sits at x1 = 0 exactly and D3's
+#: drawn systems are fixed-composition, so this only ever excludes rows from a
+#: system that genuinely moves in x1 -- where a shot at another composition
+#: would be a point off the drawn curve.
+X1_SHOT_TOL = 1e-6
+
+
 class DenseGridTask(Task):
     """Context = measured rows at one temperature; query = a dense ``x1`` grid.
 
@@ -175,7 +183,15 @@ class DenseGridTask(Task):
         table = table.reset_index(drop=True)
         T = temperature if temperature is not None else self.pick_temperature(table)
         at_T, window_K = self.select_rows(table, T)
-        if at_T.size < 2:
+        # On the temperature axis with a supplied context, `at_T` is used for
+        # nothing: the grid spans the system's whole range, the shots come
+        # from the composition pool below, and the in-table context is not
+        # built. Requiring two rows near one level there rejected systems
+        # whose measurements are spread out -- which is the opposite of what
+        # a temperature curve wants, and is why the first D1/D3 runs drew
+        # 2-3 systems per seed where 6 were asked for.
+        needs_isotherm = axis != "T" or context is None
+        if needs_isotherm and at_T.size < 2:
             raise InsufficientRows(
                 f"dense_grid: fewer than 2 rows within {self.max_window_K:.1f} K of "
                 f"T = {T:.2f} K"
@@ -213,10 +229,11 @@ class DenseGridTask(Task):
         # system's own values while T and x1 are swept.
         query_frame = table.iloc[[0]].copy()
         query_frame = query_frame.loc[query_frame.index.repeat(query_x.size)].reset_index(drop=True)
+        query_x1 = float(table[schema.X1].median())
         if axis == "T":
             # Composition held at the system's own value; the grid is T.
             query_frame[schema.T_K] = query_x
-            query_frame[schema.X1] = float(table[schema.X1].median())
+            query_frame[schema.X1] = query_x1
         else:
             query_frame[schema.T_K] = T
             query_frame[schema.X1] = query_x
@@ -230,9 +247,31 @@ class DenseGridTask(Task):
             if int(k) > 0:
                 from thermotfm.tasks.cross_system import CrossSystemTask
 
-                # Spread over the rows on this isotherm, not over the whole
-                # table: a shot from 40 K away would be a different curve.
-                usable = at_T
+                if axis == "T":
+                    # On this axis the drawn curve *is* the temperature
+                    # sweep, so the shots have to spread along it. `at_T` is
+                    # the right pool for a composition curve -- every shot
+                    # must lie on the isotherm being drawn -- and exactly the
+                    # wrong one here. Measured on the first D1/D3 runs: the
+                    # two shots of a k = 2 run landed within 0-6.1 K of each
+                    # other on curves spanning 80-257 K, and at the *same*
+                    # temperature in 9 of 15 systems, so k = 2 behaved as
+                    # k = 1 at the midpoint. The pool is instead every row at
+                    # the composition the grid holds fixed, which on D1 and
+                    # D3 is the whole system.
+                    x1_all = table[schema.X1].to_numpy(dtype=float)
+                    usable = np.flatnonzero(
+                        np.abs(x1_all - query_x1) <= X1_SHOT_TOL)
+                    if usable.size == 0:
+                        raise InsufficientRows(
+                            f"{system_id}: no row at x1 = {query_x1:.4f} to "
+                            "draw a temperature shot from"
+                        )
+                else:
+                    # Spread over the rows on this isotherm, not over the
+                    # whole table: a shot from 40 K away would be a
+                    # different curve.
+                    usable = at_T
                 if shot_x_range is not None:
                     # One-sided shots. The grid still spans x1 in [0, 1], so
                     # everything drawn outside the window is extrapolation --
@@ -242,8 +281,8 @@ class DenseGridTask(Task):
                     # "two measurements fix the curve" is a statement about
                     # interpolation whether or not it says so.
                     lo, hi = shot_x_range
-                    x1 = table.iloc[at_T][schema.X1].to_numpy()
-                    usable = at_T[(x1 >= lo) & (x1 <= hi)]
+                    x1 = table.iloc[usable][schema.X1].to_numpy()
+                    usable = usable[(x1 >= lo) & (x1 <= hi)]
                     if usable.size == 0:
                         raise InsufficientRows(
                             f"{system_id}: no row with x1 in [{lo}, {hi}] on "
