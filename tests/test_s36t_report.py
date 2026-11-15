@@ -1,0 +1,79 @@
+"""The D1/D3 temperature demonstrations, checked against their own sidecars.
+
+These panels are the only curve figures outside D2, and two of the claims
+printed on them were wrong in draft: the rings marked three points for a
+k = 2 run (replicate rows at the shot's temperature), and the shots sat
+within 6 K of one another on a 115 K curve (the pool was one isotherm). Both
+are asserted here rather than left to the eye.
+"""
+
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+from thermotfm.config import REPO_ROOT
+
+TABLE_DIR = REPO_ROOT / "reports" / "tables" / "demo"
+STEMS = ("demo_d1_spread_temperature", "demo_d3_spread_temperature")
+
+
+@pytest.fixture(scope="module", params=STEMS)
+def sidecar(request):
+    path = TABLE_DIR / f"{request.param}_systems.csv"
+    if not path.exists():
+        pytest.skip("run experiments/s36t_report.py first")
+    return request.param, pd.read_csv(path)
+
+
+def test_a_ring_is_drawn_for_every_shot_and_only_for_shots(sidecar):
+    _stem, df = sidecar
+    for k, g in df.groupby("k"):
+        assert (g["n_shots_marked"] == k).all(), \
+            f"k={k} marked {sorted(g['n_shots_marked'].unique())} points"
+
+
+def test_the_shots_span_the_curve_they_are_drawn_on(sidecar):
+    """The regression that made k = 2 behave as k = 1 on these two splits."""
+    _stem, df = sidecar
+    shots = df[df["k"] > 0]
+    assert len(shots)
+    assert (shots["shot_T_span_K"] == shots["curve_T_span_K"]).all()
+    assert (shots["curve_T_span_K"] >= 20.0).all()
+
+
+def test_unifac_is_present_on_d1_and_absent_on_d3(sidecar):
+    """D3's empty reference is the result the figure exists to show.
+
+    UNIFAC declines every ionic-liquid system, so a panel with no dashed
+    curve must be distinguishable from a panel where the method was simply
+    not run -- the config keeps UNIFAC in the method list for that reason.
+    """
+    stem, df = sidecar
+    expected = stem.startswith("demo_d1")
+    assert bool(df["unifac_available"].all()) is expected
+    assert bool(df["unifac_available"].any()) is expected
+
+
+def test_the_panels_are_ranked_not_picked(sidecar):
+    """Three bands, ranked on measured non-ideality, one system each."""
+    _stem, df = sidecar
+    assert set(df["band"]) == {"near-ideal", "moderate", "strongly non-ideal"}
+    order = (df[df["k"] == df["k"].max()]
+             .drop_duplicates("band")
+             .set_index("band")["max_abs_ln_gamma"])
+    assert order["near-ideal"] <= order["moderate"] <= order["strongly non-ideal"]
+    # The disclosure the caption prints must be inside its own pool.
+    ranks = df.dropna(subset=["fit_rank_in_pool"])
+    assert (ranks["fit_rank_in_pool"] >= 1).all()
+    assert (ranks["fit_rank_in_pool"] <= ranks["fit_pool_size"]).all()
+
+
+def test_every_drawn_value_is_in_the_sidecar(sidecar):
+    stem, labels = sidecar
+    plotted = pd.read_csv(TABLE_DIR / f"{stem}.csv")
+    assert set(plotted["system_id"]) == set(labels["system_id"])
+    assert "measured" in set(plotted["method"])
+    assert "tabicl" in set(plotted["method"])
+    # One curve, never two: no ln_gamma2 exists on either split.
+    assert set(plotted["series"]) == {"ln_gamma1"}

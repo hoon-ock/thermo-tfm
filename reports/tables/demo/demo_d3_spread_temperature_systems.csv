@@ -1,0 +1,7 @@
+figure,band,rank,system_id,system,k,seed,x1,fit_rank_in_pool,fit_pool_size,fit_mae,n_measured,n_shots_marked,shot_T_span_K,curve_T_span_K,unifac_available,max_abs_ln_gamma
+D3,near-ideal,best,ilthermo_activity::C[N+](=O)[O-]>>CCCC[n+]1ccn(C)c1.O=S(=O)([O-])O,C[N+](=O)[O-] + CCCC[n+]1ccn(C)c1.O=S(=O)([O-])O,0,2,0.0,12,18,0.08247,6,0,0.0,100.0,False,0.26006690541880756
+D3,near-ideal,best,ilthermo_activity::C[N+](=O)[O-]>>CCCC[n+]1ccn(C)c1.O=S(=O)([O-])O,C[N+](=O)[O-] + CCCC[n+]1ccn(C)c1.O=S(=O)([O-])O,2,2,0.0,12,18,0.08247,6,2,100.0,100.0,False,0.26006690541880756
+D3,moderate,median,ilthermo_activity::CC(C)O>>CCCC[n+]1ccn(C)c1.F[P-](F)(F)(F)(F)F,CC(C)O + CCCC[n+]1ccn(C)c1.F[P-](F)(F)(F)(F)F,0,1,0.0,8,18,0.05819,15,0,0.0,90.0,False,1.5686159179138452
+D3,moderate,median,ilthermo_activity::CC(C)O>>CCCC[n+]1ccn(C)c1.F[P-](F)(F)(F)(F)F,CC(C)O + CCCC[n+]1ccn(C)c1.F[P-](F)(F)(F)(F)F,2,1,0.0,8,18,0.05819,15,2,90.0,90.0,False,1.5686159179138452
+D3,strongly non-ideal,worst,ilthermo_activity::C1CCCCC1>>CC(=O)[O-].CC[n+]1ccn(C)c1,C1CCCCC1 + CC(=O)[O-].CC[n+]1ccn(C)c1,0,0,0.0,9,18,0.06062,18,0,0.0,100.0,False,3.5890591188317256
+D3,strongly non-ideal,worst,ilthermo_activity::C1CCCCC1>>CC(=O)[O-].CC[n+]1ccn(C)c1,C1CCCCC1 + CC(=O)[O-].CC[n+]1ccn(C)c1,2,0,0.0,9,18,0.06062,18,2,100.0,100.0,False,3.5890591188317256
