@@ -9,13 +9,18 @@ are asserted here rather than left to the eye.
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from thermotfm.config import REPO_ROOT
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "demo"
-STEMS = ("demo_d1_spread_temperature", "demo_d3_spread_temperature")
+#: Discovered, not listed: D3's composition figure lands later than its
+#: temperature one, and a hardcoded list would quietly stop covering it.
+STEMS = tuple(sorted(
+    f.name[: -len("_systems.csv")]
+    for f in TABLE_DIR.glob("demo_*_spread_*_systems.csv"))) or ("<none>",)
 
 
 @pytest.fixture(scope="module", params=STEMS)
@@ -33,13 +38,20 @@ def test_a_ring_is_drawn_for_every_shot_and_only_for_shots(sidecar):
             f"k={k} marked {sorted(g['n_shots_marked'].unique())} points"
 
 
-def test_the_shots_span_the_curve_they_are_drawn_on(sidecar):
-    """The regression that made k = 2 behave as k = 1 on these two splits."""
+def test_the_shots_span_the_rows_the_panel_draws(sidecar):
+    """The regression that made k = 2 behave as k = 1 on the temperature axis.
+
+    With the spread rule and k = 2 the shots are the two ends of whatever the
+    panel draws -- the system's temperature range on one axis, the isotherm's
+    composition range on the other. Anything narrower means the shot pool and
+    the drawn rows have come apart, which is exactly the defect this asserts
+    against.
+    """
     _stem, df = sidecar
     shots = df[df["k"] > 0]
     assert len(shots)
-    assert (shots["shot_T_span_K"] == shots["curve_T_span_K"]).all()
-    assert (shots["curve_T_span_K"] >= 20.0).all()
+    assert np.allclose(shots["shot_span"], shots["drawn_span"])
+    assert (shots["drawn_span"] > 0).all()
 
 
 def test_unifac_is_present_on_d1_and_absent_on_d3(sidecar):
@@ -50,7 +62,7 @@ def test_unifac_is_present_on_d1_and_absent_on_d3(sidecar):
     not run -- the config keeps UNIFAC in the method list for that reason.
     """
     stem, df = sidecar
-    expected = stem.startswith("demo_d1")
+    expected = stem.startswith("demo_d1")  # D3 is all ionic liquids
     assert bool(df["unifac_available"].all()) is expected
     assert bool(df["unifac_available"].any()) is expected
 
@@ -77,3 +89,7 @@ def test_every_drawn_value_is_in_the_sidecar(sidecar):
     assert "tabicl" in set(plotted["method"])
     # One curve, never two: no ln_gamma2 exists on either split.
     assert set(plotted["series"]) == {"ln_gamma1"}
+    # The axis in the filename is the axis that was drawn.
+    axis = {"temperature": "T", "composition": "x"}[stem.rsplit("_", 1)[-1]]
+    assert set(plotted["axis"]) == {axis}
+    assert set(labels["axis"]) == {axis}
