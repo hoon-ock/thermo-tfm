@@ -27,7 +27,7 @@ measured one. The comment is corrected; this step supplies the measurement.
 
 Reproduce: `python experiments/s36n_report.py`. Tables
 `reports/tables/s36n_{pairing,realised,curve,flatness,saturation}.csv`;
-figure `reports/figures/parity/parity_d2_spread_contextsize.png`. Runs:
+figure `reports/figures/parity/contextsize_d2_spread.png`. Runs:
 `scripts/s36_context.sbatch`, config `configs/eval/s36n_d2.yaml`.
 
 ---

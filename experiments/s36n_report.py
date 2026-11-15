@@ -39,7 +39,7 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
 from thermotfm.reports.figures import (PARITY_FIGURE_DIR,
                                        PARITY_TABLE_DIR, _color,
-                                       _style, parity_name)
+                                       _style, family_name)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -249,10 +249,11 @@ def context_figure(cur: pd.DataFrame, sat: pd.DataFrame):
         "s36n_flatness.csv.",
         ha="center", fontsize=7.6, color="#333333", linespacing=1.5,
     )
-    # Filed with the parity family: same question (what does the model get,
-    # and what does that buy), same dataset, same rungs. The third slot of
-    # the name is a swept variable here rather than an extrapolation axis.
-    name = parity_name(SPLIT, "spread", "contextsize")
+    # Filed beside the parity grids -- same question from the other side,
+    # not what the model does with what it was given but how much it needs.
+    # The first token says it is not a parity grid; borrowing that prefix
+    # for a curve would be the one thing this naming scheme exists to stop.
+    name = family_name("contextsize", SPLIT, "spread")
     PARITY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     PARITY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     cur.assign(figure=name).to_csv(

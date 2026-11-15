@@ -171,31 +171,42 @@ PAPER_FIGURE_DIR = FIGURE_DIR / "paper"
 #: printed value can be checked without rerunning anything.
 PAPER_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "paper"
 
-#: The parity family and its sidecars. One grid per (dataset, shot rule,
-#: extrapolation axis), and there are now eight, so they live together under
-#: a name that says what each one is instead of a number that does not:
+#: Figures that study what a model is given and what that buys, and their
+#: sidecars. There are eleven now, so they live together under names whose
+#: first token says what the plot *is*:
 #:
-#:     parity_<dataset>_<rule>[_<axis>].png
+#:     <kind>_<dataset>_<rule>[_<qualifier>].png
 #:
-#: `<rule>` is spread, random or onesided. The third slot qualifies the
-#: grid and is one of two things: for `onesided` it is the extrapolation
-#: axis (composition or temperature), the only rule that has to choose one;
-#: otherwise it names a variable swept *within* that rule, as in
-#: `parity_d2_spread_contextsize`, which holds the rule fixed and varies how
-#: many cross-system rows the model is given.
+#: `<kind>`      parity -- predicted against measured, one panel per rung
+#:               contextsize -- MAE against how much context was supplied
+#: `<dataset>`   d1 | d2 | d3
+#: `<rule>`      spread | random | onesided -- how the k shots are chosen
+#: `<qualifier>` for onesided, the extrapolation axis (composition or
+#:               temperature); otherwise omitted
+#:
+#: The directory is named `parity` after its first and largest family; a
+#: plot that is not a parity grid must not borrow the prefix, which is why
+#: `contextsize_d2_spread` says what it is instead.
 PARITY_FIGURE_DIR = FIGURE_DIR / "parity"
 PARITY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "parity"
 
+#: What the first token may be.
+FIGURE_KINDS = ("parity", "contextsize")
+
+
+def family_name(kind: str, split: str, rule: str,
+                qualifier: str | None = None) -> str:
+    """``parity_d2_onesided_composition``-style stem for one figure."""
+    if kind not in FIGURE_KINDS:
+        raise ValueError(f"kind must be one of {FIGURE_KINDS}, got {kind!r}")
+    ds = split.split("_", 1)[0].lower()
+    stem = f"{kind}_{ds}_{rule}"
+    return f"{stem}_{qualifier}" if qualifier else stem
+
 
 def parity_name(split: str, rule: str, axis: str | None = None) -> str:
-    """``parity_d2_onesided_composition``-style stem for one figure.
-
-    `axis` fills the qualifier slot: an extrapolation axis for `onesided`,
-    or a swept variable otherwise (`contextsize`).
-    """
-    ds = split.split("_", 1)[0].lower()
-    stem = f"parity_{ds}_{rule}"
-    return f"{stem}_{axis}" if axis else stem
+    """The parity grids' stem. See :func:`family_name`."""
+    return family_name("parity", split, rule, axis)
 
 
 def _save(fig, name: str) -> Path:

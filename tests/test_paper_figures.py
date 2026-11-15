@@ -55,19 +55,24 @@ PARITY_GRIDS = (
 )
 
 
-#: Figures in the parity directory that are not parity grids. The context
-#: sweep holds the rule fixed and varies what the model is given, so it has
-#: no panel grid and no per-rung rows -- but it answers the same question
-#: and belongs beside them.
-PARITY_EXTRAS = ("parity_d2_spread_contextsize",)
+#: Figures in the directory that are not parity grids. The context sweep
+#: has no panel grid and no per-rung rows, so its first token says
+#: `contextsize` rather than borrowing `parity`.
+PARITY_EXTRAS = ("contextsize_d2_spread",)
+
+#: What a first token may be, mirroring `FIGURE_KINDS`.
+FIGURE_KINDS = ("parity", "contextsize")
 
 
 def test_the_parity_directory_holds_only_parity_named_files_with_sidecars():
     """One naming scheme, and every figure backed by the data it drew.
 
     The directory is browsed, not indexed: a file that does not announce
-    its dataset and rule, or that prints numbers nothing else records, is
-    the failure this layout was chosen to prevent.
+    what it is, which dataset it used and which shot rule, or that prints
+    numbers nothing else records, is the failure this layout was chosen to
+    prevent. The first token is load-bearing -- `contextsize_d2_spread` is
+    a curve and `parity_d2_spread` is a grid, and they must not be
+    confusable by name.
     """
     if not PARITY_FIGURES.exists():
         pytest.skip("parity tree not built")
@@ -75,10 +80,14 @@ def test_the_parity_directory_holds_only_parity_named_files_with_sidecars():
     assert stems, "no parity figures"
     known = {s.removesuffix("_data.csv") for s, _sp, _r in PARITY_GRIDS}
     for stem in stems:
-        assert stem.startswith("parity_"), stem
         parts = stem.split("_")
+        assert parts[0] in FIGURE_KINDS, (
+            f"{stem}: the first token must say what the plot is"
+        )
         assert parts[1] in ("d1", "d2", "d3"), stem
         assert parts[2] in ("spread", "random", "onesided"), stem
+        # A curve must not call itself a parity grid.
+        assert (parts[0] == "parity") == (stem not in PARITY_EXTRAS), stem
         assert stem in known or stem in PARITY_EXTRAS, (
             f"{stem} is in the parity tree but in neither PARITY_GRIDS nor "
             "PARITY_EXTRAS; a test has to know what it is"
@@ -90,7 +99,7 @@ def test_the_parity_directory_holds_only_parity_named_files_with_sidecars():
 
 def test_the_context_sweep_sidecar_covers_both_rungs_and_every_size():
     """The sweep's own figure prints a curve; its sidecar has to be the curve."""
-    rows = _rows("parity_d2_spread_contextsize_data.csv", parity=True)
+    rows = _rows("contextsize_d2_spread_data.csv", parity=True)
     assert rows, "sidecar is empty"
     sizes = sorted({int(r["n_requested"]) for r in rows})
     assert sizes == [50, 100, 200, 500, 1000, 2000], sizes
