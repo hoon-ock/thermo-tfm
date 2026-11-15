@@ -130,3 +130,77 @@ def test_the_caption_window_claim_matches_the_drawn_rows(sidecar):
     for sid, g in m.groupby("system_id"):
         want = labels[labels["system_id"] == sid]["drawn_span"].iloc[0]
         assert np.isclose(float(g[col].max() - g[col].min()), want)
+
+
+# --- the numbers quoted in docs/log/2026-11-15-d1-d3-curve-demos.md --------
+#
+# This project's rule is that a number in a log exists in a committed file
+# first, because three separate errors came from breaking it. These are the
+# headline figures of that log, asserted against the files they were read
+# from, so the log cannot drift away from its own evidence.
+
+def _summary() -> pd.DataFrame:
+    path = TABLE_DIR / "demo_response_summary.csv"
+    if not path.exists():
+        pytest.skip("run experiments/s36t_report.py first")
+    return pd.read_csv(path)
+
+
+@pytest.mark.parametrize(
+    "figure,axis,n,at_shots,on_curve,ratios",
+    [("D3", "T", 17, (0.3378, 0.0386), (0.2878, 0.0657), (8.74, 4.38)),
+     ("D1", "T", 14, (0.1274, 0.0259), (0.1552, 0.0936), (4.91, 1.66)),
+     ("D3", "x", 11, (0.1952, 0.0585), (0.2044, 0.1349), (3.34, 1.51))])
+def test_the_logs_headline_table(figure, axis, n, at_shots, on_curve, ratios):
+    sm = _summary()
+    r = sm[(sm["figure"] == figure) & (sm["axis"] == axis)
+           & (sm["method"] == "tabicl")].iloc[0]
+    assert int(r["n_systems"]) == n
+    assert np.isclose(
+        [r["mae_at_shot_conditions_k0"], r["mae_at_shot_conditions_k2"],
+         r["mae_on_drawn_rows_k0"], r["mae_on_drawn_rows_k2"]],
+        [*at_shots, *on_curve], atol=5e-5).all()
+    assert (round(r["ratio_at_shot_conditions"], 2),
+            round(r["ratio_on_drawn_rows"], 2)) == ratios
+
+
+def test_the_conditioning_reaches_every_learned_method():
+    """The log's reason for calling the D3 composition result a finding."""
+    sm = _summary()
+    learned = sm[~sm["method"].isin(["constant", "unifac"])]
+    assert (learned["ratio_at_shot_conditions"] > 1).all()
+    frozen = sm[sm["method"].isin(["tabpfn", "tabicl", "causilo", "tabdpt"])]
+    assert round(frozen["ratio_at_shot_conditions"].min(), 1) == 3.3
+    assert round(frozen["ratio_at_shot_conditions"].max(), 1) == 29.7
+    # A method that cannot read a context must not move.
+    assert (sm[sm["method"] == "constant"]["ratio_at_shot_conditions"]
+            .round(3) == 1.002).all()
+    assert (sm[sm["method"] == "unifac"]["ratio_on_drawn_rows"] == 1.0).all()
+
+
+def test_fb_three_is_the_only_method_that_moves_the_wrong_way():
+    """The thermodynamic-prior toy TFM degrades with measurements on D3 x."""
+    sm = _summary()
+    worse = sm[sm["ratio_on_drawn_rows"] < 1.0]
+    assert len(worse) == 1
+    assert worse["method"].iloc[0] == "fb_three"
+    assert worse["axis"].iloc[0] == "x"
+    assert np.isclose([worse["mae_on_drawn_rows_k0"].iloc[0],
+                       worse["mae_on_drawn_rows_k2"].iloc[0]],
+                      [0.3779, 0.4591], atol=5e-5).all()
+
+
+def test_the_shot_pool_defect_stays_measurable():
+    """The runs that exhibited it were discarded; the measurement is not."""
+    path = TABLE_DIR / "demo_shot_pool_defect.csv"
+    if not path.exists():
+        pytest.skip("run experiments/s36t_report.py first")
+    d = pd.read_csv(path)
+    bad = d["shot_T_span_K_isotherm_pool"]
+    assert len(d) == 36
+    assert (round(bad.min(), 1), round(bad.max(), 1)) == (0.0, 10.0)
+    assert (round(d["curve_T_span_K"].min()),
+            round(d["curve_T_span_K"].max())) == (70, 257)
+    assert int((bad == 0).sum()) == 29
+    # And the fix: the shots are the ends of the curve, every system.
+    assert np.allclose(d["shot_T_span_K_fixed"], d["curve_T_span_K"])

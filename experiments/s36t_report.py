@@ -281,11 +281,16 @@ def demo_figure(label: str, split: str, axis: str, config: str,
             if len(given):
                 ax.plot(given[col], given["ln_gamma1"], "o", ms=11, mfc="none",
                         mec="#111111", mew=1.6, ls="none", zorder=5)
+            # Which measured rows were handed to the model, in the file
+            # rather than only in the drawing: a claim about what the curve
+            # does at a point it was given has to be checkable.
+            shot_mask = np.isin(np.arange(len(pts)), [
+                pts.index.get_loc(i) for i in given.index if i in pts.index])
             plotted.append(pd.DataFrame({
                 "figure": label, "axis": axis, "k": k, "band": band,
                 "system_id": sid, "method": "measured", "series": "ln_gamma1",
                 "T_K": pts[schema.T_K].to_numpy(), "x1": pts["x1"].to_numpy(),
-                "value": pts["ln_gamma1"].to_numpy()}))
+                "value": pts["ln_gamma1"].to_numpy(), "is_shot": shot_mask}))
 
             if not (sub["method"] == DEMO_REFERENCE).any():
                 ax.text(0.5, 0.06, "UNIFAC declines this system",
@@ -428,8 +433,77 @@ def demo_figure(label: str, split: str, axis: str, config: str,
     return path, pd.concat(plotted, ignore_index=True), lab, resp
 
 
+def shot_pool_defect(demos=DEMOS, k: int = 2) -> pd.DataFrame:
+    """What confining the temperature-axis shots to one isotherm cost.
+
+    The first D1/D3 runs drew their k shots from `select_rows(table, T)` --
+    correct on the composition axis, where every shot must lie on the
+    isotherm being drawn, and backwards on the temperature axis, where that
+    sweep is the curve. This recomputes both pools on the systems each
+    demonstration draws, so the defect stays checkable after the runs that
+    exhibited it were discarded.
+    """
+    from thermotfm.tasks.cross_system import CrossSystemTask
+
+    rows = []
+    for label, split, axis, config, runs in demos:
+        if axis != "T":
+            continue
+        path = EVAL_DIR / runs[max(runs)] / "curves.parquet"
+        if not path.exists():
+            continue
+        task = _task_from_config(config)
+        measured = load_split(split)
+        for sid in sorted(pd.read_parquet(path)[schema.SYSTEM_ID].unique()):
+            t = measured[measured[schema.SYSTEM_ID] == sid].reset_index(drop=True)
+            old_pool, _ = task.select_rows(t, task.pick_temperature(t))
+            new_pool, new_shots, _ = _drawn_and_ringed(task, t, axis, k)
+            old_shots = old_pool[CrossSystemTask._spread_positions(
+                t.iloc[old_pool], k)]
+            span = lambda idx: float(np.ptp(t.iloc[idx][schema.T_K])) if len(idx) else 0.0
+            rows.append({
+                "figure": label, "split": split, "system_id": sid, "k": k,
+                "curve_T_span_K": float(np.ptp(t[schema.T_K])),
+                "shot_T_span_K_isotherm_pool": span(old_shots),
+                "shot_T_span_K_fixed": span(new_shots),
+                "n_shots_isotherm_pool": int(old_shots.size),
+                "n_shots_fixed": int(new_shots.size),
+            })
+    return pd.DataFrame(rows)
+
+
+def response_summary(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """One row per (demonstration, method): both rungs and both ratios.
+
+    The log quotes ratios, and the project's rule is that a quoted number
+    exists in a committed file first -- so the division happens here and not
+    in prose.
+    """
+    out = []
+    for r in frames:
+        if r.empty:
+            continue
+        for (fig, axis, method), g in r.groupby(["figure", "axis", "method"]):
+            g = g.set_index("k")
+            ks = sorted(g.index)
+            lo, hi = ks[0], ks[-1]
+            row = {"figure": fig, "axis": axis, "method": method,
+                   "k_lo": lo, "k_hi": hi,
+                   "n_systems": int(g.loc[lo, "n_systems"])}
+            for what in ("at_shot_conditions", "on_drawn_rows"):
+                a = g.loc[lo, f"mae_{what}"]
+                b = g.loc[hi, f"mae_{what}"]
+                row[f"mae_{what}_k{lo}"] = a
+                row[f"mae_{what}_k{hi}"] = b
+                row[f"ratio_{what}"] = (float(a / b) if pd.notna(a)
+                                        and pd.notna(b) and b else None)
+            out.append(row)
+    return pd.DataFrame(out)
+
+
 def main() -> None:
     DEMO_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    responses = []
     for label, split, axis, config, runs in DEMOS:
         path, plotted, labels, resp = demo_figure(label, split, axis, config,
                                                   runs)
@@ -439,12 +513,28 @@ def main() -> None:
         plotted.to_csv(DEMO_TABLE_DIR / f"{stem}_curves.csv", index=False)
         labels.to_csv(DEMO_TABLE_DIR / f"{stem}_systems.csv", index=False)
         resp.to_csv(DEMO_TABLE_DIR / f"{stem}_response.csv", index=False)
+        responses.append(resp)
         print(f"wrote {path}")
         print(labels[["axis", "band", "system", "k", "n_measured",
                       "shot_span", "drawn_span", "fit_rank_in_pool",
                       "fit_pool_size", "unifac_available"]].to_string(
                           index=False))
         print()
+    defect = shot_pool_defect()
+    if not defect.empty:
+        defect.to_csv(DEMO_TABLE_DIR / "demo_shot_pool_defect.csv", index=False)
+        bad = defect["shot_T_span_K_isotherm_pool"]
+        print(f"\nshot-pool defect over {len(defect)} systems: isotherm pool "
+              f"spanned {bad.min():.1f}-{bad.max():.1f} K of curves spanning "
+              f"{defect['curve_T_span_K'].min():.0f}-"
+              f"{defect['curve_T_span_K'].max():.0f} K; identical-temperature "
+              f"pairs {int((bad == 0).sum())}/{len(defect)}")
+    if responses:
+        summary = response_summary(responses)
+        path = DEMO_TABLE_DIR / "demo_response_summary.csv"
+        summary.to_csv(path, index=False)
+        print(summary.round(4).to_string(index=False))
+        print(f"\nwrote {path}")
 
 
 if __name__ == "__main__":
