@@ -52,6 +52,14 @@ MIN_T_SPAN_K = 20.0
 #: And a fixed composition, since the grid holds x1 while sweeping T.
 MAX_X1_SPAN = 1e-6
 
+#: On the composition axis the curve lives on one isotherm, so a system
+#: qualifies on what that isotherm carries, not on what the system carries.
+#: D3 is the only split this applies to -- D1 has a single composition in all
+#: 20,870 of its rows, so a composition curve there is undefined rather than
+#: merely unavailable.
+MIN_ISO_ROWS = 5
+MIN_ISO_X1_SPAN = 0.5
+
 
 def _load_config(path):
     import importlib.util
@@ -63,7 +71,48 @@ def _load_config(path):
     return m.load_config(path)
 
 
-def run(cfg, k: int, n_systems: int) -> pd.DataFrame:
+def _eligible(cand: pd.DataFrame, task: DenseGridTask, axis: str,
+              k: int) -> list[str]:
+    """Systems a curve on this axis can actually be drawn through.
+
+    The two axes disqualify opposite things. A temperature curve holds x1
+    fixed, so a system that moves in composition is out. A composition curve
+    lives on one isotherm, so a system is judged on the rows *that isotherm*
+    carries -- which is why eligibility is evaluated through the task's own
+    `pick_temperature` and `select_rows` rather than on the whole system: on
+    D3 the two differ by more than a factor of two.
+    """
+    span = cand.groupby(schema.SYSTEM_ID)[schema.T_K].agg(
+        lambda s: float(s.max() - s.min()))
+    size = cand.groupby(schema.SYSTEM_ID).size()
+    if axis == "T":
+        x_span = cand.groupby(schema.SYSTEM_ID)[schema.X1].agg(
+            lambda s: float(s.max() - s.min()))
+        ok = span[(span >= MIN_T_SPAN_K) & (size > k + 2)
+                  & (x_span <= MAX_X1_SPAN)].sort_values(ascending=False)
+        return list(ok.index)
+
+    scored = []
+    for sid, g in cand.groupby(schema.SYSTEM_ID):
+        g = g.reset_index(drop=True)
+        if float(g[schema.X1].max() - g[schema.X1].min()) < MIN_ISO_X1_SPAN:
+            continue
+        at_T, _ = task.select_rows(g, task.pick_temperature(g))
+        if at_T.size < max(MIN_ISO_ROWS, k + 1):
+            continue
+        iso = g.iloc[at_T]
+        iso_span = float(iso[schema.X1].max() - iso[schema.X1].min())
+        if iso_span < MIN_ISO_X1_SPAN:
+            continue
+        # Widest isotherm first: the point of the figure is a curve across
+        # composition, and a system covering 0.95 of the range shows one
+        # where a system covering 0.52 shows half of one.
+        scored.append((iso_span, int(at_T.size), str(sid)))
+    scored.sort(reverse=True)
+    return [sid for _span, _n, sid in scored]
+
+
+def run(cfg, k: int, n_systems: int, axis: str = "T") -> pd.DataFrame:
     split_name = cfg.splits[0]
     df = load_split(split_name)
     grid_cfg = dict(cfg.dense_grid.to_dict()) if cfg.dense_grid else {}
@@ -85,32 +134,15 @@ def run(cfg, k: int, n_systems: int) -> pd.DataFrame:
             pool_rng.choice(len(train), size=take, replace=False))]
         context = cross.featurizer.transform(pool)
 
-        # Enough rows to query and a real temperature span, ranked by span so
-        # the demonstrations are drawn from systems where a T curve is a
-        # curve rather than two points.
         cand = base[base[schema.SYSTEM_ID].isin(held_out)]
-        span = cand.groupby(schema.SYSTEM_ID)[schema.T_K].agg(
-            lambda s: float(s.max() - s.min()))
-        size = cand.groupby(schema.SYSTEM_ID).size()
-        # Fixed composition, because `DenseGridTask.build(axis="T")` holds
-        # x1 at the system's median while sweeping T. Ranking on T span
-        # happens to select fixed-composition systems on both splits today
-        # (verified: x1 span 0.000 for all six chosen, every dataset, rung
-        # and seed), but 70 of D3's 8,881 systems do move in x1 and a curve
-        # drawn at one composition through measurements taken at fifteen
-        # would read as a model failure that is a plotting mismatch.
-        x_span = cand.groupby(schema.SYSTEM_ID)[schema.X1].agg(
-            lambda s: float(s.max() - s.min()))
-        ok = span[(span >= MIN_T_SPAN_K) & (size > k + 2)
-                  & (x_span <= MAX_X1_SPAN)].sort_values(ascending=False)
-        chosen = list(ok.index[:n_systems])
+        chosen = _eligible(cand, task, axis, k)[:n_systems]
 
         for sid in chosen:
             table = cand[cand[schema.SYSTEM_ID] == sid].reset_index(drop=True)
             child = np.random.default_rng(pool_rng.bit_generator.seed_seq.spawn(1)[0])
             try:
                 inst = task.build(sid, table, child, context=context, k=k,
-                                  axis="T")
+                                  axis=axis)
             except (InsufficientRows, ValueError):
                 continue
             layout = (inst.meta.get("t_index", 0), inst.meta.get("x_index", 1))
@@ -131,6 +163,7 @@ def run(cfg, k: int, n_systems: int) -> pd.DataFrame:
                 rows.append(pd.DataFrame({
                     "method": method.label, "seed": seed, "split": split_name,
                     "system_id": sid, "k": k,
+                    "axis": axis,
                     "T_K": qry[:, layout[0]], "x1": qry[:, layout[1]],
                     "ln_gamma1": np.asarray(pred, dtype=float),
                     "n_context": int(inst.X_ctx.shape[0]),
@@ -144,11 +177,15 @@ def main() -> None:
     ap.add_argument("--config", required=True)
     ap.add_argument("--context-k", type=int, default=0)
     ap.add_argument("--n-systems", type=int, default=6)
+    ap.add_argument("--axis", choices=("T", "x"), default="T",
+                    help="T sweeps temperature at fixed composition (D1, D3); "
+                         "x sweeps composition on one isotherm (D3 only -- "
+                         "D1 has a single composition in every row)")
     ap.add_argument("--run-name", default=None)
     args = ap.parse_args()
 
     cfg = _load_config(REPO_ROOT / args.config)
-    curves = run(cfg, args.context_k, args.n_systems)
+    curves = run(cfg, args.context_k, args.n_systems, axis=args.axis)
     if curves.empty:
         raise SystemExit("no curves produced; every system was skipped")
 
@@ -158,7 +195,7 @@ def main() -> None:
     curves.to_parquet(out / "curves.parquet", index=False)
     (out / "config.json").write_text(json.dumps(
         {"run_name": run_name, "config": args.config, "k": args.context_k,
-         "n_systems": args.n_systems, "axis": "T"}, indent=2))
+         "n_systems": args.n_systems, "axis": args.axis}, indent=2))
     print(f"wrote {len(curves):,} curve rows for "
           f"{curves['system_id'].nunique()} systems to {out}")
 

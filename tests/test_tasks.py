@@ -541,3 +541,60 @@ def test_composition_axis_shot_selection_is_unchanged():
         assert float(np.ptp(shots[:, t_idx])) <= 2 * DenseGridTask().max_window_K
         if window is not None:
             assert shots[:, x_idx].max() <= window[1] + 1e-9
+
+
+def test_best_covered_isotherm_is_opt_in_and_picks_the_populated_level():
+    """`temperature_rule` must not move any committed dense-grid result.
+
+    Every result on disk was produced with the median level, so the default
+    has to stay there; `best_covered` exists because D3's median level often
+    carries two points, which is what a composition demonstration cannot use.
+    """
+    import numpy as np
+    import pandas as pd
+    import pytest as _pytest
+    from thermotfm import schema
+    from thermotfm.tasks.dense_grid import DenseGridTask
+
+    table = pd.DataFrame({
+        schema.T_K: [300.0] * 2 + [310.0] * 9 + [320.0] * 2,
+        schema.X1: np.linspace(0.05, 0.95, 13),
+    })
+    assert DenseGridTask().pick_temperature(table) == 310.0  # middle level
+    sparse = pd.DataFrame({
+        schema.T_K: [300.0] * 9 + [310.0] * 2 + [320.0] * 2,
+        schema.X1: np.linspace(0.05, 0.95, 13),
+    })
+    assert DenseGridTask().pick_temperature(sparse) == 310.0
+    assert DenseGridTask(temperature_rule="best_covered").pick_temperature(
+        sparse) == 300.0
+    # An explicit level still wins over the rule.
+    assert DenseGridTask(temperature_level=2,
+                         temperature_rule="best_covered").pick_temperature(
+        sparse) == 320.0
+    with _pytest.raises(ValueError, match="temperature_rule"):
+        DenseGridTask(temperature_rule="widest")
+
+
+def test_d1_cannot_carry_a_composition_curve_and_d3_barely_can():
+    """The eligibility rule behind `s36tx_d3`, checked against the splits.
+
+    D1's x1 takes one value in all of its rows, so a composition curve there
+    is undefined rather than unavailable -- a statement the config and the
+    figure caption both make, and the sort of statement that should fail
+    loudly if a future split changes underneath it.
+    """
+    import numpy as np
+    from thermotfm import schema
+    from thermotfm.datasets.synthetic_splits import load_split
+
+    d1 = load_split("d1_brouwer")
+    assert d1["x1"].nunique() == 1
+
+    d3 = load_split("d3_ilthermo")
+    span = d3.groupby(schema.SYSTEM_ID)["x1"].agg(lambda s: s.max() - s.min())
+    movers = int((span > 0.05).sum())
+    # Small enough that the figure must say so, large enough to draw from.
+    assert 0 < movers < 0.02 * d3[schema.SYSTEM_ID].nunique()
+    assert int(np.isfinite(d3["ln_gamma2"]).sum()) == 0, \
+        "a Gibbs-Duhem pair would exist, and the config says none does"

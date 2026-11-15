@@ -59,6 +59,9 @@ def temperature_grid(lo: float, hi: float, n: int = DEFAULT_N_GRID) -> np.ndarra
 #: would be a point off the drawn curve.
 X1_SHOT_TOL = 1e-6
 
+#: How :meth:`DenseGridTask.pick_temperature` chooses an isotherm.
+TEMPERATURE_RULES = ("median", "best_covered")
+
 
 class DenseGridTask(Task):
     """Context = measured rows at one temperature; query = a dense ``x1`` grid.
@@ -67,7 +70,16 @@ class DenseGridTask(Task):
         n_context: context rows drawn from the chosen temperature level.
         n_grid: points in the query grid.
         temperature_level: which distinct temperature to use, by index into the
-            sorted levels. ``None`` picks the middle one.
+            sorted levels. ``None`` defers to ``temperature_rule``.
+        temperature_rule: how to choose when ``temperature_level`` is ``None``.
+            ``"median"`` (the default, and what every committed dense-grid
+            result was produced with) takes the middle level. ``"best_covered"``
+            takes the level carrying the most rows, which is what a
+            demonstration figure wants: on D3 the median level often holds two
+            points, and ranking systems on it leaves 12 eligible where the
+            best-covered level leaves 27. It changes which isotherm is drawn
+            and nothing about how any method is scored on it, so it is opt-in
+            and disclosed in the figure rather than made the default.
         max_window_K: how far either side of the chosen temperature rows may be
             gathered from, when an exact match yields too few.
 
@@ -90,6 +102,7 @@ class DenseGridTask(Task):
         n_context: int = 10,
         n_grid: int = DEFAULT_N_GRID,
         temperature_level: int | None = None,
+        temperature_rule: str = "median",
         max_window_K: float = 8.0,
         featurizer: Featurizer = DEFAULT_FEATURIZER,
     ) -> None:
@@ -97,11 +110,27 @@ class DenseGridTask(Task):
         self.n_context = int(n_context)
         self.n_grid = int(n_grid)
         self.temperature_level = temperature_level
+        if temperature_rule not in TEMPERATURE_RULES:
+            raise ValueError(
+                f"temperature_rule must be one of {TEMPERATURE_RULES}, "
+                f"got {temperature_rule!r}"
+            )
+        self.temperature_rule = temperature_rule
         self.max_window_K = float(max_window_K)
 
     def pick_temperature(self, table: pd.DataFrame) -> float:
-        levels = np.unique(table[schema.T_K].to_numpy())
-        index = self.temperature_level if self.temperature_level is not None else levels.size // 2
+        temperatures = table[schema.T_K].to_numpy()
+        levels, counts = np.unique(temperatures, return_counts=True)
+        if self.temperature_level is not None:
+            index = self.temperature_level
+        elif self.temperature_rule == "best_covered":
+            # Ties go to the level nearest the middle, so the choice stays
+            # deterministic and does not drift to an extreme of the range.
+            best = counts.max()
+            tied = np.flatnonzero(counts == best)
+            index = int(tied[np.argmin(np.abs(tied - (levels.size - 1) / 2))])
+        else:
+            index = levels.size // 2
         return float(levels[int(np.clip(index, 0, levels.size - 1))])
 
     def select_rows(self, table: pd.DataFrame, T: float) -> tuple[np.ndarray, float]:
