@@ -93,6 +93,16 @@ def overview(label: str, split: str, axis: str):
     # A trace is only a trace if the system moves along its own axis.
     floor = 20.0 if is_T else 0.5
     movers = stat[stat["span"] >= floor]
+    # On the temperature axis a trace is ln gamma against T at one
+    # composition, so a system that moves in x1 has to be excluded -- its
+    # points would scatter vertically at each T and read as noise. This is
+    # not hypothetical: ranking on point count selects exactly those
+    # systems, because they are the best-covered ones.
+    x_span = df.groupby(schema.SYSTEM_ID)["x1"].agg(
+        lambda s: float(s.max() - s.min()))
+    n_x_movers = int((x_span > 0.05).sum())
+    if is_T:
+        movers = movers[x_span.reindex(movers.index) <= 1e-6]
     # Most points first, ties on the widest ln gamma range, so the panel shows
     # shapes rather than six near-flat lines -- disclosed in the caption.
     traces = list(movers.sort_values(["n", "y_span"], ascending=False).index[:N_TRACES])
@@ -121,12 +131,32 @@ def overview(label: str, split: str, axis: str):
 
     # (b) a few systems on their own.
     ax = axes[1]
-    for sid, colour in zip(traces, TRACE_COLOURS, strict=False):
-        m = df[df[schema.SYSTEM_ID] == sid].sort_values(axis)
-        name = (f"{_short(m[schema.COMP1].iloc[0], 16)} + "
-                f"{_short(m[schema.COMP2].iloc[0], 16)}")
+    trace_T = {}
+    for i, (sid, colour) in enumerate(zip(traces, TRACE_COLOURS, strict=False), 1):
+        m = df[df[schema.SYSTEM_ID] == sid]
+        if not is_T:
+            # One isotherm per system. A D2 system carries the same
+            # composition range at several temperatures, so drawing all its
+            # rows against x1 overlays a different curve per temperature and
+            # the band that produces reads as scatter -- the same mistake,
+            # on the other axis, as drawing a temperature trace through a
+            # system that moves in composition.
+            level = float(m[schema.T_K].value_counts().idxmax())
+            m = m[m[schema.T_K] == level]
+            trace_T[i] = float(level)
+        m = m.sort_values(axis)
         ax.plot(m[axis], m["ln_gamma1"], "o", ms=4, color=colour,
-                mfc="white", mew=1.2, ls="none", label=name)
+                mfc="white", mew=1.2, ls="none")
+        # Numbered at the right-hand end rather than keyed to a legend: the
+        # components here are SMILES, so a legend is both unreadable and
+        # large enough to sit on top of the curves it names. The numbering
+        # is resolved in data_overview.csv.
+        tail = m[m[axis] == m[axis].max()]
+        ax.annotate(str(i), xy=(float(tail[axis].iloc[0]),
+                                float(tail["ln_gamma1"].median())),
+                    xytext=(5, 0), textcoords="offset points",
+                    fontsize=8.5, color=colour, va="center",
+                    fontweight="bold")
         med1 = m.groupby(axis)["ln_gamma1"].median()
         ax.plot(med1.index, med1.to_numpy(), "-", lw=1.0, color=colour,
                 alpha=0.55)
@@ -138,7 +168,7 @@ def overview(label: str, split: str, axis: str):
                     alpha=0.55)
     ax.axhline(0.0, color="#999999", lw=0.8, zorder=0)
     ax.set_title(f"(b) {len(traces)} systems, drawn on their own", fontsize=10)
-    ax.legend(frameon=False, fontsize=6.4, loc="best")
+    ax.margins(x=0.09)
 
     for a in axes[:2]:
         a.set_xlabel(xlabel, fontsize=9.5)
@@ -153,7 +183,7 @@ def overview(label: str, split: str, axis: str):
     ax.axvline(med, color="#c0392b", lw=1.4)
     ax.annotate(f"median {med:.0f} points\nper system",
                 xy=(med, ax.get_ylim()[1] * 0.55),
-                xytext=(0.46, 0.74), textcoords="axes fraction",
+                xytext=(0.58, 0.86), textcoords="axes fraction",
                 fontsize=8.5, color="#c0392b",
                 arrowprops=dict(arrowstyle="-", color="#c0392b", lw=0.9))
     ax.set_xscale("log")
@@ -168,33 +198,42 @@ def overview(label: str, split: str, axis: str):
         f"{len(df):,} rows in {len(stat):,} binary systems",
         fontsize=12,
     )
-    fig.tight_layout(rect=(0, 0.25, 1, 0.95))
     axis_word = "temperature" if is_T else "composition"
     g2_line = (
         f"Both coefficients are measured ({has_g2:,} rows carry a finite "
         "ln gamma2, dashed in (b)), so a Gibbs-Duhem pair exists here."
         if has_g2 else
         f"No row in {label} carries a finite ln gamma2, and "
-        + ("x1 is 0 in every row" if label == "D1"
-           else "a system barely moves in composition")
+        + (f"x1 is 0 in every row (all {len(stat):,} systems)" if label == "D1"
+           else f"only {n_x_movers} of {len(stat):,} systems move in x1 at "
+                f"all -- and (b) excludes those {n_x_movers}, since a trace "
+                "at one\ncomposition cannot carry them")
         + f" -- so {axis_word} is the only\naxis, there is no Gibbs-Duhem pair, "
         "and the curve demonstrations for this dataset draw one curve "
         "rather than two."
     )
     floor_plain = f"{floor:.0f} K" if is_T else f"{floor:g} in x1"
-    fig.text(
-        0.5, 0.018,
+    caption = (
         f"(b) draws the systems with the most points, ties broken on the "
         f"widest ln gamma range, among those spanning at least {floor_plain} "
         f"-- the best-covered systems, not\ntypical ones; (c) is the typical "
-        f"case. Its lines join condition-wise medians, because "
-        f"{rep['replicate_frac']:.1%} of conditions here are measured more "
-        f"than once and the\nspread between repeats reaches "
-        f"{rep['replicate_range_p90']:.2f} in ln gamma at the 90th percentile "
-        f"-- joining raw rows in order would draw an oscillation that is "
-        f"scatter.\n{g2_line}  Values: data_overview.csv.",
-        ha="center", fontsize=7.8, color="#333333", linespacing=1.55,
+        f"case. Systems 1-{len(traces)} are named in data_overview.csv"
+        + (f", each drawn on its single best-covered isotherm"
+           if not is_T else "")
+        + ".\n"
+        + (f"Lines join condition-wise medians, because "
+           f"{rep['replicate_frac']:.1%} of conditions here are measured more "
+           f"than once and the spread between repeats reaches "
+           f"{rep['replicate_range_p90']:.2f} in ln gamma at the\n90th "
+           f"percentile -- joining raw rows in order would draw an "
+           f"oscillation that is scatter. "
+           if rep["replicate_range_p90"] >= 0.01 else "")
+        + f"{g2_line}  Values: data_overview.csv."
     )
+    fig.tight_layout(rect=(0, 0.05 + 0.046 * (caption.count("\n") + 1),
+                           1, 0.95))
+    fig.text(0.5, 0.018, caption, ha="center", fontsize=7.8,
+             color="#333333", linespacing=1.55)
     DATA_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = DATA_FIGURE_DIR / f"data_{split.split('_')[0]}_measured.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
@@ -209,8 +248,11 @@ def overview(label: str, split: str, axis: str):
         "ln_gamma1_max": float(df["ln_gamma1"].max()),
         "axis_min": float(df[axis].min()), "axis_max": float(df[axis].max()),
         "n_rows_with_ln_gamma2": has_g2,
+        "n_systems_moving_in_x1": n_x_movers,
         "n_unique_x1": int(df["x1"].nunique()),
         **rep,
+        "trace_isotherms_K": "; ".join(
+            f"{i}:{t:.1f}" for i, t in sorted(trace_T.items())),
         "traced_systems": "; ".join(str(s) for s in traces),
     }
     return path, row
