@@ -1,0 +1,7 @@
+band,rank,system_id,system,T_K,k,window_K,n_measured,n_shots_marked,unifac_available,max_abs_ln_gamma,shot_rule
+near-ideal,best,thermoml_2020_09_30::CTQNGGLPUBDAKN-UHFFFAOYSA-N|DURPTKYDGMDSBL-UHFFFAOYSA-N,o-xylene + butyl ether,391.44,0,1.0,12,0,True,0.07561907188044648,onesided
+near-ideal,best,thermoml_2020_09_30::CTQNGGLPUBDAKN-UHFFFAOYSA-N|DURPTKYDGMDSBL-UHFFFAOYSA-N,o-xylene + butyl ether,391.44,2,1.0,12,2,True,0.07561907188044648,onesided
+moderate,median,thermoml_2020_09_30::DIOQZVSQGTUSAI-UHFFFAOYSA-N|JCCCMAAJYSNBPR-UHFFFAOYSA-N,decane + 2-ethylthiophene,422.66,0,8.0,6,0,True,0.4617711323196674,onesided
+moderate,median,thermoml_2020_09_30::DIOQZVSQGTUSAI-UHFFFAOYSA-N|JCCCMAAJYSNBPR-UHFFFAOYSA-N,decane + 2-ethylthiophene,422.66,2,8.0,6,2,True,0.4617711323196674,onesided
+strongly non-ideal,worst,thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|XMGQYMWWDOXHJM-JTQLQIEISA-N,1-pentanol + (+)-Limonene,385.8,0,3.5,10,0,False,3.886222214237726,onesided
+strongly non-ideal,worst,thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|XMGQYMWWDOXHJM-JTQLQIEISA-N,1-pentanol + (+)-Limonene,385.8,2,3.5,10,2,False,3.886222214237726,onesided

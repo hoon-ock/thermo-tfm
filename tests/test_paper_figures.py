@@ -20,6 +20,8 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 TABLES = REPO / "reports" / "tables" / "paper"
+DEMO_TABLES = REPO / "reports" / "tables" / "demo"
+DEMO_FIGURES = REPO / "reports" / "figures" / "demo"
 FIGURES = REPO / "reports" / "figures" / "paper"
 PARITY_TABLES = REPO / "reports" / "tables" / "parity"
 PARITY_FIGURES = REPO / "reports" / "figures" / "parity"
@@ -27,8 +29,10 @@ STEP_TABLES = REPO / "reports" / "tables"
 STEP_FIGURES = REPO / "reports" / "figures"
 
 
-def _rows(name, *, step: bool = False, parity: bool = False):
-    path = (PARITY_TABLES if parity else STEP_TABLES if step else TABLES) / name
+def _rows(name, *, step: bool = False, parity: bool = False,
+          demo: bool = False):
+    path = (DEMO_TABLES if demo else PARITY_TABLES if parity
+            else STEP_TABLES if step else TABLES) / name
     if not path.exists():
         pytest.skip(f"{name} not built; run its report script")
     return list(csv.DictReader(open(path)))
@@ -595,7 +599,7 @@ def test_accuracy_coverage_figure_exists():
 
 
 def _demo():
-    return _rows("F7_curve_demo_systems.csv")
+    return _rows("demo_d2_spread_systems.csv", demo=True)
 
 
 def test_the_three_demo_systems_are_ranked_not_chosen():
@@ -620,7 +624,7 @@ def test_the_three_demo_systems_are_ranked_not_chosen():
 
 def test_every_plotted_curve_point_is_in_the_sidecar_and_nothing_else_is():
     """The drawn series and the recorded series must be the same set."""
-    curves = _rows("F7_curve_demo_curves.csv")
+    curves = _rows("demo_d2_spread_curves.csv", demo=True)
     panels = _demo()
     assert curves, "curve sidecar is empty"
     want = {(r["system_id"], r["k"]) for r in panels}
@@ -642,7 +646,7 @@ def test_measured_points_match_the_split_the_model_was_scored_on():
     if not split.exists():
         pytest.skip("d2 split not present")
     d2 = pd.read_parquet(split)
-    curves = [r for r in _rows("F7_curve_demo_curves.csv")
+    curves = [r for r in _rows("demo_d2_spread_curves.csv", demo=True)
               if r["method"] == "measured"]
     assert curves, "no measured points were recorded"
     for r in curves:
@@ -662,7 +666,7 @@ def test_unifac_is_labelled_absent_rather_than_dropped():
     three panels has no UNIFAC curve, the sidecar has to say so, because the
     figure prints `UNIFAC declines this system` on exactly that condition.
     """
-    curves = _rows("F7_curve_demo_curves.csv")
+    curves = _rows("demo_d2_spread_curves.csv", demo=True)
     drawn = {(r["system_id"], r["k"]) for r in curves if r["method"] == "unifac"}
     for r in _demo():
         key = (r["system_id"], r["k"])
@@ -691,7 +695,7 @@ def test_unifacs_two_columns_are_identical_which_is_the_control_claim():
     leave the change unattributable. UNIFAC reads no context, so its curve
     must be the same at k = 0 and k = 5 point for point.
     """
-    rows = [r for r in _rows("F7_curve_demo_curves.csv") if r["method"] == "unifac"]
+    rows = [r for r in _rows("demo_d2_spread_curves.csv", demo=True) if r["method"] == "unifac"]
     if not rows:
         pytest.skip("UNIFAC declines every demonstrated system")
     by_rung = {}
@@ -908,6 +912,64 @@ def test_k0_is_shared_between_spread_and_random_on_every_dataset():
         assert shared, ds
         for m in shared:
             assert a[m] == pytest.approx(b[m], abs=5e-5), (ds, m, a[m], b[m])
+
+
+def test_the_demo_directory_names_and_sidecars_line_up():
+    """`demo_<dataset>_<rule>`, each backed by the curves it drew."""
+    if not DEMO_FIGURES.exists():
+        pytest.skip("demo tree not built")
+    stems = sorted(f.stem for f in DEMO_FIGURES.glob("*.png"))
+    assert stems, "no demonstrations"
+    for stem in stems:
+        parts = stem.split("_")
+        assert parts[0] == "demo", stem
+        assert parts[1] in ("d1", "d2", "d3"), stem
+        assert parts[2] in ("spread", "random", "onesided"), stem
+        for suffix in ("curves", "systems"):
+            assert (DEMO_TABLES / f"{stem}_{suffix}.csv").exists(), (
+                f"{stem} has no {suffix} sidecar"
+            )
+        rules = {r["shot_rule"] for r in
+                 _rows(f"{stem}_systems.csv", demo=True)}
+        assert rules == {parts[2]}, f"{stem}: recorded rule {rules}"
+
+
+def test_the_one_sided_demo_only_rings_rows_inside_its_window():
+    """The rings say "given to the model"; they have to be the given rows.
+
+    `shot_rows` reconstructs them from the deterministic selection rule, and
+    it did not know about the window -- so the first render marked rows at
+    x1 = 0.97 as given in a run whose shots all came from x1 <= 0.5.
+    """
+    rows = [r for r in _rows("demo_d2_onesided_curves.csv", demo=True)
+            if r["method"] == "measured"]
+    if not rows:
+        pytest.skip("one-sided demonstration not built")
+    systems = {r["system_id"] for r in rows}
+    assert systems, "no measured points recorded"
+    # The marked rows are not in the curves sidecar, so assert the count and
+    # check placement through the reconstruction itself.
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "s36c_bubble_point", REPO / "experiments" / "s36c_bubble_point.py")
+    s36c = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(s36c)
+    import pandas as pd
+    from thermotfm.datasets.synthetic_splits import load_split
+
+    d2 = load_split("d2_thermoml")
+    meta = {r["system_id"]: r for r in
+            _rows("demo_d2_onesided_systems.csv", demo=True)
+            if int(r["k"]) > 0}
+    for sid, m in meta.items():
+        pts = d2[d2["system_id"] == sid].reset_index(drop=True)
+        picks = s36c.shot_rows(pts, float(m["T_K"]), int(m["k"]),
+                               x_range=(0.0, 0.5))
+        assert len(picks) == int(m["n_shots_marked"]), sid
+        assert (pts.iloc[picks]["x1"] <= 0.5).all(), (
+            f"{sid}: a ring sits above the window the run drew shots from"
+        )
 
 
 # -- the figure set as a whole ---------------------------------------------- #

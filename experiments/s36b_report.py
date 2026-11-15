@@ -49,8 +49,10 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
-from thermotfm.reports.figures import (FIGURE_DIR, PAPER_FIGURE_DIR,
-                                       PAPER_TABLE_DIR, _color, _style)
+from thermotfm.reports.figures import (DEMO_FIGURE_DIR, DEMO_TABLE_DIR,
+                                       FIGURE_DIR, PAPER_FIGURE_DIR,
+                                       PAPER_TABLE_DIR, _color, _style,
+                                       demo_name)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -567,6 +569,25 @@ def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
 #: construction (`s36b_pairing.csv`, `ladder_identical` on every seed), so the
 #: same systems appear at both rungs and the contrast is within-system.
 DEMO_RUNS = {0: "s36b_base_d2_k0_s0", 2: "s36b_base_d2_k2_s0"}
+
+#: The one-sided twin: the k shots come only from x1 <= 0.5, so the right
+#: half of every drawn curve is extrapolation. k = 0 is shared with the
+#: spread demo because with no shots the window changes nothing.
+#:
+#: **This is one-sided in a narrower sense than the parity grids.** There
+#: `cond_extrap_*` also restricts the 1,000-row cross-system pool to one
+#: side; here only the target's own shots are restricted, and the pool still
+#: spans the whole range. The caption says so, because "one-sided" naming
+#: the two would otherwise invite reading one as the other.
+DEMO_RUNS_ONESIDED = {0: "s36b_base_d2_k0_s0", 2: "s36bx_d2_k2"}
+
+#: The window `s36bx_d2` drew its shots from, mirrored into the ring
+#: reconstruction so the marks say what the run actually did.
+DEMO_SHOT_WINDOW = (0.0, 0.5)
+
+#: ``(stem suffix, runs, shot window)`` for every demonstration drawn here.
+DEMO_VARIANTS = (("spread", DEMO_RUNS, None),
+                 ("onesided", DEMO_RUNS_ONESIDED, DEMO_SHOT_WINDOW))
 DEMO_METHOD = "tabicl"
 DEMO_REFERENCE = "unifac"
 
@@ -652,7 +673,9 @@ def curve_by_half(cutoff: float = ONE_SIDED_CUTOFF) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def curve_demo_figure(runs: dict[int, str] | None = None):
+def curve_demo_figure(runs: dict[int, str] | None = None, *,
+                      rule: str = "spread", stem: str | None = None,
+                      shot_window: tuple[float, float] | None = None):
     """The activity-coefficient diagram itself, before and after k points.
 
     Everything else in this report is an aggregate. A chemical engineer reads
@@ -679,6 +702,10 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
     import importlib.util
 
     runs = dict(DEMO_RUNS if runs is None else runs)
+    # `name` is taken inside the panel loop for the system label, so the
+    # figure's own stem is `stem`. Shadowing it wrote both variants to a
+    # file called "1-pentanol + (+)-Limonene.png".
+    stem = stem or demo_name(SPLIT, rule)
     frames = {}
     for k, run in runs.items():
         path = EVAL_DIR / run / "curves.parquet"
@@ -744,14 +771,15 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
                     )
                     plotted.append(
                         pd.DataFrame({
-                            "figure": "F7_curve_demo", "k": k, "band": band,
+                            "figure": stem, "k": k, "band": band,
                             "system_id": sid, "method": method, "series": comp,
                             "T_K": T, "x1": g["x1"].to_numpy(),
                             "value": g[comp].to_numpy(),
                         })
                     )
 
-            shots = s36c.shot_rows(pts.reset_index(drop=True), T, k)
+            shots = s36c.shot_rows(pts.reset_index(drop=True), T, k,
+                                   x_range=shot_window)
             given = (pts.reset_index(drop=True).iloc[shots] if len(shots)
                      else pts.iloc[:0])
             for comp, marker in (("ln_gamma1", "o"), ("ln_gamma2", "s")):
@@ -762,7 +790,7 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
                             mec="#111111", mew=1.6, ls="none", zorder=5)
             plotted.append(
                 pd.DataFrame({
-                    "figure": "F7_curve_demo", "k": k, "band": band,
+                    "figure": stem, "k": k, "band": band,
                     "system_id": sid, "method": "measured", "series": "ln_gamma1",
                     "T_K": T, "x1": at_T["x1"].to_numpy(),
                     "value": at_T["ln_gamma1"].to_numpy(),
@@ -770,7 +798,7 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
             )
             plotted.append(
                 pd.DataFrame({
-                    "figure": "F7_curve_demo", "k": k, "band": band,
+                    "figure": stem, "k": k, "band": band,
                     "system_id": sid, "method": "measured", "series": "ln_gamma2",
                     "T_K": T, "x1": at_T["x1"].to_numpy(),
                     "value": at_T["ln_gamma2"].to_numpy(),
@@ -808,7 +836,9 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
     # nothing.
     onesided_note = ""
     half = PAPER_TABLE_DIR / "T3_curve_by_half.csv"
-    if half.exists() and len(ks) > 1:
+    # Skipped on the one-sided figure: this one *is* that case, and
+    # describing it as a hypothetical would read as a third experiment.
+    if rule != "onesided" and half.exists() and len(ks) > 1:
         t3 = pd.read_csv(half)
         sel = t3[(t3["k"] == ks[-1]) & (t3["method"] == DEMO_METHOD)]
         one = sel[sel["shots"] == "one-sided"]
@@ -849,6 +879,14 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
         "Activity-coefficient diagrams with no measurement of the mixture"
     )
     fig.suptitle(title, fontsize=13, y=0.995)
+    rule_note = (
+        "The k shots come only from x1 <= 0.5, so the right half of every "
+        "curve is extrapolation. ONLY THE SHOTS are restricted: the "
+        "1,000-row cross-system pool still spans\nthe whole range, unlike "
+        "the one-sided parity grids where `cond_extrap_*` cuts the pool too. "
+        "The two are not the same experiment.\n"
+        if rule == "onesided" else ""
+    )
     columns_note = (
         "UNIFAC reads no context, so its two columns are identical by "
         f"construction and are the control; rings mark the {ks[-1]} rows handed "
@@ -863,23 +901,27 @@ def curve_demo_figure(runs: dict[int, str] | None = None):
         "201-point grid. The solid-coloured curve in each panel is ln gamma1 "
         "and the fainter one ln gamma2.\nThe three systems are the two ends and the "
         "middle of the measured non-ideality range (largest |ln gamma| in the "
-        "system), ranked rather than chosen.\n" + columns_note +
+        "system), ranked rather than chosen.\n" + rule_note + columns_note +
         "A system UNIFAC declines is labelled as such rather than left blank.\n"
         f"{onesided_note}"
-        "Every plotted point: paper/F7_curve_demo_curves.csv; the panels, "
-        "their ranking and their temperature window: "
-        "paper/F7_curve_demo_systems.csv.",
+        f"Every plotted point: demo/{stem}_curves.csv; the panels, their "
+        f"ranking and their temperature window: demo/{stem}_systems.csv.",
         ha="center", va="top", fontsize=8.5, color="#555555",
     )
     fig.tight_layout(rect=(0, 0.01, 1, 0.98))
 
-    pd.concat(plotted, ignore_index=True).to_csv(
-        PAPER_TABLE_DIR / "F7_curve_demo_curves.csv", index=False
+    DEMO_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    pd.concat(plotted, ignore_index=True).assign(shot_rule=rule).to_csv(
+        DEMO_TABLE_DIR / f"{stem}_curves.csv", index=False
     )
-    pd.DataFrame(labels).to_csv(
-        PAPER_TABLE_DIR / "F7_curve_demo_systems.csv", index=False
+    pd.DataFrame(labels).assign(shot_rule=rule).to_csv(
+        DEMO_TABLE_DIR / f"{stem}_systems.csv", index=False
     )
-    return _save_paper_fig(fig, "F7_curve_demo.png")
+    DEMO_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = DEMO_FIGURE_DIR / f"{stem}.png"
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -900,9 +942,10 @@ def main(argv: list[str] | None = None) -> None:
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     if args.mechanism_only:
-        demo = curve_demo_figure()
-        if demo is not None:
-            print(f"wrote figure {demo}")
+        for rule, runs_, win in DEMO_VARIANTS:
+            d = curve_demo_figure(runs_, rule=rule, shot_window=win)
+            if d is not None:
+                print(f"wrote figure {d}")
         path = mechanism_figure()
         print(f"wrote figure {path}" if path else
               f"no curves for {MECHANISM_RUN}; rsync it back first")
@@ -982,12 +1025,13 @@ def main(argv: list[str] | None = None) -> None:
             .round(4).to_string()
         )
 
-    demo = curve_demo_figure()
-    if demo is not None:
-        print(f"wrote figure {demo}")
-    else:
-        print("(no curve demonstration: "
-              f"{' and '.join(DEMO_RUNS.values())} curves absent)")
+    for rule, runs_, win in DEMO_VARIANTS:
+        demo = curve_demo_figure(runs_, rule=rule, shot_window=win)
+        if demo is not None:
+            print(f"wrote figure {demo}")
+        else:
+            print(f"(no {rule} demonstration: "
+                  f"{' and '.join(runs_.values())} curves absent)")
 
     n = 3 + int(bool(len(col)))
     print(f"wrote {n} tables to {TABLE_DIR}")

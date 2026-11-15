@@ -149,7 +149,8 @@ def runs_with_curves() -> list[str]:
     )
 
 
-def shot_rows(table: pd.DataFrame, T_grid: float, k: int) -> np.ndarray:
+def shot_rows(table: pd.DataFrame, T_grid: float, k: int,
+              x_range: tuple[float, float] | None = None) -> np.ndarray:
     """Positional indices of the rows handed to the model as its k measurements.
 
     Reconstructed rather than recorded, which is sound because the selection is
@@ -172,6 +173,15 @@ def shot_rows(table: pd.DataFrame, T_grid: float, k: int) -> np.ndarray:
         return np.array([], dtype=int)
     if at_T.size == 0:
         return np.array([], dtype=int)
+    if x_range is not None:
+        # The one-sided dense grid draws its shots from a window. Without
+        # this the reconstruction returns the spread positions and a figure
+        # marks rows at x1 = 0.97 as "given" when the run never gave them.
+        lo, hi = x_range
+        x1 = table.iloc[at_T][schema.X1].to_numpy()
+        at_T = np.asarray(at_T)[(x1 >= lo) & (x1 <= hi)]
+        if at_T.size == 0:
+            return np.array([], dtype=int)
     picks = CrossSystemTask._spread_positions(table.iloc[at_T], int(k))
     return np.asarray(at_T)[picks]
 

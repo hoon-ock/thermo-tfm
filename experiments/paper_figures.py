@@ -72,8 +72,8 @@ FIGURES = (
     ("F7", "F7_curve_demo.png",
      "the activity-coefficient diagram itself, with and without two "
      "measurements of the mixture — the rung at which F2 says most of the "
-     "correction has arrived",
-     "s36b_report.py", None),
+     "correction has arrived. The one-sided twin is in reports/figures/demo/",
+     "s36b_report.py", "demo/demo_d2_spread.png"),
 )
 
 
@@ -104,8 +104,11 @@ def render() -> list[str]:
     s36b = _load("s36b_report.py")
     if s36b.mechanism_figure() is None:
         missing.append("F1")
-    if s36b.curve_demo_figure() is None:
-        missing.append("F7")
+    # Both demonstrations; F7 is the spread one, promoted.
+    for rule, runs_, win in s36b.DEMO_VARIANTS:
+        if s36b.curve_demo_figure(runs_, rule=rule, shot_window=win) is None:
+            if rule == "spread":
+                missing.append("F7")
 
     # F2 comes from S3.6, whose ladder is paired across k; S2.4's k = 0 and
     # k = 5 held out different systems, which a top-to-bottom contrast

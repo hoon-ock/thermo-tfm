@@ -449,7 +449,7 @@ records both hashes and a test fails if a copy ever drifts from its source.
 | **F4** | `F4_learning_curves.png` (from `s36_learning_curves.png`) | every method against the practice envelope, crossovers ringed | III |
 | **F5** | `F5_diagnostic_decoupling.png` (from `s36c_decoupling.png`) | the law barely moving while the pressure falls six-fold, on one k axis | IV |
 | **F6** | `F6_accuracy_vs_coverage.png` | accuracy against interval width on **all three datasets**, 0 → 5 measurements. The mean-predictor is in band everywhere, so coverage ranks nothing and width is what separates the methods. Two cells are overconfident and both are TabDPT at k = 5 (0.621 on D1, 0.783 on D3) | I + III |
-| **F7** | `F7_curve_demo.png` | the diagram a chemical engineer actually reads: ln γ against composition, model and UNIFAC over the measurements, without and with **two** points of the mixture — the rung F2 identifies as where most of the correction arrives | I + III |
+| **F7** | `demo_d2_spread.png`, promoted | the diagram a chemical engineer actually reads: ln γ against composition, model and UNIFAC over the measurements, without and with **two** points of the mixture — the rung F2 identifies as where most of the correction arrives | I + III |
 
 **F6 and F7 answer the two questions the other five leave to a table.** F6
 because "well calibrated" is the project's own claim and coverage alone cannot
@@ -498,6 +498,20 @@ holding, so they live in `reports/figures/parity/` under names that say it:
   rule       spread | random | onesided
   qualifier  the extrapolation axis, for onesided only
 ```
+
+**Curve demonstrations live in `reports/figures/demo/`**, named
+`demo_<dataset>_<rule>`. Two so far, both D2: `demo_d2_spread` (F7) and
+`demo_d2_onesided`, whose k shots come only from x₁ ≤ 0.5 so the right half
+of every curve is extrapolation. **Only the shots are restricted there** —
+the 1,000-row cross-system pool still spans the whole range, unlike the
+one-sided *parity* grids where `cond_extrap_*` cuts the pool too; the two
+are not the same experiment and the caption says so.
+
+D1 and D3 have no curve demonstration and cannot have this one: it draws
+ln γ₁ and ln γ₂ against composition, and D1 sits at x₁ = 0 with no ln γ₂
+while D3 has no finite ln γ₂ either. A temperature-axis analogue would be a
+different plot and needs a dense-grid task that sweeps T, which does not
+exist.
 
 The directory also holds `contextsize_d2_spread`, which is not a parity
 grid and does not borrow the prefix: it answers the same question from the

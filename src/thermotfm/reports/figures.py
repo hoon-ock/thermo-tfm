@@ -193,6 +193,22 @@ PARITY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "parity"
 #: What the first token may be.
 FIGURE_KINDS = ("parity", "contextsize")
 
+#: Curve demonstrations: one system's predicted ln gamma drawn against the
+#: condition axis with its measurements on top, before and after k of them
+#: enter the context. Named the same way, in their own directory because a
+#: demonstration is read one at a time and a grid is read as a set:
+#:
+#:     demo_<dataset>_<rule>[_<qualifier>].png
+DEMO_FIGURE_DIR = FIGURE_DIR / "demo"
+DEMO_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "demo"
+
+
+def demo_name(split: str, rule: str, qualifier: str | None = None) -> str:
+    """``demo_d2_onesided``-style stem for one curve demonstration."""
+    ds = split.split("_", 1)[0].lower()
+    stem = f"demo_{ds}_{rule}"
+    return f"{stem}_{qualifier}" if qualifier else stem
+
 
 def family_name(kind: str, split: str, rule: str,
                 qualifier: str | None = None) -> str:
