@@ -93,3 +93,40 @@ def test_every_drawn_value_is_in_the_sidecar(sidecar):
     axis = {"temperature": "T", "composition": "x"}[stem.rsplit("_", 1)[-1]]
     assert set(plotted["axis"]) == {axis}
     assert set(labels["axis"]) == {axis}
+
+
+def test_the_response_table_backs_the_caption_it_is_quoted_in(sidecar):
+    """The two questions the caption separates must both be measured.
+
+    "The curve reaches the points it is given" and "the rest of the curve
+    follows" are different claims with different answers on D3's composition
+    axis, and the figure quotes both from this table rather than leaving
+    three panels to be judged by eye.
+    """
+    stem, _labels = sidecar
+    path = TABLE_DIR / f"{stem}_response.csv"
+    assert path.exists(), f"{stem} has no response sidecar"
+    resp = pd.read_csv(path)
+    tabicl = resp[resp["method"] == "tabicl"].set_index("k")
+    assert {0, 2} <= set(tabicl.index)
+    # Putting the system's own points in the context must help at those
+    # points, on every demonstration -- otherwise the conditioning is not
+    # reaching the model and the figure means nothing.
+    assert (tabicl.loc[2, "mae_at_shot_conditions"]
+            < tabicl.loc[0, "mae_at_shot_conditions"])
+    # And the baseline that cannot read a context must not move.
+    const = resp[resp["method"] == "constant"].set_index("k")
+    if len(const):
+        assert np.isclose(const.loc[2, "mae_on_drawn_rows"],
+                          const.loc[0, "mae_on_drawn_rows"], rtol=0.02)
+
+
+def test_the_caption_window_claim_matches_the_drawn_rows(sidecar):
+    """`drawn_span` is a width; the caption once printed it as an extent."""
+    stem, labels = sidecar
+    plotted = pd.read_csv(TABLE_DIR / f"{stem}_curves.csv")
+    col = "T_K" if stem.endswith("temperature") else "x1"
+    m = plotted[plotted["method"] == "measured"]
+    for sid, g in m.groupby("system_id"):
+        want = labels[labels["system_id"] == sid]["drawn_span"].iloc[0]
+        assert np.isclose(float(g[col].max() - g[col].min()), want)

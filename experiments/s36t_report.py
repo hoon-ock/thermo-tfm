@@ -159,6 +159,48 @@ def _fit_ranks(curves: pd.DataFrame, drawn: dict[str, pd.DataFrame],
     return {sid: (i + 1, len(rows), err) for i, (sid, err) in enumerate(rows)}
 
 
+def shot_response(frames: dict, drawn: dict, ringed: dict, axis: str,
+                  label: str) -> pd.DataFrame:
+    """Does the curve move toward the points the model was handed, and does
+    the rest of the curve move with it?
+
+    Two different questions, and on D3's composition axis they have different
+    answers -- which is the reason this table exists rather than a reader
+    being left to judge three panels by eye. Reported per method and per
+    rung, as the median over the systems drawn from, so one hard system
+    cannot carry it.
+    """
+    col = AXIS_COL[axis]
+    rows = []
+    for k, fr in sorted(frames.items()):
+        for method, gm in fr.groupby("method"):
+            at_shots, on_curve = [], []
+            for sid, d in drawn.items():
+                g = gm[gm[schema.SYSTEM_ID] == sid]
+                if g.empty:
+                    continue
+                g = g[g["seed"] == g["seed"].min()].sort_values(col)
+                on_curve.append(float(np.abs(
+                    np.interp(d[col], g[col], g["ln_gamma1"])
+                    - d["ln_gamma1"]).mean()))
+                shot = ringed.get((sid, max(frames)))
+                if shot is not None and len(shot):
+                    at_shots.append(float(np.abs(
+                        np.interp(shot[col], g[col], g["ln_gamma1"])
+                        - shot["ln_gamma1"]).mean()))
+            if not on_curve:
+                continue
+            rows.append({
+                "figure": label, "axis": axis, "method": method, "k": k,
+                "n_systems": len(on_curve),
+                # Scored at the k = 2 shot locations in both rungs, so the
+                # two are comparable: at k = 0 those rows were not given.
+                "mae_at_shot_conditions": float(np.median(at_shots)) if at_shots else None,
+                "mae_on_drawn_rows": float(np.median(on_curve)),
+            })
+    return pd.DataFrame(rows)
+
+
 def demo_figure(label: str, split: str, axis: str, config: str,
                 runs: dict[int, str]):
     col, held = AXIS_COL[axis], HELD_COL[axis]
@@ -168,7 +210,7 @@ def demo_figure(label: str, split: str, axis: str, config: str,
         path = EVAL_DIR / run / "curves.parquet"
         if not path.exists():
             print(f"({label}: {run} not on disk)")
-            return None, pd.DataFrame(), pd.DataFrame()
+            return None, pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
         frames[k] = pd.read_parquet(path)
 
     measured = load_split(split)
@@ -179,7 +221,7 @@ def demo_figure(label: str, split: str, axis: str, config: str,
         set(f[f["method"] == DEMO_METHOD][schema.SYSTEM_ID]) for f in frames.values()))
     if len(shared) < len(BANDS):
         print(f"({label}: only {len(shared)} systems at both rungs)")
-        return None, pd.DataFrame(), pd.DataFrame()
+        return None, pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
     # Resolved once per system, through the task's own selectors: which rows
     # a panel draws, and which of them the model was handed.
@@ -251,6 +293,10 @@ def demo_figure(label: str, split: str, axis: str, config: str,
                         color=_color(DEMO_REFERENCE), style="italic")
             fr = fit_rank.get(sid)
             shot_axis = given[col].to_numpy(dtype=float)
+            gm = sub[sub["method"] == DEMO_METHOD].sort_values(col)
+            panel_mae = (float(np.abs(
+                np.interp(pts[col], gm[col], gm["ln_gamma1"])
+                - pts["ln_gamma1"]).mean()) if not gm.empty else None)
             labels.append({
                 "figure": label, "axis": axis, "band": band, "rank": rank,
                 "system_id": sid, "system": name, "k": k, "seed": seed,
@@ -265,6 +311,11 @@ def demo_figure(label: str, split: str, axis: str, config: str,
                 "drawn_span": float(pts[col].max() - pts[col].min()),
                 "unifac_available": bool((sub["method"] == DEMO_REFERENCE).any()),
                 "max_abs_ln_gamma": float(pts["ln_gamma1"].abs().max()),
+                # This panel's own error, so the caption quotes the panels
+                # rather than describing them.
+                "panel_mae": panel_mae,
+                "ln_gamma_range": float(pts["ln_gamma1"].max()
+                                        - pts["ln_gamma1"].min()),
                 # Read back by `tests/test_paper_figures.py` to check that the
                 # rule the filename claims is the rule that was run.
                 "shot_rule": "spread",
@@ -289,12 +340,43 @@ def demo_figure(label: str, split: str, axis: str, config: str,
             ax.grid(alpha=0.25, lw=0.5)
 
     lab = pd.DataFrame(labels)
+    resp = shot_response(frames, drawn, ringed, axis, label)
     ranks = lab[lab["k"] == ks[-1]].drop_duplicates("system_id")
     rank_note = ", ".join(
         f"{r.band} {int(r.fit_rank_in_pool)}/{int(r.fit_pool_size)}"
         for r in ranks.itertuples() if r.fit_rank_in_pool is not None)
     spans = lab[lab["k"] == ks[-1]]
     no_unifac = not bool(lab["unifac_available"].any())
+    # The extent the drawn rows actually occupy on the swept axis, which is
+    # not their span: the caption said "the measurements reach 0.84" while
+    # printing a width.
+    drawn_lo = min(float(d[col].min()) for d in drawn.values())
+    drawn_hi = max(float(d[col].max()) for d in drawn.values())
+
+    # What the three panels did, quoted rather than described. The two
+    # questions come apart on D3's composition axis: the curve reaches the
+    # points it was handed while the rest of it does not follow.
+    panel_note = ""
+    per_panel = lab.pivot_table(index="band", columns="k", values="panel_mae")
+    if {0, ks[-1]} <= set(per_panel.columns):
+        moves = ", ".join(
+            f"{b} {per_panel.loc[b, 0]:.3f} to {per_panel.loc[b, ks[-1]]:.3f}"
+            for _rank, b in BANDS if b in per_panel.index)
+        tf = resp[(resp["method"] == DEMO_METHOD)].set_index("k")
+        shot_txt = ""
+        if {0, ks[-1]} <= set(tf.index) and tf["mae_at_shot_conditions"].notna().all():
+            shot_txt = (
+                f" Across all {int(tf['n_systems'].iloc[0])} systems the error "
+                f"*at the ringed conditions* falls "
+                f"{tf.loc[0, 'mae_at_shot_conditions']:.3f} to "
+                f"{tf.loc[ks[-1], 'mae_at_shot_conditions']:.3f} while the "
+                f"error over every drawn row falls only "
+                f"{tf.loc[0, 'mae_on_drawn_rows']:.3f} to "
+                f"{tf.loc[ks[-1], 'mae_on_drawn_rows']:.3f} -- the curve "
+                f"reaches the points it is given\nwithout the rest of it "
+                f"following.")
+        panel_note = (f"{DEMO_METHOD}'s error on the rows drawn, by panel: "
+                      f"{moves}.{shot_txt}\n")
 
     unit = "K" if axis == "T" else ""
     fig.suptitle(
@@ -323,14 +405,16 @@ def demo_figure(label: str, split: str, axis: str, config: str,
         f"{spans['drawn_span'].min():.{0 if axis == 'T' else 2}f}-"
         f"{spans['drawn_span'].max():.{0 if axis == 'T' else 2}f}{unit}, so "
         f"the curve between them is interpolation. "
-        + (f"The grid sweeps x1 from 0 to 1 while the measurements reach "
-           f"{spans['drawn_span'].max():.2f}, so the curve is drawn beyond "
+        + (f"The grid sweeps x1 over [0, 1] while the measurements occupy "
+           f"[{drawn_lo:.2f}, {drawn_hi:.2f}], so the curve is drawn beyond "
            f"them at both ends.\n" if axis == "x" else "\n")
+        + panel_note
         + f"Panels are ranked on the largest measured |ln gamma| in the rows "
         f"drawn -- a property of the data and of no model. Where they land "
         f"in the fit distribution of the "
         f"{int(ranks['fit_pool_size'].iloc[0])} systems they were drawn "
-        f"from: {rank_note}.  Values: {stem_for(split, axis)}_curves.csv."
+        f"from: {rank_note}.  Values: {stem_for(split, axis)}_curves.csv, "
+        f"_systems.csv, _response.csv."
     )
     fig.tight_layout(rect=(0, 0.020 + 0.019 * (caption.count("\n") + 1),
                            1, 0.955))
@@ -341,18 +425,20 @@ def demo_figure(label: str, split: str, axis: str, config: str,
     path = DEMO_FIGURE_DIR / f"{stem_for(split, axis)}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
-    return path, pd.concat(plotted, ignore_index=True), lab
+    return path, pd.concat(plotted, ignore_index=True), lab, resp
 
 
 def main() -> None:
     DEMO_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     for label, split, axis, config, runs in DEMOS:
-        path, plotted, labels = demo_figure(label, split, axis, config, runs)
+        path, plotted, labels, resp = demo_figure(label, split, axis, config,
+                                                  runs)
         if path is None:
             continue
         stem = stem_for(split, axis)
         plotted.to_csv(DEMO_TABLE_DIR / f"{stem}_curves.csv", index=False)
         labels.to_csv(DEMO_TABLE_DIR / f"{stem}_systems.csv", index=False)
+        resp.to_csv(DEMO_TABLE_DIR / f"{stem}_response.csv", index=False)
         print(f"wrote {path}")
         print(labels[["axis", "band", "system", "k", "n_measured",
                       "shot_span", "drawn_span", "fit_rank_in_pool",
