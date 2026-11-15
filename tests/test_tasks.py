@@ -407,3 +407,72 @@ def test_one_sided_dense_grid_shots_mirror_on_the_swapped_half():
     assert one_sided.swapped.meta["shot_x_range"] == (0.5, 1.0)
     assert one_sided.base.meta["n_target_shots"] == 2
     assert one_sided.swapped.meta["n_target_shots"] == 2
+
+
+def test_the_temperature_axis_leaves_the_composition_path_bit_identical():
+    """Every committed dense-grid result predates `axis`; the default must hold."""
+    import numpy as np
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.dense_grid import DenseGridTask, paired_dense_grid
+
+    df = load_split("d2_thermoml")
+    for sid in sorted(df["system_id"].unique()):
+        b = df[df["system_id"] == sid]
+        if len(b) >= 10 and (b["x1"] <= 0.5).sum() >= 3 and (b["x1"] > 0.5).sum() >= 3:
+            break
+    base = b.reset_index(drop=True)
+    sw = base.copy()
+    sw["x1"] = 1 - sw["x1"]
+    sw[["ln_gamma1", "ln_gamma2"]] = sw[["ln_gamma2", "ln_gamma1"]].to_numpy()
+    task = DenseGridTask(n_grid=51)
+    ctx = (np.zeros((3, 2)), np.zeros(3))
+
+    pair = paired_dense_grid(task, sid, base, sw, np.random.default_rng(0),
+                             context=ctx, k=2)
+    plain = task.build(sid, base, np.random.default_rng(0), context=ctx, k=2)
+    explicit = task.build(sid, base, np.random.default_rng(0), context=ctx,
+                          k=2, axis="x")
+    assert np.array_equal(pair.base.X_qry, plain.X_qry)
+    assert np.array_equal(plain.X_qry, explicit.X_qry)
+    assert plain.meta["axis"] == "x"
+
+
+def test_the_temperature_grid_spans_the_systems_own_range_at_fixed_composition():
+    """D1 has no composition axis, so the curve worth drawing is against T."""
+    import numpy as np
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.dense_grid import DenseGridTask
+
+    d1 = load_split("d1_brouwer")
+    span = d1.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min())
+    sid = span.idxmax()
+    table = d1[d1["system_id"] == sid].reset_index(drop=True)
+    task = DenseGridTask(n_grid=51)
+    inst = task.build(sid, table, np.random.default_rng(0),
+                      context=(np.zeros((3, 2)), np.zeros(3)), k=2, axis="T")
+
+    t_idx = inst.meta.get("t_index", 0)
+    x_idx = inst.meta.get("x_index", 1)
+    temps, comps = inst.X_qry[:, t_idx], inst.X_qry[:, x_idx]
+    assert inst.meta["axis"] == "T"
+    assert len(temps) == 51
+    assert np.isclose(temps.min(), table["T_K"].min())
+    assert np.isclose(temps.max(), table["T_K"].max())
+    assert len(np.unique(comps)) == 1, "composition must be held fixed"
+    assert inst.meta["n_target_shots"] == 2
+
+
+def test_a_mirrored_temperature_grid_is_refused():
+    """There is no swapped twin on D1 or D3, so mirroring is meaningless."""
+    import numpy as np
+    import pytest as _pytest
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.dense_grid import DenseGridTask
+
+    d1 = load_split("d1_brouwer")
+    sid = d1.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min()).idxmax()
+    table = d1[d1["system_id"] == sid].reset_index(drop=True)
+    with _pytest.raises(ValueError, match="no mirrored twin"):
+        DenseGridTask(n_grid=11).build(
+            sid, table, np.random.default_rng(0), mirror_grid=True,
+            context=(np.zeros((3, 2)), np.zeros(3)), axis="T")

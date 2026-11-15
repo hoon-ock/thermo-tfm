@@ -37,6 +37,21 @@ def composition_grid(n: int = DEFAULT_N_GRID, margin: float = DEFAULT_MARGIN) ->
     return np.linspace(margin, 1.0 - margin, n)
 
 
+def temperature_grid(lo: float, hi: float, n: int = DEFAULT_N_GRID) -> np.ndarray:
+    """``n`` temperatures spanning the system's own measured range.
+
+    The composition grid is fixed in [0, 1] because composition is bounded;
+    temperature is not, so the grid is the system's own span. Extrapolating
+    past it would be a different question from "does the curve go through
+    the points", which is what the demonstrations ask.
+    """
+    if not np.isfinite(lo) or not np.isfinite(hi) or hi <= lo:
+        raise InsufficientRows(
+            f"temperature_grid: need a positive span, got [{lo}, {hi}]"
+        )
+    return np.linspace(float(lo), float(hi), int(n))
+
+
 class DenseGridTask(Task):
     """Context = measured rows at one temperature; query = a dense ``x1`` grid.
 
@@ -115,6 +130,7 @@ class DenseGridTask(Task):
         context: tuple[np.ndarray, np.ndarray] | None = None,
         k: int = 0,
         shot_x_range: tuple[float, float] | None = None,
+        axis: str = "x",
     ) -> TaskInstance:
         """Build the dense-grid instance for one system.
 
@@ -172,8 +188,22 @@ class DenseGridTask(Task):
         )
         X, y = self.featurizer.transform(table)
 
-        base_grid = composition_grid(self.n_grid) if grid is None else np.asarray(grid, float)
-        query_x = 1.0 - base_grid if mirror_grid else base_grid
+        if axis == "T":
+            # D1 sits at x1 = 0 and D3's systems barely move in composition,
+            # so there the curve worth drawing is against temperature. One
+            # curve, not two: neither split has a finite ln gamma2, which is
+            # also why these systems have no swapped twin and no
+            # Gibbs-Duhem pair.
+            if mirror_grid:
+                raise ValueError("axis='T' has no mirrored twin to build")
+            temps = table[schema.T_K].to_numpy(dtype=float)
+            base_grid = (temperature_grid(temps.min(), temps.max(), self.n_grid)
+                         if grid is None else np.asarray(grid, float))
+            query_x = base_grid
+        else:
+            base_grid = (composition_grid(self.n_grid) if grid is None
+                         else np.asarray(grid, float))
+            query_x = 1.0 - base_grid if mirror_grid else base_grid
 
         # Built through the featurizer rather than as two hardcoded columns.
         # Framing A's query really is ``[T, x1]``, but Framing B's is 40
@@ -183,8 +213,13 @@ class DenseGridTask(Task):
         # system's own values while T and x1 are swept.
         query_frame = table.iloc[[0]].copy()
         query_frame = query_frame.loc[query_frame.index.repeat(query_x.size)].reset_index(drop=True)
-        query_frame[schema.T_K] = T
-        query_frame[schema.X1] = query_x
+        if axis == "T":
+            # Composition held at the system's own value; the grid is T.
+            query_frame[schema.T_K] = query_x
+            query_frame[schema.X1] = float(table[schema.X1].median())
+        else:
+            query_frame[schema.T_K] = T
+            query_frame[schema.X1] = query_x
         X_qry = self.featurizer.transform_features(query_frame)
 
         n_target_shots = 0
@@ -243,6 +278,7 @@ class DenseGridTask(Task):
                 # baseline finds its own measurements in a cross-system context.
                 "n_target_shots": n_target_shots,
                 "shot_x_range": shot_x_range,
+            "axis": axis,
                 "n_query": int(query_x.size),
                 "grid": base_grid,
                 "mirrored": mirror_grid,
