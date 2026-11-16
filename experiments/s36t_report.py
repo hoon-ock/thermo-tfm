@@ -407,7 +407,7 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
         panel_note = (f"{DEMO_METHOD}'s error on the rows drawn, by panel: "
                       f"{moves}.{shot_txt}\n")
 
-    unit = "K" if axis == "T" else ""
+    unit = " K" if axis == "T" else ""
     fig.suptitle(
         f"{label}: $\\ln\\gamma_1$ against {AXIS_WORD[axis]}, before and "
         f"after {ks[-1]} measurements"
@@ -447,7 +447,8 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
         f"drawn -- a property of the data and of no model. Where they land "
         f"in the fit distribution of the "
         f"{int(ranks['fit_pool_size'].iloc[0])} systems they were drawn "
-        f"from: {rank_note}.  Values: {stem_for(split, axis)}_curves.csv, "
+        f"from: {rank_note}.  "
+        f"Values: {stem_for(split, axis, rule)}_curves.csv, "
         f"_systems.csv, _response.csv."
     )
     fig.tight_layout(rect=(0, 0.020 + 0.019 * (caption.count("\n") + 1),
@@ -499,6 +500,74 @@ def shot_pool_defect(demos=DEMOS, k: int = 2) -> pd.DataFrame:
                 "n_shots_fixed": int(new_shots.size),
             })
     return pd.DataFrame(rows)
+
+
+def half_contrast(demos=DEMOS, method: str = DEMO_METHOD) -> pd.DataFrame:
+    """Does the curve still reach the half it was not measured in?
+
+    The question a one-sided demonstration exists to answer, and the one the
+    aggregate in `demo_response_summary.csv` cannot: that table scores every
+    drawn row together, so a system whose measurements cluster in the shown
+    half rewards a model for sitting there. Each system's drawn rows are
+    split at the window cut and scored on each side.
+
+    **Paired across the two rules.** The windowed eligibility filter can pick
+    a different set -- on D3's temperature axis it draws 14 systems where the
+    spread run draws 17 -- so spread and one-sided are both restricted to the
+    systems they share before either is reported. Without that the two
+    columns are medians over different mixtures and not comparable.
+    """
+    by_key: dict[tuple[str, str], dict] = {}
+    for label, split, axis, rule, config, runs in demos:
+        path = EVAL_DIR / runs[max(runs)] / "curves.parquet"
+        if not path.exists():
+            continue
+        task = _task_from_config(config)
+        measured = load_split(split)
+        frames = {k: pd.read_parquet(EVAL_DIR / r / "curves.parquet")
+                  for k, r in runs.items()
+                  if (EVAL_DIR / r / "curves.parquet").exists()}
+        shared = set.intersection(*(
+            set(f[f["method"] == method][schema.SYSTEM_ID]) for f in frames.values()))
+        rows = {}
+        for sid in shared:
+            t = measured[measured[schema.SYSTEM_ID] == sid].reset_index(drop=True)
+            pool, _s, _w = _drawn_and_ringed(task, t, axis, 0)
+            rows[str(sid)] = t.iloc[pool]
+        by_key.setdefault((label, axis), {})[rule] = (frames, rows)
+
+    col_for = {"T": schema.T_K, "x": "x1"}
+    out = []
+    for (label, axis), rules in by_key.items():
+        if set(rules) != {"spread", "onesided"}:
+            continue
+        col = col_for[axis]
+        common = set(rules["spread"][1]) & set(rules["onesided"][1])
+        for rule, (frames, rows) in rules.items():
+            for k, fr in sorted(frames.items()):
+                gm = fr[fr["method"] == method]
+                shown, unseen = [], []
+                for sid in sorted(common):
+                    d = rows[sid]
+                    g = gm[gm[schema.SYSTEM_ID] == sid]
+                    if g.empty:
+                        continue
+                    g = g[g["seed"] == g["seed"].min()].sort_values(col)
+                    v = d[col].to_numpy(dtype=float)
+                    cut = v.min() + ONE_SIDED_FRACTION * np.ptp(v)
+                    err = np.abs(np.interp(v, g[col], g["ln_gamma1"])
+                                 - d["ln_gamma1"].to_numpy())
+                    if (v <= cut).any():
+                        shown.append(float(err[v <= cut].mean()))
+                    if (v > cut).any():
+                        unseen.append(float(err[v > cut].mean()))
+                out.append({
+                    "figure": label, "axis": axis, "shots": rule, "k": k,
+                    "method": method, "n_systems": len(common),
+                    "mae_shown_half": float(np.median(shown)) if shown else None,
+                    "mae_unseen_half": float(np.median(unseen)) if unseen else None,
+                })
+    return pd.DataFrame(out)
 
 
 def response_summary(frames: list[pd.DataFrame]) -> pd.DataFrame:
@@ -558,6 +627,10 @@ def main() -> None:
               f"{defect['curve_T_span_K'].min():.0f}-"
               f"{defect['curve_T_span_K'].max():.0f} K; identical-temperature "
               f"pairs {int((bad == 0).sum())}/{len(defect)}")
+    halves = half_contrast()
+    if not halves.empty:
+        halves.to_csv(DEMO_TABLE_DIR / "demo_half_contrast.csv", index=False)
+        print("\n" + halves.round(4).to_string(index=False))
     if responses:
         summary = response_summary(responses)
         path = DEMO_TABLE_DIR / "demo_response_summary.csv"

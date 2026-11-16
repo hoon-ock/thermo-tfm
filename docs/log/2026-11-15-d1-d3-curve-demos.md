@@ -162,16 +162,61 @@ in 0 of 12 cells, and adds the shape of the failure to the count.
   demonstration sets `temperature_rule: best_covered`. Reconstructing the
   isotherm with the default rule would ring rows from a different one.
 
-## 6. Not done
+## 6. One-sided: the measurements buy the half they came from
 
-- **One-sided variants for D1 and D3.** `demo_d2_onesided` confines the shots
-  to x1 ≤ 0.5 so the far half is extrapolation; the analogue here is shots
-  from the cooler half of the temperature range, and from the lower half of
-  the composition range on D3. The eligibility was checked and is not the
-  obstacle — essentially every eligible system has two rows in the lower half
-  on all three demonstrations. What is missing is machinery: `shot_x_range`
-  filters x1, which on the temperature axis is a constant, so the window has
-  to become a window on the swept axis.
+`demo_{d1,d3}_onesided_{temperature,composition}.png`. The shots are
+confined to the lower half of each system's own range on the axis being
+swept, so everything the curve draws above the upper ring is extrapolation
+rather than fill-in between two shots. Without this, "two measurements fix
+the curve" is a statement about interpolation whether or not it says so.
+
+**The window had to change form to come here.** `shot_x_range` is an
+absolute composition window and works because every system shares [0, 1]. A
+temperature window cannot be absolute: one D1 system spans 273–373 K and
+another 293–556 K, so "T ≤ 350 K" is the whole curve for the first and a
+third of the second. `shot_fraction` takes the lower fraction of each
+system's *own* swept range, which means the same thing on both axes. The
+composition path is unchanged and asserted bit-identical.
+
+TabICL, median over the systems the two rules share
+(`reports/tables/demo/demo_half_contrast.csv`):
+
+| | n | | shown half | unseen half |
+|---|---|---|---|---|
+| D1, temperature | 14 | no measurement | 0.1673 | 0.1344 |
+| | | spread | 0.1100 | **0.0585** |
+| | | one-sided | **0.0435** | **0.2201** |
+| D3, temperature | 14 | no measurement | 0.2933 | 0.2173 |
+| | | spread | 0.0645 | **0.0537** |
+| | | one-sided | **0.0578** | 0.2002 |
+| D3, composition | 11 | no measurement | 0.1488 | 0.2465 |
+| | | spread | 0.1665 | **0.0560** |
+| | | one-sided | **0.0570** | 0.1185 |
+
+**The half the shots came from improves in all three**, by 3.8×, 5.1× and
+2.6× against no measurement. **The half they did not come from does not
+follow.** Against the spread rule the unseen half is worse in all three —
+0.2201 against 0.0585, 0.2002 against 0.0537, 0.1185 against 0.0560 — and on
+D1 it is worse than having **no measurement at all**, 0.1344 → 0.2201. Two
+measurements of the cool end of a system make the hot end worse than the
+model's own prior over other mixtures. On D3's temperature axis they barely
+move it (0.2173 → 0.2002, 8%). Only on D3's composition axis do they carry,
+0.2465 → 0.1185.
+
+**This reverses the aggregate, which is why the halves are separated.**
+Scored over every drawn row together, `demo_response_summary.csv` makes
+one-sided look *better* than spread on D3's composition axis — 2.62× against
+1.51×. It is not: D3's measurements concentrate in the half the shots came
+from, so a model that sits there scores well on a pooled average. The split
+at the window cut shows the opposite and is the honest number.
+
+**Paired before reported.** The windowed eligibility filter draws 14 systems
+on D3's temperature axis where the spread run draws 17, so both rules are
+restricted to the systems they share before either is quoted. Two medians
+over different mixtures are not a comparison.
+
+## 7. Not done
+
 - **A composition demonstration for D1.** Not deferred — undefined. See §1.
 - **Both coefficients, anywhere outside D2.** Not possible from these splits.
 - **The composition demonstration's pool is 11 systems**, 0.3% of D3 and

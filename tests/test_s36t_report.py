@@ -210,3 +210,73 @@ def test_the_shot_pool_defect_stays_measurable():
     assert int((bad == 0).sum()) == 29
     # And the fix: the shots are the ends of the curve, every system.
     assert np.allclose(d["shot_T_span_K_fixed"], d["curve_T_span_K"])
+
+
+# --- the one-sided half table, §6 of the same log -------------------------
+
+def _halves() -> pd.DataFrame:
+    path = TABLE_DIR / "demo_half_contrast.csv"
+    if not path.exists():
+        pytest.skip("run experiments/s36t_report.py first")
+    return pd.read_csv(path)
+
+
+def _half(h, figure, axis, shots, k, side):
+    r = h[(h["figure"] == figure) & (h["axis"] == axis)
+          & (h["shots"] == shots) & (h["k"] == k)].iloc[0]
+    return float(r[f"mae_{side}_half"])
+
+
+@pytest.mark.parametrize(
+    "figure,axis,n,zero,spread,onesided",
+    [("D1", "T", 14, (0.1673, 0.1344), (0.1100, 0.0585), (0.0435, 0.2201)),
+     ("D3", "T", 14, (0.2933, 0.2173), (0.0645, 0.0537), (0.0578, 0.2002)),
+     ("D3", "x", 11, (0.1488, 0.2465), (0.1665, 0.0560), (0.0570, 0.1185))])
+def test_the_logs_one_sided_table(figure, axis, n, zero, spread, onesided):
+    h = _halves()
+    assert int(h[(h["figure"] == figure)
+                 & (h["axis"] == axis)]["n_systems"].iloc[0]) == n
+    for shots, k, want in (("spread", 0, zero), ("spread", 2, spread),
+                           ("onesided", 2, onesided)):
+        assert np.isclose(
+            [_half(h, figure, axis, shots, k, "shown"),
+             _half(h, figure, axis, shots, k, "unseen")], want, atol=5e-5).all()
+
+
+def test_the_two_rules_share_their_k0_rung_exactly():
+    """With no shots the window changes nothing, which is why only three
+    one-sided cells were run rather than six."""
+    h = _halves()
+    for (_fig, _ax), g in h[h["k"] == 0].groupby(["figure", "axis"]):
+        sp = g[g["shots"] == "spread"].iloc[0]
+        on = g[g["shots"] == "onesided"].iloc[0]
+        assert np.allclose([sp["mae_shown_half"], sp["mae_unseen_half"]],
+                           [on["mae_shown_half"], on["mae_unseen_half"]])
+
+
+def test_one_sided_shots_do_not_carry_into_the_half_they_came_from_away():
+    """The finding §6 rests on, stated as the comparison it is.
+
+    Scored over every drawn row together the aggregate reverses this on D3's
+    composition axis, because that split's measurements concentrate in the
+    half the shots came from. The halves are separated for that reason.
+    """
+    h = _halves()
+    for figure, axis in (("D1", "T"), ("D3", "T"), ("D3", "x")):
+        shown0 = _half(h, figure, axis, "spread", 0, "shown")
+        # The half the shots came from always improves.
+        assert _half(h, figure, axis, "onesided", 2, "shown") < shown0
+        # The half they did not is always worse than with spread shots.
+        assert (_half(h, figure, axis, "onesided", 2, "unseen")
+                > _half(h, figure, axis, "spread", 2, "unseen"))
+    # On D1 it is worse than having no measurement at all.
+    assert (_half(h, "D1", "T", "onesided", 2, "unseen")
+            > _half(h, "D1", "T", "spread", 0, "unseen"))
+    # And the aggregate that would have said otherwise.
+    sm = _summary()
+    one = sm[(sm["figure"] == "D3 onesided") & (sm["axis"] == "x")
+             & (sm["method"] == "tabicl")].iloc[0]
+    spr = sm[(sm["figure"] == "D3 spread") & (sm["axis"] == "x")
+             & (sm["method"] == "tabicl")].iloc[0]
+    assert round(one["ratio_on_drawn_rows"], 2) == 2.62
+    assert round(spr["ratio_on_drawn_rows"], 2) == 1.51
