@@ -39,6 +39,8 @@ uncertainty is intrinsic to their formulation.
 from __future__ import annotations
 
 import argparse
+import importlib.util
+import pathlib
 
 import matplotlib
 import numpy as np
@@ -54,6 +56,7 @@ from thermotfm.reports.figures import (BALANCE_FIGURE_DIR, BALANCE_TABLE_DIR,
                                        _color, _style, balance_name)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
+EXPERIMENTS = pathlib.Path(__file__).resolve().parent
 
 #: The S3.6n sweep: held-out pairs, three seeds, k = 0 and k = 2.
 SIZES = (50, 100, 200, 500, 1000, 2000)
@@ -157,6 +160,21 @@ def _present(bal: pd.DataFrame, names: tuple[str, ...]) -> tuple[str, ...]:
     """`names`, keeping only what this dataset produced predictions for."""
     have = set(bal["method"])
     return tuple(m for m in names if m in have)
+
+
+def _s36n():
+    """S3.6n's own sweep checks, imported rather than copied.
+
+    `pairing` and `realised` take a DataFrame and are not D2-specific, and
+    there must be exactly one definition of "this sweep is paired" -- a
+    second copy is a second thing to keep true.
+    """
+    spec = importlib.util.spec_from_file_location(
+        "s36n_report", EXPERIMENTS / "s36n_report.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def _instruments(bal: pd.DataFrame) -> tuple[str, ...]:
@@ -763,9 +781,29 @@ def _save(fig, kind: str, bal: pd.DataFrame, ds: str):
 
 
 def report(ds: str) -> int:
-    """Tables and three figures for one dataset. Returns figures written."""
-    bal = balance(load(ds))
+    """Tables and three figures for one dataset. Returns figures written.
+
+    The sweep is checked before it is drawn. A context curve whose points
+    are different *systems* measures its own sampling noise -- S2.6 put that
+    at 0.045 in MAE, larger than most of what this figure reads -- so an
+    unpaired sweep is refused rather than captioned.
+    """
+    pred = load(ds)
     BALANCE_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    s36n = _s36n()
+
+    pair = s36n.pairing(pred)
+    pair.to_csv(BALANCE_TABLE_DIR / f"balance_pairing_{ds}.csv", index=False)
+    if not bool(pair["identical"].all()):
+        raise SystemExit(
+            f"{ds}: the sweep is not paired -- the context sizes scored "
+            "different systems, so the curve would be sampling noise. See "
+            f"balance_pairing_{ds}.csv"
+        )
+    real = s36n.realised(pred)
+    real.to_csv(BALANCE_TABLE_DIR / f"balance_realised_{ds}.csv", index=False)
+
+    bal = balance(pred)
     bal.to_csv(BALANCE_TABLE_DIR / f"balance_cells_{ds}.csv", index=False)
 
     flat = _flat_check(bal)
