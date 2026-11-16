@@ -233,10 +233,17 @@ def balance(predictions: pd.DataFrame) -> pd.DataFrame:
     m["uncertainty_source"] = np.where(
         m["method"].isin(FLAT), "attached", "intrinsic"
     )
+    # `nll_median` is carried because the mean NLL is dominated by its worst
+    # points -- `calibration.median_nll_from_log_prob` exists for exactly
+    # this reason -- and on D1 and D3 the two differ by nine orders of
+    # magnitude. Reporting only the mean would call a model with a few
+    # catastrophic outliers "uniformly miscalibrated", which is a different
+    # and wrong diagnosis.
     cols = ["split", "k", "task", "method", "uncertainty_source", "n_requested",
             "mae_mean", "mae_std", "interval_width_90_mean",
             "interval_width_90_std", "coverage_90_mean", "coverage_90_std",
-            "nll_mean", "nll_std", "width_per_mae", "in_band", "n_seeds"]
+            "nll_mean", "nll_std", "nll_median_mean", "width_per_mae",
+            "in_band", "n_seeds"]
     return m[cols].sort_values(["k", "method", "n_requested"]).reset_index(
         drop=True
     )
@@ -279,6 +286,49 @@ def movement(bal: pd.DataFrame) -> pd.DataFrame:
     out = pd.DataFrame(rows)
     out["sharpens_faster_than_it_improves"] = out["width_gain"] > out["mae_gain"]
     return out
+
+
+def crossover(bal: pd.DataFrame) -> pd.DataFrame:
+    """The smallest context at which a method beats current practice.
+
+    S3.6 reported the crossover against practice as a property of ``k``.
+    S3.6n showed on D2 that it is also a property of how much cross-system
+    context the model was given, and this is that table for any dataset.
+
+    Practice is `min(unifac, nrtl_fit_target)` at each rung, the same
+    definition S3.6 used, so the baseline keeps its strongest form. Neither
+    reads a cross-system context, so the reference is one number per rung --
+    and where neither can answer at all, as UNIFAC cannot on D3's ionic
+    liquids at k = 0, the cell is recorded with `practice_method` empty
+    rather than silently dropped.
+    """
+    rows = []
+    for k in RUNGS:
+        g = bal[bal["k"] == k]
+        prac = g[g["method"].isin(FLAT) & (g["method"] != "constant")]
+        ref, ref_method = np.inf, ""
+        for m, mg in prac.groupby("method"):
+            v = float(mg["mae_mean"].mean())
+            if v < ref:
+                ref, ref_method = v, m
+        for method in _present(bal, (*FROZEN, "fb_three", "xgboost")):
+            mg = g[g["method"] == method].sort_values("n_requested")
+            mae = dict(zip(mg["n_requested"], mg["mae_mean"], strict=True))
+            # No practice, no crossing. Comparing against an absent baseline
+            # would read as "wins from 50 rows" on exactly the dataset where
+            # practice cannot answer at all.
+            beat = ([n for n in SIZES if n in mae and mae[n] < ref]
+                    if ref_method else [])
+            rows.append({
+                "k": k, "method": method,
+                "practice_method": ref_method,
+                "practice_mae": None if ref_method == "" else ref,
+                "mae_at_min": mae.get(SIZES[0]),
+                "mae_at_max": mae.get(SIZES[-1]),
+                "crosses_practice_at": min(beat) if beat else None,
+                "max_seed_std": float(mg["mae_std"].max()),
+            })
+    return pd.DataFrame(rows)
 
 
 def _flat_check(bal: pd.DataFrame) -> pd.DataFrame:
@@ -467,8 +517,8 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
         "drawn -- " + ", ".join(str(n) for n in TRAJECTORY_SIZES) + " -- "
         + ("and " + " and ".join(LABEL.get(m, m) for m in absent)
            + (" is" if len(absent) == 1 else " are")
-           + " measured but not drawn, being paths that go nowhere in the "
-             "corner the released models travel to. " if absent else "")
+           + " measured but left out of this panel, which shows the methods "
+             "whose paths the context actually moves. " if absent else "")
         + "The ladder figure draws every size and every method, and so does "
           "the sidecar CSV, flagged `drawn_in_figure`.",
         "This is F6's plot with the path reading context size instead of "
@@ -612,10 +662,12 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
         "above it.",
     ]
     if len(under):
+        names = sorted({LABEL.get(m, m) for m in under["method"]})
         parts.append(
             f"{len(small)} of the {len(under)} below sit at {SIZES[0]}-200 "
             "rows, and they belong to "
-            + " and ".join(sorted({LABEL.get(m, m) for m in under["method"]}))
+            + (names[0] if len(names) == 1 else
+               " and ".join([", ".join(names[:-1]), names[-1]]))
             + "."
         )
     if len(over):
@@ -728,11 +780,11 @@ def tradeoff_figure(bal: pd.DataFrame, ds: str):
            if _present(bal, FLAT) else
            "This dataset has no no-context method to draw as an instrument. ")
         + "The left axis is symlog, linear inside +/-1: the cells span "
-        f"{nll_lo:.1f} to {nll_hi:.1f}.",
+        f"{nll_lo:.3g} to {nll_hi:.3g}.",
         "Left: NLL cannot be bought with width -- a model that widens to "
         "cover pays for it here. The worst cell is "
         f"{LABEL.get(worst.method, worst.method)} at {int(worst.n_requested)} "
-        f"rows and k = {int(worst.k)}: NLL {worst.nll_mean:.1f} while its 90% "
+        f"rows and k = {int(worst.k)}: NLL {worst.nll_mean:.3g} while its 90% "
         f"interval covers {worst.coverage_90_mean:.3f}, which is "
         + ("inside" if bool(worst.in_band) else "outside")
         + " the band. Coverage counts how often it is wrong, NLL counts how "
@@ -812,6 +864,11 @@ def report(ds: str) -> int:
     print("-- the instruments on the uncertainty axes (must be flat)")
     print(flat.round(5).to_string(index=False) if len(flat)
           else f"   none: {DATASETS[ds][1]} has no method that reads no context")
+
+    cross = crossover(bal)
+    cross.to_csv(BALANCE_TABLE_DIR / f"balance_crossover_{ds}.csv", index=False)
+    print("\n-- smallest context that beats current practice")
+    print(cross.round(4).to_string(index=False))
 
     mv = movement(bal)
     mv.to_csv(BALANCE_TABLE_DIR / f"balance_movement_{ds}.csv", index=False)

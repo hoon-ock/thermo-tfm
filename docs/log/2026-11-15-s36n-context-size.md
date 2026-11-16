@@ -173,25 +173,102 @@ D2 only, k = 0 and k = 2 only, and the same six grid points — every bound in �
 still applies. The coverage band is read at the pooled level; per-system
 coverage was not computed.
 
-### 6.6 D1 and D3 (configured 2026-11-16, not yet run)
+### 6.6 D1 and D3 (run 2026-11-16)
 
 Nothing in these three figures is D2-specific — they need a prediction, an
-interval and a log density, which all three datasets have. **Only the runs
-were missing**, so the sweep is now configured for D1 and D3:
-`configs/eval/s36n_{d1,d3}.yaml`, submitted by `scripts/s36n_d1d3.sbatch`
-(array of 2 datasets × 6 sizes). `balance_report.py` takes `--dataset` and
-skips a dataset whose runs are absent rather than drawing a partial sweep.
+interval and a log density, which all three datasets have. Only the runs were
+missing. Array `18973236` (12 tasks, 5–13 min each) supplied them:
+`configs/eval/s36n_{d1,d3}.yaml`, `scripts/s36n_d1d3.sbatch`, six figures in
+`reports/figures/balance/` and their tables alongside D2's.
 
-Both configs take `min_rows: 10` from `s36_{d1,d3}.yaml` rather than D2's 15,
-so each sweep scores the same systems as the S3.6 ladder on its own dataset.
-Checked locally on the frozen splits before submission: **13–24 query systems
-per seed on D1 and 31–38 on D3** against D2's 50, identical at k = 0 and
-k = 2, and the 2,000-row request is met in full on both.
+**Both sweeps are paired, checked on the saved predictions** — identical
+system sets at all six context sizes, both rungs, every seed
+(`balance_pairing_{d1,d3}.csv`): 23/19/14 systems per seed on D1 and 42/37/34
+on D3, against D2's 50. Delivered context rows are the request plus the k
+shots, exactly (`balance_realised_*.csv`). `balance_report.py` now refuses to
+draw an unpaired sweep rather than captioning one.
 
-**Two limits to carry into the reading, both already in the configs.** The
-system pools above are a third to a half of D2's, so the seed scatter will be
-correspondingly larger. And **D3 loses the flatness instrument**: UNIFAC
-declines all its ionic-liquid systems and `nrtl_fit_target` is undefined at
-k = 0, leaving `constant` — which is re-fitted per seed — as the only
-no-context line. The figure captions are built from the methods actually
-present, so they say this rather than naming three instruments regardless.
+**The main D2 finding holds on both, and is larger.** Over 50 → 2,000 rows the
+four released models shed, in median:
+
+| | MAE | 90% interval width |
+|---|---|---|
+| D1 | **−60.0%** | −66.3% |
+| D2 | −54.8% | −55.1% |
+| D3 | −55.0% | −69.2% |
+
+Width falls at least as fast as error everywhere, so none of the three buys
+accuracy by hedging. `balance_movement_{d1,d2,d3}.csv`.
+
+### 6.7 The crossover against practice is a context-size question on every dataset
+
+S3.6 reported the crossover as a property of k. §2 above showed it is also a
+property of context size on D2. It is on D1 and D3 too, and the thresholds
+differ (`balance_crossover_*.csv`, practice = `min(unifac, nrtl_fit_target)`
+as in S3.6):
+
+| | k = 0 | k = 2 |
+|---|---|---|
+| **D1** | all four cross UNIFAC (0.645) at **100 rows** — at 50 they score 0.777–1.035 | all four beat the 2-point NRTL fit (0.254) already at **50 rows** |
+| **D2** | never, at any size | **200 rows** (TabDPT 500) |
+| **D3** | **undefined — practice cannot answer at all**: UNIFAC declines every ionic-liquid system and a k = 0 fit has nothing to fit | **50–500 rows**: TabDPT 50, Causilo 100, TabPFN 200, TabICL 500, against 0.157 |
+
+So S3.6's "D1 crosses at k = 0" carries a condition nobody had measured: it
+needs about a hundred rows of other mixtures. With 50 it does not cross.
+
+The crossover table deliberately records D3's k = 0 as empty rather than as a
+win from 50 rows. Comparing against an absent baseline would have printed the
+most favourable number in the project on exactly the dataset where current
+practice cannot be run.
+
+### 6.8 Where D2's coverage reading does **not** generalise
+
+D2 said: every intrinsic-interval cell is in band except at 50–200 rows, and
+the misses belong to the two methods context does not help. **That is a D2
+sentence.** In band: D1 61/72, D2 63/72, D3 56/72 — but on D1 and D3 the
+misses are neither confined to small contexts nor to the stuck methods.
+
+- **TabDPT falls below the band at the large end**, where it is most accurate:
+  D1 k = 2 covers 0.797 / 0.775 / 0.782 at 200 / 1,000 / 2,000 rows; D3 k = 2
+  covers 0.620 and 0.561 at 1,000 and 2,000. Its error keeps falling while its
+  interval stops containing the truth.
+- **TabICL is below band at the small end on D3** (0.773 and 0.744 at 50 and
+  100 rows, k = 0), which is the D2 pattern.
+- **The toy TFM under the thermodynamic prior is conservative, not
+  overconfident, on D3**: covering 0.955–0.997 at five of six sizes at k = 2,
+  with intervals 4.2–4.9 wide against TabPFN's 0.43. It is in band on one size
+  of six.
+
+The figure captions are built from the numbers rather than from D2's wording,
+so each says what its own dataset did.
+
+### 6.9 Coverage cannot see the tails, by nine orders of magnitude
+
+D2's worst cell was NLL 20.5 at coverage 0.835. On D1 and D3 the same
+mechanism is enormous: **TabPFN at 50 rows, k = 2 on D1 scores a mean NLL of
+1.07e+10**, and TabDPT is between 2.9e+08 and 3.1e+09 at *every* size on D1 at
+k = 0 — with coverage 0.830–0.933, inside the band throughout.
+
+**It is a tail, not uniform miscalibration, and the distinction is in the
+data.** The median NLL over the same frozen cells stays between **−0.70 and
++1.52** on D1 (D2: −1.84 to −0.11). A handful of query points are placed far
+into a vanishing density; the typical point is priced normally.
+`balance_cells_*.csv` now carries `nll_median_mean` beside `nll_mean` for
+exactly this comparison, which is what
+`calibration.median_nll_from_log_prob` was written for.
+
+D1 and D3 are ln γ∞ data with a much wider target range than D2's
+finite-composition ln γ, which is the obvious suspect; this step does not
+test it.
+
+### 6.10 What these two sweeps do not show
+
+- **Six grid points, as on D2.** Crossover sizes are grid points, not
+  interpolated thresholds.
+- **k = 0 and k = 2 only**, and on D3 k = 0 has no practice baseline at all.
+- **Thin system pools**: 13–24 systems per seed on D1 and 34–42 on D3, against
+  D2's 50, so the seed scatter is larger — `max_seed_std` reaches 0.52 on D1
+  against 0.054 on D2, and single-cell differences on D1 should not be read.
+- **2,000 is still the best size on both**, as on D2. Nothing saturates.
+- **Not a cost measurement.** D1's tasks ran in 5–13 minutes each and D3's
+  longer, but wall-clock per size was not recorded.
