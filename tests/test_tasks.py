@@ -598,3 +598,56 @@ def test_d1_cannot_carry_a_composition_curve_and_d3_barely_can():
     assert 0 < movers < 0.02 * d3[schema.SYSTEM_ID].nunique()
     assert int(np.isfinite(d3["ln_gamma2"]).sum()) == 0, \
         "a Gibbs-Duhem pair would exist, and the config says none does"
+
+
+def test_a_fractional_shot_window_means_the_same_thing_on_both_axes():
+    """`shot_x_range` cannot express "the cooler half" and this can.
+
+    An absolute composition window works because every system shares [0, 1].
+    An absolute temperature window does not: one D1 system spans 273-373 K
+    and another 293-556 K, so "T <= 350 K" is the whole curve for one and a
+    third of the other. The window is therefore a fraction of each system's
+    own swept range.
+    """
+    import numpy as np
+    from thermotfm import schema
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.dense_grid import DenseGridTask
+
+    d1 = load_split("d1_brouwer")
+    span = d1.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min())
+    ctx = (np.zeros((3, 2)), np.zeros(3))
+    for sid in span.sort_values(ascending=False).index[:5]:
+        table = d1[d1["system_id"] == sid].reset_index(drop=True)
+        task = DenseGridTask(n_grid=21)
+        lo, hi = float(table["T_K"].min()), float(table["T_K"].max())
+        inst = task.build(sid, table, np.random.default_rng(0), context=ctx,
+                          k=2, axis="T", shot_fraction=0.5)
+        n = inst.meta["n_target_shots"]
+        assert n >= 1
+        shot_T = inst.X_ctx[-n:, inst.meta.get("t_index", 0)]
+        # Every shot inside the cooler half, and the grid still spans both.
+        assert shot_T.max() <= lo + 0.5 * (hi - lo) + 1e-9, sid
+        temps = inst.X_qry[:, inst.meta.get("t_index", 0)]
+        assert np.isclose(temps.max(), hi) and np.isclose(temps.min(), lo)
+        assert inst.meta["shot_fraction"] == 0.5
+
+
+def test_the_fractional_window_leaves_the_spread_rule_untouched():
+    """Omitting it must reproduce the unwindowed build exactly."""
+    import numpy as np
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.dense_grid import DenseGridTask
+
+    d3 = load_split("d3_ilthermo")
+    sid = d3.groupby("system_id").size().idxmax()
+    table = d3[d3["system_id"] == sid].reset_index(drop=True)
+    ctx = (np.zeros((3, 2)), np.zeros(3))
+    task = DenseGridTask(n_grid=21)
+    a = task.build(sid, table, np.random.default_rng(0), context=ctx, k=2,
+                   axis="T")
+    b = task.build(sid, table, np.random.default_rng(0), context=ctx, k=2,
+                   axis="T", shot_fraction=None)
+    assert np.array_equal(a.X_ctx, b.X_ctx)
+    assert np.array_equal(a.X_qry, b.X_qry)
+    assert a.meta["shot_fraction"] is None

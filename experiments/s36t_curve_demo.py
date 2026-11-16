@@ -71,8 +71,15 @@ def _load_config(path):
     return m.load_config(path)
 
 
-def _eligible(cand: pd.DataFrame, task: DenseGridTask, axis: str,
-              k: int) -> list[str]:
+def _in_window(values: np.ndarray, fraction: float | None) -> np.ndarray:
+    """Mask of rows inside the lower ``fraction`` of their own range."""
+    if fraction is None:
+        return np.ones(values.size, dtype=bool)
+    return values <= values.min() + float(fraction) * np.ptp(values)
+
+
+def _eligible(cand: pd.DataFrame, task: DenseGridTask, axis: str, k: int,
+              shot_fraction: float | None = None) -> list[str]:
     """Systems a curve on this axis can actually be drawn through.
 
     The two axes disqualify opposite things. A temperature curve holds x1
@@ -90,7 +97,16 @@ def _eligible(cand: pd.DataFrame, task: DenseGridTask, axis: str,
             lambda s: float(s.max() - s.min()))
         ok = span[(span >= MIN_T_SPAN_K) & (size > k + 2)
                   & (x_span <= MAX_X1_SPAN)].sort_values(ascending=False)
-        return list(ok.index)
+        if shot_fraction is None or k == 0:
+            return list(ok.index)
+        # A windowed run needs k distinct rows inside the window, not just
+        # k rows in the system.
+        keep = []
+        for sid in ok.index:
+            v = cand[cand[schema.SYSTEM_ID] == sid][schema.T_K].to_numpy(float)
+            if int(_in_window(v, shot_fraction).sum()) >= k:
+                keep.append(str(sid))
+        return keep
 
     scored = []
     for sid, g in cand.groupby(schema.SYSTEM_ID):
@@ -104,6 +120,9 @@ def _eligible(cand: pd.DataFrame, task: DenseGridTask, axis: str,
         iso_span = float(iso[schema.X1].max() - iso[schema.X1].min())
         if iso_span < MIN_ISO_X1_SPAN:
             continue
+        if (shot_fraction is not None and k > 0 and int(_in_window(
+                iso[schema.X1].to_numpy(float), shot_fraction).sum()) < k):
+            continue
         # Widest isotherm first: the point of the figure is a curve across
         # composition, and a system covering 0.95 of the range shows one
         # where a system covering 0.52 shows half of one.
@@ -112,7 +131,8 @@ def _eligible(cand: pd.DataFrame, task: DenseGridTask, axis: str,
     return [sid for _span, _n, sid in scored]
 
 
-def run(cfg, k: int, n_systems: int, axis: str = "T") -> pd.DataFrame:
+def run(cfg, k: int, n_systems: int, axis: str = "T",
+        shot_fraction: float | None = None) -> pd.DataFrame:
     split_name = cfg.splits[0]
     df = load_split(split_name)
     grid_cfg = dict(cfg.dense_grid.to_dict()) if cfg.dense_grid else {}
@@ -135,14 +155,14 @@ def run(cfg, k: int, n_systems: int, axis: str = "T") -> pd.DataFrame:
         context = cross.featurizer.transform(pool)
 
         cand = base[base[schema.SYSTEM_ID].isin(held_out)]
-        chosen = _eligible(cand, task, axis, k)[:n_systems]
+        chosen = _eligible(cand, task, axis, k, shot_fraction)[:n_systems]
 
         for sid in chosen:
             table = cand[cand[schema.SYSTEM_ID] == sid].reset_index(drop=True)
             child = np.random.default_rng(pool_rng.bit_generator.seed_seq.spawn(1)[0])
             try:
                 inst = task.build(sid, table, child, context=context, k=k,
-                                  axis=axis)
+                                  axis=axis, shot_fraction=shot_fraction)
             except (InsufficientRows, ValueError):
                 continue
             layout = (inst.meta.get("t_index", 0), inst.meta.get("x_index", 1))
@@ -164,6 +184,8 @@ def run(cfg, k: int, n_systems: int, axis: str = "T") -> pd.DataFrame:
                     "method": method.label, "seed": seed, "split": split_name,
                     "system_id": sid, "k": k,
                     "axis": axis,
+                    "shot_fraction": (float("nan") if shot_fraction is None
+                                      else float(shot_fraction)),
                     "T_K": qry[:, layout[0]], "x1": qry[:, layout[1]],
                     "ln_gamma1": np.asarray(pred, dtype=float),
                     "n_context": int(inst.X_ctx.shape[0]),
@@ -177,6 +199,11 @@ def main() -> None:
     ap.add_argument("--config", required=True)
     ap.add_argument("--context-k", type=int, default=0)
     ap.add_argument("--n-systems", type=int, default=6)
+    ap.add_argument("--shot-fraction", type=float, default=None,
+                    help="confine the k shots to the lower fraction of each "
+                         "system's own range on the swept axis, making "
+                         "everything above it extrapolation (0.5 = the "
+                         "cooler, or leaner, half)")
     ap.add_argument("--axis", choices=("T", "x"), default="T",
                     help="T sweeps temperature at fixed composition (D1, D3); "
                          "x sweeps composition on one isotherm (D3 only -- "
@@ -185,7 +212,8 @@ def main() -> None:
     args = ap.parse_args()
 
     cfg = _load_config(REPO_ROOT / args.config)
-    curves = run(cfg, args.context_k, args.n_systems, axis=args.axis)
+    curves = run(cfg, args.context_k, args.n_systems, axis=args.axis,
+                 shot_fraction=args.shot_fraction)
     if curves.empty:
         raise SystemExit("no curves produced; every system was skipped")
 
@@ -195,7 +223,8 @@ def main() -> None:
     curves.to_parquet(out / "curves.parquet", index=False)
     (out / "config.json").write_text(json.dumps(
         {"run_name": run_name, "config": args.config, "k": args.context_k,
-         "n_systems": args.n_systems, "axis": args.axis}, indent=2))
+         "n_systems": args.n_systems, "axis": args.axis,
+         "shot_fraction": args.shot_fraction}, indent=2))
     print(f"wrote {len(curves):,} curve rows for "
           f"{curves['system_id'].nunique()} systems to {out}")
 

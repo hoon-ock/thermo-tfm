@@ -167,6 +167,7 @@ class DenseGridTask(Task):
         context: tuple[np.ndarray, np.ndarray] | None = None,
         k: int = 0,
         shot_x_range: tuple[float, float] | None = None,
+        shot_fraction: float | None = None,
         axis: str = "x",
     ) -> TaskInstance:
         """Build the dense-grid instance for one system.
@@ -187,6 +188,13 @@ class DenseGridTask(Task):
                 the system itself, which is their worst case. Handing them a
                 thousand rows from other mixtures removes that excuse and asks
                 whether the violations survive it.
+            shot_fraction: confine the k shots to the lower fraction of the
+                system's own range on the axis being swept, leaving
+                everything above it extrapolation. The axis-independent form
+                of ``shot_x_range``: a composition window can be stated
+                absolutely because every system shares [0, 1], a temperature
+                window cannot. Mutually exclusive with ``shot_x_range`` in
+                practice; both would compose, but nothing asks for that.
             k: measurements of **this** system to append to a supplied
                 ``context``. Zero reproduces the cross-system-only setting
                 exactly, which is what S2.4b, S2.6 and S3.4 measured.
@@ -317,6 +325,29 @@ class DenseGridTask(Task):
                             f"{system_id}: no row with x1 in [{lo}, {hi}] on "
                             "this isotherm to draw a shot from"
                         )
+                if shot_fraction is not None:
+                    # The same idea as `shot_x_range`, expressed as a
+                    # fraction of each system's *own* range on the axis being
+                    # swept -- which is the only form that means the same
+                    # thing on both axes. A composition window can be stated
+                    # absolutely because every system shares [0, 1]; a
+                    # temperature window cannot, because one system spans
+                    # 273-373 K and the next 293-556 K, and "T <= 350 K"
+                    # would be the whole curve for one and a third of the
+                    # other.
+                    sweep = table.iloc[usable][
+                        schema.T_K if axis == "T" else schema.X1
+                    ].to_numpy(dtype=float)
+                    cut = sweep.min() + float(shot_fraction) * np.ptp(sweep)
+                    narrowed = usable[sweep <= cut]
+                    if narrowed.size == 0:
+                        raise InsufficientRows(
+                            f"{system_id}: no row in the lower "
+                            f"{shot_fraction:.0%} of its own "
+                            f"{'temperature' if axis == 'T' else 'composition'} "
+                            "range to draw a shot from"
+                        )
+                    usable = narrowed
                 near = table.iloc[usable]
                 picks = CrossSystemTask._spread_positions(near, int(k))
                 shot_idx = usable[picks]
@@ -346,6 +377,7 @@ class DenseGridTask(Task):
                 # baseline finds its own measurements in a cross-system context.
                 "n_target_shots": n_target_shots,
                 "shot_x_range": shot_x_range,
+                "shot_fraction": shot_fraction,
             "axis": axis,
                 "n_query": int(query_x.size),
                 "grid": base_grid,

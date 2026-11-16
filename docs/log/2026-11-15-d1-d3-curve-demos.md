@@ -139,7 +139,8 @@ along a steep curve.
 **The only learned method that moves the wrong way** is `fb_three`, the toy
 TFM carrying this project's thermodynamic prior: on D3's composition axis its
 error over the drawn rows *rises* with two measurements, 0.3779 → 0.4591
-(ratio 0.82). It is the sole sub-1.0 entry in `demo_response_summary.csv`.
+(ratio 0.82). It is the sole sub-1.0 entry among the three demonstrations in
+`demo_response_summary.csv`.
 That is consistent with S3.6's finding that `fb_three` beats current practice
 in 0 of 12 cells, and adds the shape of the failure to the count.
 

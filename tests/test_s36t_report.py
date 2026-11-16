@@ -148,9 +148,9 @@ def _summary() -> pd.DataFrame:
 
 @pytest.mark.parametrize(
     "figure,axis,n,at_shots,on_curve,ratios",
-    [("D3", "T", 17, (0.3378, 0.0386), (0.2878, 0.0657), (8.74, 4.38)),
-     ("D1", "T", 14, (0.1274, 0.0259), (0.1552, 0.0936), (4.91, 1.66)),
-     ("D3", "x", 11, (0.1952, 0.0585), (0.2044, 0.1349), (3.34, 1.51))])
+    [("D3 spread", "T", 17, (0.3378, 0.0386), (0.2878, 0.0657), (8.74, 4.38)),
+     ("D1 spread", "T", 14, (0.1274, 0.0259), (0.1552, 0.0936), (4.91, 1.66)),
+     ("D3 spread", "x", 11, (0.1952, 0.0585), (0.2044, 0.1349), (3.34, 1.51))])
 def test_the_logs_headline_table(figure, axis, n, at_shots, on_curve, ratios):
     sm = _summary()
     r = sm[(sm["figure"] == figure) & (sm["axis"] == axis)
@@ -165,8 +165,13 @@ def test_the_logs_headline_table(figure, axis, n, at_shots, on_curve, ratios):
 
 
 def test_the_conditioning_reaches_every_learned_method():
-    """The log's reason for calling the D3 composition result a finding."""
+    """The log's reason for calling the D3 composition result a finding.
+
+    Scoped to the spread demonstrations, which is what the log quotes; the
+    one-sided twins are a different question and get their own numbers.
+    """
     sm = _summary()
+    sm = sm[sm["figure"].str.endswith("spread")]
     learned = sm[~sm["method"].isin(["constant", "unifac"])]
     assert (learned["ratio_at_shot_conditions"] > 1).all()
     frozen = sm[sm["method"].isin(["tabpfn", "tabicl", "causilo", "tabdpt"])]
@@ -181,6 +186,7 @@ def test_the_conditioning_reaches_every_learned_method():
 def test_fb_three_is_the_only_method_that_moves_the_wrong_way():
     """The thermodynamic-prior toy TFM degrades with measurements on D3 x."""
     sm = _summary()
+    sm = sm[sm["figure"].str.endswith("spread")]
     worse = sm[sm["ratio_on_drawn_rows"] < 1.0]
     assert len(worse) == 1
     assert worse["method"].iloc[0] == "fb_three"

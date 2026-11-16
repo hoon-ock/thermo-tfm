@@ -46,14 +46,27 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 #: axes available at all -- 70 of its 8,881 systems move in composition.
 #: D1 appears once because it cannot have a second entry: x1 takes a single
 #: value in all 20,870 of its rows.
+#: The one-sided twins reuse the spread run at k = 0: with no shots the
+#: window changes nothing, exactly as `s36b_report.DEMO_RUNS_ONESIDED` does
+#: on D2.
 DEMOS = (
-    ("D1", "d1_brouwer", "T", "configs/eval/s36t_d1.yaml",
+    ("D1", "d1_brouwer", "T", "spread", "configs/eval/s36t_d1.yaml",
      {0: "s36t_d1_k0", 2: "s36t_d1_k2"}),
-    ("D3", "d3_ilthermo", "T", "configs/eval/s36t_d3.yaml",
+    ("D3", "d3_ilthermo", "T", "spread", "configs/eval/s36t_d3.yaml",
      {0: "s36t_d3_k0", 2: "s36t_d3_k2"}),
-    ("D3", "d3_ilthermo", "x", "configs/eval/s36tx_d3.yaml",
+    ("D3", "d3_ilthermo", "x", "spread", "configs/eval/s36tx_d3.yaml",
      {0: "s36tx_d3_k0", 2: "s36tx_d3_k2"}),
+    ("D1", "d1_brouwer", "T", "onesided", "configs/eval/s36t_d1.yaml",
+     {0: "s36t_d1_k0", 2: "s36o_d1_k2"}),
+    ("D3", "d3_ilthermo", "T", "onesided", "configs/eval/s36t_d3.yaml",
+     {0: "s36t_d3_k0", 2: "s36o_d3_k2"}),
+    ("D3", "d3_ilthermo", "x", "onesided", "configs/eval/s36tx_d3.yaml",
+     {0: "s36tx_d3_k0", 2: "s36ox_d3_k2"}),
 )
+
+#: The fraction of each system's own swept range the one-sided runs drew
+#: their shots from; mirrored here so the rings mark what the run did.
+ONE_SIDED_FRACTION = 0.5
 
 #: The column each axis sweeps, and the one held fixed while it does.
 AXIS_COL = {"T": schema.T_K, "x": "x1"}
@@ -79,10 +92,10 @@ def _rank_pick(values: pd.Series) -> dict[str, str]:
             "worst": str(ordered.index[-1])}
 
 
-def stem_for(split: str, axis: str) -> str:
-    """`demo_<dataset>_spread_<axis word>` -- the axis is in the name because
+def stem_for(split: str, axis: str, rule: str = "spread") -> str:
+    """`demo_<dataset>_<rule>_<axis word>` -- the axis is in the name because
     D3 has a figure on each, and `demo_d3_spread` would name both."""
-    return demo_name(split, "spread", AXIS_WORD[axis])
+    return demo_name(split, rule, AXIS_WORD[axis])
 
 
 def _task_from_config(config: str):
@@ -107,7 +120,8 @@ def _task_from_config(config: str):
     return DenseGridTask(**grid)
 
 
-def _drawn_and_ringed(task, table: pd.DataFrame, axis: str, k: int):
+def _drawn_and_ringed(task, table: pd.DataFrame, axis: str, k: int,
+                      shot_fraction: float | None = None):
     """``(rows to draw, rows the model was given)``, by the task's own rules.
 
     The two axes select opposite things and both have already been got wrong
@@ -129,8 +143,12 @@ def _drawn_and_ringed(task, table: pd.DataFrame, axis: str, k: int):
         window = 0.0
     else:
         pool, window = task.select_rows(table, task.pick_temperature(table))
-    shots = (pool[CrossSystemTask._spread_positions(table.iloc[pool], k)]
-             if k > 0 else np.empty(0, dtype=int))
+    usable = pool
+    if shot_fraction is not None and k > 0:
+        v = table.iloc[pool][AXIS_COL[axis]].to_numpy(dtype=float)
+        usable = pool[v <= v.min() + float(shot_fraction) * np.ptp(v)]
+    shots = (usable[CrossSystemTask._spread_positions(table.iloc[usable], k)]
+             if k > 0 and usable.size else np.empty(0, dtype=int))
     return pool, shots, float(window)
 
 
@@ -201,16 +219,17 @@ def shot_response(frames: dict, drawn: dict, ringed: dict, axis: str,
     return pd.DataFrame(rows)
 
 
-def demo_figure(label: str, split: str, axis: str, config: str,
+def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
                 runs: dict[int, str]):
     col, held = AXIS_COL[axis], HELD_COL[axis]
+    frac = ONE_SIDED_FRACTION if rule == "onesided" else None
     task = _task_from_config(config)
     frames = {}
     for k, run in runs.items():
         path = EVAL_DIR / run / "curves.parquet"
         if not path.exists():
             print(f"({label}: {run} not on disk)")
-            return None, pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+            return None, pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
         frames[k] = pd.read_parquet(path)
 
     measured = load_split(split)
@@ -235,7 +254,7 @@ def demo_figure(label: str, split: str, axis: str, config: str,
         windows[str(sid)] = win
         for k in ks:
             ringed[(str(sid), k)] = t.iloc[
-                _drawn_and_ringed(task, t, axis, k)[1]]
+                _drawn_and_ringed(task, t, axis, k, frac)[1]]
 
     # Ranked on the non-ideality of the rows the panel actually shows, which
     # on the composition axis is one isotherm and not the whole system.
@@ -270,8 +289,9 @@ def demo_figure(label: str, split: str, axis: str, config: str,
                         dashes=dash if dash else (None, None),
                         solid_capstyle="round")
                 plotted.append(pd.DataFrame({
-                    "figure": label, "axis": axis, "k": k, "band": band,
-                    "system_id": sid, "method": method, "series": "ln_gamma1",
+                    "figure": f"{label} {rule}", "axis": axis, "k": k,
+                    "band": band, "system_id": sid, "method": method,
+                    "series": "ln_gamma1",
                     "T_K": g[schema.T_K].to_numpy(), "x1": g["x1"].to_numpy(),
                     "value": g["ln_gamma1"].to_numpy()}))
 
@@ -287,8 +307,9 @@ def demo_figure(label: str, split: str, axis: str, config: str,
             shot_mask = np.isin(np.arange(len(pts)), [
                 pts.index.get_loc(i) for i in given.index if i in pts.index])
             plotted.append(pd.DataFrame({
-                "figure": label, "axis": axis, "k": k, "band": band,
-                "system_id": sid, "method": "measured", "series": "ln_gamma1",
+                "figure": f"{label} {rule}", "axis": axis, "k": k,
+                "band": band, "system_id": sid, "method": "measured",
+                "series": "ln_gamma1",
                 "T_K": pts[schema.T_K].to_numpy(), "x1": pts["x1"].to_numpy(),
                 "value": pts["ln_gamma1"].to_numpy(), "is_shot": shot_mask}))
 
@@ -303,7 +324,8 @@ def demo_figure(label: str, split: str, axis: str, config: str,
                 np.interp(pts[col], gm[col], gm["ln_gamma1"])
                 - pts["ln_gamma1"]).mean()) if not gm.empty else None)
             labels.append({
-                "figure": label, "axis": axis, "band": band, "rank": rank,
+                "figure": f"{label} {rule}", "axis": axis, "band": band,
+                "rank": rank,
                 "system_id": sid, "system": name, "k": k, "seed": seed,
                 "held_value": fixed, "window_K": windows[sid],
                 "fit_rank_in_pool": fr[0] if fr else None,
@@ -323,7 +345,8 @@ def demo_figure(label: str, split: str, axis: str, config: str,
                                         - pts["ln_gamma1"].min()),
                 # Read back by `tests/test_paper_figures.py` to check that the
                 # rule the filename claims is the rule that was run.
-                "shot_rule": "spread",
+                "shot_rule": rule,
+                "shot_fraction": frac,
             })
 
             # Drawn only where it is a reference the eye can use. D1's
@@ -345,7 +368,8 @@ def demo_figure(label: str, split: str, axis: str, config: str,
             ax.grid(alpha=0.25, lw=0.5)
 
     lab = pd.DataFrame(labels)
-    resp = shot_response(frames, drawn, ringed, axis, label)
+    resp = shot_response(frames, drawn, ringed, axis,
+                         f"{label} {rule}")
     ranks = lab[lab["k"] == ks[-1]].drop_duplicates("system_id")
     rank_note = ", ".join(
         f"{r.band} {int(r.fit_rank_in_pool)}/{int(r.fit_pool_size)}"
@@ -386,7 +410,9 @@ def demo_figure(label: str, split: str, axis: str, config: str,
     unit = "K" if axis == "T" else ""
     fig.suptitle(
         f"{label}: $\\ln\\gamma_1$ against {AXIS_WORD[axis]}, before and "
-        f"after {ks[-1]} measurements — {DEMO_METHOD}"
+        f"after {ks[-1]} measurements"
+        + (f" from the lower {ONE_SIDED_FRACTION:.0%} only" if frac else "")
+        + f" — {DEMO_METHOD}"
         + ("" if no_unifac else f" against {DEMO_REFERENCE} (dashed)"),
         fontsize=12.5)
     caption = (
@@ -409,7 +435,10 @@ def demo_figure(label: str, split: str, axis: str, config: str,
         f"curves spanning\n"
         f"{spans['drawn_span'].min():.{0 if axis == 'T' else 2}f}-"
         f"{spans['drawn_span'].max():.{0 if axis == 'T' else 2}f}{unit}, so "
-        f"the curve between them is interpolation. "
+        + ("everything the curve draws above the upper ring is "
+           "extrapolation rather than fill-in between two shots. "
+           if frac else
+           "the curve between them is interpolation. ")
         + (f"The grid sweeps x1 over [0, 1] while the measurements occupy "
            f"[{drawn_lo:.2f}, {drawn_hi:.2f}], so the curve is drawn beyond "
            f"them at both ends.\n" if axis == "x" else "\n")
@@ -427,7 +456,7 @@ def demo_figure(label: str, split: str, axis: str, config: str,
              linespacing=1.55)
 
     DEMO_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    path = DEMO_FIGURE_DIR / f"{stem_for(split, axis)}.png"
+    path = DEMO_FIGURE_DIR / f"{stem_for(split, axis, rule)}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     return path, pd.concat(plotted, ignore_index=True), lab, resp
@@ -446,8 +475,8 @@ def shot_pool_defect(demos=DEMOS, k: int = 2) -> pd.DataFrame:
     from thermotfm.tasks.cross_system import CrossSystemTask
 
     rows = []
-    for label, split, axis, config, runs in demos:
-        if axis != "T":
+    for label, split, axis, rule, config, runs in demos:
+        if axis != "T" or rule != "spread":
             continue
         path = EVAL_DIR / runs[max(runs)] / "curves.parquet"
         if not path.exists():
@@ -504,12 +533,12 @@ def response_summary(frames: list[pd.DataFrame]) -> pd.DataFrame:
 def main() -> None:
     DEMO_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     responses = []
-    for label, split, axis, config, runs in DEMOS:
-        path, plotted, labels, resp = demo_figure(label, split, axis, config,
-                                                  runs)
+    for label, split, axis, rule, config, runs in DEMOS:
+        path, plotted, labels, resp = demo_figure(label, split, axis, rule,
+                                                  config, runs)
         if path is None:
             continue
-        stem = stem_for(split, axis)
+        stem = stem_for(split, axis, rule)
         plotted.to_csv(DEMO_TABLE_DIR / f"{stem}_curves.csv", index=False)
         labels.to_csv(DEMO_TABLE_DIR / f"{stem}_systems.csv", index=False)
         resp.to_csv(DEMO_TABLE_DIR / f"{stem}_response.csv", index=False)
