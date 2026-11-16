@@ -1,0 +1,59 @@
+# How much cross-system context does a TFM need -- on D1 this time.
+#
+# S3.6n swept the context size on D2 only. Nothing in that question is
+# D2-specific: the balance figures it feeds need a prediction, an interval
+# and a log density, all of which D1 has. What D1 does not have is a
+# composition axis, which is why the *consistency* side of the project stops
+# at D2 and this side does not.
+#
+# TWO THINGS DIFFER FROM `s36n_d2.yaml`, AND BOTH ARE FORCED BY THE DATA.
+#
+# **`min_rows: 10`, copied from `s36_d1.yaml`, not `s36n_d2.yaml`'s 15.** The
+# floor has to match the S3.6 ladder on *this* dataset so the two are read on
+# the same systems; D1's median system has 3 rows and 190 of 6,416 clear 10
+# (`s36_ladder_eligibility.csv`). A floor of 15 would leave 94.
+#
+# **Coverage is thin and must be reported as such**: S3.6 held 13-24 eligible
+# systems per seed here, against 62-77 on D2. The seed std is correspondingly
+# larger, so a one-cell difference on this dataset carries less than the same
+# difference on D2. The report prints `mae_std` beside every point for exactly
+# this reason.
+#
+# `nrtl_fit_target` is undefined at k = 0 (nothing to fit) and declines there;
+# UNIFAC answers on D1, so the flatness control survives. That is the
+# difference from D3, where it does not.
+#
+# Everything else -- the six sizes, the pairing argument, why one run
+# directory per size -- is `s36n_d2.yaml`'s and is not repeated.
+
+base: s16_toy_real.yaml
+run_name: s36n_d1
+
+seeds: [0, 1, 2]
+splits: [d1_brouwer]
+
+max_systems: null
+
+methods:
+  # Current practice, both halves.
+  - {type: unifac, name: unifac}
+  - {type: target_only, name: nrtl_fit_target, inner: {type: nrtl_fit}}
+  # Frozen Tier 1, as released.
+  - {type: tabpfn,  name: tabpfn,  device: cpu}
+  - {type: tabicl,  name: tabicl,  device: cpu}
+  - {type: causilo, name: causilo, device: cpu}
+  - {type: tabdpt,  name: tabdpt,  device: cpu}
+  # The toy TFM under S3.3's chosen prior: thermo_frac 1.00, three models.
+  - {type: toy_tfm, name: fb_three, run_name: fb_three, device: cpu}
+  # Generic ML baseline and the floor.
+  - {type: xgboost, name: xgboost}
+  - {type: constant, name: constant}
+
+tasks:
+  - {type: cross_system, holdout: pair, k: 0, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 2, min_rows: 10}
+
+dense_grid: null
+cross_system_context: null
+cross_prior: null
+prior_difficulty: null

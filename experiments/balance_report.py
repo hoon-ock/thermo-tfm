@@ -38,6 +38,8 @@ uncertainty is intrinsic to their formulation.
 
 from __future__ import annotations
 
+import argparse
+
 import matplotlib
 import numpy as np
 import pandas as pd
@@ -53,11 +55,22 @@ from thermotfm.reports.figures import (BALANCE_FIGURE_DIR, BALANCE_TABLE_DIR,
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 
-#: The S3.6n sweep: D2, held-out pairs, three seeds, k = 0 and k = 2.
+#: The S3.6n sweep: held-out pairs, three seeds, k = 0 and k = 2.
 SIZES = (50, 100, 200, 500, 1000, 2000)
-SPLIT = "d2_thermoml"
 RULE = "spread"
 RUNGS = (0, 2)
+
+#: The datasets the sweep can run on, as `key -> (split, label, run prefix)`.
+#: D2 is the one S3.6n measured; D1 and D3 were added afterwards (user,
+#: 2026-11-16). Nothing here is D2-specific the way F1 is: these figures need
+#: only a prediction, an interval and a log density, all of which D1 and D3
+#: have. What they do *not* have is an instrument apiece -- see
+#: :func:`_instrument_note`.
+DATASETS = {
+    "d1": ("d1_brouwer", "D1"),
+    "d2": ("d2_thermoml", "D2"),
+    "d3": ("d3_ilthermo", "D3"),
+}
 
 #: The four released models, which are what the sweep is a statement about.
 FROZEN = ("tabpfn", "tabicl", "causilo", "tabdpt")
@@ -111,11 +124,20 @@ TRAJECTORY_SIZES = (50, 200, 1000, 2000)
 _MARKER_SIZES = (6.5, 8.5, 11.0, 13.5)
 
 
-def load() -> pd.DataFrame:
-    """Every size of the sweep, or none of it."""
+def run_name(ds: str, n: int) -> str:
+    return f"s36n_{ds}_n{n}"
+
+
+def load(ds: str) -> pd.DataFrame:
+    """Every size of one dataset's sweep, or none of it.
+
+    A partial sweep is refused rather than drawn: a path missing its middle
+    points still looks like a path, and the saturation reading would be of a
+    curve nobody measured.
+    """
     frames, missing = [], []
     for n in SIZES:
-        path = EVAL_DIR / f"s36n_d2_n{n}" / "predictions.parquet"
+        path = EVAL_DIR / run_name(ds, n) / "predictions.parquet"
         if not path.exists():
             missing.append(path.parent.name)
             continue
@@ -123,11 +145,50 @@ def load() -> pd.DataFrame:
         d["n_requested"] = n
         frames.append(d)
     if missing:
-        raise SystemExit(
-            f"{len(missing)} of {len(SIZES)} sizes absent, so every figure "
-            "would be drawn from a partial sweep:\n  " + "\n  ".join(missing)
+        raise FileNotFoundError(
+            f"{len(missing)} of {len(SIZES)} sizes absent for {ds}, so every "
+            "figure would be drawn from a partial sweep:\n  "
+            + "\n  ".join(missing)
         )
     return pd.concat(frames, ignore_index=True)
+
+
+def _present(bal: pd.DataFrame, names: tuple[str, ...]) -> tuple[str, ...]:
+    """`names`, keeping only what this dataset produced predictions for."""
+    have = set(bal["method"])
+    return tuple(m for m in names if m in have)
+
+
+def _instruments(bal: pd.DataFrame) -> tuple[str, ...]:
+    """Which no-context methods this dataset actually has.
+
+    D3 has neither: UNIFAC declines every ionic-liquid system it is asked
+    about and `nrtl_fit_target` has nothing to fit at k = 0, so `constant`
+    is the only flat line left -- and it is re-fitted per seed, which makes
+    it a weaker control than UNIFAC's identical-to-five-digits. A caption
+    that named all three regardless would be describing another dataset.
+    """
+    return tuple(m for m in FLAT if m in set(bal["method"]))
+
+
+def _instrument_note(bal: pd.DataFrame) -> str:
+    """One sentence naming the instruments present, and what is missing."""
+    present = _instruments(bal)
+    absent = [m for m in FLAT if m not in present]
+    if not present:
+        return ("This dataset has no method that reads no cross-system "
+                "context, so the sweep carries no flatness control at all.")
+    note = (", ".join(LABEL.get(m, m) for m in present)
+            + (" reads" if len(present) == 1 else " read")
+            + " no cross-system context, so a tilt in "
+            + ("it" if len(present) == 1 else "any of them")
+            + " would mean this sweep measures something other than context "
+              "size (`balance_flatness_{ds}.csv`)")
+    if absent:
+        note += ("; " + " and ".join(LABEL.get(m, m) for m in absent)
+                 + (" is" if len(absent) == 1 else " are")
+                 + " absent here, so the control is weaker than on D2")
+    return note + "."
 
 
 def balance(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -234,7 +295,7 @@ def _panel_axis(ax, sizes=SIZES, *, bottom: bool = True) -> None:
     ax.grid(alpha=0.25, lw=0.5)
 
 
-def trajectory_figure(bal: pd.DataFrame):
+def trajectory_figure(bal: pd.DataFrame, ds: str):
     """F6's plot with the context axis: MAE against width, 50 -> 2,000 rows."""
     fig, axes = plt.subplots(1, len(RUNGS), figsize=(13.0, 6.6), squeeze=False)
     drawn = bal[
@@ -243,7 +304,7 @@ def trajectory_figure(bal: pd.DataFrame):
     ]
     for ax, k in zip(axes[0], RUNGS, strict=True):
         sub = drawn[drawn["k"] == k]
-        for method in TRAJECTORY_INTRINSIC:
+        for method in _present(bal, TRAJECTORY_INTRINSIC):
             g = sub[sub["method"] == method].sort_values("n_requested")
             if g.empty:
                 continue
@@ -283,7 +344,7 @@ def trajectory_figure(bal: pd.DataFrame):
             # six paths converging on one corner cannot carry six labels
             # there without covering the thing they label.
         # The instruments collapse to one point each: no context is read.
-        for method in TRAJECTORY_FLAT:
+        for method in _present(bal, TRAJECTORY_FLAT):
             g = sub[sub["method"] == method]
             if g.empty:
                 continue
@@ -337,16 +398,17 @@ def trajectory_figure(bal: pd.DataFrame):
     method_handles = [
         plt.Line2D([], [], marker=_style(m)[1], color=_color(m), lw=1.6,
                    ms=8, label=LABEL.get(m, m))
-        for m in TRAJECTORY_INTRINSIC
-    ] + [
+        for m in _present(bal, TRAJECTORY_INTRINSIC)
+    ] + ([] if not _present(bal, TRAJECTORY_FLAT) else [
         # One entry for both instruments: two identical grey crosses would
         # read as two different things. They are named on the plot, where
         # each is a single point.
         plt.Line2D([], [], marker="x", color="#9aa0a6", mew=2.0, ls="none",
                    ms=9,
-                   label=", ".join(LABEL.get(m, m) for m in TRAJECTORY_FLAT)
+                   label=", ".join(LABEL.get(m, m)
+                                   for m in _present(bal, TRAJECTORY_FLAT))
                    + " -- read no context, one point each, named on the plot"),
-    ]
+    ])
     fig.legend(handles=method_handles, frameon=False, fontsize=8.5, ncol=4,
                loc="lower center", bbox_to_anchor=(0.5, 0.165))
 
@@ -360,66 +422,93 @@ def trajectory_figure(bal: pd.DataFrame):
     frozen = mv[mv["method"].isin(FROZEN)]
     stuck = mv[mv["method"].isin(TRAJECTORY_INTRINSIC)
                & ~mv["method"].isin(FROZEN)]
-    absent = [m for m in (*INTRINSIC, *FLAT)
+    absent = [m for m in _present(bal, (*INTRINSIC, *FLAT))
               if m not in (*TRAJECTORY_INTRINSIC, *TRAJECTORY_FLAT)]
+    mae_gain = frozen["mae_gain"].median()
+    width_gain = frozen["width_gain"].median()
+    even = abs(mae_gain - width_gain) <= 0.05
     fig.suptitle(
-        f"Context buys accuracy and sharpness in equal measure -- "
-        f"{frozen['mae_gain'].median():.0%} off the error and "
-        f"{frozen['width_gain'].median():.0%} off the interval, for the "
-        "released models only",
+        ("Context buys accuracy and sharpness in equal measure -- "
+         if even else "Context buys accuracy and sharpness -- ")
+        + f"{mae_gain:.0%} off the error and {width_gain:.0%} off the "
+        "interval, for the released models only",
         fontsize=12.5,
     )
-    fig.tight_layout(rect=(0, 0.26, 1, 0.94))
-    fig.text(
-        0.5, 0.015,
-        "D2 held-out pairs, three seeds. One path per method, one point per "
-        "context size drawn, and the marker grows with the context.\n"
-        f"The hollow marker is the smallest context "
-        f"({TRAJECTORY_SIZES[0]} rows), each step along the path is the next "
-        f"size drawn, and the arrow ends on {TRAJECTORY_SIZES[-1]} rows. "
-        "Shape and colour are the method, as in the legend below.\n"
+    # As parts, because several of these sentences are readings and a
+    # dataset where nothing leaves the band would be described wrongly by
+    # D2's wording.
+    parts = [
+        f"{DATASETS[ds][1]} held-out pairs, three seeds. One path per "
+        "method, one point per context size drawn, and the marker grows "
+        "with the context.",
+        f"The hollow marker is the smallest context ({TRAJECTORY_SIZES[0]} "
+        "rows), each step along the path is the next size drawn, and the "
+        f"arrow ends on {TRAJECTORY_SIZES[-1]} rows. Shape and colour are "
+        "the method, as in the legend below.",
         f"{len(TRAJECTORY_SIZES)} of the {len(SIZES)} measured sizes are "
-        "drawn -- "
-        + ", ".join(str(n) for n in TRAJECTORY_SIZES)
-        + " -- and "
-        + " and ".join(LABEL.get(m, m) for m in absent)
-        + " are measured but not drawn, both being paths that go nowhere in "
-        "the corner the released models travel to. The ladder figure draws "
-        "every size and every method, and so does the sidecar CSV, flagged "
-        "`drawn_in_figure`.\n"
+        "drawn -- " + ", ".join(str(n) for n in TRAJECTORY_SIZES) + " -- "
+        + ("and " + " and ".join(LABEL.get(m, m) for m in absent)
+           + (" is" if len(absent) == 1 else " are")
+           + " measured but not drawn, being paths that go nowhere in the "
+             "corner the released models travel to. " if absent else "")
+        + "The ladder figure draws every size and every method, and so does "
+          "the sidecar CSV, flagged `drawn_in_figure`.",
         "This is F6's plot with the path reading context size instead of "
-        "measurements of the mixture.\n"
-        "The four released models travel down and to the left by almost the "
-        "same factor on both axes, so the interval narrows with the error "
-        "rather than in place of it. The one other learned method drawn does "
-        "not travel: "
-        + "; ".join(
-            LABEL.get(m, m) + " "
-            + " and ".join(
-                f"{r.mae_at_min:.3f} -> {r.mae_at_max:.3f} at k = {int(r.k)}"
-                for r in stuck[stuck["method"] == m].sort_values("k").itertuples()
+        "measurements of the mixture.",
+        f"The released models travel down and to the left by "
+        + ("almost the same factor on both axes, so the interval narrows "
+           "with the error rather than in place of it."
+           if even else
+           f"{mae_gain:.0%} in error against {width_gain:.0%} in width, so "
+           "the two axes do not move together on this dataset."),
+    ]
+    slow = stuck[stuck["mae_gain"] < 0.2]
+    if len(slow):
+        parts.append(
+            ("The one other learned method drawn does not travel: "
+             if slow["method"].nunique() == 1 else
+             "The other learned methods drawn do not travel: ")
+            + "; ".join(
+                LABEL.get(m, m) + " "
+                + " and ".join(
+                    f"{r.mae_at_min:.3f} -> {r.mae_at_max:.3f} at k = {int(r.k)}"
+                    for r in slow[slow["method"] == m].sort_values("k").itertuples()
+                )
+                for m in sorted(set(slow["method"]))
             )
-            for m in sorted(set(stuck["method"]))
+            + " (MAE)."
         )
-        + " (MAE).\n"
+    rings = own[~own["in_band"]]
+    parts.append(
         f"{inband} of {cells} cells where the method supplies its own "
         "interval are inside the nominal 0.80-0.95 band. A red ring is a "
         "point below it, which is overconfidence and misleads; a grey ring "
-        "is a point above it, which is conservative. The rings are not "
-        "spread evenly over the axis, and that is the point of drawing "
-        "it -- the red ones sit at the small-context end.\n"
-        "UNIFAC and the k-point NRTL fit read no cross-system context, so "
-        "each is one point; their intervals were attached by this project, "
-        "not produced by the method (`stage1_calibration_band.csv`), and "
-        "neither is counted above. Every value: "
-        "balance/balance_trajectory_d2_spread_data.csv, end-to-end movement "
-        "in balance_movement.csv.",
-        ha="center", fontsize=7.6, color=INK, linespacing=1.5,
+        "is a point above it, which is conservative."
+        + ("" if rings.empty else
+           " The rings sit at " + ", ".join(
+               str(int(n)) for n in sorted(rings["n_requested"].unique())
+           ) + " rows, which is the point of drawing the axis.")
     )
-    return _save(fig, "trajectory", bal)
+    parts.append(
+        (", ".join(LABEL.get(m, m) for m in _present(bal, TRAJECTORY_FLAT))
+         + (" reads" if len(_present(bal, TRAJECTORY_FLAT)) == 1 else " read")
+         + " no cross-system context, so each is one point; their intervals "
+           "were attached by this project, not produced by the method "
+           "(`stage1_calibration_band.csv`), and none is counted above."
+         if _present(bal, TRAJECTORY_FLAT) else
+         "No method drawn here reads zero cross-system context, so the "
+         "panels have no fixed point to read the paths against.")
+        + " Every value: balance/"
+        + balance_name("trajectory", DATASETS[ds][0], RULE)
+        + f"_data.csv, end-to-end movement in balance_movement_{ds}.csv."
+    )
+    fig.tight_layout(rect=(0, 0.26, 1, 0.94))
+    fig.text(0.5, 0.015, "\n".join(parts), ha="center", fontsize=7.6,
+             color=INK, linespacing=1.5)
+    return _save(fig, "trajectory", bal, ds)
 
 
-def ladder_figure(bal: pd.DataFrame):
+def ladder_figure(bal: pd.DataFrame, ds: str):
     """The three axes separately, so coverage has its own panel and its band."""
     metrics = (
         ("mae_mean", "mae_std", r"pooled MAE of $\ln\gamma$", True),
@@ -440,7 +529,7 @@ def ladder_figure(bal: pd.DataFrame):
                 ax.axhspan(*BAND, color="#2e7d32", alpha=0.08, zorder=0)
                 ax.axhline(0.90, color="#2e7d32", lw=1.0, ls=(0, (3, 3)),
                            alpha=0.6, zorder=1)
-            for method in (*INTRINSIC, *FLAT):
+            for method in _present(bal, (*INTRINSIC, *FLAT)):
                 g = sub[sub["method"] == method].sort_values("n_requested")
                 if g.empty:
                     continue
@@ -472,7 +561,7 @@ def ladder_figure(bal: pd.DataFrame):
         plt.Line2D([], [], color=_color(m), lw=2.0 if m in INTRINSIC else 1.3,
                    ls="-" if m in INTRINSIC else (0, (4, 2)),
                    marker=_style(m)[1], ms=4.5, label=LABEL.get(m, m))
-        for m in (*INTRINSIC, *FLAT)
+        for m in _present(bal, (*INTRINSIC, *FLAT))
     ]
     fig.legend(handles=handles, frameon=False, fontsize=8.5, ncol=9,
                loc="lower center", bbox_to_anchor=(0.5, 0.135))
@@ -481,44 +570,70 @@ def ladder_figure(bal: pd.DataFrame):
     under = own[own["coverage_90_mean"] < BAND[0]]
     over = own[own["coverage_90_mean"] > BAND[1]]
     small = under[under["n_requested"] <= 200]
+    # Written as parts rather than one expression: half of what this caption
+    # says is a reading of the numbers, and on a dataset where no cell leaves
+    # the band the D2 sentences would be false.
+    mv = movement(bal)
+    frozen_here = mv[mv["method"].isin(_present(bal, FROZEN))]
+    halves = (frozen_here["mae_gain"].median(), frozen_here["width_gain"].median())
     fig.suptitle(
-        "Error and width both halve with context, and coverage survives it "
-        "-- except at the smallest contexts, and there only for the two "
-        "methods the context does not help",
+        f"Error and width both fall with context -- {halves[0]:.0%} and "
+        f"{halves[1]:.0%} for the released models -- "
+        + ("and coverage stays in band at every size measured"
+           if under.empty and over.empty else
+           "and coverage " + ("holds except at the smallest contexts"
+                              if len(small) else "misses the band in places")),
         fontsize=12.5,
     )
-    fig.tight_layout(rect=(0, 0.18, 1, 0.94))
-    fig.text(
-        0.5, 0.012,
-        "D2 held-out pairs, three seeds. Dashed lines are the instruments: "
-        "UNIFAC, the k-point NRTL fit and `constant` read no cross-system "
-        "context, so a tilt in any of them would mean this sweep measures "
-        "something other than context size (`balance_flatness.csv`, and "
-        "`s36n_flatness.csv` for the left column).\n"
+    parts = [
+        f"{DATASETS[ds][1]} held-out pairs, three seeds. Dashed lines are "
+        "the instruments. " + _instrument_note(bal).replace("{ds}", ds),
         "The band is the nominal 0.80-0.95, the dashed line the 0.90 the "
         f"interval claims. Of {len(own)} cells with an interval of the "
         f"method's own, {len(under)} fall below the band and {len(over)} "
-        f"above it. {len(small)} of the {len(under)} below are at "
-        f"{SIZES[0]}-200 rows, and they belong to "
-        + " and ".join(
-            sorted({LABEL.get(m, m) for m in under["method"]})
+        "above it.",
+    ]
+    if len(under):
+        parts.append(
+            f"{len(small)} of the {len(under)} below sit at {SIZES[0]}-200 "
+            "rows, and they belong to "
+            + " and ".join(sorted({LABEL.get(m, m) for m in under["method"]}))
+            + "."
         )
-        + " -- the two methods whose error barely moves across the sweep. "
-        "The misses above the band are released models at k = 2 covering "
-        "0.95-0.97, which is conservative, not misleading.\n"
+    if len(over):
+        parts.append(
+            f"The {len(over)} above the band cover "
+            f"{over['coverage_90_mean'].min():.2f}-"
+            f"{over['coverage_90_mean'].max():.2f}, which is conservative, "
+            "not misleading."
+        )
+    parts.append(
         "So F6's reading -- every method is in band, coverage ranks nothing "
-        "-- is itself conditional on the context it was measured at. At "
-        f"{SIZES[0]} rows coverage does separate the methods, and it "
-        "separates them the same way error does.\n"
-        "The left column is `s36n_curve.csv` redrawn; the other two are the "
-        "half of those runs that was never read. Every value: "
-        "balance/balance_ladder_d2_spread_data.csv.",
-        ha="center", fontsize=7.6, color=INK, linespacing=1.5,
+        "-- is itself conditional on the context it was measured at: at "
+        f"{SIZES[0]} rows coverage does separate the methods here, and it "
+        "separates them the same way error does."
+        if len(small) else
+        "F6's reading holds at every context size measured here -- no method "
+        "with an interval of its own leaves the band at any of them, so on "
+        "this dataset coverage ranks nothing however little context it is "
+        "given."
     )
-    return _save(fig, "ladder", bal)
+    parts.append(
+        "The left column is `s36n_curve.csv` redrawn; the other two are the "
+        "half of those runs that was never read."
+        if ds == "d2" else
+        "S3.6n measured this axis on D2 only; this dataset was swept "
+        "afterwards, so all three columns are new."
+    )
+    parts.append("Every value: balance/"
+                 + balance_name("ladder", DATASETS[ds][0], RULE) + "_data.csv.")
+    fig.tight_layout(rect=(0, 0.18, 1, 0.94))
+    fig.text(0.5, 0.012, "\n".join(parts), ha="center", fontsize=7.6,
+             color=INK, linespacing=1.5)
+    return _save(fig, "ladder", bal, ds)
 
 
-def tradeoff_figure(bal: pd.DataFrame):
+def tradeoff_figure(bal: pd.DataFrame, ds: str):
     """Is the sharpening earned? NLL prices it; width-per-MAE times it."""
     fig, axes = plt.subplots(1, 2, figsize=(13.0, 6.0), squeeze=False)
     panels = (
@@ -528,7 +643,7 @@ def tradeoff_figure(bal: pd.DataFrame):
          "how many of its own errors wide the interval is"),
     )
     for ax, (col, ylabel, title) in zip(axes[0], panels, strict=True):
-        for method in (*INTRINSIC, *FLAT):
+        for method in _present(bal, (*INTRINSIC, *FLAT)):
             for k in RUNGS:
                 g = bal[(bal["method"] == method) & (bal["k"] == k)]
                 g = g.sort_values("n_requested")
@@ -563,7 +678,7 @@ def tradeoff_figure(bal: pd.DataFrame):
         plt.Line2D([], [], color=_color(m), lw=2.0 if m in INTRINSIC else 1.3,
                    ls="-" if m in INTRINSIC else (0, (4, 2)),
                    marker=_style(m)[1], ms=4.5, label=LABEL.get(m, m))
-        for m in (*INTRINSIC, *FLAT)
+        for m in _present(bal, (*INTRINSIC, *FLAT))
     ] + [
         plt.Line2D([], [], color="#555555", lw=1.6, ls="-",
                    label="no measurement of the mixture"),
@@ -579,50 +694,58 @@ def tradeoff_figure(bal: pd.DataFrame):
     mv = movement(bal)
     mv = mv[mv["uncertainty_source"] == "intrinsic"]
     frozen = mv[mv["method"].isin(FROZEN)]
+    nll_lo, nll_hi = float(own["nll_mean"].min()), float(own["nll_mean"].max())
     fig.suptitle(
-        "NLL sees what coverage cannot: the small-context intervals are in "
-        "band and still catastrophically wrong in the tails",
+        "NLL sees what coverage cannot: the worst cell of the sweep is "
+        + ("inside the band and still wrong in the tails by orders of "
+           "magnitude" if bool(worst.in_band) else
+           "both outside the band and far worse in NLL than coverage shows"),
         fontsize=12.5,
     )
-    fig.tight_layout(rect=(0, 0.26, 1, 0.93))
-    fig.text(
-        0.5, 0.013,
-        "D2 held-out pairs, three seeds. Solid is no measurement of the "
-        "mixture, dashed is two. The three instruments, which read no "
-        "context, are drawn dashed-thin in both rungs. The left axis is "
-        "symlog, linear inside +/-1: one cell is NLL 20.5 and the rest sit "
-        "in [-1.6, 4.5].\n"
+    parts = [
+        f"{DATASETS[ds][1]} held-out pairs, three seeds. Solid is no "
+        "measurement of the mixture, dashed is two. "
+        + (f"The {len(_present(bal, FLAT))} instruments, which read no "
+           "context, are drawn dashed-thin in both rungs. "
+           if _present(bal, FLAT) else
+           "This dataset has no no-context method to draw as an instrument. ")
+        + "The left axis is symlog, linear inside +/-1: the cells span "
+        f"{nll_lo:.1f} to {nll_hi:.1f}.",
         "Left: NLL cannot be bought with width -- a model that widens to "
-        "cover pays for it here. The worst cell of the sweep is "
+        "cover pays for it here. The worst cell is "
         f"{LABEL.get(worst.method, worst.method)} at {int(worst.n_requested)} "
-        f"rows and k = {int(worst.k)}: NLL {worst.nll_mean:.1f} while its "
-        f"90% interval covers {worst.coverage_90_mean:.3f}, which is inside "
-        "the band. Coverage counts how often it is wrong, NLL counts how "
-        "badly, and only the second notices a confident outlier.\n"
+        f"rows and k = {int(worst.k)}: NLL {worst.nll_mean:.1f} while its 90% "
+        f"interval covers {worst.coverage_90_mean:.3f}, which is "
+        + ("inside" if bool(worst.in_band) else "outside")
+        + " the band. Coverage counts how often it is wrong, NLL counts how "
+          "badly, and only the second notices a confident outlier.",
         "Right: width divided by the method's own MAE. It stays between "
-        f"{ratio.min():.1f} and {ratio.max():.1f} across a 40x change in "
-        "context -- the interval tracks the error rather than racing ahead "
-        f"of it. Over the sweep the released models shed "
-        f"{frozen['mae_gain'].median():.1%} of their error and "
-        f"{frozen['width_gain'].median():.1%} of their width, which is the "
-        f"same number twice. The grey reference is "
-        f"{GAUSSIAN_WIDTH_PER_MAE:.2f}, the ratio a Gaussian gives: its 90% "
-        "interval spans 3.29 sigma and its MAE is 0.80 sigma.\n"
-        "Every value: balance/balance_tradeoff_d2_spread_data.csv; "
-        "end-to-end movement: balance_movement.csv.",
-        ha="center", fontsize=7.6, color=INK, linespacing=1.5,
-    )
-    return _save(fig, "tradeoff", bal)
+        f"{ratio.min():.1f} and {ratio.max():.1f} across a "
+        f"{SIZES[-1] // SIZES[0]}x change in context -- the interval tracks "
+        "the error rather than racing ahead of it. Over the sweep the "
+        f"released models shed {frozen['mae_gain'].median():.1%} of their "
+        f"error and {frozen['width_gain'].median():.1%} of their width. The "
+        f"grey reference is {GAUSSIAN_WIDTH_PER_MAE:.2f}, the ratio a "
+        "Gaussian gives: its 90% interval spans 3.29 sigma and its MAE is "
+        "0.80 sigma.",
+        "Every value: balance/"
+        + balance_name("tradeoff", DATASETS[ds][0], RULE)
+        + f"_data.csv; end-to-end movement: balance_movement_{ds}.csv.",
+    ]
+    fig.tight_layout(rect=(0, 0.26, 1, 0.93))
+    fig.text(0.5, 0.013, "\n".join(parts), ha="center", fontsize=7.6,
+             color=INK, linespacing=1.5)
+    return _save(fig, "tradeoff", bal, ds)
 
 
-def _save(fig, kind: str, bal: pd.DataFrame):
+def _save(fig, kind: str, bal: pd.DataFrame, ds: str):
     """Write the figure and the sidecar of exactly what it was drawn from.
 
     The sidecar keeps every measured size whatever the figure draws, with
     `drawn_in_figure` saying which ones reached the page. A figure that
     shows four of six sizes without saying so reads as a sweep of four.
     """
-    name = balance_name(kind, SPLIT, RULE)
+    name = balance_name(kind, DATASETS[ds][0], RULE)
     BALANCE_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     BALANCE_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     shown = (
@@ -639,18 +762,21 @@ def _save(fig, kind: str, bal: pd.DataFrame):
     return path
 
 
-def main() -> None:
-    bal = balance(load())
+def report(ds: str) -> int:
+    """Tables and three figures for one dataset. Returns figures written."""
+    bal = balance(load(ds))
     BALANCE_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    bal.to_csv(BALANCE_TABLE_DIR / "balance_cells.csv", index=False)
+    bal.to_csv(BALANCE_TABLE_DIR / f"balance_cells_{ds}.csv", index=False)
 
     flat = _flat_check(bal)
-    flat.to_csv(BALANCE_TABLE_DIR / "balance_flatness.csv", index=False)
+    flat.to_csv(BALANCE_TABLE_DIR / f"balance_flatness_{ds}.csv", index=False)
+    print(f"\n== {DATASETS[ds][1]} ==")
     print("-- the instruments on the uncertainty axes (must be flat)")
-    print(flat.round(5).to_string(index=False))
+    print(flat.round(5).to_string(index=False) if len(flat)
+          else f"   none: {DATASETS[ds][1]} has no method that reads no context")
 
     mv = movement(bal)
-    mv.to_csv(BALANCE_TABLE_DIR / "balance_movement.csv", index=False)
+    mv.to_csv(BALANCE_TABLE_DIR / f"balance_movement_{ds}.csv", index=False)
     for k in RUNGS:
         print(f"\n-- k = {k}: what {SIZES[0]} -> {SIZES[-1]} context rows bought")
         print(mv[mv["k"] == k][
@@ -660,9 +786,41 @@ def main() -> None:
              "nll_at_min", "nll_at_max"]
         ].round(4).to_string(index=False))
 
+    written = 0
     for fn in (trajectory_figure, ladder_figure, tradeoff_figure):
-        print(f"\nwrote figure {fn(bal)}")
-    print(f"wrote 3 tables to {BALANCE_TABLE_DIR}")
+        print(f"wrote figure {fn(bal, ds)}")
+        written += 1
+    return written
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(
+        "--dataset", nargs="+", default=list(DATASETS), choices=list(DATASETS),
+        help="which sweeps to draw; default is every one that has runs",
+    )
+    ap.add_argument(
+        "--require", action="store_true",
+        help="fail if a requested dataset has no sweep on disk, instead of "
+             "skipping it. Use this once D1 and D3 have been run, so a "
+             "missing directory is an error rather than a quiet omission.",
+    )
+    args = ap.parse_args(argv)
+
+    drawn, skipped = 0, []
+    for ds in args.dataset:
+        try:
+            drawn += report(ds)
+        except FileNotFoundError as exc:
+            if args.require:
+                raise SystemExit(str(exc)) from exc
+            skipped.append(f"{ds}: {str(exc).splitlines()[0]}")
+    for line in skipped:
+        print(f"\nskipped {line}")
+    if not drawn:
+        raise SystemExit("no dataset had a complete sweep; nothing drawn")
+    print(f"\nwrote {drawn} figures to {BALANCE_FIGURE_DIR}")
+    print(f"and their tables to {BALANCE_TABLE_DIR}")
 
 
 if __name__ == "__main__":

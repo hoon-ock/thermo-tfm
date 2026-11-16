@@ -112,9 +112,11 @@ sweep is exactly where a model could buy MAE with a wider interval and have it
 pass unnoticed. Nothing was re-run; these are the calibration columns of the
 same six prediction files.
 
-Reproduce: `python experiments/balance_report.py`. Tables
-`reports/tables/balance/balance_{cells,movement,flatness}.csv` plus one sidecar
-per figure; figures `reports/figures/balance/balance_{trajectory,ladder,tradeoff}_d2_spread.png`.
+Reproduce: `python experiments/balance_report.py` (add `--dataset d2` for
+this dataset alone). Tables
+`reports/tables/balance/balance_{cells,movement,flatness}_d2.csv` plus one
+sidecar per figure; figures
+`reports/figures/balance/balance_{trajectory,ladder,tradeoff}_d2_spread.png`.
 
 ### 6.1 The interval narrows with the error, not instead of it
 
@@ -170,3 +172,26 @@ method (`stage1_calibration_band.csv`), so they are drawn and not ranked.
 D2 only, k = 0 and k = 2 only, and the same six grid points — every bound in §4
 still applies. The coverage band is read at the pooled level; per-system
 coverage was not computed.
+
+### 6.6 D1 and D3 (configured 2026-11-16, not yet run)
+
+Nothing in these three figures is D2-specific — they need a prediction, an
+interval and a log density, which all three datasets have. **Only the runs
+were missing**, so the sweep is now configured for D1 and D3:
+`configs/eval/s36n_{d1,d3}.yaml`, submitted by `scripts/s36n_d1d3.sbatch`
+(array of 2 datasets × 6 sizes). `balance_report.py` takes `--dataset` and
+skips a dataset whose runs are absent rather than drawing a partial sweep.
+
+Both configs take `min_rows: 10` from `s36_{d1,d3}.yaml` rather than D2's 15,
+so each sweep scores the same systems as the S3.6 ladder on its own dataset.
+Checked locally on the frozen splits before submission: **13–24 query systems
+per seed on D1 and 31–38 on D3** against D2's 50, identical at k = 0 and
+k = 2, and the 2,000-row request is met in full on both.
+
+**Two limits to carry into the reading, both already in the configs.** The
+system pools above are a third to a half of D2's, so the seed scatter will be
+correspondingly larger. And **D3 loses the flatness instrument**: UNIFAC
+declines all its ionic-liquid systems and `nrtl_fit_target` is undefined at
+k = 0, leaving `constant` — which is re-fitted per seed — as the only
+no-context line. The figure captions are built from the methods actually
+present, so they say this rather than naming three instruments regardless.
