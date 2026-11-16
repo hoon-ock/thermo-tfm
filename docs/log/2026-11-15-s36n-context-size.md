@@ -101,3 +101,72 @@ practice. It can now say how many: **a few hundred rows on D2, and more is
 still better at 2,000.** That is a weaker statement than "it saturates
 early" — which would have been the better news — but it is the one the data
 supports.
+
+---
+
+## 6. The uncertainty half of the same runs (added 2026-11-15)
+
+Sections 1-5 read the accuracy column only. **F6's question — is the interval
+honest, and how sharp is it — was never asked along this axis**, and a context
+sweep is exactly where a model could buy MAE with a wider interval and have it
+pass unnoticed. Nothing was re-run; these are the calibration columns of the
+same six prediction files.
+
+Reproduce: `python experiments/balance_report.py`. Tables
+`reports/tables/balance/balance_{cells,movement,flatness}.csv` plus one sidecar
+per figure; figures `reports/figures/balance/balance_{trajectory,ladder,tradeoff}_d2_spread.png`.
+
+### 6.1 The interval narrows with the error, not instead of it
+
+Over 50 → 2,000 rows the four released models shed a median **54.8%** of their
+MAE and **55.1%** of their 90% interval width (`balance_movement.csv`). The
+ratio of width to the method's own MAE therefore barely moves: it stays inside
+**2.2–6.2** across a 40× change in context, against the 4.12 a Gaussian would
+give. More context is not being spent on hedging.
+
+Neither of the two methods that fail S3.6n's accuracy test moves on this axis
+either. The toy TFM under the thermodynamic prior goes 0.239 → 0.213 at k = 0
+and **0.117 → 0.179 at k = 2** — more cross-system context makes it *worse*
+once it has two measurements of the target, by 0.062 against a seed std of
+0.021–0.048. XGBoost goes 0.282 → 0.198 and 0.200 → 0.184.
+
+### 6.2 F6's "coverage ranks nothing" is conditional on the context size
+
+63 of 72 cells with an interval of the method's own are inside the nominal
+0.80–0.95 band, which is F6's reading again. The nine that are not are not
+spread evenly:
+
+- **Four below the band**, all at 50–200 rows, all belonging to the toy TFM
+  (0.748 / 0.752 / 0.698 at k = 0) and XGBoost (0.739 at k = 0) — the two
+  methods whose error barely moves across the sweep.
+- **Five above it**, all released models at k = 2 and 100–200 rows, covering
+  0.952–0.967 (Causilo at 100 and 200, TabDPT at 100, TabICL at 200, TabPFN at
+  100). Conservative, not misleading.
+
+So at 1,000 rows coverage separates nothing, as F6 says. At 50 rows it
+separates the methods in the same order the error does.
+
+### 6.3 Coverage cannot see the tails that NLL prices
+
+The sweep's worst cell is **TabPFN at 50 rows, k = 0: NLL 20.50 while its 90%
+interval covers 0.835** — inside the band. TabDPT (3.02) and XGBoost (4.47) sit
+at the same corner. By 2,000 rows all four released models are at −1.52 to
+−1.58 at k = 2; at k = 0 they spread from −1.16 (TabICL) to +0.04 (TabPFN), so
+the tails close with context but not uniformly. Coverage counts how often the interval is wrong; NLL counts how badly, and only
+the second notices a confident outlier. A small-context model is not merely
+less accurate — it is occasionally certain and wrong.
+
+### 6.4 The instruments, on the new axes
+
+`s36n_flatness.csv` checked the no-context methods on MAE. The same check on
+width, coverage and NLL (`balance_flatness.csv`): UNIFAC and `nrtl_fit_target`
+are identical to five digits at all six sizes; `constant` moves 0.015 in
+coverage and 0.148 in width, which is its per-seed refit, not the context size.
+Their intervals were attached by this project rather than produced by the
+method (`stage1_calibration_band.csv`), so they are drawn and not ranked.
+
+### 6.5 What this does not show
+
+D2 only, k = 0 and k = 2 only, and the same six grid points — every bound in §4
+still applies. The coverage band is read at the pooled level; per-system
+coverage was not computed.

@@ -193,6 +193,35 @@ PARITY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "parity"
 #: What the first token may be.
 FIGURE_KINDS = ("parity", "contextsize")
 
+#: Figures that read accuracy against the uncertainty bought with it -- the
+#: F6 question (is the interval honest, and how sharp is it) asked along an
+#: axis rather than at one point. The axis is what the model was *given*:
+#:
+#:     balance_<kind>_<dataset>_<rule>.png
+#:
+#: `<kind>`  trajectory -- MAE against interval width, one path per method
+#:           ladder     -- MAE, width and coverage against the axis
+#:           tradeoff   -- NLL and width-per-MAE against the axis
+#:
+#: Separate from `parity/` because those plots answer "what did the model do
+#: with what it was given"; these answer "what did more of it buy, and was
+#: the uncertainty still honest after it".
+BALANCE_FIGURE_DIR = FIGURE_DIR / "balance"
+BALANCE_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "balance"
+
+
+#: What the second token may be.
+BALANCE_KINDS = ("trajectory", "ladder", "tradeoff")
+
+
+def balance_name(kind: str, split: str, rule: str) -> str:
+    """``balance_ladder_d2_spread``-style stem for one balance figure."""
+    if kind not in BALANCE_KINDS:
+        raise ValueError(f"unknown balance figure kind {kind!r}")
+    ds = split.split("_", 1)[0].lower()
+    return f"balance_{kind}_{ds}_{rule}"
+
+
 #: Curve demonstrations: one system's predicted ln gamma drawn against the
 #: condition axis with its measurements on top, before and after k of them
 #: enter the context. Named the same way, in their own directory because a
