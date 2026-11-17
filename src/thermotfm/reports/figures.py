@@ -193,6 +193,25 @@ PARITY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "parity"
 #: What the first token may be.
 FIGURE_KINDS = ("parity", "contextsize")
 
+#: Pressure demonstrations: one mixture's predicted P-x-y diagram, the
+#: quantity a flash calculation consumes, drawn from the same predicted
+#: `ln gamma` curves the demo family plots directly:
+#:
+#:     pxy_<dataset>_<rule>.png
+#:
+#: Its own family rather than a `demo_*` qualifier, because the sidecars are
+#: a different thing -- pressures and vapour compositions, not `ln gamma` --
+#: and `tests/test_s36t_report.py` checks every `demo_*_spread_*` sidecar
+#: against the `ln gamma` demonstration's contract.
+PXY_FIGURE_DIR = FIGURE_DIR / "pxy"
+PXY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "pxy"
+
+
+def pxy_name(split: str, rule: str) -> str:
+    """``pxy_d2_spread``-style stem for one pressure demonstration."""
+    return f"pxy_{split.split('_', 1)[0].lower()}_{rule}"
+
+
 #: Figures that read accuracy against the uncertainty bought with it -- the
 #: F6 question (is the interval honest, and how sharp is it) asked along an
 #: axis rather than at one point. The axis is what the model was *given*:

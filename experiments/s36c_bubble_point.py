@@ -61,7 +61,9 @@ from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.tasks.cross_system import CrossSystemTask
-from thermotfm.reports.figures import FIGURE_DIR, _color, _style
+from thermotfm.reports.figures import (FIGURE_DIR, PXY_FIGURE_DIR,
+                                       PXY_TABLE_DIR, _color, _style,
+                                       pxy_name)
 from thermotfm.tasks.dense_grid import DEFAULT_N_GRID, DenseGridTask
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
@@ -644,6 +646,10 @@ def main() -> None:
     print("\n-- bubble-point error on D2 (median over systems, mean over seeds)")
     print(summary.to_string(index=False))
 
+    pxy = pxy_demo_figure(detail, measured, cas_cache)
+    print(f"\nwrote figure {pxy}" if pxy is not None else
+          "\n(no P-x-y demo: a rung's dense-grid curves are absent)")
+
     path = decoupling_figure(summary, TABLE_DIR / "s36b_ladder.csv")
     if path is not None:
         print(f"\nwrote figure {path}")
@@ -676,6 +682,286 @@ def round_trip(measured: pd.DataFrame, cas_cache: dict[str, str | None]) -> pd.D
         )
     return pd.DataFrame(rows)
 
+
+
+# --------------------------------------------------------------------------- #
+# The P-x-y demonstration.
+#
+# `bubble_point` already builds the pressure and the vapour composition on the
+# dense grid and then throws both away, keeping only the per-system error. The
+# headline number that survives -- 3.5% falling to 0.56% -- is the thing a
+# process engineer would act on, and it is the one quantity in this project
+# that has never been drawn. F7 does this for `ln gamma`; this is the same
+# demonstration in the variable a flash calculation consumes.
+# --------------------------------------------------------------------------- #
+
+#: One run per rung, all seed 0, all carrying dense-grid curves.
+PXY_RUNS = {0: "s36b_base_d2_k0_s0", 2: "s36b_base_d2_k2_s0", 5: "s36b_base_d2_k5_s0"}
+
+#: The model drawn, and the parametric control. The same pair the `ln gamma`
+#: demonstrations use, so the two figures can be read against each other.
+PXY_METHOD = "tabicl"
+PXY_REFERENCE = "unifac"
+
+#: A P-x-y diagram is isothermal, and **most of D2 is not**: ThermoML VLE is
+#: predominantly isobaric, so the rows inside the grid's temperature window
+#: sit at one pressure and varying T. Drawn against such a system the measured
+#: points are a horizontal line and the diagram is meaningless -- the median
+#: system in the pool has a *relative pressure spread of 0.00* inside the
+#: window. These three conditions select the systems where the data is
+#: genuinely isothermal, so the measurements can be read against the curve.
+PXY_MAX_DT_K = 1.0
+PXY_MIN_P_SPREAD = 0.15
+PXY_MIN_X1_SPAN = 0.5
+PXY_MIN_ROWS = 5
+
+
+def _pxy_grid(g: pd.DataFrame, cas1: str, cas2: str, T_grid: float):
+    """Bubble pressure and vapour composition along one predicted curve.
+
+    The same two lines `bubble_point` computes for the azeotrope test, lifted
+    out so the figure and the metric cannot drift apart.
+    """
+    x = g["x1"].to_numpy()
+    g1, g2 = np.exp(g["ln_gamma1"].to_numpy()), np.exp(g["ln_gamma2"].to_numpy())
+    p1 = _psat(cas1, np.full_like(x, T_grid))
+    p2 = _psat(cas2, np.full_like(x, T_grid))
+    P = x * g1 * p1 + (1.0 - x) * g2 * p2
+    return x, P, x * g1 * p1 / P
+
+
+def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
+                    cas_cache: dict[str, str | None]):
+    """Three systems x three rungs of the predicted P-x-y diagram.
+
+    **Ranked, not chosen.** The systems are the best, median and worst of the
+    pool by this model's own k = 0 pressure error, the device F1 uses, so the
+    selection carries no judgement about which curve flatters the model. The
+    pool is the systems all three rungs scored, which keeps a row comparable
+    left to right.
+
+    What each panel carries: the measured bubble points (x1, P) and, where the
+    dataset has a vapour composition, the measured dew points (y1, P); the
+    model's bubble curve and its dew curve at the grid temperature; UNIFAC's
+    bubble curve as the parametric control; and a ring on the rows the model
+    was handed as its k measurements, reconstructed by `shot_rows` -- the same
+    function that excludes them from the score.
+
+    **The temperature caveat is on the figure, not in a footnote.** The curve
+    is isothermal at the grid temperature; the measured rows lie within
+    `WINDOW_K` of it, because most ThermoML VLE is isobaric. Each panel prints
+    the median |dT| it is stretching over, and the pressure axis is the
+    measurement's own.
+    """
+    frames = {}
+    for k, run in PXY_RUNS.items():
+        path = EVAL_DIR / run / "curves.parquet"
+        if not path.exists():
+            return None
+        c = pd.read_parquet(path)
+        c = c[c["split"] == SPLIT] if "split" in c else c
+        frames[k] = c
+    ks = sorted(frames)
+
+    # Scope to the runs this figure names. Other run families also carry a
+    # k = 0 `tabicl` row -- S2.4b and S2.6 do -- and on a machine holding the
+    # full results they would enter the ranking alongside these, so the
+    # figure would rank over a pool its own three runs did not produce.
+    detail = detail[detail["run"].isin(PXY_RUNS.values())]
+    scored_all = set.intersection(*(
+        set(f[f["method"] == PXY_METHOD][schema.SYSTEM_ID]) for f in frames.values()
+    ))
+    # Isothermal data only -- see the constants above for why.
+    shape = []
+    for sid in scored_all:
+        g = frames[ks[0]]
+        row = g[(g["method"] == PXY_METHOD) & (g[schema.SYSTEM_ID] == sid)]
+        if row.empty:
+            continue
+        T_grid = float(row["T_K"].iloc[0])
+        w = measured[(measured[schema.SYSTEM_ID] == sid)
+                     & ((measured[schema.T_K] - T_grid).abs() <= WINDOW_K)]
+        if len(w) < PXY_MIN_ROWS:
+            continue
+        P = w["P_Pa"].to_numpy()
+        shape.append({
+            schema.SYSTEM_ID: sid, "n_window_rows": len(w),
+            "dT_span_K": float(w[schema.T_K].max() - w[schema.T_K].min()),
+            "P_rel_spread": float((P.max() - P.min()) / P.mean()),
+            "x1_span": float(w["x1"].max() - w["x1"].min()),
+        })
+    shape = pd.DataFrame(shape)
+    if shape.empty:
+        return None
+    iso = shape[(shape["dT_span_K"] <= PXY_MAX_DT_K)
+                & (shape["P_rel_spread"] >= PXY_MIN_P_SPREAD)
+                & (shape["x1_span"] >= PXY_MIN_X1_SPAN)]
+    pool = set(iso[schema.SYSTEM_ID])
+    base = detail[(detail["method"] == PXY_METHOD) & (detail["k"] == ks[0])
+                  & detail[schema.SYSTEM_ID].isin(pool)
+                  & (detail["n_rows"] > 0) & ~detail["unresolved_component"]]
+    base = base.sort_values("P_mape_pct")
+    if len(base) < 3:
+        return None
+    picks = {"best": base.iloc[0], "median": base.iloc[len(base) // 2],
+             "worst": base.iloc[-1]}
+
+    fig, axes = plt.subplots(len(picks), len(ks), figsize=(4.6 * len(ks), 10.6),
+                             squeeze=False)
+    curve_rows, point_rows, system_rows = [], [], []
+    for r, (label, row) in enumerate(picks.items()):
+        sid = str(row[schema.SYSTEM_ID])
+        sys_rows = measured[measured[schema.SYSTEM_ID] == sid].reset_index(drop=True)
+        cas1 = _cas_lookup(str(sys_rows["comp1"].iloc[0]), cas_cache)
+        cas2 = _cas_lookup(str(sys_rows["comp2"].iloc[0]), cas_cache)
+        name = f"{sys_rows['comp1_name'].iloc[0]} + {sys_rows['comp2_name'].iloc[0]}" \
+            if "comp1_name" in sys_rows else sid.split("::")[-1]
+        for c, k in enumerate(ks):
+            ax = axes[r][c]
+            g_all = frames[k]
+            g = g_all[(g_all["method"] == PXY_METHOD)
+                      & (g_all[schema.SYSTEM_ID] == sid)].sort_values("x1")
+            if g.empty:
+                ax.set_axis_off()
+                continue
+            T_grid = float(g["T_K"].iloc[0])
+            in_win = (sys_rows[schema.T_K] - T_grid).abs() <= WINDOW_K
+            pts = sys_rows[in_win]
+            shots = shot_rows(sys_rows, T_grid, int(k))
+
+            x, P, y1 = _pxy_grid(g, cas1, cas2, T_grid)
+            ax.plot(x, P / 1e3, "-", color=_color(PXY_METHOD), lw=2.0,
+                    zorder=4, label="model, bubble")
+            ax.plot(y1, P / 1e3, "-", color=_color(PXY_METHOD), lw=1.5,
+                    alpha=0.45, zorder=3, label="model, dew")
+            u = g_all[(g_all["method"] == PXY_REFERENCE)
+                      & (g_all[schema.SYSTEM_ID] == sid)].sort_values("x1")
+            if not u.empty:
+                xu, Pu, yu = _pxy_grid(u, cas1, cas2, T_grid)
+                ax.plot(xu, Pu / 1e3, ls=(0, (4, 2)), color=_color(PXY_REFERENCE),
+                        lw=1.8, zorder=2, label="UNIFAC, bubble")
+                ax.plot(yu, Pu / 1e3, ls=(0, (4, 2)), color=_color(PXY_REFERENCE),
+                        lw=1.2, alpha=0.45, zorder=2, label="UNIFAC, dew")
+                curve_rows.append(pd.DataFrame({
+                    "rank_label": label, "system_id": sid, "k": k,
+                    "method": PXY_REFERENCE, "x1": xu, "P_kPa": Pu / 1e3,
+                    "y1_pred": yu}))
+            curve_rows.append(pd.DataFrame({
+                "rank_label": label, "system_id": sid, "k": k,
+                "method": PXY_METHOD, "x1": x, "P_kPa": P / 1e3, "y1_pred": y1}))
+
+            ax.plot(pts["x1"], pts["P_Pa"] / 1e3, "o", mfc="white", mec="#1a1a1a",
+                    mew=1.1, ms=5.5, ls="none", zorder=5, label=r"measured, $x_1$")
+            if "y1" in pts:
+                ax.plot(pts["y1"], pts["P_Pa"] / 1e3, "s", mfc="white",
+                        mec="#777777", mew=1.1, ms=5.0, ls="none", zorder=5,
+                        label=r"measured, $y_1$")
+            if shots.size:
+                s = sys_rows.iloc[shots]
+                ax.plot(s["x1"], s["P_Pa"] / 1e3, "o", mfc="none", mec="#1a1a1a",
+                        mew=1.6, ms=14, ls="none", zorder=6,
+                        label="given to the model")
+            point_rows.append(pd.DataFrame({
+                "rank_label": label, "system_id": sid, "k": k,
+                "x1": pts["x1"].to_numpy(),
+                "y1": pts["y1"].to_numpy() if "y1" in pts else np.nan,
+                "P_kPa": pts["P_Pa"].to_numpy() / 1e3,
+                "T_K": pts[schema.T_K].to_numpy(),
+                "is_shot": [i in set(shots) for i in pts.index]}))
+
+            cell = detail[(detail["method"] == PXY_METHOD) & (detail["k"] == k)
+                          & (detail[schema.SYSTEM_ID] == sid)]
+            mape = float(cell["P_mape_pct"].iloc[0]) if len(cell) else np.nan
+            az = bool(np.any(np.diff(np.sign(y1 - x)) != 0))
+            # A cell can be unscored because every window row was handed over
+            # as a shot. "nan%" would read as a broken calculation; it is the
+            # exclusion rule working.
+            err_txt = (f"P error {mape:.2f}%" if np.isfinite(mape)
+                       else "not scored: every row was a shot")
+            ax.set_title(
+                f"{label} · k = {k} · {err_txt}"
+                + ("  · azeotrope predicted" if az else ""),
+                fontsize=9.5)
+            if c == 0:
+                ax.set_ylabel("P  [kPa]", fontsize=9)
+                ax.annotate(f"{name}\n{T_grid:.1f} K", xy=(0.02, 0.97),
+                            xycoords="axes fraction", va="top", fontsize=8,
+                            color="#555555",
+                            bbox=dict(boxstyle="round,pad=0.25", fc="white",
+                                      ec="none", alpha=0.85))
+            if r == len(picks) - 1:
+                ax.set_xlabel(r"$x_1$,  $y_1$", fontsize=9)
+            ax.set_xlim(0, 1)
+            ax.grid(alpha=0.2)
+            ax.set_axisbelow(True)
+            for spine in ("top", "right"):
+                ax.spines[spine].set_visible(False)
+            shape_row = shape[shape[schema.SYSTEM_ID] == sid]
+            system_rows.append({
+                "rank_label": label, "system_id": sid, "system": name, "k": k,
+                "T_grid_K": T_grid, "P_mape_pct": mape,
+                "dT_span_K": float(shape_row["dT_span_K"].iloc[0]),
+                "P_rel_spread": float(shape_row["P_rel_spread"].iloc[0]),
+                "x1_span": float(shape_row["x1_span"].iloc[0]),
+                "n_rows_in_window": int(len(pts)), "n_shots_marked": int(shots.size),
+                "median_abs_dT_K": float((pts[schema.T_K] - T_grid).abs().median()),
+                "azeotrope_predicted": az,
+                "unifac_available": bool(not u.empty),
+            })
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=9, ncol=7,
+               loc="lower center", bbox_to_anchor=(0.5, 0.115))
+    sysf = pd.DataFrame(system_rows)
+    base_err = sysf[sysf["k"] == ks[0]]["P_mape_pct"]
+    last_err = sysf[sysf["k"] == ks[-1]]["P_mape_pct"]
+    fig.suptitle(
+        "The pressure these curves imply, before and after measurements of the "
+        "mixture", fontsize=13)
+    fig.tight_layout(rect=(0, 0.17, 1, 0.96))
+    fig.text(
+        0.5, 0.012,
+        f"D2 held-out pairs, seed 0, {PXY_METHOD} against UNIFAC, one "
+        "temperature per system. Bubble curve is P against the liquid "
+        "composition; the fainter dew curve is the same P against the vapour "
+        "composition the model implies.\n"
+        "P follows from the predicted activity coefficients by modified "
+        "Raoult -- the relation D2's own gamma were derived from by "
+        "inversion, which is why feeding the measured gamma back returns the "
+        "measured pressure to 8.8e-15% (`s36c_round_trip.csv`). Nothing here "
+        "is fitted to pressure.\n"
+        "A P-x-y diagram is isothermal and most of ThermoML VLE is isobaric: "
+        f"of the {len(shape)} systems all three rungs scored, the median has a "
+        "relative pressure spread of "
+        f"{shape['P_rel_spread'].median():.2f} inside the temperature window, "
+        f"so its measurements would plot as a horizontal line. The {len(iso)} "
+        "drawn from are those with genuinely isothermal data "
+        f"(span <= {PXY_MAX_DT_K:.0f} K, pressure spread >= "
+        f"{PXY_MIN_P_SPREAD:.2f}, composition span >= {PXY_MIN_X1_SPAN:.1f}).\n"
+        "Rows are the best, median and worst of that pool, ranked by this "
+        "model's k = 0 error -- ranked, not chosen. Across them that error "
+        "goes "
+        f"{base_err.min():.2f}-{base_err.max():.2f}% at k = {ks[0]} to "
+        f"{last_err.min():.2f}-{last_err.max():.2f}% at k = {ks[-1]}.\n"
+        "The curve is at the grid temperature and the selected systems' rows "
+        f"lie within {PXY_MAX_DT_K:.0f} K of it; the per-panel median |dT| is "
+        "in the sidecar with every plotted point: pxy/"
+        + pxy_name(SPLIT, "spread") + "_{curves,points,systems}.csv.",
+        ha="center", fontsize=7.6, color="#333333", linespacing=1.5)
+
+    name = pxy_name(SPLIT, "spread")
+    PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    PXY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    pd.concat(curve_rows, ignore_index=True).assign(figure=name).to_csv(
+        PXY_TABLE_DIR / f"{name}_curves.csv", index=False)
+    pd.concat(point_rows, ignore_index=True).assign(figure=name).to_csv(
+        PXY_TABLE_DIR / f"{name}_points.csv", index=False)
+    sysf.assign(figure=name).to_csv(
+        PXY_TABLE_DIR / f"{name}_systems.csv", index=False)
+    path = PXY_FIGURE_DIR / f"{name}.png"
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
 
 if __name__ == "__main__":
     main()
