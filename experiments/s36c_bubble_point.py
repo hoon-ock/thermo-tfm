@@ -587,6 +587,134 @@ def decoupling_figure(summary: pd.DataFrame, consistency_path):
     return _save_fig(fig_, "s36c_decoupling.png")
 
 
+def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
+    """What the bubble point costs, as a figure rather than a table.
+
+    F5's right panel carries this number beside the Gibbs-Duhem residual, to
+    make one argument: the diagnostic barely moves while the pressure falls
+    six-fold. **That figure cannot show the spread behind its own median**,
+    and a reader asking "how wrong would my pressure be" needs it: the
+    medians are tenths of a percent at k = 5 while individual systems are
+    still several percent out.
+
+    Left: the median over systems against k, with the seed band.
+    Right: every system at the last rung, one dot each, so the median has its
+    distribution behind it and the tail is visible rather than summarised.
+
+    Both panels read the same two tables this script writes, so the figure
+    cannot disagree with `s36c_bubble_point.csv`.
+    """
+    lad = summary[summary["run_family"] == LADDER_FAMILY]
+    lad = lad[lad["method"].isin(DRAWN)]
+    if lad.empty:
+        return None
+    ks = sorted(lad["k"].unique())
+    last = ks[-1]
+
+    fig_, axes = plt.subplots(1, 2, figsize=(13.4, 6.0),
+                              gridspec_kw={"width_ratios": [1.0, 1.25]})
+    ax = axes[0]
+    order = (lad[lad["k"] == last].sort_values("P_mape_pct_mean")["method"].tolist()
+             or sorted(lad["method"].unique()))
+    for method in order:
+        g = lad[lad["method"] == method].sort_values("k")
+        if g.empty:
+            continue
+        colour, (ls, marker) = _color(method), _style(method)
+        y = g["P_mape_pct_mean"].to_numpy()
+        e = g["P_mape_pct_std"].fillna(0.0).to_numpy()
+        ax.plot(g["k"], y, marker=marker, ms=6, color=colour, lw=2.0, ls=ls,
+                label=method, zorder=3)
+        ax.fill_between(g["k"], y - e, y + e, color=colour, alpha=0.12, lw=0,
+                        zorder=1)
+    ax.set_yscale("log")
+    ax.set_xticks(ks)
+    ax.set_xlabel("k measurements on the target system", fontsize=9.5)
+    ax.set_ylabel("bubble-point error   [% of measured P]", fontsize=9.5)
+    ax.set_title("median over systems, mean of three seeds", fontsize=10.5)
+    ax.grid(alpha=0.25, lw=0.5, which="both")
+    ax.legend(frameon=False, fontsize=8.5, ncol=2)
+
+    # Right: the systems behind that median, at the last rung.
+    ax = axes[1]
+    per = detail[(detail["run_family"] == LADDER_FAMILY) & (detail["k"] == last)
+                 & ~detail["unresolved_component"].astype(bool)]
+    if "all_rows_were_shots" in per:
+        per = per[~per["all_rows_were_shots"].astype(bool)]
+    rows = []
+    for i, method in enumerate(order):
+        g = per[per["method"] == method]
+        if g.empty:
+            continue
+        v = g["P_mape_pct"].to_numpy()
+        jitter = np.linspace(-0.17, 0.17, v.size)
+        ax.plot(v, np.full_like(v, i, dtype=float) + jitter, "o", ms=3.4,
+                mfc=_color(method), mec="none", alpha=0.45, ls="none", zorder=2)
+        ax.plot([np.median(v)], [i], "|", ms=22, mew=2.4,
+                color=_color(method), zorder=4)
+        rows.append({
+            "method": method, "k": int(last), "n_systems": int(v.size),
+            "median_pct": float(np.median(v)),
+            "p90_pct": float(np.percentile(v, 90)),
+            "max_pct": float(v.max()),
+            "n_systems_over_5pct": int((v > 5.0).sum()),
+        })
+    ax.set_yticks(range(len(order)))
+    ax.set_yticklabels(order, fontsize=9)
+    ax.invert_yaxis()
+    ax.set_xscale("log")
+    ax.set_xlabel(f"bubble-point error at k = {last}, one dot per system   "
+                  "[% of measured P]", fontsize=9.5)
+    ax.set_title(f"the systems behind the median at k = {last}  "
+                 "(vertical bar)", fontsize=10.5)
+    ax.grid(alpha=0.25, lw=0.5, axis="x", which="both")
+
+    spread = pd.DataFrame(rows)
+    best = lad[lad["method"] == "tabicl"].sort_values("k")
+    uni = lad[lad["method"] == "unifac"].sort_values("k")
+    fig_.suptitle(
+        "Bubble-point error against k, and the spread the median hides",
+        fontsize=12.5)
+    fig_.tight_layout(rect=(0, 0.17, 1, 0.94))
+    note_tfm = spread[spread["method"].isin(("tabicl", "tabpfn", "causilo", "tabdpt"))]
+    fig_.text(
+        0.5, 0.015,
+        "D2 held-out pairs, three seeds. The error compares the pressure the "
+        "predicted activity coefficients imply, by modified Raoult at each "
+        "row's own temperature, against the measured pressure of that row: "
+        "mean |dP| / P over a system's rows, median over systems, mean over "
+        "seeds. Rows handed to the model as its k measurements are excluded.\n"
+        + (f"TabICL goes {best['P_mape_pct_mean'].iloc[0]:.2f}% to "
+           f"{best['P_mape_pct_mean'].iloc[-1]:.2f}% over the ladder while "
+           f"UNIFAC holds at {uni['P_mape_pct_mean'].iloc[0]:.2f}-"
+           f"{uni['P_mape_pct_mean'].iloc[-1]:.2f}%, which is the control: it "
+           "cannot read a measurement.\n" if len(best) and len(uni) else "")
+        + ("The right panel is why the median is not the whole answer. At "
+           f"k = {last} the released models sit at "
+           f"{note_tfm['median_pct'].min():.2f}-{note_tfm['median_pct'].max():.2f}% "
+           f"in the median but their 90th percentile is "
+           f"{note_tfm['p90_pct'].min():.2f}-{note_tfm['p90_pct'].max():.2f}% "
+           f"and their worst system "
+           f"{note_tfm['max_pct'].min():.2f}-{note_tfm['max_pct'].max():.2f}%.\n"
+           if len(note_tfm) else "")
+        + "Values: s36c_bubble_point.csv and s36c_per_system.csv; the right "
+        "panel's quantiles: pxy/" + pxy_name("error", SPLIT, "k")
+        + "_spread.csv.",
+        ha="center", fontsize=7.6, color="#333333", linespacing=1.5)
+
+    name = pxy_name("error", SPLIT, "k")
+    PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    PXY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    spread.assign(figure=name).to_csv(
+        PXY_TABLE_DIR / f"{name}_spread.csv", index=False)
+    lad.assign(figure=name).to_csv(
+        PXY_TABLE_DIR / f"{name}_ladder.csv", index=False)
+    path = PXY_FIGURE_DIR / f"{name}.png"
+    fig_.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig_)
+    return path
+
+
 def main() -> None:
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     measured = load_split(SPLIT)
@@ -668,6 +796,10 @@ def main() -> None:
                               runs=runs_, shot_window=window)
         print(f"\nwrote figure {pxy}" if pxy is not None else
               f"\n(no {rule} P-x-y demo: a rung's dense-grid curves are absent)")
+
+    ladder = error_ladder_figure(summary, detail)
+    print(f"\nwrote figure {ladder}" if ladder is not None else
+          "\n(no error ladder: the S3.6b family is absent)")
 
     path = decoupling_figure(summary, TABLE_DIR / "s36b_ladder.csv")
     if path is not None:
@@ -1000,10 +1132,10 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
         "The curve is at the grid temperature and the selected systems' rows "
         f"lie within {PXY_MAX_DT_K:.0f} K of it; the per-panel median |dT| is "
         "in the sidecar with every plotted point: pxy/"
-        + pxy_name(SPLIT, rule) + "_{curves,points,systems}.csv.",
+        + pxy_name("demo", SPLIT, rule) + "_{curves,points,systems}.csv.",
         ha="center", fontsize=7.6, color="#333333", linespacing=1.5)
 
-    name = pxy_name(SPLIT, rule)
+    name = pxy_name("demo", SPLIT, rule)
     PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     PXY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     pd.concat(curve_rows, ignore_index=True).assign(figure=name).to_csv(

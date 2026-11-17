@@ -193,11 +193,16 @@ PARITY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "parity"
 #: What the first token may be.
 FIGURE_KINDS = ("parity", "contextsize")
 
-#: Pressure demonstrations: one mixture's predicted P-x-y diagram, the
-#: quantity a flash calculation consumes, drawn from the same predicted
-#: `ln gamma` curves the demo family plots directly:
+#: Everything drawn in pressure rather than in `ln gamma` -- the quantity a
+#: flash calculation consumes, computed from the same predicted curves the
+#: demo family plots directly:
 #:
-#:     pxy_<dataset>_<rule>.png
+#:     pxy_<kind>_<dataset>_<rule>.png
+#:
+#: `<kind>`  demo  -- one mixture's P-x-y diagram, before and after k
+#:                    measurements
+#:           error -- how far the implied pressure is from the measured one
+#: `<rule>`  spread | onesided for a demo; the swept axis for an error plot
 #:
 #: Its own family rather than a `demo_*` qualifier, because the sidecars are
 #: a different thing -- pressures and vapour compositions, not `ln gamma` --
@@ -206,10 +211,15 @@ FIGURE_KINDS = ("parity", "contextsize")
 PXY_FIGURE_DIR = FIGURE_DIR / "pxy"
 PXY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "pxy"
 
+#: What the second token may be.
+PXY_KINDS = ("demo", "error")
 
-def pxy_name(split: str, rule: str) -> str:
-    """``pxy_d2_spread``-style stem for one pressure demonstration."""
-    return f"pxy_{split.split('_', 1)[0].lower()}_{rule}"
+
+def pxy_name(kind: str, split: str, rule: str) -> str:
+    """``pxy_demo_d2_spread``-style stem for one pressure figure."""
+    if kind not in PXY_KINDS:
+        raise ValueError(f"unknown pxy figure kind {kind!r}")
+    return f"pxy_{kind}_{split.split('_', 1)[0].lower()}_{rule}"
 
 
 #: Figures that read accuracy against the uncertainty bought with it -- the
