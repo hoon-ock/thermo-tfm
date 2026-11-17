@@ -334,8 +334,15 @@ def run_family(run: str) -> str:
     S3.6b's names carry the rung too (``s36b_base_d2_k2_s1``), and `k` is
     pulled out separately so the ladder reads as a column rather than as three
     unrelated families.
+
+    **The seed is optional in the same way the rung is.** S3.5's one-sided
+    runs are named ``s36bx_d2_k2`` -- rung, no seed -- and the stricter
+    pattern left the rung glued to the family, which filed `s36bx_d2_k2` and
+    `s36bx_d2_k5` as two unrelated families and, worse, made
+    :func:`run_shot_window` miss them: their shots were then reconstructed as
+    spread positions, so the *wrong* rows were excluded from their score.
     """
-    return re.sub(r"(_k\d+)?_s\d+$", "", str(run))
+    return re.sub(r"(_k\d+)?(_s\d+)?$", "", str(run))
 
 
 def run_k(run: str) -> int:
@@ -587,6 +594,48 @@ def decoupling_figure(summary: pd.DataFrame, consistency_path):
     return _save_fig(fig_, "s36c_decoupling.png")
 
 
+def _system_strip(ax, per: pd.DataFrame, order, at_label: str,
+                  extra: dict | None = None) -> pd.DataFrame:
+    """One dot per system, so a median has its distribution behind it.
+
+    The median is what every table in this step reports, and on this quantity
+    it is not the whole answer: a method sitting at half a percent in the
+    median can still be several percent out on an individual mixture, which
+    is the number a process engineer would feel.
+    """
+    per = per[~per["unresolved_component"].astype(bool)]
+    if "all_rows_were_shots" in per:
+        per = per[~per["all_rows_were_shots"].astype(bool)]
+    rows = []
+    for i, method in enumerate(order):
+        g = per[per["method"] == method]
+        if g.empty:
+            continue
+        v = g["P_mape_pct"].to_numpy()
+        jitter = np.linspace(-0.17, 0.17, v.size)
+        ax.plot(v, np.full_like(v, i, dtype=float) + jitter, "o", ms=3.4,
+                mfc=_color(method), mec="none", alpha=0.45, ls="none", zorder=2)
+        ax.plot([np.median(v)], [i], "|", ms=22, mew=2.4, color=_color(method),
+                zorder=4)
+        rows.append({
+            "method": method, **(extra or {}), "n_systems": int(v.size),
+            "median_pct": float(np.median(v)),
+            "p90_pct": float(np.percentile(v, 90)),
+            "max_pct": float(v.max()),
+            "n_systems_over_5pct": int((v > 5.0).sum()),
+        })
+    ax.set_yticks(range(len(order)))
+    ax.set_yticklabels(order, fontsize=9)
+    ax.invert_yaxis()
+    ax.set_xscale("log")
+    ax.set_xlabel(f"bubble-point error at {at_label}, one dot per system   "
+                  "[% of measured P]", fontsize=9.5)
+    ax.set_title(f"the systems behind the median at {at_label}  "
+                 "(vertical bar)", fontsize=10.5)
+    ax.grid(alpha=0.25, lw=0.5, axis="x", which="both")
+    return pd.DataFrame(rows)
+
+
 def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
     """What the bubble point costs, as a figure rather than a table.
 
@@ -636,40 +685,9 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
     ax.legend(frameon=False, fontsize=8.5, ncol=2)
 
     # Right: the systems behind that median, at the last rung.
-    ax = axes[1]
-    per = detail[(detail["run_family"] == LADDER_FAMILY) & (detail["k"] == last)
-                 & ~detail["unresolved_component"].astype(bool)]
-    if "all_rows_were_shots" in per:
-        per = per[~per["all_rows_were_shots"].astype(bool)]
-    rows = []
-    for i, method in enumerate(order):
-        g = per[per["method"] == method]
-        if g.empty:
-            continue
-        v = g["P_mape_pct"].to_numpy()
-        jitter = np.linspace(-0.17, 0.17, v.size)
-        ax.plot(v, np.full_like(v, i, dtype=float) + jitter, "o", ms=3.4,
-                mfc=_color(method), mec="none", alpha=0.45, ls="none", zorder=2)
-        ax.plot([np.median(v)], [i], "|", ms=22, mew=2.4,
-                color=_color(method), zorder=4)
-        rows.append({
-            "method": method, "k": int(last), "n_systems": int(v.size),
-            "median_pct": float(np.median(v)),
-            "p90_pct": float(np.percentile(v, 90)),
-            "max_pct": float(v.max()),
-            "n_systems_over_5pct": int((v > 5.0).sum()),
-        })
-    ax.set_yticks(range(len(order)))
-    ax.set_yticklabels(order, fontsize=9)
-    ax.invert_yaxis()
-    ax.set_xscale("log")
-    ax.set_xlabel(f"bubble-point error at k = {last}, one dot per system   "
-                  "[% of measured P]", fontsize=9.5)
-    ax.set_title(f"the systems behind the median at k = {last}  "
-                 "(vertical bar)", fontsize=10.5)
-    ax.grid(alpha=0.25, lw=0.5, axis="x", which="both")
-
-    spread = pd.DataFrame(rows)
+    per = detail[(detail["run_family"] == LADDER_FAMILY) & (detail["k"] == last)]
+    spread = _system_strip(axes[1], per, order, f"k = {last}",
+                           extra={"k": int(last)})
     best = lad[lad["method"] == "tabicl"].sort_values("k")
     uni = lad[lad["method"] == "unifac"].sort_values("k")
     fig_.suptitle(
@@ -709,6 +727,126 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
         PXY_TABLE_DIR / f"{name}_spread.csv", index=False)
     lad.assign(figure=name).to_csv(
         PXY_TABLE_DIR / f"{name}_ladder.csv", index=False)
+    path = PXY_FIGURE_DIR / f"{name}.png"
+    fig_.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig_)
+    return path
+
+
+#: Runs of the context sweep with a dense grid: `s36nc_d2_n<N>_k<K>_s<seed>`,
+#: so `run_family` leaves one family per context size and `run_k` still reads
+#: the rung. S3.6n swept the context on *predictions*, which carry one
+#: orientation only -- `ln gamma1` and no `ln gamma2` -- so no pressure could
+#: be computed from them. This sweep re-runs the dense grid at each size,
+#: which is the only way to get both coefficients on one composition axis.
+CONTEXT_FAMILY = re.compile(r"^s36nc_d2_n(\d+)$")
+
+
+def error_context_figure(summary: pd.DataFrame, detail: pd.DataFrame):
+    """Bubble-point error against how much cross-system context was supplied.
+
+    The k ladder answers "how many measurements of *this* mixture". This
+    answers the other axis: how many rows of *other* mixtures the model needs
+    before its pressure is worth anything, with k held fixed.
+
+    Returns ``None`` until the sweep exists, so the step's other figures are
+    unaffected by its absence.
+    """
+    fam = summary["run_family"].astype(str).str.extract(CONTEXT_FAMILY)[0]
+    lad = summary[fam.notna()].copy()
+    if lad.empty:
+        return None
+    lad["n_context"] = fam[fam.notna()].astype(int)
+    lad = lad[lad["method"].isin(DRAWN)]
+    sizes = sorted(lad["n_context"].unique())
+    if len(sizes) < 2:
+        return None
+    ks = sorted(lad["k"].unique())
+    if len(ks) != 1:
+        raise SystemExit(
+            f"the context sweep carries {len(ks)} rungs ({ks}); this figure "
+            "holds k fixed, so run one rung or filter before drawing"
+        )
+    k_fixed, last = ks[0], sizes[-1]
+
+    # The curve is void if the sizes scored different systems: S2.6 put the
+    # movement from a partition change alone at 0.045 in MAE, and the same
+    # applies here. Checked rather than assumed, as `s36n_report.pairing` does.
+    dfam = detail["run_family"].astype(str).str.extract(CONTEXT_FAMILY)[0]
+    per_all = detail[dfam.notna()].copy()
+    per_all["n_context"] = dfam[dfam.notna()].astype(int)
+    sets = {n: frozenset(g[g["method"] == "unifac"][schema.SYSTEM_ID])
+            for n, g in per_all.groupby("n_context")}
+    if len({v for v in sets.values()}) > 1:
+        raise SystemExit(
+            "the context sweep is not paired -- the sizes scored different "
+            "systems, so the curve would be sampling noise: "
+            + ", ".join(f"n={n}: {len(v)}" for n, v in sorted(sets.items()))
+        )
+
+    fig_, axes = plt.subplots(1, 2, figsize=(13.4, 6.0),
+                              gridspec_kw={"width_ratios": [1.0, 1.25]})
+    ax = axes[0]
+    order = (lad[lad["n_context"] == last]
+             .sort_values("P_mape_pct_mean")["method"].tolist()
+             or sorted(lad["method"].unique()))
+    for method in order:
+        g = lad[lad["method"] == method].sort_values("n_context")
+        if g.empty:
+            continue
+        colour, (ls, marker) = _color(method), _style(method)
+        y = g["P_mape_pct_mean"].to_numpy()
+        e = g["P_mape_pct_std"].fillna(0.0).to_numpy()
+        ax.plot(g["n_context"], y, marker=marker, ms=6, color=colour, lw=2.0,
+                ls=ls, label=method, zorder=3)
+        ax.fill_between(g["n_context"], y - e, y + e, color=colour, alpha=0.12,
+                        lw=0, zorder=1)
+    ax.set_xscale("log"); ax.set_yscale("log")
+    ax.set_xticks(sizes); ax.set_xticklabels([str(n) for n in sizes])
+    ax.minorticks_off()
+    ax.set_xlabel("rows of cross-system context (log)", fontsize=9.5)
+    ax.set_ylabel("bubble-point error   [% of measured P]", fontsize=9.5)
+    ax.set_title(f"k = {k_fixed} measurements of the mixture, held fixed",
+                 fontsize=10.5)
+    ax.grid(alpha=0.25, lw=0.5, which="both")
+    ax.legend(frameon=False, fontsize=8.5, ncol=2)
+
+    spread = _system_strip(axes[1], per_all[per_all["n_context"] == last],
+                           order, f"{last} context rows",
+                           extra={"k": int(k_fixed), "n_context": int(last)})
+
+    uni = lad[lad["method"] == "unifac"].sort_values("n_context")
+    fig_.suptitle(
+        "Bubble-point error against the context the model was given, with k "
+        "held fixed", fontsize=12.5)
+    fig_.tight_layout(rect=(0, 0.17, 1, 0.94))
+    fig_.text(
+        0.5, 0.015,
+        "D2 held-out pairs, dense grid at one temperature per system, "
+        f"k = {k_fixed} throughout. Same error as the k ladder: the pressure "
+        "the predicted activity coefficients imply against the measured "
+        "pressure of each row, shots excluded.\n"
+        "S3.6n swept this axis on predictions, which carry one orientation "
+        "and therefore no second activity coefficient; a pressure needs both, "
+        "so these are their own dense-grid runs.\n"
+        + (f"UNIFAC is the instrument: it reads no context, so its "
+           f"{uni['P_mape_pct_mean'].min():.2f}-"
+           f"{uni['P_mape_pct_mean'].max():.2f}% must be flat, and a tilt in "
+           "it would mean this sweep measures something other than context "
+           "size.\n" if len(uni) else "")
+        + "Every size scored the same systems, checked on the saved rows. "
+        "Values: s36c_bubble_point.csv and s36c_per_system.csv; the right "
+        "panel's quantiles: pxy/" + pxy_name("error", SPLIT, "context")
+        + "_spread.csv.",
+        ha="center", fontsize=7.6, color="#333333", linespacing=1.5)
+
+    name = pxy_name("error", SPLIT, "context")
+    PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    PXY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    spread.assign(figure=name).to_csv(
+        PXY_TABLE_DIR / f"{name}_spread.csv", index=False)
+    lad.assign(figure=name).to_csv(
+        PXY_TABLE_DIR / f"{name}_curve.csv", index=False)
     path = PXY_FIGURE_DIR / f"{name}.png"
     fig_.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig_)
@@ -800,6 +938,11 @@ def main() -> None:
     ladder = error_ladder_figure(summary, detail)
     print(f"\nwrote figure {ladder}" if ladder is not None else
           "\n(no error ladder: the S3.6b family is absent)")
+
+    sweep = error_context_figure(summary, detail)
+    print(f"\nwrote figure {sweep}" if sweep is not None else
+          "\n(no context sweep figure: scripts/s36nc_context.sbatch has not "
+          "run, or only one size is present)")
 
     path = decoupling_figure(summary, TABLE_DIR / "s36b_ladder.csv")
     if path is not None:
