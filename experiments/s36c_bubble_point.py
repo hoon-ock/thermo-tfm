@@ -486,6 +486,23 @@ def _save_fig(fig_, name: str):
     return path
 
 
+def _ladder_detail(detail: pd.DataFrame) -> pd.DataFrame:
+    """`_ladder_frame`'s mapping, applied to the per-system rows.
+
+    The two S3.4 checkpoints each ride in their own run family under the
+    method name `tabicl`, because `--model-path` rewrites every tabicl-typed
+    method in the config. F5 renames them on the way into its ladder; a
+    second figure reading the same ladder has to rename them the same way,
+    or this project's own two proposals vanish from it without a word.
+    """
+    keep = detail[detail["run_family"].isin({LADDER_FAMILY, *VARIANT_FROM_FAMILY})]
+    keep = keep.copy()
+    mapped = keep["run_family"].map(VARIANT_FROM_FAMILY)
+    keep["method"] = mapped.where(mapped.notna(), keep["method"])
+    dup = keep["method"].isin({"constant"}) & (keep["run_family"] != LADDER_FAMILY)
+    return keep[~dup]
+
+
 def _ladder_frame(summary: pd.DataFrame) -> pd.DataFrame:
     """The S3.6b-family rows, with the two variants renamed to match S3.6b."""
     keep = summary[summary["run_family"].isin({LADDER_FAMILY, *VARIANT_FROM_FAMILY})]
@@ -653,7 +670,7 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
     Both panels read the same two tables this script writes, so the figure
     cannot disagree with `s36c_bubble_point.csv`.
     """
-    lad = summary[summary["run_family"] == LADDER_FAMILY]
+    lad = _ladder_frame(summary)
     lad = lad[lad["method"].isin(DRAWN)]
     if lad.empty:
         return None
@@ -685,7 +702,8 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
     ax.legend(frameon=False, fontsize=8.5, ncol=2)
 
     # Right: the systems behind that median, at the last rung.
-    per = detail[(detail["run_family"] == LADDER_FAMILY) & (detail["k"] == last)]
+    per = _ladder_detail(detail)
+    per = per[per["k"] == last]
     spread = _system_strip(axes[1], per, order, f"k = {last}",
                            extra={"k": int(last)})
     best = lad[lad["method"] == "tabicl"].sort_values("k")
