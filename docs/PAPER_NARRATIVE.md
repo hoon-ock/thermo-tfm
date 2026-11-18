@@ -40,6 +40,27 @@ narrow at the same time is the real test.
 Gibbs–Duhem is the one that separates a thermodynamic model from a curve
 fitter, and Section 2.1 is devoted to it.
 
+**The area test**, which is how an applied thermodynamicist checks all of that
+at once. Because `G^E/RT = x₁ ln γ₁ + x₂ ln γ₂` is zero at both pure ends and
+its composition derivative is `ln(γ₁/γ₂)`, a consistent isothermal set
+satisfies `∫₀¹ ln(γ₁/γ₂)dx₁ = 0`. The imbalance is reported as **D**, a
+percentage of the curve's own area, and a set is accepted at **D ≤ 2**. One
+number, a threshold from outside this project, and no reference method in the
+denominator — which is what the Gibbs–Duhem ratio in §2.1 lacks. It is blind
+to a symmetric wiggle, so curve smoothness is still reported beside it.
+
+**The three VLE quantities.** A chemical engineer does not consume ln γ; they
+consume what it implies. **Bubble-point pressure** `P = x₁γ₁P₁ˢᵃᵗ + x₂γ₂P₂ˢᵃᵗ`
+is a weighted *sum* of the two coefficients, so one of them being wrong where
+it is dilute barely reaches the answer. **Vapour composition** `y₁` is one
+partial pressure over that sum. **Relative volatility**
+`α₁₂ = γ₁P₁ˢᵃᵗ/(γ₂P₂ˢᵃᵗ)` — what decides whether a distillation is feasible —
+is their *ratio*, and in logs the saturation pressures cancel between
+prediction and measurement, so `|Δ ln α₁₂|` is exactly the error in the
+**difference** of the two coefficients. It is the quantity with nothing to
+cancel into, which makes it the sharpest test of a curve pair that disagrees
+with itself.
+
 **Parity slope.** Plot predicted ln γ against measured ln γ and fit a line.
 The slope is **how far the prediction moves when the truth moves**: at 1 the
 model follows one-for-one, below 1 it under-reacts. Concretely, a slope of
@@ -186,6 +207,38 @@ and rhetorically misleading, because the denominator is a discretisation floor
 rather than a real error. **Section 5 converts it into pressure, and the answer
 is the paper's main methodological point** — hold the ratio, do not act on it
 yet.
+
+**The same thing said without a ratio at all, on the test the audience already
+runs** (S3.6d, 2026-11-18). An isothermal binary set satisfies
+`∫₀¹ ln(γ₁/γ₂)dx₁ = 0` — Gibbs–Duhem and both pure-component limits in one
+scalar — and the applied-thermodynamics literature accepts a set when the
+imbalance is under **2% of the curve's own area**. That threshold comes from
+outside this project and has no reference method in its denominator. Measured
+on the learned methods' own curves, the imbalance is **10–32%** and the curves
+are **rejected on 89 to 98.3 per cent of mixtures**, at every rung. UNIFAC
+scores 0.0006% and passes all of them. (`coupling_area_ladder.csv`, three
+seeds, 108 mixtures)
+
+Three things make that number safe to print. The integral is **closed onto
+[0, 1]** rather than taken as the grid lies: exact analytic NRTL, Wilson and
+UNIQUAC curves score up to 5.21% truncated — past the literature's own limit,
+from arithmetic — and 0.019% closed (`coupling_area_floor.csv`). The test is
+**not fooled by a collapsed prediction**: `constant` scores 100%, where three
+of the five consistency metrics score it perfect. And it is **blind to a
+symmetric wiggle**, which is why the oscillation ceiling is reported beside it
+rather than replaced by it.
+
+**What the data's own score does and does not license.** The same test on D2's
+measured ln γ gives a median 19.0% with 8.4% accepted — apparently as bad as
+the models. It is not a licence to discount the model result. A *structurally
+consistent* curve read at those same fourteen-or-so measured compositions
+scores a median 0.47% and is accepted 62% of the time, so the sparse grid costs
+something but nothing like 19%: the measured data is **40× past** what the grid
+explains, and genuinely inconsistent at that level. The models are scored on a
+dense 201-point grid where the same floor is 0.0006%. What follows is that the
+area test cannot be used mixture by mixture against the measurements on this
+dataset — not that the model verdict softens.
+(`coupling_measured_summary.csv`)
 
 **What would fix it, and why that was not done.** The structural fix is to
 predict one excess-Gibbs-energy function and differentiate it, which is exactly
@@ -365,11 +418,41 @@ same ladder, TabICL's Gibbs–Duhem violation improves by **10%** and remains
 roughly 8,000× UNIFAC's — while its pressure error improves by **84%**.
 (`s36b_ladder.csv` + `s36c_bubble_point.csv`)
 
+**And the decoupling survives its own two controls** (S3.6d).
+
+*Per mixture, not in aggregate.* The obvious objection is that the medians
+hide a pairing: the worst-coupled mixtures might also be the worst in
+pressure. Within one rung the integral mismatch does correlate with the
+bubble-point error, at ρ = +0.29 to +0.47 — but a mixture's plain ln γ error
+predicts its pressure error at **ρ = +0.73 to +0.85**, and with that difficulty
+regressed out the partial correlation at k = 0 is **zero within its own
+spread** (−0.09 to +0.06). The raw correlation was difficulty, not coupling.
+
+One residue does survive, and it is the strongest version of "the violation
+costs something" this project has: that partial correlation grows monotonically
+with k, to **+0.18 to +0.29** at k = 5 for all four released models. Once the
+model is accurate, what is left of the pressure error begins to be the
+coupling. It is still small beside the accuracy term. (`coupling_link.csv`)
+
+*And not because a pressure is a weighted sum.* The arithmetic above is also
+the obvious objection to it — averaging hides the inconsistency, so pick a
+quantity that cannot average. The relative volatility is exactly that:
+`ln α₁₂ = ln γ₁ − ln γ₂ + ln(P₁ˢᵃᵗ/P₂ˢᵃᵗ)`, where the saturation term is
+identical for prediction and measurement and cancels, leaving **the error in
+the difference of the two coefficients** — a ratio, with nothing to cancel
+into. It behaves like the pressure. Over the ladder TabICL's volatility error
+falls 0.109 → 0.023 while UNIFAC holds at 0.100 → 0.096; at five measurements
+Causilo beats UNIFAC by **4.6× on volatility, 4.6× on vapour composition and
+6.0× on pressure**. The only trace of the expected asymmetry is in the rate:
+over the ladder the ratio quantity improves 4.7× where the sum improves 6.4×.
+A factor of 1.4. (`pxy_vle_d2_k_ladder.csv`, three seeds)
+
 **So a thermodynamic-consistency score should be reported in the units of the
 decision it informs.** Read as a ratio, this one predicts that the models are
-unusable. Read as pressure, they match practice with no data and beat it
-six-fold with five points. The ratio is not wrong, it is simply not a measure
-of usefulness — and reporting it alone flatters the parametric method.
+unusable. Read as pressure — or as vapour composition, or as relative
+volatility — they match practice with no data and beat it four- to six-fold
+with five points. The ratio is not wrong, it is simply not a measure of
+usefulness — and reporting it alone flatters the parametric method.
 
 **The converse is the warning, and it is the part a practitioner must keep.** A
 model can be accurate in pressure while its two activity coefficients disagree
@@ -380,6 +463,15 @@ result. **TabDPT is the proof that this is not hypothetical**: as it receives
 measurements its curves fall apart, from 63% usable down to **6%**, while its
 bubble-point error improves to 0.66%. Better where you look, worse where you
 did not.
+
+**The warning is now narrower than it was, and the narrowing is a measured
+result rather than a concession.** The relative volatility above *is* a
+calculation that uses γ₁ and γ₂ separately, and it does not break. What the
+pressure result fails to cover is therefore not "anything using both
+coefficients" but specifically **anything that differentiates the curve** —
+liquid–liquid splits, activity-based reaction equilibria, a column model that
+needs dα/dx. That is where TabDPT fails, and the metric that sees it is
+`slope_oscillation`, not the area test, which integrates a wiggle away.
 
 **A second, independent case points the same way.** The control model trained
 on generic synthetic data has the smoothest curves of anything learned here
@@ -422,6 +514,13 @@ that the two activity coefficients of one mixture are tied together.
 | 21 | Coverage cannot rank these methods: every one is inside 0.80–0.95, including the mean-predictor at width 1.44 | `s24_calibration.csv`, `s24_accuracy.csv` | S2.4 | **F6** |
 | 21b | TabDPT's intervals become overconfident once it has measurements (0.621 on D1, 0.783 on D3 at k = 5) while every other released model stays in band | `s24_calibration.csv` | S2.4 | **F6** |
 | 22 | With no measurement UNIFAC can be wrong in the *sign* of ln γ where the model is not, and it declines systems outright | `paper/F7_curve_demo_systems.csv`, `s25_deviation_bias.csv`, `s36_unavailable.csv` | S2.5, S3.6 | **F7** |
+| 23 | On the literature's own area test the learned methods are rejected on 89–98.3% of mixtures at every rung; UNIFAC passes all of them | `coupling_area_ladder.csv` | S3.6d | `coupling_area_d2_spread.png` |
+| 23b | The band is safe to print: the closed integral puts exact analytic curves at 0.019% where the truncated one reaches 5.21%, and `constant` scores 100% rather than zero | `coupling_area_floor.csv`, `coupling_area_ladder.csv` | S3.6d | — |
+| 23c | The measured data fails the same test (8.4% accepted) — but a structurally consistent curve read at the same sparse points scores 0.47% median against the data's 19.0%, so the data is genuinely inconsistent and the test still cannot be run mixture-by-mixture against it | `coupling_measured_summary.csv` | S3.6d | `coupling_area_d2_spread.png` (reference line) |
+| 24 | Per mixture, the coupling violation does not predict the bubble-point error at k = 0 once the model's own ln γ error is regressed out; a partial correlation of +0.18…+0.29 appears only at k = 5 | `coupling_link.csv` | S3.6d | `coupling_link_d2_spread.png` |
+| 25 | The decoupling is not an artefact of the pressure's weighted sum: relative volatility, a ratio with nothing to cancel into, improves 4.7× over the ladder and beats UNIFAC 4.6× at k = 5 | `pxy_vle_d2_k_ladder.csv` | S3.6d | `pxy_vle_d2_k.png` |
+| 26 | Vapour composition reaches 0.0026–0.0029 in mole fraction at k = 5 while UNIFAC holds at 0.0119 | `pxy_vle_d2_k_ladder.csv` | S3.6d | `pxy_vle_d2_k.png` |
+| 27 | Feeding the measured γ back reproduces the measured *vapour composition* to 2.2e-16, so the y₁ and α numbers are the model's | `s36c_round_trip.csv` | S3.6d | — |
 
 ### The seven paper figures
 
@@ -498,6 +597,23 @@ holding, so they live in `reports/figures/parity/` under names that say it:
   rule       spread | random | onesided
   qualifier  the extrapolation axis, for onesided only
 ```
+
+**The coupling family lives in `reports/figures/coupling/`** (S3.6d), named
+`coupling_<kind>_<dataset>_<rule>` with four kinds: `demo` (one mixture's own
+ln γ₂ against the one Gibbs–Duhem implies, **rung by rung** — F1 draws three
+mixtures at one rung, this is the other axis), `eval` (every method's
+per-system distribution, median with the 10–90% range, so "the coupling
+fails" has a rate and a spread attached), `area` (the area test against the
+literature's band, with the acceptance rate below and the measured data's own
+rate as a reference line) and `link` (one marker per mixture: violation
+against bubble-point error, with the partial correlation printed).
+
+D2 only, and not by choice: the test needs both coefficients on a composition
+axis, which D1 (at x₁ = 0, no ln γ₂) and D3 (no finite ln γ₂) do not have.
+
+**`pxy` gains the kind `vle`** — `pxy_vle_d2_k` draws pressure, vapour
+composition and relative volatility on one ladder, which is the triple a VLE
+table reports and the form this result should be shown in to its audience.
 
 **Curve demonstrations live in `reports/figures/demo/`**, named
 `demo_<dataset>_<rule>`. Two so far, both D2: `demo_d2_spread` (F7) and

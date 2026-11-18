@@ -289,7 +289,8 @@ Before evaluation, check overlap between D1–D3 and anything used to set genera
 
 ### Metrics
 - Accuracy: ln γ MAE/RMSE; P and y errors
-- Thermodynamic consistency: pure-component-limit violation, Gibbs–Duhem violation (finite differences), component-order symmetry violation, curve smoothness
+- Thermodynamic consistency: pure-component-limit violation, Gibbs–Duhem violation (finite differences and integral form), **Redlich–Kister area test** (`D`, accepted at ≤ 2% — the one consistency metric with a literature threshold rather than a ratio against a reference method; added S3.6d), component-order symmetry violation, curve smoothness
+- VLE quantities: bubble-point pressure, vapour composition `Δy₁`, relative volatility `|Δ ln α₁₂|` (S3.6c, S3.6d)
 - Uncertainty: NLL, interval coverage (do 90% intervals contain 90% of observations?), whether uncertainty increases OOD
 - Learning curves: k = 0, 1, 2, 5, 10 measurements on the target system
 - Retained general performance: re-evaluate on TabArena (the cost of domain specialization)
@@ -563,7 +564,7 @@ its `reports/` artifacts, which are the only place its numbers are quoted from.
 
 ## Stage 3: Comparison and remedy (Tier 2 TFMs × D1–D5; RQ2–RQ5)
 
-**Status (2026-11-12): S3.1–S3.6c done. Open: S3.7.** Three negative
+**Status (2026-11-18): S3.1–S3.6d done. Open: S3.7.** Three negative
 results carry the stage. S3.4 found continued pretraining on the thermodynamic
 prior made TabICLv2 worse in domain, and narrowed §1 to the one toy TFM
 (`docs/log/2026-11-08-s34-continued-pretraining.md`). S3.5 found no model-form
@@ -833,6 +834,60 @@ to the steps behind them, not the place to read status from.
     the round-trip gate stepped over their NaN; `CO` would have returned a
     finite 8.2e11 Pa for methanol. The lookup now validates itself and the gate
     refuses on NaN.
+- [x] **S3.6d Coupling evaluation, and the rest of the VLE triple** (added
+  2026-11-18): the Gibbs–Duhem material as its own figure family with an
+  absolute pass band, plus the vapour composition and relative volatility the
+  pressure step never computed.
+  `docs/log/2026-11-18-s36d-coupling-and-vle.md`,
+  `reports/tables/coupling/*.csv`, `reports/figures/coupling/*.png`,
+  `reports/tables/pxy/pxy_vle_d2_k_ladder.csv`,
+  `reports/figures/pxy/pxy_vle_d2_k.png`, `experiments/s36d_coupling.py`
+  - All 27 dense-grid cells, three seeds, 108 distinct D2 mixtures.
+    S3.6c's 115 published pressure rows reproduce to 5.3e-15 after the
+    extension, so the new columns moved nothing.
+  - **A consistency verdict with a threshold nobody here chose.** The
+    Redlich–Kister area test, `∫₀¹ ln(γ₁/γ₂)dx₁ = 0`, reported as `D` — a
+    percentage of the curve's own area, accepted by the literature at
+    `D ≤ 2`. It bundles Gibbs–Duhem and both pure limits in one scalar, and
+    it replaces the 12,122× ratio whose denominator S3.6c showed to be a
+    discretisation floor. **Every learned method is rejected on 89–98.3% of
+    mixtures at every rung; UNIFAC passes all of them.** The thermodynamic
+    variant is indistinguishable from its control at k = 0 (29.19 vs 29.17)
+    and behind it at k = 5 — S3.4's negative result on the axis the prior
+    was supposed to supply.
+  - **It is not fooled by collapse**, unlike three of the five existing
+    consistency metrics: `constant` scores `D = 100%`, not zero. The
+    integral is closed onto [0, 1], which moves the floor on exact analytic
+    curves from a worst case of 5.21% — past the band — to 0.019%
+    (`coupling_area_floor.csv`).
+  - **The violation does not predict the pressure error once difficulty is
+    controlled.** Raw ρ between the integral mismatch and the bubble-point
+    error is +0.29…+0.47, but ln γ accuracy alone predicts the pressure at
+    ρ = +0.73…+0.85, and with it regressed out the partial correlation at
+    k = 0 is −0.09…+0.06. S3.6c's decoupling, at system level, with the
+    control S3.5 had to learn to run. **One residue survives**: that partial
+    correlation grows monotonically with k to +0.18…+0.29 at k = 5 on all
+    four frozen TFMs.
+  - **Relative volatility was the quantity that should have broken, and did
+    not.** `ln α₁₂ = ln γ₁ − ln γ₂ + ln(P₁ˢᵃᵗ/P₂ˢᵃᵗ)` cancels the saturation
+    term exactly, so it is the error in the *difference* of the two
+    coefficients — no weighted-sum cancellation to hide behind. At k = 5
+    Causilo beats UNIFAC 6.0× on pressure, 4.6× on y₁ and 4.6× on α, and over
+    the ladder the ratio quantity improves 4.7× against the sum's 6.4×. A
+    factor of 1.4, not an order of magnitude.
+  - **The measured data fails the same test**, median `D` 19.0% with 8.4%
+    accepted. A structurally consistent curve read at those same sparse
+    compositions scores a median 0.47%, so the data is genuinely inconsistent
+    at ~40× what the grid explains — but the band is still not reliably
+    attainable on a sparse set, so the comparison stays on the dense grid.
+  - Guards: every recomputed consistency column reproduces S3.6b's published
+    values to below 1e-12 absolute over 3,162 rows and the script refuses on
+    a mismatch; the round-trip gate now also covers `y1` (2.22e-16). Two
+    defects in that gate were exposed only by the full cell set — a merge key
+    that was not unique across the three passes, and a purely relative
+    tolerance applied to values that are floating-point noise.
+  - Open: the one-sided ladder, the context axis for `y1` and α, and the
+    azeotrope still being a boolean rather than a Δx₁.
 - [ ] **S3.7 Paper**
 - Scope limit: the first paper covers activity-coefficient models + low-pressure VLE + at most one each of PR and PC-SAFT. High-pressure and near-critical regions (most of D4) go to a follow-up paper
 

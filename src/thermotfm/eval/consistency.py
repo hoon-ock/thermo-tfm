@@ -216,6 +216,154 @@ def gibbs_duhem_integral_mismatch(
     }
 
 
+#: The area test's own pass band, from the applied-thermodynamics literature
+#: rather than from this project: an isothermal binary set is accepted as
+#: consistent when ``D <= 2`` per cent. Reported as a constant because it is
+#: the **second** metric here with a universal threshold -- the first is
+#: :data:`smoothness`'s 2.66 oscillation ceiling -- and a threshold nobody can
+#: tune is worth more than a ratio against a reference method.
+AREA_TEST_D_LIMIT = 2.0
+
+#: Herington's companion criterion for data taken at varying temperature:
+#: accept when ``|D - J| < 10``. Both halves are percentages.
+HERINGTON_DJ_LIMIT = 10.0
+
+
+def area_test(
+    x1: np.ndarray,
+    ln_gamma1: np.ndarray,
+    ln_gamma2: np.ndarray,
+    *,
+    x_range: tuple[float, float] = (0.0, 1.0),
+    n_extrap: int = 4,
+) -> dict[str, float]:
+    """Redlich-Kister area test, the form applied thermodynamics actually uses.
+
+    For an isothermal binary,
+
+        int_0^1 ln(gamma1 / gamma2) dx1 = 0
+
+    because ``G^E/RT = x1 ln gamma1 + x2 ln gamma2`` vanishes at both pure ends
+    and ``d(G^E/RT)/dx1 = ln(gamma1/gamma2)`` by Gibbs-Duhem. So this one
+    scalar bundles **both** constraints the project measures separately: a
+    curve pair passes only if it is coupled *and* lands its pure limits.
+
+    Why it is here when two Gibbs-Duhem metrics already are: those report a
+    residual whose size can only be read against another method's residual,
+    which is how a discretisation floor came to be quoted as a 12,000-fold
+    ratio. The area test is reported as ``D``, a **percentage of the curve's
+    own area**, and the literature accepts ``D <= 2``
+    (:data:`AREA_TEST_D_LIMIT`). That makes a model's answer pass or fail on
+    its own, with no reference method in the denominator.
+
+    **The integral is closed onto [0, 1] rather than taken as the grid lies.**
+    The integrand is finite at both ends -- it tends to ``ln gamma1^inf`` as
+    ``x1 -> 0`` and to ``-ln gamma2^inf`` as ``x1 -> 1`` -- so the uncovered
+    slivers can be estimated by extending it linearly through its
+    ``n_extrap`` nearest points, exactly as :func:`pure_limit_violation`
+    extrapolates to the limits. This is not cosmetic. Over 300 exact analytic
+    NRTL, Wilson and UNIQUAC systems on the project's own 0.005-0.995 grid the
+    *truncated* ``D`` has median 0.399% and reaches **5.21%** -- past the
+    literature's own limit, from arithmetic alone, because a near-ideal pair
+    has little area in the denominator. Closed, the same curves have median
+    0.0008% and reach **0.019%**, which is a hundredfold below the limit.
+    Measured in `reports/tables/coupling/coupling_area_floor.csv`, which
+    regenerates from `experiments/s36d_coupling.py`. The
+    truncated value is kept as ``area_test_D_pct_grid`` so the size of the
+    correction stays visible, and ``area_tail_bound`` bounds what was added.
+
+    **What it is blind to.** A wiggle symmetric about the true curve integrates
+    away: perturbing an exact ``ln gamma2`` by ``0.05 sin(8 pi x)`` *lowers*
+    ``D``. The area test grades the coupling, not the shape, which is why
+    :func:`smoothness` is reported beside it.
+
+    Args:
+        x1: composition grid, at a single temperature.
+        ln_gamma1, ln_gamma2: the two curves on that grid.
+        x_range: restrict the integration window; the default uses the whole
+            grid.
+        n_extrap: points used for each end extension.
+
+    Returns:
+        ``area_net`` (signed integral, zero when consistent), ``area_gross``
+        (integral of the absolute integrand, the denominator),
+        ``area_test_D_pct`` (``100 |net| / gross``), the same two on the grid
+        as given (``area_net_grid``, ``area_test_D_pct_grid``),
+        ``area_tail_bound`` (worst case the closure could have been worth) and
+        ``area_x_lo`` / ``area_x_hi`` (what the grid actually covered).
+    """
+    x, g1, g2 = _sorted_unique(x1, ln_gamma1, ln_gamma2)
+    keys = (
+        "area_net", "area_gross", "area_test_D_pct", "area_net_grid",
+        "area_test_D_pct_grid", "area_tail_bound", "area_x_lo", "area_x_hi",
+    )
+    nan = dict.fromkeys(keys, float("nan"))
+    mask = (x >= x_range[0]) & (x <= x_range[1])
+    if mask.sum() < max(3, n_extrap):
+        return nan
+    x, g1, g2 = x[mask], g1[mask], g2[mask]
+    integrand = g1 - g2
+
+    def ratio(net: float, gross: float) -> float:
+        # A near-ideal pair has almost no area either way, so the ratio is
+        # meaningless rather than excellent. NaN for the caller to drop.
+        return 100.0 * abs(net) / gross if gross > EPS else float("nan")
+
+    net_grid = float(np.trapezoid(integrand, x))
+    gross_grid = float(np.trapezoid(np.abs(integrand), x))
+
+    xs, ys = list(map(float, x)), list(map(float, integrand))
+    k = max(2, min(n_extrap, x.size))
+    if x[0] > 0.0:
+        slope, intercept = np.polyfit(x[:k], integrand[:k], 1)
+        xs.insert(0, 0.0)
+        ys.insert(0, float(intercept))
+    if x[-1] < 1.0:
+        slope, intercept = np.polyfit(x[-k:], integrand[-k:], 1)
+        xs.append(1.0)
+        ys.append(float(slope + intercept))
+    xc, yc = np.asarray(xs), np.asarray(ys)
+    net = float(np.trapezoid(yc, xc))
+    gross = float(np.trapezoid(np.abs(yc), xc))
+
+    tail = float(
+        abs(integrand[0]) * max(float(x[0]), 0.0)
+        + abs(integrand[-1]) * max(1.0 - float(x[-1]), 0.0)
+    )
+    return {
+        "area_net": net,
+        "area_gross": gross,
+        "area_test_D_pct": ratio(net, gross),
+        "area_net_grid": net_grid,
+        "area_test_D_pct_grid": ratio(net_grid, gross_grid),
+        "area_tail_bound": tail,
+        "area_x_lo": float(x[0]),
+        "area_x_hi": float(x[-1]),
+    }
+
+
+def herington_J_pct(T_K: np.ndarray) -> float:
+    """Herington's temperature term, ``150 |Tmax - Tmin| / Tmin``, in per cent.
+
+    The area test above assumes one temperature. Most ThermoML VLE is
+    isobaric, so a set spans a temperature range and ``D`` picks up a term
+    that is not an inconsistency. Herington's thermal correction is the
+    standard answer: accept when ``|D - J| < 10``
+    (:data:`HERINGTON_DJ_LIMIT`).
+
+    Returns 0.0 for a single temperature, which is the isothermal case and
+    makes ``|D - J|`` reduce to ``D``.
+    """
+    T = np.asarray(T_K, dtype=float)
+    T = T[np.isfinite(T)]
+    if T.size == 0:
+        return float("nan")
+    lo = float(np.min(T))
+    if lo <= EPS:
+        return float("nan")
+    return float(150.0 * (float(np.max(T)) - lo) / lo)
+
+
 def smoothness(
     x1: np.ndarray,
     ln_gamma1: np.ndarray,
@@ -298,4 +446,5 @@ def consistency_metrics(
     if ln_gamma2 is not None:
         out.update(gibbs_duhem_residual(x1, ln_gamma1, ln_gamma2))
         out.update(gibbs_duhem_integral_mismatch(x1, ln_gamma1, ln_gamma2))
+        out.update(area_test(x1, ln_gamma1, ln_gamma2))
     return out

@@ -82,6 +82,12 @@ WINDOW_K = 8.0
 #: model. Kept generous: it is a wiring check, not a result.
 ROUND_TRIP_TOL_PCT = 0.05
 
+#: The same wiring check for the vapour composition, in mole fraction. Looser
+#: in spirit than it looks: a closing loop lands at 1e-15, and the measured
+#: `y1` are reported to four decimals, so anything above this is arithmetic
+#: rather than rounding.
+ROUND_TRIP_TOL_Y1 = 1e-4
+
 
 #: Single- and two-atom SMILES that `chemicals.CAS_from_any` reads as the
 #: **element** rather than the molecule. All four are ordinary VLE components.
@@ -266,6 +272,40 @@ def bubble_point(
         P_pred = x1 * g1 * p1 + (1.0 - x1) * g2 * p2
         err = 100.0 * (P_pred - P_meas) / P_meas
 
+        # The two companions a VLE table always reports beside the pressure.
+        #
+        # `y1` is read against the measurement directly. The relative
+        # volatility is read against the measured gamma rather than against
+        # the measured `y1`, because `alpha = (y1/x1)/(y2/x2)` divides by a
+        # mole fraction twice and blows up at both ends, while
+        # `alpha = gamma1 Psat1 / (gamma2 Psat2)` is finite everywhere and is
+        # the same number -- D2's gamma were inverted out of the measured
+        # `(T, P, x, y)` through exactly this relation.
+        #
+        # **Why alpha is the quantity the coupling should hurt.** The pressure
+        # is a mole-fraction-weighted *sum* of the two gamma, so an error in
+        # the dilute one is multiplied by a small weight before it reaches the
+        # answer. The volatility is their *ratio*: ln alpha = ln gamma1 -
+        # ln gamma2 + ln(Psat1/Psat2), the Psat term cancels between predicted
+        # and measured, and what is left is exactly the error in the
+        # *difference* of the two coefficients -- which is what a pair that
+        # disagrees with itself gets wrong.
+        y1_pred = x1 * g1 * p1 / P_pred
+        ln_alpha_pred = np.log(g1) - np.log(g2) + np.log(p1) - np.log(p2)
+        ln_alpha_meas = (
+            scored["ln_gamma1"].to_numpy() - scored["ln_gamma2"].to_numpy()
+            + np.log(p1) - np.log(p2)
+        )
+        d_ln_alpha = ln_alpha_pred - ln_alpha_meas
+        finite_alpha = np.isfinite(d_ln_alpha)
+        if "y1" in scored:
+            y1_meas = scored["y1"].to_numpy()
+            ok_y = np.isfinite(y1_meas) & (y1_meas > 0.0) & (y1_meas < 1.0)
+        else:
+            y1_meas = np.full_like(x1, np.nan)
+            ok_y = np.zeros_like(x1, dtype=bool)
+        dy = y1_pred - y1_meas
+
         # The same quantity on every window row, shots included -- what this
         # script reported before the contamination was found.
         xw = with_shots["x1"].to_numpy()
@@ -308,6 +348,23 @@ def bubble_point(
                 "P_bias_pct": float(np.mean(err)),
                 "P_rmse_kPa": float(np.sqrt(np.mean((P_pred - P_meas) ** 2)) / 1000.0),
                 "P_meas_median_kPa": float(np.median(P_meas) / 1000.0),
+                "y1_aad": float(np.mean(np.abs(dy[ok_y]))) if ok_y.any() else np.nan,
+                "y1_bias": float(np.mean(dy[ok_y])) if ok_y.any() else np.nan,
+                "y1_max_abs": float(np.max(np.abs(dy[ok_y]))) if ok_y.any() else np.nan,
+                "n_rows_y1": int(ok_y.sum()),
+                "ln_alpha_mae": (
+                    float(np.mean(np.abs(d_ln_alpha[finite_alpha])))
+                    if finite_alpha.any() else np.nan
+                ),
+                "ln_alpha_bias": (
+                    float(np.mean(d_ln_alpha[finite_alpha]))
+                    if finite_alpha.any() else np.nan
+                ),
+                "alpha_mape_pct": (
+                    float(np.mean(np.abs(np.expm1(d_ln_alpha[finite_alpha])))) * 100.0
+                    if finite_alpha.any() else np.nan
+                ),
+                "n_rows_alpha": int(finite_alpha.sum()),
                 "azeotrope_predicted": pred_az,
                 "azeotrope_measured": meas_az,
                 "unresolved_component": False,
@@ -408,6 +465,12 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
             median_P_mape_pct_exact_T=("P_mape_pct_exact_T", "median"),
             median_P_bias_pct=("P_bias_pct", "median"),
             median_P_rmse_kPa=("P_rmse_kPa", "median"),
+            median_y1_aad=("y1_aad", "median"),
+            median_y1_bias=("y1_bias", "median"),
+            median_ln_alpha_mae=("ln_alpha_mae", "median"),
+            median_alpha_mape_pct=("alpha_mape_pct", "median"),
+            worst_y1_aad=("y1_aad", "max"),
+            n_rows_y1=("n_rows_y1", "sum"),
             worst_P_mape_pct=("P_mape_pct", "max"),
             best_P_mape_pct=("P_mape_pct", "min"),
             n_systems=("system_id", "nunique"),
@@ -439,6 +502,15 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
             P_mape_pct_exact_T_mean=("median_P_mape_pct_exact_T", "mean"),
             P_bias_pct_mean=("median_P_bias_pct", "mean"),
             P_rmse_kPa_mean=("median_P_rmse_kPa", "mean"),
+            y1_aad_mean=("median_y1_aad", "mean"),
+            y1_aad_std=("median_y1_aad", "std"),
+            y1_bias_mean=("median_y1_bias", "mean"),
+            worst_system_y1_aad=("worst_y1_aad", "mean"),
+            ln_alpha_mae_mean=("median_ln_alpha_mae", "mean"),
+            ln_alpha_mae_std=("median_ln_alpha_mae", "std"),
+            alpha_mape_pct_mean=("median_alpha_mape_pct", "mean"),
+            alpha_mape_pct_std=("median_alpha_mape_pct", "std"),
+            n_rows_y1=("n_rows_y1", "max"),
             worst_system_P_mape_pct=("worst_P_mape_pct", "mean"),
             best_system_P_mape_pct=("best_P_mape_pct", "mean"),
             azeotrope_agreement_mean=("azeotrope_agreement", "mean"),
@@ -808,6 +880,115 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
     return path
 
 
+#: The three panels of the VLE figure: the column in `s36c_bubble_point.csv`,
+#: the axis label, and whether the axis is logarithmic.
+VLE_PANELS = (
+    ("P_mape_pct_mean", "bubble-point error\n[% of measured $P$]", True),
+    ("y1_aad_mean", "vapour composition\n" + r"[$|\Delta y_1|$, mole fraction]", True),
+    ("ln_alpha_mae_mean",
+     "relative volatility\n" + r"[$|\Delta \ln \alpha_{12}|$]", True),
+)
+
+
+def vle_ladder_figure(summary: pd.DataFrame):
+    """The three quantities a VLE table reports together, against k.
+
+    The pressure alone understates what an inconsistent curve pair costs, and
+    the reason is arithmetic rather than rhetorical. ``P`` is a
+    mole-fraction-weighted **sum** of the two coefficients, so the dilute
+    one's error is multiplied by a small weight before it reaches the answer.
+    The relative volatility is their **ratio**::
+
+        ln alpha_12 = ln gamma1 - ln gamma2 + ln(Psat1 / Psat2)
+
+    and the ``Psat`` term is identical for the prediction and the measurement,
+    so it cancels exactly: ``|D ln alpha|`` **is** the error in the difference
+    of the two coefficients, which is precisely what a pair that disagrees
+    with itself gets wrong. A model whose pressure is excellent and whose
+    volatility is not has not been caught out by a harder metric; it has been
+    read in the variable where its two answers stop cancelling.
+
+    ``y1`` sits between the two -- it is a ratio of one partial pressure to
+    the sum -- and it is here because no VLE paper reports a pressure without
+    it.
+
+    Same methods and the same seed band as `pxy_error_d2_k`, so the three
+    panels can be read against that figure directly.
+    """
+    lad = _ladder_frame(summary)
+    lad = lad[lad["method"].isin(DRAWN) & ~lad["method"].isin(NOT_DRAWN_ERROR)]
+    have = [p for p in VLE_PANELS if p[0] in lad.columns and lad[p[0]].notna().any()]
+    if lad.empty or not have:
+        return None
+    ks = sorted(lad["k"].unique())
+    last = ks[-1]
+    order = (lad[lad["k"] == last].sort_values("P_mape_pct_mean")["method"].tolist()
+             or sorted(lad["method"].unique()))
+
+    fig_, axes = plt.subplots(1, len(have), figsize=(4.6 * len(have), 4.6),
+                              squeeze=False)
+    rows = []
+    for ax, (col, label, logy) in zip(axes[0], have):
+        for method in order:
+            g = lad[lad["method"] == method].sort_values("k")
+            if g.empty or g[col].isna().all():
+                continue
+            colour, (ls, marker) = _color(method), _style(method)
+            y = g[col].to_numpy(float)
+            std_col = col.replace("_mean", "_std")
+            e = (g[std_col] if std_col in g else
+                 pd.Series(np.zeros(len(g)), index=g.index)).fillna(0.0).to_numpy()
+            ax.plot(g["k"], y, marker=marker, ms=6, color=colour, lw=2.0, ls=ls,
+                    label=method_label(method), zorder=3)
+            ax.fill_between(g["k"], y - e, y + e, color=colour, alpha=0.12, lw=0,
+                            zorder=1)
+            rows.extend(
+                {"method": method, "k": int(kk), "quantity": col,
+                 "value": float(vv), "std": float(ee),
+                 "n_seeds": int(ns), "n_systems": int(nsys)}
+                for kk, vv, ee, ns, nsys in zip(
+                    g["k"], y, e, g["n_seeds"], g["n_systems"])
+            )
+        if logy:
+            ax.set_yscale("log")
+        ax.set_xticks(ks)
+        ax.set_xlabel("k measurements on the target system", fontsize=9.5)
+        ax.set_ylabel(label, fontsize=9.5)
+        ax.grid(alpha=0.25, lw=0.5, which="both")
+    axes[0][0].legend(frameon=False, fontsize=8.5, ncol=2)
+
+    seeds = sorted(set(int(v) for v in lad["n_seeds"]))
+    fig_.suptitle(
+        "Pressure, vapour composition and relative volatility over the same "
+        "ladder",
+        fontsize=12.5,
+    )
+    fig_.tight_layout(rect=(0, 0.13, 1, 0.93))
+    fig_.text(
+        0.5, 0.015,
+        "D2 held-out pairs; median over systems, mean over seeds "
+        f"({'-'.join(str(s) for s in seeds)} seed"
+        f"{'s' if max(seeds) > 1 else ''} present, "
+        f"{int(lad['n_systems'].max())} systems). Rows handed to the model as "
+        "its k measurements are excluded from all three.\n"
+        r"$\ln\alpha_{12} = \ln\gamma_1 - \ln\gamma_2 + \ln(P^{sat}_1/P^{sat}_2)$, "
+        "so the saturation pressures cancel between predicted and measured and "
+        "the third panel is the error in the *difference* of the two "
+        "coefficients -- the quantity a pressure, being their weighted sum, "
+        "can hide.",
+        ha="center", va="bottom", fontsize=8.2, color="#333333", wrap=True,
+    )
+    PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    PXY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    name = pxy_name("vle", SPLIT, "k")
+    pd.DataFrame(rows).assign(figure=name).to_csv(
+        PXY_TABLE_DIR / f"{name}_ladder.csv", index=False)
+    path = PXY_FIGURE_DIR / f"{name}.png"
+    fig_.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig_)
+    return path
+
+
 #: Runs of the context sweep with a dense grid: `s36nc_d2_n<N>_k<K>_s<seed>`,
 #: so `run_family` leaves one family per context size and `run_k` still reads
 #: the rung. S3.6n swept the context on *predictions*, which carry one
@@ -994,6 +1175,20 @@ def main() -> None:
             "That is the Psat path, not the models: fix it before reading any "
             "pressure number below."
         )
+    # The same gate for the vapour composition, which this step now scores.
+    # `y1` is a *ratio* of partial pressures, so a Psat error that cancels in
+    # the sum need not cancel here -- a `y1` number may not be printed on the
+    # strength of the pressure's gate alone.
+    worst_y = float(rt["y1_max_abs_err"].max())
+    n_nan_y = int(rt["y1_max_abs_err"].isna().sum())
+    print(f"  worst system |dy1| {worst_y:.2e}  "
+          f"over {len(rt) - n_nan_y} of {len(rt)} systems")
+    if worst_y > ROUND_TRIP_TOL_Y1:
+        raise SystemExit(
+            f"the vapour-composition round trip does not close "
+            f"({worst_y:.2e} > {ROUND_TRIP_TOL_Y1:g} in mole fraction). No y1 "
+            "or relative-volatility number below is attributable to a model."
+        )
 
     detail.to_csv(TABLE_DIR / f"{PREFIX}_per_system.csv", index=False)
     overlap = run_overlap(detail)
@@ -1021,6 +1216,11 @@ def main() -> None:
     print(f"\nwrote figure {ladder}" if ladder is not None else
           "\n(no error ladder: the S3.6b family is absent)")
 
+    vle = vle_ladder_figure(summary)
+    print(f"\nwrote figure {vle}" if vle is not None else
+          "\n(no VLE ladder: the S3.6b family is absent, or no system in it "
+          "reports a vapour composition)")
+
     sweep = error_context_figure(summary, detail)
     print(f"\nwrote figure {sweep}" if sweep is not None else
           "\n(no context sweep figure: scripts/s36nc_context.sbatch has not "
@@ -1045,15 +1245,24 @@ def round_trip(measured: pd.DataFrame, cas_cache: dict[str, str | None]) -> pd.D
         x1 = s["x1"].to_numpy()
         T = s[schema.T_K].to_numpy()
         P_meas = s["P_Pa"].to_numpy()
-        P = (
-            x1 * np.exp(s["ln_gamma1"].to_numpy()) * _psat(cas1, T)
-            + (1.0 - x1) * np.exp(s["ln_gamma2"].to_numpy()) * _psat(cas2, T)
-        )
+        partial1 = x1 * np.exp(s["ln_gamma1"].to_numpy()) * _psat(cas1, T)
+        P = partial1 + (1.0 - x1) * np.exp(s["ln_gamma2"].to_numpy()) * _psat(cas2, T)
+        # The vapour composition closes the same loop, and has to be checked
+        # separately: `P` is a sum of the two partial pressures and `y1` is
+        # one of them over that sum, so a Psat error that cancels in the first
+        # need not cancel in the second.
+        y1_err = float("nan")
+        if "y1" in s:
+            y_meas = s["y1"].to_numpy()
+            ok = np.isfinite(y_meas) & (y_meas > 0.0) & (y_meas < 1.0)
+            if ok.any():
+                y1_err = float(np.max(np.abs((partial1 / P)[ok] - y_meas[ok])))
         rows.append(
             {
                 "system_id": sid,
                 "n_rows": int(len(x1)),
                 "P_mape_pct": float(np.mean(np.abs(100.0 * (P - P_meas) / P_meas))),
+                "y1_max_abs_err": y1_err,
             }
         )
     return pd.DataFrame(rows)

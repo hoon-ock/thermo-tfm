@@ -1,0 +1,4 @@
+k,system_id,method,seed,gd_integral_mismatch,area_test_D_pct,T_grid_K,n_measured_rows,rank_label,ranked_on,figure
+0,thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|DHXVGJBLRPWPCS-UHFFFAOYSA-N,tabicl,0,0.06954109108761815,30.700008213531344,355.4,36,median,gd_integral_mismatch,coupling_demo_d2_spread
+2,thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|DHXVGJBLRPWPCS-UHFFFAOYSA-N,tabicl,0,0.02265502718689274,6.014556853672032,355.4,36,median,gd_integral_mismatch,coupling_demo_d2_spread
+5,thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|DHXVGJBLRPWPCS-UHFFFAOYSA-N,tabicl,0,0.026164223917783423,6.026669155690487,355.4,36,median,gd_integral_mismatch,coupling_demo_d2_spread

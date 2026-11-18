@@ -291,3 +291,94 @@ def test_the_helper_stops_where_the_integrand_diverges():
     assert xi.max() <= 0.9
     assert xi.size == implied.size
     assert implied[0] == 0.0, "the curve is anchored at the first grid point"
+
+
+# -- the area test ---------------------------------------------------------- #
+#
+# The second metric here with a pass band nobody can tune: the literature
+# accepts an isothermal binary set at `D <= 2` per cent. A threshold is only
+# worth having if the arithmetic floor is far below it, so the first test
+# measures the floor rather than assuming it.
+
+
+@pytest.mark.parametrize("name", ["nrtl", "wilson", "uniquac"])
+@pytest.mark.parametrize("seed", range(5))
+def test_the_area_test_floor_is_far_under_its_own_limit(name: str, seed: int) -> None:
+    g1, g2 = _analytic_curves(name, seed)
+    m = consistency.area_test(GRID, g1, g2)
+    # The floor is measured and committed in
+    # `reports/tables/coupling/coupling_area_floor.csv`; these draws are the
+    # test's own, so the assertion is against the limit rather than against a
+    # number that would then exist in two places.
+    assert m["area_test_D_pct"] < consistency.AREA_TEST_D_LIMIT / 10, m
+
+
+def test_closing_the_integral_is_what_buys_that_floor() -> None:
+    """The truncated form breaks its own limit on an *exact* curve.
+
+    Without the end closure the metric fails exact thermodynamics, and the 2%
+    band would then be measuring the grid rather than the model. The committed
+    measurement of both forms is `coupling_area_floor.csv`; this asserts the
+    ordering on the test's own draws, which is the part that must not drift.
+    """
+    worst_grid, worst_closed = 0.0, 0.0
+    for name in ("nrtl", "wilson", "uniquac"):
+        for seed in range(10):
+            g1, g2 = _analytic_curves(name, seed)
+            m = consistency.area_test(GRID, g1, g2)
+            worst_grid = max(worst_grid, m["area_test_D_pct_grid"])
+            worst_closed = max(worst_closed, m["area_test_D_pct"])
+    assert worst_grid > 10 * worst_closed, (worst_grid, worst_closed)
+    assert worst_closed < consistency.AREA_TEST_D_LIMIT
+
+
+def test_a_decoupled_pair_fails_the_area_test() -> None:
+    """One curve right, the other scaled: accurate-looking and inconsistent.
+
+    This is the failure mode the project found in the frozen TFMs -- two
+    independent forward passes that agree at the ends and not in between --
+    so the metric has to catch it.
+    """
+    g1, g2 = _analytic_curves("nrtl", 0)
+    m = consistency.area_test(GRID, g1, g2 * 1.3)
+    assert m["area_test_D_pct"] > consistency.AREA_TEST_D_LIMIT, m
+
+
+def test_the_area_test_is_blind_to_a_symmetric_wiggle() -> None:
+    """Documented limitation, asserted so it cannot be forgotten.
+
+    A perturbation symmetric about the true curve integrates away, so the
+    area test grades the coupling and not the shape. `smoothness` is the
+    metric that sees this, and the pair has to be reported together.
+    """
+    g1, g2 = _analytic_curves("nrtl", 0)
+    wiggled = g2 + 0.05 * np.sin(8 * np.pi * GRID)
+    assert consistency.area_test(GRID, g1, wiggled)["area_test_D_pct"] < \
+        consistency.AREA_TEST_D_LIMIT
+    rough = consistency.smoothness(GRID, wiggled)["slope_oscillation"]
+    clean = consistency.smoothness(GRID, g2)["slope_oscillation"]
+    assert rough > 2 * clean, (rough, clean)
+
+
+def test_an_exactly_consistent_margules_pair_scores_zero() -> None:
+    """``G^E/RT = A x1 x2`` differentiates to a pair with zero net area."""
+    a = 0.6
+    m = consistency.area_test(GRID, a * (1 - GRID) ** 2, a * GRID**2)
+    assert abs(m["area_net"]) < 1e-12, m
+    assert m["area_gross"] == pytest.approx(a / 2, rel=1e-3)
+
+
+def test_herington_temperature_term() -> None:
+    assert consistency.herington_J_pct(np.full(5, 330.0)) == 0.0
+    assert consistency.herington_J_pct(np.array([330.0, 338.0])) == pytest.approx(
+        150.0 * 8.0 / 330.0
+    )
+    assert np.isnan(consistency.herington_J_pct(np.array([])))
+
+
+def test_the_bundle_carries_the_area_test() -> None:
+    g1, g2 = _analytic_curves("nrtl", 1)
+    m = consistency.consistency_metrics(GRID, g1, g2)
+    assert "area_test_D_pct" in m and np.isfinite(m["area_test_D_pct"])
+    # ln gamma1 alone cannot be area-tested: it takes both coefficients.
+    assert "area_test_D_pct" not in consistency.consistency_metrics(GRID, g1)

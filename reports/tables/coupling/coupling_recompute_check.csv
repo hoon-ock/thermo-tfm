@@ -1,0 +1,5 @@
+metric,n_compared,n_over_tolerance,max_abs_diff,max_abs_rel_diff,max_rel_diff_over_tolerance,atol,rtol
+gd_integral_mismatch,3870,0,0.0,0.0,0.0,1e-12,1e-09
+gd_residual_norm,3870,0,0.0,0.0,0.0,1e-12,1e-09
+pure_limit_max,3870,0,1.7763568394002505e-15,1.0886430442428785e-13,0.0,1e-12,1e-09
+slope_oscillation,2808,0,0.0,0.0,0.0,1e-12,1e-09

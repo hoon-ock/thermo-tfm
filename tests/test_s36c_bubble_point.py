@@ -182,3 +182,69 @@ def test_the_round_trip_gate_does_not_step_over_nan():
     src = inspect.getsource(S36C.main)
     assert "isna().sum()" in src, "the gate must count undefined round trips"
     assert "undefined round trip" in src, "and refuse on them"
+
+
+# -- the two companions of the pressure ------------------------------------- #
+#
+# A VLE table reports P, y1 and the relative volatility together, and the
+# third is the one the coupling should hurt: the pressure is a weighted *sum*
+# of the two activity coefficients, where the dilute one's error is scaled
+# down before it arrives, while the volatility is their *ratio*.
+
+
+def test_the_vapour_composition_is_scored_against_the_measurement():
+    t = _table()
+    curves = pd.DataFrame(
+        {
+            "method": ["m"] * 21, "seed": [0] * 21, "system_id": ["s"] * 21,
+            "T_K": [330.0] * 21, "x1": np.linspace(0.01, 0.99, 21),
+            "ln_gamma1": np.linspace(0.6, 0.0, 21),
+            "ln_gamma2": np.linspace(0.0, 0.6, 21),
+        }
+    )
+    row = S36C.bubble_point(curves, t, {}, 0).iloc[0]
+    assert row["n_rows_y1"] == row["n_rows"]
+    assert 0.0 <= row["y1_aad"] <= 1.0
+    assert np.isfinite(row["y1_bias"]) and np.isfinite(row["y1_max_abs"])
+
+
+def test_the_volatility_error_does_not_depend_on_the_saturation_pressures():
+    """``ln alpha = ln g1 - ln g2 + ln(Psat1/Psat2)`` and the last term cancels.
+
+    So ``|D ln alpha|`` is exactly the error in the *difference* of the two
+    coefficients. Asserted by moving the Psat path -- which changes the
+    pressure error -- and checking the volatility error does not move. If a
+    future refactor computed the volatility from the measured ``y1`` instead,
+    this test fails, and it should: that form divides by a mole fraction twice
+    and blows up at both ends.
+    """
+    t = _table()
+    curves = pd.DataFrame(
+        {
+            "method": ["m"] * 21, "seed": [0] * 21, "system_id": ["s"] * 21,
+            "T_K": [330.0] * 21, "x1": np.linspace(0.01, 0.99, 21),
+            "ln_gamma1": np.linspace(0.9, 0.0, 21),
+            "ln_gamma2": np.linspace(0.0, 0.3, 21),
+        }
+    )
+    base = S36C.bubble_point(curves, t, {}, 0).iloc[0]
+    real_psat = S36C._psat
+    try:
+        S36C._psat = lambda cas, T: 1.7 * real_psat(cas, T)
+        moved = S36C.bubble_point(curves, t, {}, 0).iloc[0]
+    finally:
+        S36C._psat = real_psat
+    assert moved["P_mape_pct"] != pytest.approx(base["P_mape_pct"], rel=1e-6), \
+        "scaling one Psat must move the pressure, or the test proves nothing"
+    assert moved["ln_alpha_mae"] == pytest.approx(base["ln_alpha_mae"], rel=1e-9)
+
+
+def test_the_round_trip_gate_covers_the_vapour_composition_too():
+    """`y1` is a ratio of partial pressures, so the pressure's gate is not its gate."""
+    assert S36C.ROUND_TRIP_TOL_Y1 <= 1e-3
+    rt = S36C.round_trip(_table(), {})
+    assert "y1_max_abs_err" in rt
+    # The table's own gamma, pressure and y1 are not a consistent set -- it is
+    # a fixture -- so this asserts the column exists and is finite, not that it
+    # closes. The closing case is the real D2 data, which `main` gates on.
+    assert np.isfinite(rt["y1_max_abs_err"]).all()

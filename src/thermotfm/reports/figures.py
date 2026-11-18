@@ -224,6 +224,8 @@ FIGURE_KINDS = ("parity", "contextsize")
 #: `<kind>`  demo  -- one mixture's P-x-y diagram, before and after k
 #:                    measurements
 #:           error -- how far the implied pressure is from the measured one
+#:           vle   -- the three quantities a VLE table reports together:
+#:                    pressure, vapour composition, relative volatility
 #: `<rule>`  spread | onesided for a demo; the swept axis for an error plot
 #:
 #: Its own family rather than a `demo_*` qualifier, because the sidecars are
@@ -234,7 +236,7 @@ PXY_FIGURE_DIR = FIGURE_DIR / "pxy"
 PXY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "pxy"
 
 #: What the second token may be.
-PXY_KINDS = ("demo", "error")
+PXY_KINDS = ("demo", "error", "vle")
 
 
 def pxy_name(kind: str, split: str, rule: str) -> str:
@@ -273,6 +275,41 @@ def balance_name(kind: str, split: str, rule: str) -> str:
         raise ValueError(f"unknown balance figure kind {kind!r}")
     ds = split.split("_", 1)[0].lower()
     return f"balance_{kind}_{ds}_{rule}"
+
+
+#: Everything that grades the **coupling** between the two activity
+#: coefficients -- Gibbs-Duhem and the area test -- and nothing else:
+#:
+#:     coupling_<kind>_<dataset>_<rule>.png
+#:
+#: `<kind>`  demo  -- one mixture: the model's own `ln gamma2` against the one
+#:                    Gibbs-Duhem implies from its `ln gamma1` alone. The gap
+#:                    is the violation, drawn rung by rung
+#:           eval  -- every method's per-system distribution, not its median,
+#:                    so "how big is it overall" has an answer with a spread
+#:           area  -- the Redlich-Kister area test against the literature's
+#:                    own `D <= 2%` band
+#:           link  -- per system, the violation against the prediction error:
+#:                    does a worse-coupled curve predict worse?
+#:
+#: Its own family rather than a `balance_*` or `parity_*` kind because the
+#: question is different in a way that matters: those ask what the model did
+#: with what it was given, and these ask whether its two answers describe one
+#: mixture. **D2 only, and not by choice** -- the test needs both coefficients
+#: on a composition axis, which D1 (at x1 = 0, no `ln gamma2`) and D3 (no
+#: finite `ln gamma2`) do not have.
+COUPLING_FIGURE_DIR = FIGURE_DIR / "coupling"
+COUPLING_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "coupling"
+
+#: What the second token may be.
+COUPLING_KINDS = ("demo", "eval", "area", "link")
+
+
+def coupling_name(kind: str, split: str, rule: str) -> str:
+    """``coupling_area_d2_spread``-style stem for one coupling figure."""
+    if kind not in COUPLING_KINDS:
+        raise ValueError(f"unknown coupling figure kind {kind!r}")
+    return f"coupling_{kind}_{split.split('_', 1)[0].lower()}_{rule}"
 
 
 #: Curve demonstrations: one system's predicted ln gamma drawn against the

@@ -1,0 +1,2 @@
+n_systems,n_too_few_rows,median_n_rows,D_median,D_p75,pass_rate,sparse_control_D_median,sparse_control_D_max,sparse_control_pass_rate,herington_J_median,herington_pass_rate,D_limit_pct,herington_DJ_limit
+95,13,14.0,19.010353135609797,48.32677426594476,0.08421052631578947,0.4702089201462588,27.015228049370048,0.6210526315789474,3.8949798038084245,0.3894736842105263,2.0,10.0
