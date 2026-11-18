@@ -1,8 +1,8 @@
 rank_label,system_id,system,k,T_grid_K,P_mape_pct,dT_span_K,P_rel_spread,x1_span,n_rows_in_window,n_shots_marked,median_abs_dT_K,azeotrope_predicted,unifac_available,figure
-best,thermoml_2020_09_30::CTQNGGLPUBDAKN-UHFFFAOYSA-N|RAOIDOHSFRTOEL-UHFFFAOYSA-N,o-xylene + tetrahydrothiophene,0,383.15,1.59042786497836,0.0,0.5914129188431647,0.9089999999999999,11,0,0.0,False,True,pxy_demo_d2_onesided
+best,thermoml_2020_09_30::CTQNGGLPUBDAKN-UHFFFAOYSA-N|RAOIDOHSFRTOEL-UHFFFAOYSA-N,o-xylene + tetrahydrothiophene,0,383.15,1.5904278649783579,0.0,0.5914129188431647,0.9089999999999999,11,0,0.0,False,True,pxy_demo_d2_onesided
 best,thermoml_2020_09_30::CTQNGGLPUBDAKN-UHFFFAOYSA-N|RAOIDOHSFRTOEL-UHFFFAOYSA-N,o-xylene + tetrahydrothiophene,2,383.15,0.3832716828580089,0.0,0.5914129188431647,0.9089999999999999,11,2,0.0,False,True,pxy_demo_d2_onesided
 best,thermoml_2020_09_30::CTQNGGLPUBDAKN-UHFFFAOYSA-N|RAOIDOHSFRTOEL-UHFFFAOYSA-N,o-xylene + tetrahydrothiophene,5,383.15,0.5440517809394685,0.0,0.5914129188431647,0.9089999999999999,11,5,0.0,False,True,pxy_demo_d2_onesided
-median,thermoml_2020_09_30::AFABGHUZZDYHJO-UHFFFAOYSA-N|QENGPZGAWFQWCZ-UHFFFAOYSA-N,2-Methylpentane + 3-methylthiophene,0,333.15,5.564606210566344,0.0,1.308049238792806,0.881,9,0,0.0,False,True,pxy_demo_d2_onesided
+median,thermoml_2020_09_30::AFABGHUZZDYHJO-UHFFFAOYSA-N|QENGPZGAWFQWCZ-UHFFFAOYSA-N,2-Methylpentane + 3-methylthiophene,0,333.15,5.5646062105663425,0.0,1.308049238792806,0.881,9,0,0.0,False,True,pxy_demo_d2_onesided
 median,thermoml_2020_09_30::AFABGHUZZDYHJO-UHFFFAOYSA-N|QENGPZGAWFQWCZ-UHFFFAOYSA-N,2-Methylpentane + 3-methylthiophene,2,333.15,1.4825511850662336,0.0,1.308049238792806,0.881,9,2,0.0,False,True,pxy_demo_d2_onesided
 median,thermoml_2020_09_30::AFABGHUZZDYHJO-UHFFFAOYSA-N|QENGPZGAWFQWCZ-UHFFFAOYSA-N,2-Methylpentane + 3-methylthiophene,5,333.15,1.0628239659103036,0.0,1.308049238792806,0.881,9,5,0.0,False,True,pxy_demo_d2_onesided
 worst,thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|IBYHHJPAARCAIE-UHFFFAOYSA-N,1-propanol + 1-bromo-2-chloroethane,0,313.15,19.991971331175172,0.0,0.3554279086465439,0.8711000000000001,16,0,0.0,True,True,pxy_demo_d2_onesided
