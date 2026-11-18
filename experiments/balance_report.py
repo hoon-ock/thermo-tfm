@@ -53,7 +53,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
 from thermotfm.reports.figures import (BALANCE_FIGURE_DIR, BALANCE_TABLE_DIR,
-                                       _color, _style, balance_name)
+                                       METHOD_LABELS, _color, _style,
+                                       balance_name)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 EXPERIMENTS = pathlib.Path(__file__).resolve().parent
@@ -110,14 +111,9 @@ BAND = (0.80, 0.95)
 #: not a target -- ln gamma errors are not Gaussian.
 GAUSSIAN_WIDTH_PER_MAE = 2 * 1.6449 / np.sqrt(2 / np.pi)
 
-LABEL = {
-    "tabpfn": "TabPFN", "tabicl": "TabICL", "causilo": "Causilo",
-    "tabdpt": "TabDPT", "fb_three": "toy TFM (thermo prior)",
-    "xgboost": "XGBoost", "unifac": "UNIFAC",
-    "tabicl_general": "TabICL (control prior)",
-    "tabicl_thermo": "TabICL (thermo prior)",
-    "nrtl_fit_target": "NRTL fit (k points)", "constant": "constant",
-}
+#: Display names live in `thermotfm.reports.figures` so that this file and
+#: `s36c_bubble_point.py` cannot disagree about what a method is called.
+LABEL = METHOD_LABELS
 INK = "#333333"
 
 #: Methods drawn in the trajectory figure (user, 2026-11-15). The toy TFM

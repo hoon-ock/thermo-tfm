@@ -117,6 +117,28 @@ METHOD_COLORS = {
 #: puts the worst adjacent pair in the 6-8 band, which is permitted *only* with
 #: secondary encoding. This is that encoding, and it carries meaning of its own:
 #: **solid is a model under evaluation, dashed is a baseline**.
+#: Display names. A figure's legend is read by someone who did not write the
+#: config, so `fb_three` and `tabicl_thermo` have to say what they are. Kept
+#: here rather than in one script because two report scripts now draw the same
+#: methods and a legend that disagrees with another legend is a defect.
+METHOD_LABELS = {
+    "tabpfn": "TabPFN", "tabicl": "TabICL", "causilo": "Causilo",
+    "tabdpt": "TabDPT", "fb_three": "toy TFM (thermo prior)",
+    "xgboost": "XGBoost", "unifac": "UNIFAC",
+    "tabicl_general": "TabICL (control prior)",
+    "tabicl_thermo": "TabICL (thermo prior)",
+    "tabicl_s34": "TabICL (continued)",
+    "nrtl_fit_target": "NRTL fit (k points)", "constant": "constant",
+    "gp": "GP", "toy_tfm_thermo": "toy TFM (thermo prior)",
+    "toy_tfm_general": "toy TFM (general prior)",
+}
+
+
+def method_label(method: str) -> str:
+    """The name a legend should show for `method`; the key itself if unmapped."""
+    return METHOD_LABELS.get(method, method)
+
+
 METHOD_STYLES = {
     "toy_tfm_thermo": ("-", "o"),
     "toy_tfm_general": ("-", "s"),

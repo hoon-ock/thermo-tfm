@@ -63,7 +63,7 @@ from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.tasks.cross_system import CrossSystemTask
 from thermotfm.reports.figures import (FIGURE_DIR, PXY_FIGURE_DIR,
                                        PXY_TABLE_DIR, _color, _style,
-                                       pxy_name)
+                                       method_label, pxy_name)
 from thermotfm.tasks.dense_grid import DEFAULT_N_GRID, DenseGridTask
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
@@ -465,6 +465,14 @@ VARIANT_FROM_FAMILY = {
 #: The family whose rows carry the frozen methods and the baselines.
 LADDER_FAMILY = "s36b_base_d2"
 
+#: Left out of the two error figures (user, 2026-11-17). `constant` predicts
+#: the dataset mean, so on a pressure-error axis it sits an order of
+#: magnitude above everything and sets the range the real methods are then
+#: squeezed into. The two S3.4 checkpoints are this project's own proposals
+#: and have their own figures -- F3, F5 and the S3.4 report. All three stay
+#: in `s36c_bubble_point.csv` and `s36c_per_system.csv`.
+NOT_DRAWN_ERROR = ("constant", "tabicl_general", "tabicl_thermo")
+
 DRAWN = (
     "tabicl", "tabpfn", "causilo", "tabdpt",
     "tabicl_general", "tabicl_thermo", "xgboost", "unifac", "constant",
@@ -669,7 +677,7 @@ def _system_strip(ax, per: pd.DataFrame, order, at_label: str,
             "n_systems_over_5pct": int((v > 5.0).sum()),
         })
     ax.set_yticks(range(len(order)))
-    ax.set_yticklabels(order, fontsize=9)
+    ax.set_yticklabels([method_label(m) for m in order], fontsize=9)
     ax.invert_yaxis()
     ax.set_xscale("log")
     ax.set_xlabel(f"bubble-point error at {at_label}, one dot per system   "
@@ -678,6 +686,20 @@ def _system_strip(ax, per: pd.DataFrame, order, at_label: str,
                  "(vertical bar)", fontsize=10.5)
     ax.grid(alpha=0.25, lw=0.5, axis="x", which="both")
     return pd.DataFrame(rows)
+
+
+def _error_undrawn_note(summary: pd.DataFrame) -> str:
+    """Names what the tables carry and the error figures leave out."""
+    gone = [m for m in NOT_DRAWN_ERROR if m in set(summary["method"])
+            or m in set(VARIANT_FROM_FAMILY.values())]
+    if not gone:
+        return ""
+    return (", ".join(method_label(m) for m in gone)
+            + (" is" if len(gone) == 1 else " are")
+            + " measured and in s36c_bubble_point.csv, but not drawn here: "
+              "the mean-predictor sets the axis range rather than the "
+              "comparison, and the two continued-pretrained checkpoints have "
+              "their own figures.")
 
 
 def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
@@ -698,7 +720,7 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
     cannot disagree with `s36c_bubble_point.csv`.
     """
     lad = _ladder_frame(summary)
-    lad = lad[lad["method"].isin(DRAWN)]
+    lad = lad[lad["method"].isin(DRAWN) & ~lad["method"].isin(NOT_DRAWN_ERROR)]
     if lad.empty:
         return None
     ks = sorted(lad["k"].unique())
@@ -717,7 +739,7 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
         y = g["P_mape_pct_mean"].to_numpy()
         e = g["P_mape_pct_std"].fillna(0.0).to_numpy()
         ax.plot(g["k"], y, marker=marker, ms=6, color=colour, lw=2.0, ls=ls,
-                label=method, zorder=3)
+                label=method_label(method), zorder=3)
         ax.fill_between(g["k"], y - e, y + e, color=colour, alpha=0.12, lw=0,
                         zorder=1)
     ax.set_yscale("log")
@@ -767,6 +789,7 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
            f"and their worst system "
            f"{note_tfm['max_pct'].min():.2f}-{note_tfm['max_pct'].max():.2f}%.\n"
            if len(note_tfm) else "")
+        + _error_undrawn_note(summary) + "\n"
         + "Values: s36c_bubble_point.csv and s36c_per_system.csv; the right "
         "panel's quantiles: pxy/" + pxy_name("error", SPLIT, "k")
         + "_spread.csv.",
@@ -809,7 +832,7 @@ def error_context_figure(summary: pd.DataFrame, detail: pd.DataFrame):
     if lad.empty:
         return None
     lad["n_context"] = fam[fam.notna()].astype(int)
-    lad = lad[lad["method"].isin(DRAWN)]
+    lad = lad[lad["method"].isin(DRAWN) & ~lad["method"].isin(NOT_DRAWN_ERROR)]
     sizes = sorted(lad["n_context"].unique())
     if len(sizes) < 2:
         return None
@@ -850,7 +873,7 @@ def error_context_figure(summary: pd.DataFrame, detail: pd.DataFrame):
         y = g["P_mape_pct_mean"].to_numpy()
         e = g["P_mape_pct_std"].fillna(0.0).to_numpy()
         ax.plot(g["n_context"], y, marker=marker, ms=6, color=colour, lw=2.0,
-                ls=ls, label=method, zorder=3)
+                ls=ls, label=method_label(method), zorder=3)
         ax.fill_between(g["n_context"], y - e, y + e, color=colour, alpha=0.12,
                         lw=0, zorder=1)
     ax.set_xscale("log"); ax.set_yscale("log")
@@ -892,6 +915,7 @@ def error_context_figure(summary: pd.DataFrame, detail: pd.DataFrame):
            "partition is drawn per seed, so the union is "
            f"{int(spread['n_systems'].max())} systems against about 40 in "
            "any one seed.\n" if len(spread) else "")
+        + _error_undrawn_note(summary) + "\n"
         + "Every size scored the same systems, checked on the saved rows. "
         "Values: s36c_bubble_point.csv and s36c_per_system.csv; the right "
         "panel's quantiles: pxy/" + pxy_name("error", SPLIT, "context")
