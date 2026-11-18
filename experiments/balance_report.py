@@ -87,6 +87,20 @@ INTRINSIC = ("tabpfn", "tabicl", "causilo", "tabdpt", "fb_three", "xgboost")
 #: method (`stage1_calibration_band.csv`). Instruments, not contestants.
 FLAT = ("unifac", "nrtl_fit_target", "constant")
 
+#: Measured and tabulated, but not drawn in any figure here (user,
+#: 2026-11-17). `constant` predicts the dataset mean, so on an error axis it
+#: sits an order of magnitude above everything else and sets the scale the
+#: real methods are then squeezed into. It stays in `balance_cells_*.csv`
+#: and in the flatness check, where it is still the floor every other
+#: number is read against -- what is dropped is the line, not the row.
+NOT_DRAWN = ("constant",)
+
+#: Dropped from the two-axis practice figure as well as `constant` (user,
+#: 2026-11-17). The toy TFM's curve is this project's own proposal and its
+#: behaviour is the subject of its own figures; on the practice grid it
+#: travels the wrong way and stretches the axis.
+NOT_DRAWN_PRACTICE = (*NOT_DRAWN, "fb_three")
+
 #: The nominal band, as everywhere else in this project.
 BAND = (0.80, 0.95)
 
@@ -158,16 +172,16 @@ def load(ds: str) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-def _present_names(series, names: tuple[str, ...]) -> tuple[str, ...]:
-    """`names`, keeping only those appearing in `series`, in `names` order."""
+def _present_names(series, names: tuple[str, ...],
+                   excluded: tuple[str, ...] = NOT_DRAWN) -> tuple[str, ...]:
+    """`names` present in `series`, in `names` order, minus what is not drawn."""
     have = set(series)
-    return tuple(m for m in names if m in have)
+    return tuple(m for m in names if m in have and m not in excluded)
 
 
 def _present(bal: pd.DataFrame, names: tuple[str, ...]) -> tuple[str, ...]:
-    """`names`, keeping only what this dataset produced predictions for."""
-    have = set(bal["method"])
-    return tuple(m for m in names if m in have)
+    """`names` this dataset produced predictions for, minus what is not drawn."""
+    return _present_names(bal["method"], names)
 
 
 def _s36n():
@@ -186,35 +200,46 @@ def _s36n():
 
 
 def _instruments(bal: pd.DataFrame) -> tuple[str, ...]:
-    """Which no-context methods this dataset actually has.
+    """The no-context methods this dataset has **and this figure draws**.
 
-    D3 has neither: UNIFAC declines every ionic-liquid system it is asked
-    about and `nrtl_fit_target` has nothing to fit at k = 0, so `constant`
-    is the only flat line left -- and it is re-fitted per seed, which makes
-    it a weaker control than UNIFAC's identical-to-five-digits. A caption
-    that named all three regardless would be describing another dataset.
+    D3 is the case that forces the distinction: UNIFAC declines every
+    ionic-liquid system and `nrtl_fit_target` has nothing to fit at k = 0,
+    so once `constant` is undrawn there is no flat line on the page at all.
+    A caption naming three instruments regardless would be describing
+    another dataset, and one naming `constant` would be describing another
+    figure.
     """
-    return tuple(m for m in FLAT if m in set(bal["method"]))
+    return _present(bal, FLAT)
 
 
 def _instrument_note(bal: pd.DataFrame) -> str:
-    """One sentence naming the instruments present, and what is missing."""
+    """One sentence on the instruments drawn, what is missing, and why."""
     present = _instruments(bal)
-    absent = [m for m in FLAT if m not in present]
+    have = set(bal["method"])
+    undrawn = [m for m in FLAT if m in have and m not in present]
+    absent = [m for m in FLAT if m not in have]
+    tail = ""
+    if undrawn:
+        tail += ("; " + " and ".join(LABEL.get(m, m) for m in undrawn)
+                 + (" reads" if len(undrawn) == 1 else " read")
+                 + " no context either and "
+                 + ("is" if len(undrawn) == 1 else "are")
+                 + " in `balance_cells_{ds}.csv`, but "
+                 + ("is" if len(undrawn) == 1 else "are") + " not drawn")
+    if absent:
+        tail += ("; " + " and ".join(LABEL.get(m, m) for m in absent)
+                 + (" is" if len(absent) == 1 else " are")
+                 + " absent on this dataset, so the control is weaker than "
+                   "on D2")
     if not present:
-        return ("This dataset has no method that reads no cross-system "
-                "context, so the sweep carries no flatness control at all.")
-    note = (", ".join(LABEL.get(m, m) for m in present)
+        return ("No flat line is drawn here: nothing that reads zero "
+                "cross-system context survives on this dataset" + tail + ".")
+    return (", ".join(LABEL.get(m, m) for m in present)
             + (" reads" if len(present) == 1 else " read")
             + " no cross-system context, so a tilt in "
             + ("it" if len(present) == 1 else "any of them")
             + " would mean this sweep measures something other than context "
-              "size (`balance_flatness_{ds}.csv`)")
-    if absent:
-        note += ("; " + " and ".join(LABEL.get(m, m) for m in absent)
-                 + (" is" if len(absent) == 1 else " are")
-                 + " absent here, so the control is weaker than on D2")
-    return note + "."
+              "size (`balance_flatness_{ds}.csv`)" + tail + ".")
 
 
 def balance(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -855,8 +880,7 @@ PRACTICE_K = 2
 #: are **absent from the lower row**: the S3.6n configs carry no
 #: `--model-path`, so the two S3.4 checkpoints were never run on this axis.
 #: The caption says so rather than letting two lines disappear between rows.
-PRACTICE_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "fb_three",
-                    "xgboost", "constant")
+PRACTICE_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost")
 
 
 def _median_per_system(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -914,7 +938,8 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
         xs = {k: i for i, k in enumerate(ks)}   # evenly spaced, as F4 draws it
         for method in _present_names(g["method"], (*PRACTICE_METHODS,
                                                    "tabicl_general",
-                                                   "tabicl_thermo")):
+                                                   "tabicl_thermo"),
+                                     excluded=NOT_DRAWN_PRACTICE):
             m = g[g["method"] == method].sort_values("k")
             if m.empty:
                 continue
@@ -937,7 +962,8 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
         ax = axes[1][c]
         cur = _median_per_system(contexts[ds])
         cur = cur[cur["k"] == PRACTICE_K]
-        for method in _present_names(cur["method"], PRACTICE_METHODS):
+        for method in _present_names(cur["method"], PRACTICE_METHODS,
+                                     excluded=NOT_DRAWN_PRACTICE):
             m = cur[cur["method"] == method].sort_values("n_requested")
             if m.empty:
                 continue
