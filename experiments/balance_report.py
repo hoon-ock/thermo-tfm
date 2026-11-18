@@ -100,6 +100,8 @@ LABEL = {
     "tabpfn": "TabPFN", "tabicl": "TabICL", "causilo": "Causilo",
     "tabdpt": "TabDPT", "fb_three": "toy TFM (thermo prior)",
     "xgboost": "XGBoost", "unifac": "UNIFAC",
+    "tabicl_general": "TabICL (control prior)",
+    "tabicl_thermo": "TabICL (thermo prior)",
     "nrtl_fit_target": "NRTL fit (k points)", "constant": "constant",
 }
 INK = "#333333"
@@ -154,6 +156,12 @@ def load(ds: str) -> pd.DataFrame:
             + "\n  ".join(missing)
         )
     return pd.concat(frames, ignore_index=True)
+
+
+def _present_names(series, names: tuple[str, ...]) -> tuple[str, ...]:
+    """`names`, keeping only those appearing in `series`, in `names` order."""
+    have = set(series)
+    return tuple(m for m in names if m in have)
 
 
 def _present(bal: pd.DataFrame, names: tuple[str, ...]) -> tuple[str, ...]:
@@ -832,7 +840,180 @@ def _save(fig, kind: str, bal: pd.DataFrame, ds: str):
     return path
 
 
-def report(ds: str) -> int:
+#: The k axis, as S3.6 measured it, read from its committed tables rather
+#: than recomputed: `s36_learning_curve.csv` is the curve F4 draws and
+#: `s36_vs_practice.csv` carries the envelope it is drawn against.
+S36_CURVE = REPO_ROOT / "reports" / "tables" / "s36_learning_curve.csv"
+S36_PRACTICE = REPO_ROOT / "reports" / "tables" / "s36_vs_practice.csv"
+
+#: The rung the context panel holds fixed. k = 2 is where S3.6 puts D2's
+#: crossover, so it is the rung at which "how much context does this need"
+#: is a live question rather than a hypothetical.
+PRACTICE_K = 2
+
+#: Drawn on both axes, in F4's order. `tabicl_general` and `tabicl_thermo`
+#: are **absent from the lower row**: the S3.6n configs carry no
+#: `--model-path`, so the two S3.4 checkpoints were never run on this axis.
+#: The caption says so rather than letting two lines disappear between rows.
+PRACTICE_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "fb_three",
+                    "xgboost", "constant")
+
+
+def _median_per_system(predictions: pd.DataFrame) -> pd.DataFrame:
+    """F4's statistic: per-system MAE, median over systems, mean over seeds.
+
+    `tables.accuracy_table` pools rows instead, which weights a system by how
+    many measurements it happens to have. Two figures drawn side by side have
+    to use one statistic, and F4's is the one with a published meaning.
+    """
+    per_sys = (predictions.assign(ae=lambda d: (d["pred_mean"] - d["y_true"]).abs())
+               .groupby(["method", "seed", "n_requested", "task", "system_id"],
+                        as_index=False)["ae"].mean())
+    per_seed = (per_sys.groupby(["method", "seed", "n_requested", "task"],
+                                as_index=False)["ae"].median())
+    out = (per_seed.groupby(["method", "n_requested", "task"], as_index=False)
+           .agg(median_mae_mean=("ae", "mean"), median_mae_std=("ae", "std"),
+                n_seeds=("seed", "nunique")))
+    out["k"] = [int(t.rsplit("_k", 1)[-1]) for t in out["task"]]
+    return out
+
+
+def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
+    """F4's learning curves beside the same curves against context size.
+
+    F4 asks what a measurement of the target mixture buys. The sweep in this
+    file asks what a row of *another* mixture buys. They are the two things a
+    practitioner can actually supply, and until now they were in different
+    figures with different statistics, so the exchange rate between them
+    could not be read.
+
+    **The two rows are not paired and must not be read as one experiment.**
+    The upper row is S3.6's ladder -- its own runs, its own held-out
+    partition, 50 query systems per seed at a fixed 1,000-row context. The
+    lower row is S3.6n's sweep, a different partition and a different
+    eligibility floor. What carries across is the statistic (median
+    per-system MAE, mean over seeds) and the practice baseline's definition,
+    not the sample.
+    """
+    if not S36_CURVE.exists() or not S36_PRACTICE.exists():
+        return None
+    lc = pd.read_csv(S36_CURVE)
+    vp = pd.read_csv(S36_PRACTICE)
+    order = [ds for ds in ("d1", "d2", "d3") if ds in contexts]
+    if not order:
+        return None
+
+    fig, axes = plt.subplots(2, len(order), figsize=(4.9 * len(order), 8.6),
+                             squeeze=False)
+    rows_k, rows_n = [], []
+    for c, ds in enumerate(order):
+        # -- upper: the k axis, S3.6's own numbers ------------------------- #
+        ax = axes[0][c]
+        g = lc[lc["dataset"] == ds]
+        ks = sorted(g["k"].unique())
+        xs = {k: i for i, k in enumerate(ks)}   # evenly spaced, as F4 draws it
+        for method in _present_names(g["method"], (*PRACTICE_METHODS,
+                                                   "tabicl_general",
+                                                   "tabicl_thermo")):
+            m = g[g["method"] == method].sort_values("k")
+            if m.empty:
+                continue
+            colour, (ls, marker) = _color(method), _style(method)
+            x = [xs[k] for k in m["k"]]
+            ax.plot(x, m["median_mae_mean"], marker=marker, ms=5, lw=1.9,
+                    ls=ls, color=colour, zorder=3,
+                    label=LABEL.get(method, method) if c == 0 else None)
+        prac = (vp[vp["dataset"] == ds]
+                .groupby("k", as_index=False)["practice_median_mae"].min())
+        ax.plot([xs[k] for k in prac["k"]], prac["practice_median_mae"], "-",
+                color="#1a1a1a", lw=2.4, zorder=4,
+                label="practice = min(UNIFAC, k-point NRTL)" if c == 0 else None)
+        ax.set_xticks(list(xs.values())); ax.set_xticklabels([str(k) for k in ks])
+        ax.set_xlabel("k measurements on the target system", fontsize=9)
+        ax.set_title(f"{DATASETS[ds][1]} - what a measurement buys", fontsize=10.5)
+        rows_k.append(g.assign(dataset=ds))
+
+        # -- lower: the context axis, this file's sweep --------------------- #
+        ax = axes[1][c]
+        cur = _median_per_system(contexts[ds])
+        cur = cur[cur["k"] == PRACTICE_K]
+        for method in _present_names(cur["method"], PRACTICE_METHODS):
+            m = cur[cur["method"] == method].sort_values("n_requested")
+            if m.empty:
+                continue
+            colour, (ls, marker) = _color(method), _style(method)
+            ax.plot(m["n_requested"], m["median_mae_mean"], marker=marker,
+                    ms=5, lw=1.9, ls=ls, color=colour, zorder=3)
+        # Practice reads no context, so its line here is flat by construction.
+        prac_n = cur[cur["method"].isin(("unifac", "nrtl_fit_target"))]
+        if len(prac_n):
+            best = (prac_n.groupby("n_requested", as_index=False)
+                    ["median_mae_mean"].min())
+            ax.plot(best["n_requested"], best["median_mae_mean"], "-",
+                    color="#1a1a1a", lw=2.4, zorder=4)
+        ax.set_xscale("log")
+        ax.set_xticks(SIZES); ax.set_xticklabels([str(n) for n in SIZES])
+        ax.minorticks_off()
+        ax.set_xlabel("rows of cross-system context (log)", fontsize=9)
+        ax.set_title(f"{DATASETS[ds][1]} - what another mixture buys "
+                     f"(k = {PRACTICE_K})", fontsize=10.5)
+        rows_n.append(cur.assign(dataset=ds))
+
+        for ax in (axes[0][c], axes[1][c]):
+            ax.set_yscale("log")
+            ax.grid(alpha=0.25, lw=0.5, which="both")
+            if c == 0:
+                ax.set_ylabel(r"median per-system MAE of $\ln\gamma$  (log)",
+                              fontsize=9)
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=8.2, ncol=6,
+               loc="lower center", bbox_to_anchor=(0.5, 0.115))
+    fig.suptitle(
+        "The two things a practitioner can supply: measurements of the "
+        "mixture, and measurements of other mixtures", fontsize=12.5)
+    fig.tight_layout(rect=(0, 0.2, 1, 0.95))
+    k_frame = pd.concat(rows_k, ignore_index=True)
+    n_frame = pd.concat(rows_n, ignore_index=True)
+    missing = sorted({"tabicl_general", "tabicl_thermo"} & set(k_frame["method"]))
+    fig.text(
+        0.5, 0.015,
+        "Upper row: S3.6's ladder, redrawn from `s36_learning_curve.csv` "
+        "against the envelope in `s36_vs_practice.csv`. Lower row: S3.6n's "
+        f"context sweep at k = {PRACTICE_K}, from this file's runs. Both use "
+        "the same statistic -- per-system MAE, median over systems, mean over "
+        "seeds -- so the two axes can be read against each other.\n"
+        "They are not one experiment. The rows come from different runs "
+        "with different held-out partitions and different eligibility floors, "
+        "and the upper row holds the context at 1,000 rows while the lower "
+        "holds k fixed. What transfers is the statistic and the baseline's "
+        "definition, not the sample.\n"
+        + (", ".join(LABEL.get(m, m) for m in missing)
+           + (" is" if len(missing) == 1 else " are")
+           + " drawn in the upper row only: the S3.6n configs carry no "
+             "`--model-path`, so the S3.4 checkpoints were never run on the "
+             "context axis.\n" if missing else "")
+        + "The black line is practice at each rung, `min(UNIFAC, k-point "
+        "NRTL)`; in the lower row it is flat by construction, because "
+        "neither half of practice reads a cross-system context. Values: "
+        "balance/" + balance_name("practice", "d123", "kcontext")
+        + "_{k,context}.csv.",
+        ha="center", fontsize=7.6, color=INK, linespacing=1.5)
+
+    name = balance_name("practice", "d123", "kcontext")
+    BALANCE_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    BALANCE_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    k_frame.assign(figure=name).to_csv(
+        BALANCE_TABLE_DIR / f"{name}_k.csv", index=False)
+    n_frame.assign(figure=name).to_csv(
+        BALANCE_TABLE_DIR / f"{name}_context.csv", index=False)
+    path = BALANCE_FIGURE_DIR / f"{name}.png"
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
+def report(ds: str, pred: pd.DataFrame | None = None) -> int:
     """Tables and three figures for one dataset. Returns figures written.
 
     The sweep is checked before it is drawn. A context curve whose points
@@ -840,7 +1021,7 @@ def report(ds: str) -> int:
     at 0.045 in MAE, larger than most of what this figure reads -- so an
     unpaired sweep is refused rather than captioned.
     """
-    pred = load(ds)
+    pred = load(ds) if pred is None else pred
     BALANCE_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     s36n = _s36n()
 
@@ -903,13 +1084,23 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
 
     drawn, skipped = 0, []
+    contexts: dict[str, pd.DataFrame] = {}
     for ds in args.dataset:
         try:
-            drawn += report(ds)
+            contexts[ds] = load(ds)
+            drawn += report(ds, contexts[ds])
         except FileNotFoundError as exc:
             if args.require:
                 raise SystemExit(str(exc)) from exc
             skipped.append(f"{ds}: {str(exc).splitlines()[0]}")
+    two = practice_two_axes_figure(contexts) if contexts else None
+    if two is not None:
+        print(f"\nwrote figure {two}")
+        drawn += 1
+    elif contexts:
+        print("\n(no two-axis figure: s36_learning_curve.csv is absent -- "
+              "run experiments/s36_report.py where S3.6's results are)")
+
     for line in skipped:
         print(f"\nskipped {line}")
     if not drawn:
