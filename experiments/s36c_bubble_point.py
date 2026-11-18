@@ -637,8 +637,14 @@ def _system_strip(ax, per: pd.DataFrame, order, at_label: str,
         per = per[~per["all_rows_were_shots"].astype(bool)]
     # **One dot per system, which means averaging the seeds first.** The
     # per-system rows are one per (method, seed, system), so plotting them
-    # raw puts three dots on every mixture and the axis label -- and the
-    # `n_systems` column beside it -- would be counting cells, not systems.
+    # raw puts a dot on every mixture once per seed and the axis label --
+    # with the `n_systems` column beside it -- would be counting cells.
+    #
+    # The seeds a system is averaged over are **not three**: the held-out
+    # partition is drawn per seed, so the three seeds score overlapping but
+    # different sets, and the union is far larger than any one seed's 40.
+    # `n_seeds_min`/`n_seeds_max` carry that, and the captions print it
+    # rather than leaving "averaged over seeds" to be read as all of them.
     per = (per.groupby(["method", schema.SYSTEM_ID], as_index=False)
               .agg(P_mape_pct=("P_mape_pct", "mean"),
                    n_seeds=("seed", "nunique")))
@@ -655,7 +661,8 @@ def _system_strip(ax, per: pd.DataFrame, order, at_label: str,
                 zorder=4)
         rows.append({
             "method": method, **(extra or {}), "n_systems": int(v.size),
-            "n_seeds_averaged": int(g["n_seeds"].max()),
+            "n_seeds_min": int(g["n_seeds"].min()),
+            "n_seeds_max": int(g["n_seeds"].max()),
             "median_pct": float(np.median(v)),
             "p90_pct": float(np.percentile(v, 90)),
             "max_pct": float(v.max()),
@@ -745,6 +752,13 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
            f"UNIFAC holds at {uni['P_mape_pct_mean'].iloc[0]:.2f}-"
            f"{uni['P_mape_pct_mean'].iloc[-1]:.2f}%, which is the control: it "
            "cannot read a measurement.\n" if len(best) and len(uni) else "")
+        + (f"Each dot in the right panel is one system, averaged over the "
+           f"{int(spread['n_seeds_min'].min())}-"
+           f"{int(spread['n_seeds_max'].max())} seeds that scored it: the "
+           "held-out partition is drawn per seed, so the three seeds score "
+           f"overlapping but different sets and the union is "
+           f"{int(spread['n_systems'].max())} systems against about 40 in "
+           "any one seed.\n" if len(spread) else "")
         + ("The right panel is why the median is not the whole answer. At "
            f"k = {last} the released models sit at "
            f"{note_tfm['median_pct'].min():.2f}-{note_tfm['median_pct'].max():.2f}% "
@@ -872,6 +886,12 @@ def error_context_figure(summary: pd.DataFrame, detail: pd.DataFrame):
            f"{uni['P_mape_pct_mean'].max():.2f}% must be flat, and a tilt in "
            "it would mean this sweep measures something other than context "
            "size.\n" if len(uni) else "")
+        + (f"Each dot in the right panel is one system, averaged over the "
+           f"{int(spread['n_seeds_min'].min())}-"
+           f"{int(spread['n_seeds_max'].max())} seeds that scored it; the "
+           "partition is drawn per seed, so the union is "
+           f"{int(spread['n_systems'].max())} systems against about 40 in "
+           "any one seed.\n" if len(spread) else "")
         + "Every size scored the same systems, checked on the saved rows. "
         "Values: s36c_bubble_point.csv and s36c_per_system.csv; the right "
         "panel's quantiles: pxy/" + pxy_name("error", SPLIT, "context")
