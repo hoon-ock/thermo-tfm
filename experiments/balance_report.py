@@ -777,58 +777,77 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
 
 
 def tradeoff_figure(bal: pd.DataFrame, ds: str):
-    """Is the sharpening earned? NLL prices it; width-per-MAE times it."""
-    fig, axes = plt.subplots(1, 2, figsize=(13.0, 6.0), squeeze=False)
+    """Is the sharpening earned? NLL prices it; width-per-MAE times it.
+
+    **One rung per row, as the ladder figure does.** The first version drew
+    both rungs in one panel and separated them by line style, which put two
+    lines of the same colour on every method and made the instruments --
+    already thin -- indistinguishable from a k = 2 line. A reader could not
+    answer "which of these is k = 0" by looking, which is the only question
+    the encoding existed to answer.
+    """
     panels = (
-        ("nll_mean", "negative log-likelihood   (lower is better)",
-         "accuracy and sharpness priced together"),
+        ("nll_mean", "negative log-likelihood", 
+         "accuracy and sharpness priced together  (lower is better)"),
         ("width_per_mae", "width of the 90% interval, in MAEs",
          "how many of its own errors wide the interval is"),
     )
-    for ax, (col, ylabel, title) in zip(axes[0], panels, strict=True):
-        for method in _present(bal, (*INTRINSIC, *FLAT)):
-            for k in RUNGS:
-                g = bal[(bal["method"] == method) & (bal["k"] == k)]
-                g = g.sort_values("n_requested")
+    fig, axes = plt.subplots(len(RUNGS), len(panels), figsize=(13.0, 8.4),
+                             squeeze=False, sharex=True, sharey="col")
+    for r, k in enumerate(RUNGS):
+        sub = bal[bal["k"] == k]
+        for c, (col, ylabel, title) in enumerate(panels):
+            ax = axes[r][c]
+            for method in _present(bal, (*INTRINSIC, *FLAT)):
+                g = sub[sub["method"] == method].sort_values("n_requested")
                 if g.empty:
                     continue
                 flat = method in FLAT
-                colour, (_ls, marker) = _color(method), _style(method)
+                colour, (ls, marker) = _color(method), _style(method)
                 ax.plot(g["n_requested"], g[col], marker=marker, ms=4.5,
                         color=colour, lw=2.0 if not flat else 1.3,
-                        ls="-" if k == 0 else (0, (5, 2)),
-                        alpha=(1.0 if not flat else 0.6) * (1.0 if k == 0 else 0.8),
-                        zorder=3)
-        if col == "width_per_mae":
-            ax.axhline(GAUSSIAN_WIDTH_PER_MAE, color="#9aa0a6", lw=1.0,
-                       ls=(0, (3, 3)), zorder=1)
-            ax.annotate(f"Gaussian: {GAUSSIAN_WIDTH_PER_MAE:.2f}",
-                        xy=(SIZES[-1], GAUSSIAN_WIDTH_PER_MAE),
-                        xytext=(-6, 5), textcoords="offset points", ha="right",
-                        fontsize=7.5, color="#777777")
-        else:
-            # One cell is NLL 20.5 and the rest live in [-1.6, 4.5]. A linear
-            # axis renders that as five flat lines and one spike, which hides
-            # the thing the panel is for; symlog keeps the outlier on the
-            # page and the body legible, and NLL goes negative so a plain
-            # log axis is not available.
-            ax.set_yscale("symlog", linthresh=1.0)
-            ax.axhline(0.0, color="#cccccc", lw=0.8, zorder=1)
-        _panel_axis(ax)
-        ax.set_ylabel(ylabel, fontsize=9)
-        ax.set_title(title, fontsize=10.5)
+                        ls="-" if not flat else (0, (4, 2)),
+                        alpha=1.0 if not flat else 0.7, zorder=3,
+                        label=LABEL.get(method, method)
+                        if (r == 0 and c == 0) else None)
+            if col == "width_per_mae":
+                ax.axhline(GAUSSIAN_WIDTH_PER_MAE, color="#9aa0a6", lw=1.0,
+                           ls=(0, (3, 3)), zorder=1)
+                if r == 0:
+                    ax.annotate(f"Gaussian: {GAUSSIAN_WIDTH_PER_MAE:.2f}",
+                                xy=(SIZES[-1], GAUSSIAN_WIDTH_PER_MAE),
+                                xytext=(-6, 5), textcoords="offset points",
+                                ha="right", fontsize=7.5, color="#777777")
+            else:
+                # One cell is NLL 20.5 on D2 and 1e10 on D1, and the rest
+                # live inside a couple of units. A linear axis renders that
+                # as flat lines and one spike; symlog keeps the outlier on
+                # the page and the body legible, and NLL goes negative so a
+                # plain log axis is not available.
+                ax.set_yscale("symlog", linthresh=1.0)
+                ax.axhline(0.0, color="#cccccc", lw=0.8, zorder=1)
+            _panel_axis(ax, bottom=(r == len(RUNGS) - 1))
+            if c == 0:
+                ax.set_ylabel(ylabel, fontsize=9)
+            else:
+                ax.set_ylabel(ylabel, fontsize=9)
+            if r == 0:
+                ax.set_title(title, fontsize=10.5)
+        axes[r][0].annotate(
+            "no measurement of the mixture" if k == 0
+            else f"{k} measurements of the mixture",
+            xy=(0, 0.5), xycoords="axes fraction", xytext=(-84, 0),
+            textcoords="offset points", rotation=90, va="center", ha="center",
+            fontsize=10.5, color=INK,
+        )
+
     handles = [
         plt.Line2D([], [], color=_color(m), lw=2.0 if m in INTRINSIC else 1.3,
                    ls="-" if m in INTRINSIC else (0, (4, 2)),
                    marker=_style(m)[1], ms=4.5, label=LABEL.get(m, m))
         for m in _present(bal, (*INTRINSIC, *FLAT))
-    ] + [
-        plt.Line2D([], [], color="#555555", lw=1.6, ls="-",
-                   label="no measurement of the mixture"),
-        plt.Line2D([], [], color="#555555", lw=1.6, ls=(0, (5, 2)),
-                   label=f"{RUNGS[1]} measurements of the mixture"),
     ]
-    fig.legend(handles=handles, frameon=False, fontsize=8.0, ncol=6,
+    fig.legend(handles=handles, frameon=False, fontsize=8.5, ncol=8,
                loc="lower center", bbox_to_anchor=(0.5, 0.185))
 
     own = _drawn(bal)
@@ -847,10 +866,11 @@ def tradeoff_figure(bal: pd.DataFrame, ds: str):
         fontsize=12.5,
     )
     parts = [
-        f"{DATASETS[ds][1]} held-out pairs, three seeds. Solid is no "
-        "measurement of the mixture, dashed is two. "
+        f"{DATASETS[ds][1]} held-out pairs, three seeds. One row per rung: "
+        "the upper panels have no measurement of the target mixture, the "
+        f"lower have {RUNGS[1]}. "
         + (f"The {len(_present(bal, FLAT))} instruments, which read no "
-           "context, are drawn dashed-thin in both rungs. "
+           "context, are the thin dashed lines in both rows. "
            if _present(bal, FLAT) else
            "This dataset has no no-context method to draw as an instrument. ")
         + "The left axis is symlog, linear inside +/-1: the cells span "
@@ -877,7 +897,7 @@ def tradeoff_figure(bal: pd.DataFrame, ds: str):
         + balance_name("tradeoff", DATASETS[ds][0], RULE)
         + f"_data.csv; end-to-end movement: balance_movement_{ds}.csv.",
     ]
-    fig.tight_layout(rect=(0, 0.26, 1, 0.93))
+    fig.tight_layout(rect=(0, 0.25, 1, 0.94))
     fig.text(0.5, 0.013, "\n".join(parts), ha="center", fontsize=7.6,
              color=INK, linespacing=1.5)
     return _save(fig, "tradeoff", bal, ds)
