@@ -486,32 +486,44 @@ def _save_fig(fig_, name: str):
     return path
 
 
-def _ladder_detail(detail: pd.DataFrame) -> pd.DataFrame:
-    """`_ladder_frame`'s mapping, applied to the per-system rows.
+def _ladder_keep(frame: pd.DataFrame) -> pd.DataFrame:
+    """The S3.6b ladder: the base family, plus each S3.4 checkpoint renamed.
 
-    The two S3.4 checkpoints each ride in their own run family under the
-    method name `tabicl`, because `--model-path` rewrites every tabicl-typed
-    method in the config. F5 renames them on the way into its ladder; a
-    second figure reading the same ladder has to rename them the same way,
-    or this project's own two proposals vanish from it without a word.
+    The two checkpoints each ride in their own run family, under whatever
+    method name the config gave the tabicl-typed row, because
+    ``--model-path`` rewrites every tabicl-typed method in a config. They
+    have to be renamed to the variant to appear at all.
+
+    **A variant family carries more than its checkpoint**, and that is what
+    the previous version of this got wrong. `s36b_s34_*_d2` runs its config's
+    `constant` row as well, because the collapse detector is in every pass.
+    Renaming *by family* renamed that too, so the mean-predictor's 17% was
+    drawn a second time under the variant's name -- the vertical spikes in
+    F5's right-hand panel, which read as a line jumping rather than as a
+    stray series. The `dup` filter meant to catch it tested the name after
+    the rename, by which point no row was called `constant` any more.
+
+    The rule here does not hardcode the checkpoint's method name: in a
+    variant family, keep exactly the methods the base family does **not**
+    already have. Those are the checkpoint rows; anything else is a second
+    copy of a baseline that is already drawn once.
     """
-    keep = detail[detail["run_family"].isin({LADDER_FAMILY, *VARIANT_FROM_FAMILY})]
-    keep = keep.copy()
-    mapped = keep["run_family"].map(VARIANT_FROM_FAMILY)
-    keep["method"] = mapped.where(mapped.notna(), keep["method"])
-    dup = keep["method"].isin({"constant"}) & (keep["run_family"] != LADDER_FAMILY)
-    return keep[~dup]
+    base = frame[frame["run_family"] == LADDER_FAMILY]
+    shared = set(base["method"])
+    var = frame[frame["run_family"].isin(VARIANT_FROM_FAMILY)
+                & ~frame["method"].isin(shared)].copy()
+    var["method"] = var["run_family"].map(VARIANT_FROM_FAMILY)
+    return pd.concat([base, var], ignore_index=True)
+
+
+def _ladder_detail(detail: pd.DataFrame) -> pd.DataFrame:
+    """:func:`_ladder_keep` on the per-system rows."""
+    return _ladder_keep(detail)
 
 
 def _ladder_frame(summary: pd.DataFrame) -> pd.DataFrame:
-    """The S3.6b-family rows, with the two variants renamed to match S3.6b."""
-    keep = summary[summary["run_family"].isin({LADDER_FAMILY, *VARIANT_FROM_FAMILY})]
-    keep = keep.copy()
-    mapped = keep["run_family"].map(VARIANT_FROM_FAMILY)
-    keep["method"] = mapped.where(mapped.notna(), keep["method"])
-    # `constant` rides in all three families; one copy is enough.
-    dup = keep["method"].isin({"constant"}) & (keep["run_family"] != LADDER_FAMILY)
-    return keep[~dup]
+    """:func:`_ladder_keep` on the summary rows, which is what F5 draws."""
+    return _ladder_keep(summary)
 
 
 def decoupling_figure(summary: pd.DataFrame, consistency_path):
