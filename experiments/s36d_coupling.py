@@ -110,6 +110,28 @@ DRAWN = (
 #: quoted from.
 NOT_DRAWN_FIT = ("tabicl_general", "tabicl_thermo")
 
+#: How the rung is drawn once the text labels come off (user, 2026-11-18):
+#: ``{k: (marker fill fraction, size)}``, open and small at k = 0, solid and
+#: large at k = 5.
+#:
+#: **Fill and size, not shape** -- and that is a measured constraint, not a
+#: preference. Shape is the *method's* secondary channel, and
+#: `experiments/palette_check.py` on exactly the six methods this figure draws
+#: puts `tabicl` against `unifac` at dE 6.4 under protanopia, inside the band
+#: `figures.py` permits **only** with a secondary channel. Moving shape onto k
+#: would leave those two separated by hue alone for a red-blind reader. Fill
+#: and size are both unused here and both monotone, so the ladder reads in
+#: order without a legend lookup.
+RUNG_FILL = {0: (0.0, 6.0), 2: (0.5, 7.5), 5: (1.0, 9.0)}
+
+
+def _blend(hex_colour: str, fraction: float) -> str:
+    """`fraction` of the colour over white; 0 is white, 1 is the colour."""
+    h = hex_colour.lstrip("#")
+    rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+    mixed = [round(255 + (c - 255) * fraction) for c in rgb]
+    return "#%02x%02x%02x" % tuple(mixed)
+
 #: The mechanism figure's model and rung source. One model keeps three panels
 #: readable; the sidecar carries the others.
 DEMO_METHOD = "tabicl"
@@ -1362,29 +1384,21 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
         if g.empty:
             continue
         ls, marker = _style(method)
+        colour = _color(method)
+        # The path first, then each rung on top of it, so a marker is never
+        # cut by the line it sits on.
         ax.plot(g["area_test_D_pct_median"], g["ln_gamma_mae_median"], ls,
-                marker=marker, ms=7, color=_color(method), lw=1.2, alpha=0.9,
+                color=colour, lw=1.2, alpha=0.75, zorder=2)
+        for r in g.itertuples():
+            fill, size = RUNG_FILL.get(int(r.k), (1.0, 7.0))
+            ax.plot([r.area_test_D_pct_median], [r.ln_gamma_mae_median],
+                    marker=marker, ms=size, color=colour, ls="none",
+                    mfc="none" if fill == 0 else _blend(colour, fill),
+                    mec=colour, mew=1.4, zorder=3)
+        # One handle per method for the legend: the line and the marker it
+        # carries, at the solid end of the fill ramp.
+        ax.plot([], [], ls, marker=marker, ms=7, color=colour, lw=1.2,
                 label=method_label(method))
-        # The rung, spelled out. "0 / 2 / 5" beside a marker was read as a
-        # value rather than as how many measurements it had.
-        #
-        # A method that cannot read a measurement lands its whole ladder on
-        # one point -- UNIFAC does -- and three labels then overprint each
-        # other into a smudge. One label saying so is both legible and the
-        # thing worth noticing.
-        span = float(np.ptp(np.log10(g["ln_gamma_mae_median"].to_numpy())))
-        if span < 0.02:
-            r = g.iloc[0]
-            ax.annotate("k = " + ", ".join(str(int(v)) for v in g["k"]),
-                        (r["area_test_D_pct_median"], r["ln_gamma_mae_median"]),
-                        textcoords="offset points", xytext=(8, -3), fontsize=7,
-                        color=_color(method))
-        else:
-            for r in g.itertuples():
-                ax.annotate(f"k={int(r.k)}", (r.area_test_D_pct_median,
-                                              r.ln_gamma_mae_median),
-                            textcoords="offset points", xytext=(6, 4),
-                            fontsize=7, color=_color(method))
     ax.axvline(consistency.AREA_TEST_D_LIMIT, color="#1baf7a", lw=1.1, ls="--")
     ax.set_xscale("log")
     ax.set_yscale("log")
@@ -1393,7 +1407,21 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
     ax.set_title(
         "each line is one method walking its k ladder: "
         "down is a better fit, left is more consistent", fontsize=10)
-    ax.legend(frameon=False, fontsize=8, ncol=2)
+    methods_legend = ax.legend(frameon=False, fontsize=8, ncol=2, loc="upper left")
+    ax.add_artist(methods_legend)
+    # The rung legend, in neutral ink: the fill ramp is the only thing it
+    # carries, so its marker is deliberately not one any method uses.
+    rungs = [
+        plt.Line2D([], [], marker="o", ls="none", ms=size, mec="#444444",
+                   mew=1.4, mfc="none" if fill == 0 else _blend("#444444", fill),
+                   label=f"k = {k}")
+        for k, (fill, size) in sorted(RUNG_FILL.items())
+    ]
+    # Lower *right*: the lower left carries the uncoupled-floor annotation,
+    # and the first render put the legend on top of it.
+    ax.add_artist(ax.legend(handles=rungs, frameon=False, fontsize=8,
+                            loc="lower right", title="measurements in context",
+                            title_fontsize=8))
     ax.grid(alpha=0.25, which="both", lw=0.5)
 
     ax = axes[1]

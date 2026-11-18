@@ -370,6 +370,15 @@ composition axis, not concentrated in one of the two answers — which is what
 | `link` | one marker per mixture: coupling violation against bubble-point error, with the partial correlation printed |
 | `fit` | accuracy against consistency, with the floor a Gibbs–Duhem-consistent fit to the *measurements* cannot beat (§6.1) |
 
+In `fit` the rung is drawn as **marker fill and size** — open and small at
+k = 0, solid and large at k = 5 — rather than as a shape or a text label.
+Shape was the obvious choice and `experiments/palette_check.py` ruled it out:
+on exactly the six methods that figure draws, `tabicl` against `unifac`
+separates by **ΔE 6.4 under protanopia**, inside the band `figures.py` permits
+*only* with a secondary channel. Moving shape onto k would leave those two as
+one colour for a red-blind reader. Fill and size were both free and are both
+monotone, so the ladder reads in order without a legend lookup.
+
 D2 only, and not by choice: the test needs both coefficients on a composition
 axis, which D1 (at x₁ = 0, no ln γ₂) and D3 (no finite ln γ₂) do not have.
 
