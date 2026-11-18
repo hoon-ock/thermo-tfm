@@ -101,6 +101,15 @@ DRAWN = (
     "tabicl_general", "tabicl_thermo", "xgboost", "unifac",
 )
 
+#: Left out of the `fit` figure (user, 2026-11-18). The two S3.4 checkpoints
+#: are this project's own proposals and have their own figures -- F3, the S3.4
+#: report, and the `area` panel here; on a two-axis plot of accuracy against
+#: consistency they add two more tracks to an already crowded corner without
+#: adding a reading. The same exclusion S3.6c applies to its error figures.
+#: **They stay in `coupling_accuracy.csv`**, which is where their numbers are
+#: quoted from.
+NOT_DRAWN_FIT = ("tabicl_general", "tabicl_thermo")
+
 #: The mechanism figure's model and rung source. One model keeps three panels
 #: readable; the sidecar carries the others.
 DEMO_METHOD = "tabicl"
@@ -1323,7 +1332,7 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
     """
     if acc.empty:
         return None
-    methods = _drawn(acc)
+    methods = [m for m in _drawn(acc) if m not in NOT_DRAWN_FIT]
     if not methods:
         return None
     ks = sorted(acc["k"].unique())
@@ -1356,18 +1365,34 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
         ax.plot(g["area_test_D_pct_median"], g["ln_gamma_mae_median"], ls,
                 marker=marker, ms=7, color=_color(method), lw=1.2, alpha=0.9,
                 label=method_label(method))
-        for r in g.itertuples():
-            ax.annotate(f"{int(r.k)}", (r.area_test_D_pct_median,
-                                        r.ln_gamma_mae_median),
-                        textcoords="offset points", xytext=(5, 4), fontsize=7,
+        # The rung, spelled out. "0 / 2 / 5" beside a marker was read as a
+        # value rather than as how many measurements it had.
+        #
+        # A method that cannot read a measurement lands its whole ladder on
+        # one point -- UNIFAC does -- and three labels then overprint each
+        # other into a smudge. One label saying so is both legible and the
+        # thing worth noticing.
+        span = float(np.ptp(np.log10(g["ln_gamma_mae_median"].to_numpy())))
+        if span < 0.02:
+            r = g.iloc[0]
+            ax.annotate("k = " + ", ".join(str(int(v)) for v in g["k"]),
+                        (r["area_test_D_pct_median"], r["ln_gamma_mae_median"]),
+                        textcoords="offset points", xytext=(8, -3), fontsize=7,
                         color=_color(method))
+        else:
+            for r in g.itertuples():
+                ax.annotate(f"k={int(r.k)}", (r.area_test_D_pct_median,
+                                              r.ln_gamma_mae_median),
+                            textcoords="offset points", xytext=(6, 4),
+                            fontsize=7, color=_color(method))
     ax.axvline(consistency.AREA_TEST_D_LIMIT, color="#1baf7a", lw=1.1, ls="--")
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("area test $D$  [% of own area]   — consistency", fontsize=9.5)
     ax.set_ylabel(r"$\ln\gamma$ MAE on held-out rows   — fit", fontsize=9.5)
-    ax.set_title("labels are k; down is a better fit, left is more consistent",
-                 fontsize=10)
+    ax.set_title(
+        "each line is one method walking its k ladder: "
+        "down is a better fit, left is more consistent", fontsize=10)
     ax.legend(frameon=False, fontsize=8, ncol=2)
     ax.grid(alpha=0.25, which="both", lw=0.5)
 
@@ -1386,6 +1411,13 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
         ax.set_title("the floor saturates; the gap does not close", fontsize=10)
         ax.legend(frameon=False, fontsize=8)
         ax.grid(alpha=0.25, lw=0.5)
+    gone = [m for m in NOT_DRAWN_FIT if m in set(acc["method"])]
+    if gone:
+        fig.text(0.5, -0.075,
+                 ", ".join(method_label(m) for m in gone)
+                 + (" is" if len(gone) == 1 else " are")
+                 + " measured and in coupling_accuracy.csv, but not drawn here.",
+                 ha="center", va="top", fontsize=7.5, color="#555555")
     _stamp(fig)
     stem = coupling_name("fit", SPLIT, RULE)
     _sidecar(acc, stem)
