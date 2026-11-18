@@ -93,13 +93,13 @@ FLAT = ("unifac", "nrtl_fit_target", "constant")
 #: real methods are then squeezed into. It stays in `balance_cells_*.csv`
 #: and in the flatness check, where it is still the floor every other
 #: number is read against -- what is dropped is the line, not the row.
-NOT_DRAWN = ("constant",)
-
-#: Dropped from the two-axis practice figure as well as `constant` (user,
-#: 2026-11-17). The toy TFM's curve is this project's own proposal and its
-#: behaviour is the subject of its own figures; on the practice grid it
-#: travels the wrong way and stretches the axis.
-NOT_DRAWN_PRACTICE = (*NOT_DRAWN, "fb_three")
+#: `fb_three` joins it (user, 2026-11-17): the toy TFM under the
+#: thermodynamic prior is this project's own proposal, its behaviour has its
+#: own figures in S3.3 and S3.4, and on these axes it travels the wrong way
+#: and stretches the range the released models are read in. It is in every
+#: table here, and the trajectory caption still names it as measured but
+#: undrawn -- what is dropped is the line.
+NOT_DRAWN = ("constant", "fb_three")
 
 #: The nominal band, as everywhere else in this project.
 BAND = (0.80, 0.95)
@@ -172,11 +172,43 @@ def load(ds: str) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
+def _in_data(series, names: tuple[str, ...]) -> tuple[str, ...]:
+    """`names` this dataset produced at all, drawn or not, in `names` order."""
+    have = set(series)
+    return tuple(m for m in names if m in have)
+
+
 def _present_names(series, names: tuple[str, ...],
                    excluded: tuple[str, ...] = NOT_DRAWN) -> tuple[str, ...]:
     """`names` present in `series`, in `names` order, minus what is not drawn."""
-    have = set(series)
-    return tuple(m for m in names if m in have and m not in excluded)
+    return tuple(m for m in _in_data(series, names) if m not in excluded)
+
+
+def _undrawn_note(bal: pd.DataFrame, ds: str) -> str:
+    """Names the methods the tables carry and this figure leaves out.
+
+    Without it a reader checking a panel against `balance_cells_*.csv`
+    finds rows with no line and no reason given.
+    """
+    gone = [m for m in _in_data(bal["method"], (*INTRINSIC, *FLAT))
+            if m in NOT_DRAWN]
+    if not gone:
+        return ""
+    return (", ".join(LABEL.get(m, m) for m in gone)
+            + (" is" if len(gone) == 1 else " are")
+            + f" measured and in balance_cells_{ds}.csv, but not drawn: "
+              "each sets the axis range rather than the comparison.")
+
+
+def _drawn(bal: pd.DataFrame) -> pd.DataFrame:
+    """The rows a figure actually puts on the page.
+
+    Caption statistics have to be computed on this and not on `bal`: a
+    caption counting cells the figure does not draw sends a reader looking
+    for rings that are not there, and naming an undrawn method sends them
+    looking for a line.
+    """
+    return bal[~bal["method"].isin(NOT_DRAWN)]
 
 
 def _present(bal: pd.DataFrame, names: tuple[str, ...]) -> tuple[str, ...]:
@@ -523,7 +555,7 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
     frozen = mv[mv["method"].isin(FROZEN)]
     stuck = mv[mv["method"].isin(TRAJECTORY_INTRINSIC)
                & ~mv["method"].isin(FROZEN)]
-    absent = [m for m in _present(bal, (*INTRINSIC, *FLAT))
+    absent = [m for m in _in_data(bal["method"], (*INTRINSIC, *FLAT))
               if m not in (*TRAJECTORY_INTRINSIC, *TRAJECTORY_FLAT)]
     mae_gain = frozen["mae_gain"].median()
     width_gain = frozen["width_gain"].median()
@@ -665,9 +697,10 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
         for m in _present(bal, (*INTRINSIC, *FLAT))
     ]
     fig.legend(handles=handles, frameon=False, fontsize=8.5, ncol=9,
-               loc="lower center", bbox_to_anchor=(0.5, 0.135))
+               loc="lower center", bbox_to_anchor=(0.5, 0.175))
 
-    own = bal[bal["uncertainty_source"] == "intrinsic"]
+    own = _drawn(bal)
+    own = own[own["uncertainty_source"] == "intrinsic"]
     under = own[own["coverage_90_mean"] < BAND[0]]
     over = own[own["coverage_90_mean"] > BAND[1]]
     small = under[under["n_requested"] <= 200]
@@ -691,22 +724,27 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
         "the instruments. " + _instrument_note(bal).replace("{ds}", ds),
         "The band is the nominal 0.80-0.95, the dashed line the 0.90 the "
         f"interval claims. Of {len(own)} cells with an interval of the "
-        f"method's own, {len(under)} fall below the band and {len(over)} "
-        "above it.",
+        f"method's own, {len(under)} "
+        + ("falls" if len(under) == 1 else "fall")
+        + f" below the band and {len(over)} above it.",
     ]
     if len(under):
         names = sorted({LABEL.get(m, m) for m in under["method"]})
         parts.append(
-            f"{len(small)} of the {len(under)} below sit at {SIZES[0]}-200 "
-            "rows, and they belong to "
+            (f"The one below the band sits at "
+             f"{int(under['n_requested'].iloc[0])} rows and belongs to "
+             if len(under) == 1 else
+             f"{len(small)} of the {len(under)} below sit at {SIZES[0]}-200 "
+             "rows, and they belong to ")
             + (names[0] if len(names) == 1 else
                " and ".join([", ".join(names[:-1]), names[-1]]))
             + "."
         )
     if len(over):
         parts.append(
-            f"The {len(over)} above the band cover "
-            f"{over['coverage_90_mean'].min():.2f}-"
+            ("The one above the band covers " if len(over) == 1 else
+             f"The {len(over)} above the band cover ")
+            + f"{over['coverage_90_mean'].min():.2f}-"
             f"{over['coverage_90_mean'].max():.2f}, which is conservative, "
             "not misleading."
         )
@@ -722,6 +760,8 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
         "given."
     )
     parts.append(
+        _undrawn_note(bal, ds))
+    parts.append(
         "The left column is `s36n_curve.csv` redrawn; the other two are the "
         "half of those runs that was never read."
         if ds == "d2" else
@@ -730,7 +770,7 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
     )
     parts.append("Every value: balance/"
                  + balance_name("ladder", DATASETS[ds][0], RULE) + "_data.csv.")
-    fig.tight_layout(rect=(0, 0.18, 1, 0.94))
+    fig.tight_layout(rect=(0, 0.23, 1, 0.94))
     fig.text(0.5, 0.012, "\n".join(parts), ha="center", fontsize=7.6,
              color=INK, linespacing=1.5)
     return _save(fig, "ladder", bal, ds)
@@ -791,7 +831,8 @@ def tradeoff_figure(bal: pd.DataFrame, ds: str):
     fig.legend(handles=handles, frameon=False, fontsize=8.0, ncol=6,
                loc="lower center", bbox_to_anchor=(0.5, 0.185))
 
-    own = bal[bal["uncertainty_source"] == "intrinsic"]
+    own = _drawn(bal)
+    own = own[own["uncertainty_source"] == "intrinsic"]
     worst = own.sort_values("nll_mean").iloc[-1]
     ratio = own["width_per_mae"]
     mv = movement(bal)
@@ -831,6 +872,7 @@ def tradeoff_figure(bal: pd.DataFrame, ds: str):
         f"grey reference is {GAUSSIAN_WIDTH_PER_MAE:.2f}, the ratio a "
         "Gaussian gives: its 90% interval spans 3.29 sigma and its MAE is "
         "0.80 sigma.",
+        _undrawn_note(bal, ds),
         "Every value: balance/"
         + balance_name("tradeoff", DATASETS[ds][0], RULE)
         + f"_data.csv; end-to-end movement: balance_movement_{ds}.csv.",
@@ -939,7 +981,7 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
         for method in _present_names(g["method"], (*PRACTICE_METHODS,
                                                    "tabicl_general",
                                                    "tabicl_thermo"),
-                                     excluded=NOT_DRAWN_PRACTICE):
+                                     excluded=NOT_DRAWN):
             m = g[g["method"] == method].sort_values("k")
             if m.empty:
                 continue
@@ -963,7 +1005,7 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
         cur = _median_per_system(contexts[ds])
         cur = cur[cur["k"] == PRACTICE_K]
         for method in _present_names(cur["method"], PRACTICE_METHODS,
-                                     excluded=NOT_DRAWN_PRACTICE):
+                                     excluded=NOT_DRAWN):
             m = cur[cur["method"] == method].sort_values("n_requested")
             if m.empty:
                 continue
