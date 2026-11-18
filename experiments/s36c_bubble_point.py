@@ -635,6 +635,13 @@ def _system_strip(ax, per: pd.DataFrame, order, at_label: str,
     per = per[~per["unresolved_component"].astype(bool)]
     if "all_rows_were_shots" in per:
         per = per[~per["all_rows_were_shots"].astype(bool)]
+    # **One dot per system, which means averaging the seeds first.** The
+    # per-system rows are one per (method, seed, system), so plotting them
+    # raw puts three dots on every mixture and the axis label -- and the
+    # `n_systems` column beside it -- would be counting cells, not systems.
+    per = (per.groupby(["method", schema.SYSTEM_ID], as_index=False)
+              .agg(P_mape_pct=("P_mape_pct", "mean"),
+                   n_seeds=("seed", "nunique")))
     rows = []
     for i, method in enumerate(order):
         g = per[per["method"] == method]
@@ -648,6 +655,7 @@ def _system_strip(ax, per: pd.DataFrame, order, at_label: str,
                 zorder=4)
         rows.append({
             "method": method, **(extra or {}), "n_systems": int(v.size),
+            "n_seeds_averaged": int(g["n_seeds"].max()),
             "median_pct": float(np.median(v)),
             "p90_pct": float(np.percentile(v, 90)),
             "max_pct": float(v.max()),
