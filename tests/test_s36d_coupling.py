@@ -306,3 +306,110 @@ def test_two_passes_holding_the_same_cell_stay_separate():
     kept = S36D.dedupe_passes(per)
     assert len(kept) == 1
     assert kept["pass"].iloc[0] == S36D.BASE_PASS
+
+
+# -- the consistency floor -------------------------------------------------- #
+#
+# The instrument behind "satisfying Gibbs-Duhem does not mean fitting the
+# data, because the data does not satisfy it either" (user, 2026-11-18). It
+# only means that if it reads **zero** on data that is consistent, so that is
+# the first thing asserted.
+
+
+@pytest.mark.parametrize("order", [1, 3, 5])
+def test_the_coupled_basis_cannot_violate_thermodynamics(order: int) -> None:
+    """Whatever coefficients it is given -- that is what makes it a floor."""
+    from thermotfm.eval import consistency
+
+    rng = np.random.default_rng(order)
+    x = np.linspace(0.005, 0.995, 201)
+    design = S36D._rk_coupled(x, order)
+    for _ in range(3):
+        y = design @ rng.normal(0.0, 0.5, order + 1)
+        g1, g2 = y[: x.size], y[x.size:]
+        assert consistency.area_test(x, g1, g2)["area_test_D_pct"] < 0.05
+        # The finite-difference floor on a high-order polynomial, not a
+        # violation: `tests/test_consistency.py` holds exact analytic NRTL,
+        # Wilson and UNIQUAC curves to 5e-3 on the same statistic.
+        assert consistency.gibbs_duhem_residual(x, g1, g2)["gd_residual_norm"] < 5e-3
+        # 2e-3 is the bound `tests/test_consistency.py` holds exact analytic
+        # curves to on this statistic: the limit is reached by a four-point
+        # linear extrapolation, which has its own error on a steep curve.
+        assert consistency.pure_limit_violation(x, g1, g2)["pure_limit_max"] < 2e-3
+
+
+def test_the_uncoupled_basis_is_a_real_control() -> None:
+    """It has to be able to break the coupling, or the gap measures nothing."""
+    from thermotfm.eval import consistency
+
+    rng = np.random.default_rng(0)
+    x = np.linspace(0.005, 0.995, 201)
+    design = S36D._rk_uncoupled(x, 3)
+    failures = 0
+    for _ in range(20):
+        y = design @ rng.normal(0.0, 0.5, design.shape[1])
+        d = consistency.area_test(x, y[: x.size], y[x.size:])["area_test_D_pct"]
+        failures += d > consistency.AREA_TEST_D_LIMIT
+    assert failures == 20, failures
+
+
+def test_the_gap_vanishes_on_data_that_is_consistent() -> None:
+    """The decisive check: the floor is the data's inconsistency, not the basis.
+
+    Measurements generated from an exact Redlich-Kister surface are fitted by
+    the coupled basis to machine precision, so the coupled and uncoupled
+    residuals coincide at zero. Any gap this instrument reports on real data is
+    therefore the data's own incoherence, not a rigidity of the form.
+    """
+    rng = np.random.default_rng(3)
+    x = np.linspace(0.05, 0.95, 15)
+    truth = S36D._rk_coupled(x, 3) @ rng.normal(0.0, 0.4, 4)
+    for order in (3, 4, 5):
+        resid = {}
+        for name, design in (("coupled", S36D._rk_coupled),
+                             ("uncoupled", S36D._rk_uncoupled)):
+            m = design(x, order)
+            coef, *_ = np.linalg.lstsq(m, truth, rcond=None)
+            resid[name] = float(np.abs(m @ coef - truth).mean())
+        assert resid["coupled"] < 1e-12, resid
+        assert abs(resid["coupled"] - resid["uncoupled"]) < 1e-10, resid
+
+
+@pytest.mark.parametrize("order", [0, 1, 2, 3, 4])
+def test_the_constrained_fit_is_a_subspace_of_its_control(order: int) -> None:
+    """The gap can only be non-negative if it is, and on the first version of
+    the control it was not: matching `order` term for term gave each curve a
+    polynomial one degree too low, and at order 0 the *constrained* fit won.
+    A negative cost of coupling is impossible and was the symptom."""
+    rng = np.random.default_rng(order + 7)
+    x = np.linspace(0.05, 0.95, 15)
+    truth = S36D._rk_coupled(x, order) @ rng.normal(0.0, 0.4, order + 1)
+    resid = {}
+    for name, design in (("coupled", S36D._rk_coupled),
+                         ("uncoupled", S36D._rk_uncoupled)):
+        m = design(x, order)
+        coef, *_ = np.linalg.lstsq(m, truth, rcond=None)
+        resid[name] = float(np.abs(m @ coef - truth).mean())
+    assert resid["uncoupled"] <= resid["coupled"] + 1e-10, resid
+
+
+def test_below_floor_rate_counts_what_it_says() -> None:
+    per = pd.DataFrame(
+        {
+            "method": "m", "k": 5, "seed": 0,
+            "system_id": ["a", "b", "c", "d"],
+            "ln_gamma1_mae": [0.01, 0.01, 0.05, 0.05],
+            "ln_gamma2_mae": [0.01, 0.01, 0.05, 0.05],
+            "ln_gamma_mae": [0.01, 0.01, 0.05, 0.05],
+            "ln_gamma_mae_asymmetry": 0.0,
+            "area_test_D_pct": 20.0,
+            "gd_integral_mismatch": 0.05,
+        }
+    )
+    floor = pd.DataFrame(
+        {"system_id": ["a", "b", "c", "d"], "order": S36D.FLOOR_ORDER,
+         "coupled_mae_k5": [0.02, 0.02, 0.02, 0.02]}
+    )
+    row = S36D.accuracy_against_consistency(per, floor).iloc[0]
+    assert row["below_floor_rate"] == pytest.approx(0.5)
+    assert row["floor_mae_median"] == pytest.approx(0.02)

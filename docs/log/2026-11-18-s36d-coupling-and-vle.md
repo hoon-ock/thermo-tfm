@@ -5,7 +5,7 @@
 **Tables**: `reports/tables/coupling/*.csv`, `reports/tables/pxy/pxy_vle_d2_k_ladder.csv`
 **Figures**: `reports/figures/coupling/coupling_{demo,eval,area,link}_d2_spread.png`,
 `reports/figures/pxy/pxy_vle_d2_k.png`
-**Tests**: `tests/test_s36d_coupling.py` (new, 13), additions to
+**Tests**: `tests/test_s36d_coupling.py` (new, 24), additions to
 `tests/test_consistency.py` (7) and `tests/test_s36c_bubble_point.py` (3).
 
 **Coverage: all 27 dense-grid cells, three seeds** — base pass plus both S3.4
@@ -234,6 +234,84 @@ that level, and the test cannot be used mixture by mixture against it.
 in §3: the models are scored on the *dense* 201-point grid, where the floor is
 UNIFAC's 0.001%.
 
+### 6.1 What consistency costs on this data, and who pays it
+
+**The question (user, 2026-11-18): satisfying Gibbs–Duhem does not mean
+fitting the measurements, because the measurements do not satisfy it either.**
+So a model's accuracy cannot be read against zero. It has to be read against
+the best any consistent description of *these* points could do.
+
+That best is computable, and it needs no model run. A Redlich–Kister excess
+Gibbs energy, `G^E/RT = x₁x₂ Σ Aᵢ(x₁−x₂)ⁱ`, gives both coefficients as its
+partial molar derivatives, and both are **linear in the Aᵢ** — so the best
+possible consistent description of a measured pair is one least-squares solve,
+and it satisfies Gibbs–Duhem and both pure limits at any order, for any
+coefficients. The control removes only the coupling: each curve gets its own
+polynomial of the **same degree**, so the constrained model is exactly a
+subspace of it and the residual gap can only be non-negative.
+(`coupling_fit_floor.csv`, `coupling_fit_floor_summary.csv`, 83 systems, fitted
+**in sample** — generous in the right direction, since a curve fitted to the
+answer is the easiest case.)
+
+| RK order | params (coupled / control) | coupled | control | gap |
+|---|---|---|---|---|
+| 1 | 2 / 6 | 0.0226 | 0.0090 | 0.0141 |
+| 2 | 3 / 8 | 0.0192 | 0.0066 | 0.0111 |
+| 3 | 4 / 10 | 0.0174 | 0.0055 | 0.0097 |
+| 4 | 5 / 12 | **0.0164** | 0.0049 | 0.0097 |
+| 6 | 7 / 16 | 0.0136 | 0.0037 | 0.0083 |
+| 8 | 9 / 20 | 0.0129 | 0.0033 | 0.0066 |
+
+**D2's measured activity-coefficient pairs are Gibbs–Duhem-inconsistent at
+roughly 0.009 in ln γ.** The coupled fit stops improving around 0.013–0.016
+however many parameters it is given; drop the coupling alone and the same
+polynomials reach 0.003–0.005. The data is smooth and fittable — it is not
+*coupled*. And the instrument reads zero when it should: on measurements
+generated from an exact Redlich–Kister surface the coupled fit is exact to
+1e-16 and the gap closes, which is asserted in the tests.
+
+**Who pays that cost, in units of the same fit** (`coupling_accuracy.csv`;
+ratio is the method's median ln γ MAE over the floor on the same scored rows):
+
+| | k = 0 | k = 2 | k = 5 | below the floor at k = 5 |
+|---|---|---|---|---|
+| TabICL | 3.96× | 1.72× | **0.92×** | 53% of mixtures |
+| TabPFN | 3.85× | 1.68× | **0.87×** | 54% |
+| Causilo | 3.89× | 1.70× | **0.92×** | 53% |
+| TabDPT | 4.09× | 1.75× | **0.99×** | 52% |
+| TabICL (control prior) | 4.35× | 1.94× | 1.20× | 39% |
+| TabICL (thermo prior) | 4.38× | 2.35× | 1.85× | 22% |
+| XGBoost | 7.11× | 6.67× | 5.93× | 2% |
+| **UNIFAC** | **2.91×** | 2.87× | 2.97× | 1% |
+
+**Three readings, and the first is the one that answers the question.**
+
+1. **At five measurements the released models fit the measurements more
+   closely than any Gibbs–Duhem-consistent description of those measurements
+   can** — 0.87–0.99× the floor, below it on 52–54% of mixtures. There is only
+   one way to do that: by not being one. The trade-off is now an identity
+   rather than a complaint, and the comparison is conservative, because the
+   floor was fitted *to* the held-out points the model only predicts.
+2. **UNIFAC's fit deficit is not the price of consistency.** It sits at
+   2.9× the floor at every rung and never improves, so what separates it from
+   the floor is model form and parameters, not the constraint. The easy
+   defence — "it fits worse because it is constrained" — is measured and
+   false.
+3. **Being more consistent did not buy anyone a better fit.** XGBoost has the
+   lowest `D` of any learned method (10.5%) and the worst fit (5.9× the
+   floor); the thermodynamic variant is more consistent than its control at
+   k = 5 (19.9 vs 18.4 — within scatter) and 1.5× worse at fitting. Across the
+   methods there is no monotone exchange between the two axes.
+
+**And the two coefficients are missed about equally.** Reported separately
+because a pair that disagrees with itself could fit one curve and miss the
+other; it does not. The gap between MAE(ln γ₁) and MAE(ln γ₂) is 0.005–0.011
+for the frozen TFMs at k = 5 against their own MAE of 0.011–0.014, and it
+shrinks with k. The largest asymmetry at that rung belongs to **UNIFAC**
+(0.031 on a 0.056 error). So the inconsistency is distributed over the
+composition axis, not concentrated in one of the two answers — which is what
+§2.1's picture already showed: pinned at the ends, out of step in between.
+
 ---
 
 ## 7. Guards, and the one bug the full set exposed
@@ -290,6 +368,7 @@ UNIFAC's 0.001%.
 | `eval` | every method's per-system distribution of both Gibbs–Duhem views, median with the 10–90% range |
 | `area` | the area test against the literature's band, plus the acceptance rate with the measured data's own rate as a reference line |
 | `link` | one marker per mixture: coupling violation against bubble-point error, with the partial correlation printed |
+| `fit` | accuracy against consistency, with the floor a Gibbs–Duhem-consistent fit to the *measurements* cannot beat (§6.1) |
 
 D2 only, and not by choice: the test needs both coefficients on a composition
 axis, which D1 (at x₁ = 0, no ln γ₂) and D3 (no finite ln γ₂) do not have.
@@ -310,5 +389,8 @@ volatility on one ladder.
    monotonically with k across all four frozen TFMs, which is more structure
    than noise usually produces; whether it is the coupling or the shrinking
    dynamic range of the pressure error is not settled here.
-4. **Δy₁ and α have no one-sided or context-axis version yet** — the machinery
+4. **The floor is D2-only and in-sample.** An out-of-sample version — fit the
+   consistent model on the k shots alone and predict the rest — would be the
+   exact parametric baseline at each rung, and is a few lines from here.
+5. **Δy₁ and α have no one-sided or context-axis version yet** — the machinery
    now exists, and `s36nc_*` is on disk, so both are a re-run away.

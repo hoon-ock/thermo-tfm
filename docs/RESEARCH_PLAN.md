@@ -875,6 +875,16 @@ to the steps behind them, not the place to read status from.
     Causilo beats UNIFAC 6.0× on pressure, 4.6× on y₁ and 4.6× on α, and over
     the ladder the ratio quantity improves 4.7× against the sum's 6.4×. A
     factor of 1.4, not an order of magnitude.
+  - **Consistency has a measurable price on this data, and the released
+    models beat it** (user's question, 2026-11-18). A Redlich–Kister `G^E`
+    fitted to the measured pair — consistent by construction at any order —
+    floors at 0.013–0.016 ln γ; the same polynomials without the coupling
+    reach 0.003–0.005, so ~0.009 of D2 is irreducibly inconsistent. At k = 5
+    the frozen TFMs sit at **0.87–0.99× that floor and below it on 52–54% of
+    mixtures**, which only a model that is not consistent can do. UNIFAC sits
+    at 2.9× the floor at every rung, so its fit deficit is model form rather
+    than the constraint. `coupling_fit_floor_summary.csv`,
+    `coupling_accuracy.csv`
   - **The measured data fails the same test**, median `D` 19.0% with 8.4%
     accepted. A structurally consistent curve read at those same sparse
     compositions scores a median 0.47%, so the data is genuinely inconsistent

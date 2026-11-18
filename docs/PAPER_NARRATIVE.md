@@ -228,6 +228,33 @@ of the five consistency metrics score it perfect. And it is **blind to a
 symmetric wiggle**, which is why the oscillation ceiling is reported beside it
 rather than replaced by it.
 
+**And the comparison a reviewer should insist on: consistency has a price on
+this data, and it can be priced** (user, 2026-11-18). Satisfying Gibbs–Duhem
+does not mean fitting the measurements, because the measurements do not satisfy
+it. Fit a Redlich–Kister excess Gibbs energy — consistent by construction at
+any order — directly to a measured pair, and the residual stops falling at
+**0.013–0.016** in ln γ however many parameters it is given. Remove only the
+coupling, keeping the same polynomial degree per curve, and the same fit
+reaches **0.003–0.005**. The gap, about **0.009 in ln γ**, is the part of D2
+that no consistent model can reproduce; the instrument reads exactly zero on
+data generated from a consistent surface. (`coupling_fit_floor_summary.csv`)
+
+Against that floor:
+
+- **At five measurements the released models fit more closely than any
+  Gibbs–Duhem-consistent description of the same points can** — 0.87–0.99× the
+  floor, below it on 52–54% of mixtures. The only way to beat it is to not be
+  one, so the trade-off is an identity rather than a complaint. The comparison
+  is conservative: the floor was fitted *to* the points the model only predicts.
+- **UNIFAC's fit deficit is not the price of consistency.** It sits at 2.9× the
+  floor at every rung. What separates it from the floor is model form and
+  parameters, not the constraint — so "it fits worse because it is constrained"
+  is measured and false.
+- **Being more consistent bought nobody a better fit.** XGBoost has the lowest
+  violation of any learned method and the worst fit (5.9× the floor). There is
+  no monotone exchange between the two axes across methods.
+  (`coupling_accuracy.csv`)
+
 **What the data's own score does and does not license.** The same test on D2's
 measured ln γ gives a median 19.0% with 8.4% accepted — apparently as bad as
 the models. It is not a licence to discount the model result. A *structurally
@@ -516,6 +543,9 @@ that the two activity coefficients of one mixture are tied together.
 | 22 | With no measurement UNIFAC can be wrong in the *sign* of ln γ where the model is not, and it declines systems outright | `paper/F7_curve_demo_systems.csv`, `s25_deviation_bias.csv`, `s36_unavailable.csv` | S2.5, S3.6 | **F7** |
 | 23 | On the literature's own area test the learned methods are rejected on 89–98.3% of mixtures at every rung; UNIFAC passes all of them | `coupling_area_ladder.csv` | S3.6d | `coupling_area_d2_spread.png` |
 | 23b | The band is safe to print: the closed integral puts exact analytic curves at 0.019% where the truncated one reaches 5.21%, and `constant` scores 100% rather than zero | `coupling_area_floor.csv`, `coupling_area_ladder.csv` | S3.6d | — |
+| 23a | Consistency costs ~0.009 ln γ on D2: a Redlich–Kister fit to the measurements floors at 0.013–0.016, the same polynomials without the coupling reach 0.003–0.005 | `coupling_fit_floor_summary.csv` | S3.6d | `coupling_fit_d2_spread.png` (right) |
+| 23d | At k = 5 the released models beat that floor (0.87–0.99×, below it on 52–54% of mixtures); UNIFAC sits at 2.9× it at every rung, so its deficit is model form, not the constraint | `coupling_accuracy.csv` | S3.6d | `coupling_fit_d2_spread.png` (left) |
+| 23e | γ₁ and γ₂ are missed about equally — the inconsistency is spread over composition, not concentrated in one answer | `coupling_accuracy.csv` | S3.6d | — |
 | 23c | The measured data fails the same test (8.4% accepted) — but a structurally consistent curve read at the same sparse points scores 0.47% median against the data's 19.0%, so the data is genuinely inconsistent and the test still cannot be run mixture-by-mixture against it | `coupling_measured_summary.csv` | S3.6d | `coupling_area_d2_spread.png` (reference line) |
 | 24 | Per mixture, the coupling violation does not predict the bubble-point error at k = 0 once the model's own ln γ error is regressed out; a partial correlation of +0.18…+0.29 appears only at k = 5 | `coupling_link.csv` | S3.6d | `coupling_link_d2_spread.png` |
 | 25 | The decoupling is not an artefact of the pressure's weighted sum: relative volatility, a ratio with nothing to cancel into, improves 4.7× over the ladder and beats UNIFAC 4.6× at k = 5 | `pxy_vle_d2_k_ladder.csv` | S3.6d | `pxy_vle_d2_k.png` |
@@ -599,14 +629,16 @@ holding, so they live in `reports/figures/parity/` under names that say it:
 ```
 
 **The coupling family lives in `reports/figures/coupling/`** (S3.6d), named
-`coupling_<kind>_<dataset>_<rule>` with four kinds: `demo` (one mixture's own
+`coupling_<kind>_<dataset>_<rule>` with five kinds: `demo` (one mixture's own
 ln γ₂ against the one Gibbs–Duhem implies, **rung by rung** — F1 draws three
 mixtures at one rung, this is the other axis), `eval` (every method's
 per-system distribution, median with the 10–90% range, so "the coupling
 fails" has a rate and a spread attached), `area` (the area test against the
 literature's band, with the acceptance rate below and the measured data's own
-rate as a reference line) and `link` (one marker per mixture: violation
-against bubble-point error, with the partial correlation printed).
+rate as a reference line) `link` (one marker per mixture: violation
+against bubble-point error, with the partial correlation printed) and `fit`
+(accuracy against consistency, with the floor a Gibbs–Duhem-consistent fit to
+the measurements themselves cannot beat).
 
 D2 only, and not by choice: the test needs both coefficients on a composition
 axis, which D1 (at x₁ = 0, no ln γ₂) and D3 (no finite ln γ₂) do not have.

@@ -291,6 +291,9 @@ def balance_name(kind: str, split: str, rule: str) -> str:
 #:                    own `D <= 2%` band
 #:           link  -- per system, the violation against the prediction error:
 #:                    does a worse-coupled curve predict worse?
+#:           fit   -- accuracy against consistency, with the floor a
+#:                    Gibbs-Duhem-consistent fit to the *measurements* cannot
+#:                    beat: the data is not consistent either
 #:
 #: Its own family rather than a `balance_*` or `parity_*` kind because the
 #: question is different in a way that matters: those ask what the model did
@@ -302,7 +305,7 @@ COUPLING_FIGURE_DIR = FIGURE_DIR / "coupling"
 COUPLING_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "coupling"
 
 #: What the second token may be.
-COUPLING_KINDS = ("demo", "eval", "area", "link")
+COUPLING_KINDS = ("demo", "eval", "area", "link", "fit")
 
 
 def coupling_name(kind: str, split: str, rule: str) -> str:

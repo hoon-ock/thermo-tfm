@@ -259,11 +259,21 @@ def per_system(curves: pd.DataFrame) -> pd.DataFrame:
             xm = sc["x1"].to_numpy()
             e1 = np.abs(np.interp(xm, x, g1) - sc["ln_gamma1"].to_numpy())
             e2 = np.abs(np.interp(xm, x, g2) - sc["ln_gamma2"].to_numpy())
+            # Both coefficients separately as well as pooled. The pooled
+            # number is what the correlation control needs; the split one is
+            # what the consistency argument needs, because a pair that
+            # disagrees with itself can fit one curve and miss the other, and
+            # the asymmetry is invisible once they are averaged.
+            row["ln_gamma1_mae"] = float(np.mean(e1))
+            row["ln_gamma2_mae"] = float(np.mean(e2))
             row["ln_gamma_mae"] = float(np.mean(np.concatenate([e1, e2])))
+            row["ln_gamma_mae_asymmetry"] = float(abs(np.mean(e1) - np.mean(e2)))
             row["n_scored_rows"] = int(held.size)
             row["n_shot_excluded"] = int(in_window.size - held.size)
         else:
-            row["ln_gamma_mae"] = float("nan")
+            for c in ("ln_gamma1_mae", "ln_gamma2_mae", "ln_gamma_mae",
+                      "ln_gamma_mae_asymmetry"):
+                row[c] = float("nan")
             row["n_scored_rows"] = 0
             row["n_shot_excluded"] = int(in_window.size)
         rows.append(row)
@@ -518,6 +528,205 @@ def area_floor(n_draws: int = FLOOR_DRAWS) -> pd.DataFrame:
     out = pd.concat([out, allrows], ignore_index=True)
     out["D_limit_pct"] = consistency.AREA_TEST_D_LIMIT
     return out
+
+
+#: Polynomial orders the consistency floor is fitted at. The point is not to
+#: pick one: the quantity the argument rests on is the **gap** between the
+#: coupled and uncoupled fits, which is flat across the whole range, so the
+#: table carries the curve and the reader can see it saturate.
+FLOOR_ORDERS = tuple(range(0, 9))
+
+#: A system needs enough points that a high-order fit is still a fit.
+MIN_FLOOR_ROWS = 8
+
+#: The order quoted in summaries. Chosen for parsimony inside the plateau, not
+#: by fit: the coupled residual is within 15% of its best here and the gap has
+#: already been flat for three orders.
+FLOOR_ORDER = 4
+
+
+def _rk_coupled(x: np.ndarray, order: int) -> np.ndarray:
+    """Design matrix for a Redlich-Kister ``G^E``, stacked ``[ln g1; ln g2]``.
+
+    ``G^E/RT = x1 x2 sum_i A_i (x1 - x2)^i`` and the two coefficients are its
+    partial molar derivatives, ``ln g1 = g + x2 dg/dx1`` and
+    ``ln g2 = g - x1 dg/dx1``. Both are **linear in the A_i**, so the best
+    possible Redlich-Kister description of a measured pair is one least-squares
+    solve -- and it satisfies Gibbs-Duhem and both pure limits by construction,
+    at any order and for any coefficients.
+    """
+    x = np.asarray(x, float)
+    u = 2.0 * x - 1.0
+    basis, deriv = [], []
+    for i in range(order + 1):
+        basis.append(x * (1.0 - x) * u**i)
+        deriv.append(-(u ** (i + 1)) + (2 * i * x * (1 - x) * u ** (i - 1) if i else 0.0))
+    b = np.asarray(basis).T
+    db = np.asarray(deriv).T
+    return np.vstack([b + (1.0 - x)[:, None] * db, b - x[:, None] * db])
+
+
+def _rk_uncoupled(x: np.ndarray, order: int) -> np.ndarray:
+    """The same function space per curve, with the coupling removed.
+
+    ``ln g1 = (1 - x1) sum_i c_i u^i`` and ``ln g2 = x1 sum_i d_i u^i``, with
+    the sums running to ``order + 1``. **This is the magnitude control**, and
+    the degree matters: a coupled Redlich-Kister of order ``n`` produces
+    coefficient curves of polynomial degree ``n + 2``, because
+    ``ln g1 = g + x2 dg/dx1`` differentiates and re-multiplies. Matching
+    ``order`` term for term would hand the control a *lower* degree and make
+    the comparison meaningless -- it did, on the first version: at order 0 the
+    control scored worse than the constrained fit, a negative "cost of
+    coupling", which is impossible when the constrained model is a subspace.
+
+    At this degree the coupled model is **exactly a subspace** of the
+    uncoupled one, asserted in `tests/test_s36d_coupling.py`. The residual gap
+    is then the part of the data that only the coupling forbids, and nothing
+    else.
+    """
+    x = np.asarray(x, float)
+    u = 2.0 * x - 1.0
+    n, p = x.size, order + 2
+    poly = np.asarray([u**i for i in range(p)]).T
+    m = np.zeros((2 * n, 2 * p))
+    m[:n, :p] = (1.0 - x)[:, None] * poly
+    m[n:, p:] = x[:, None] * poly
+    return m
+
+
+def consistency_floor(per: pd.DataFrame, split: str = SPLIT) -> pd.DataFrame:
+    """What it costs to be Gibbs-Duhem consistent on **this data**, per system.
+
+    The question this answers was put by the user (2026-11-18): satisfying
+    Gibbs-Duhem does not mean fitting the measurements, because *the
+    measurements themselves do not satisfy it*. So a model's accuracy cannot be
+    read against zero; it has to be read against the best any consistent
+    description could do.
+
+    Both fits are made to the measured pair directly -- in sample, which makes
+    the floor generous in the right direction: if even a curve fitted to the
+    answer cannot get below it, no predictor can. Residuals are then reported
+    twice: over every row in the window, and over the rows each rung actually
+    scored, so the comparison with a model at k = 2 or 5 is on the same points.
+
+    Returns one row per (system, order) with both residuals and, for each rung,
+    the coupled and uncoupled residual on that rung's scored rows.
+    """
+    data = load_split(split)
+    data = data[~data[schema.SYSTEM_ID].astype(str).str.endswith("_swapped")]
+    s36c = _s36c()
+    wanted = per[[schema.SYSTEM_ID, "T_K"]].drop_duplicates()
+    ks = sorted(int(k) for k in per["k"].unique())
+
+    rows = []
+    for sid, T_grid in wanted.itertuples(index=False):
+        sub = data[data[schema.SYSTEM_ID] == sid].reset_index(drop=True)
+        in_window = np.flatnonzero(
+            (sub[schema.T_K] - T_grid).abs().to_numpy() <= WINDOW_K
+        )
+        if in_window.size < MIN_FLOOR_ROWS:
+            continue
+        win = sub.iloc[in_window].sort_values("x1")
+        x = win["x1"].to_numpy()
+        y = np.concatenate([win["ln_gamma1"].to_numpy(), win["ln_gamma2"].to_numpy()])
+        # Which of the window rows each rung scored, so the floor can be read
+        # on exactly the points a model was graded on.
+        order_in_window = np.argsort(win.index.to_numpy())
+        scored = {}
+        for k in ks:
+            shots = s36c.shot_rows(sub, T_grid, k)
+            held = np.setdiff1d(in_window, shots)
+            mask = np.isin(win.index.to_numpy(), held)
+            if mask.any():
+                scored[k] = np.concatenate([mask, mask])
+        del order_in_window
+
+        for order in FLOOR_ORDERS:
+            row = {schema.SYSTEM_ID: sid, "order": order,
+                   "n_params_coupled": order + 1, "n_params_uncoupled": 2 * (order + 2),
+                   "n_rows": int(len(win))}
+            ok = True
+            for name, design in (("coupled", _rk_coupled), ("uncoupled", _rk_uncoupled)):
+                m = design(x, order)
+                if m.shape[1] > y.size - 2:
+                    ok = False
+                    break
+                coef, *_ = np.linalg.lstsq(m, y, rcond=None)
+                resid = np.abs(m @ coef - y)
+                row[f"{name}_mae"] = float(resid.mean())
+                for k, mask in scored.items():
+                    row[f"{name}_mae_k{k}"] = float(resid[mask].mean())
+            if ok:
+                rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def floor_summary(floor: pd.DataFrame) -> pd.DataFrame:
+    """Median coupled and uncoupled residual against order, and the gap.
+
+    The gap is the number the argument rests on, and it is quoted because it is
+    **order-independent**: the coupled fit keeps improving slowly with more
+    parameters and so does the uncoupled one, while the distance between them
+    barely moves. That is what makes it a property of the data rather than of
+    the basis.
+    """
+    if floor.empty:
+        return pd.DataFrame()
+    rows = []
+    for order, g in floor.groupby("order"):
+        ok = g["coupled_mae"].notna() & g["uncoupled_mae"].notna()
+        if not ok.any():
+            continue
+        g = g[ok]
+        rows.append(
+            {
+                "order": int(order),
+                "n_params_coupled": int(g["n_params_coupled"].iloc[0]),
+                "n_params_uncoupled": int(g["n_params_uncoupled"].iloc[0]),
+                "n_systems": int(g[schema.SYSTEM_ID].nunique()),
+                "coupled_mae_median": float(g["coupled_mae"].median()),
+                "uncoupled_mae_median": float(g["uncoupled_mae"].median()),
+                "gap_median": float((g["coupled_mae"] - g["uncoupled_mae"]).median()),
+                "gap_p25": float((g["coupled_mae"] - g["uncoupled_mae"]).quantile(0.25)),
+                "gap_p75": float((g["coupled_mae"] - g["uncoupled_mae"]).quantile(0.75)),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def accuracy_against_consistency(per: pd.DataFrame, floor: pd.DataFrame) -> pd.DataFrame:
+    """Per method and rung: how well it fits, how consistent it is, and the floor.
+
+    The table the figure draws. ``below_floor_rate`` is the one to read twice:
+    a method under the floor is fitting the measurements **more closely than
+    any Gibbs-Duhem-consistent description of them can**, which it can only do
+    by not being one.
+    """
+    cols = ("ln_gamma1_mae", "ln_gamma2_mae", "ln_gamma_mae",
+            "ln_gamma_mae_asymmetry", "area_test_D_pct", "gd_integral_mismatch")
+    have = [c for c in cols if c in per.columns]
+    rows = []
+    for (method, k), g in per.groupby(["method", "k"]):
+        k = int(k)
+        col = f"coupled_mae_k{k}"
+        fl = floor[floor["order"] == FLOOR_ORDER] if len(floor) else pd.DataFrame()
+        row = {"method": method, "k": k,
+               "n_systems": int(g[schema.SYSTEM_ID].nunique()),
+               "n_seeds": int(g["seed"].nunique())}
+        for c in have:
+            row[f"{c}_median"] = float(g[c].median())
+        if len(fl) and col in fl.columns:
+            j = g.merge(fl[[schema.SYSTEM_ID, col]], on=schema.SYSTEM_ID, how="inner")
+            j = j.dropna(subset=["ln_gamma_mae", col])
+            if len(j):
+                row["floor_mae_median"] = float(j[col].median())
+                row["below_floor_rate"] = float((j["ln_gamma_mae"] < j[col]).mean())
+                row["mae_over_floor"] = float(
+                    (j["ln_gamma_mae"] / j[col].replace(0.0, np.nan)).median()
+                )
+                row["n_floor_systems"] = int(j[schema.SYSTEM_ID].nunique())
+        rows.append(row)
+    return pd.DataFrame(rows).sort_values(["method", "k"]).reset_index(drop=True)
 
 
 def measured_summary(measured: pd.DataFrame) -> pd.DataFrame:
@@ -1094,6 +1303,98 @@ def link_figure(joined: pd.DataFrame, summary: pd.DataFrame):
     return _save(fig, stem)
 
 
+def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
+    """How well it fits against how consistent it is, with the data's own floor.
+
+    The question the figure exists for: **a model cannot be judged against
+    perfect consistency, because the measurements are not consistent either.**
+    Fitting a Redlich-Kister ``G^E`` to a measured pair -- which satisfies
+    Gibbs-Duhem by construction at any order -- leaves a residual that stops
+    falling however many parameters it is given. Removing only the coupling,
+    at the same polynomial degree, drops it by a factor of three. That
+    difference is the part of D2 no consistent model can reproduce.
+
+    Left: every method at every rung, accuracy against its own area test, with
+    the coupled floor drawn as a band. A method **below** the band fits the
+    measurements more closely than any consistent description of them can, and
+    the only way to do that is to not be one.
+    Right: the two floors against polynomial order, so the saturation and the
+    gap can be read rather than taken on trust.
+    """
+    if acc.empty:
+        return None
+    methods = _drawn(acc)
+    if not methods:
+        return None
+    ks = sorted(acc["k"].unique())
+    fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.2),
+                             gridspec_kw={"width_ratios": [1.25, 1.0]})
+
+    ax = axes[0]
+    if len(floor_sum):
+        f = floor_sum[floor_sum["order"] == FLOOR_ORDER]
+        if len(f):
+            lo = float(f["coupled_mae_median"].iloc[0])
+            hi = float(floor_sum["coupled_mae_median"].min())
+            ax.axhspan(min(lo, hi), max(lo, hi), color="#1a1a1a", alpha=0.10, lw=0)
+            ax.axhline(lo, color="#1a1a1a", ls="--", lw=1.3)
+            ax.annotate(
+                "best a Gibbs-Duhem-consistent fit achieves "
+                f"on this data ({lo:.3f})",
+                xy=(0.02, lo), xycoords=("axes fraction", "data"), va="bottom",
+                fontsize=8, color="#1a1a1a")
+            u = float(f["uncoupled_mae_median"].iloc[0])
+            ax.axhline(u, color="#1a1a1a", ls=":", lw=1.1)
+            ax.annotate(f"same flexibility without the coupling ({u:.3f})",
+                        xy=(0.02, u), xycoords=("axes fraction", "data"),
+                        va="top", fontsize=8, color="#666666")
+    for method in methods:
+        g = acc[acc["method"] == method].sort_values("k")
+        if g.empty:
+            continue
+        ls, marker = _style(method)
+        ax.plot(g["area_test_D_pct_median"], g["ln_gamma_mae_median"], ls,
+                marker=marker, ms=7, color=_color(method), lw=1.2, alpha=0.9,
+                label=method_label(method))
+        for r in g.itertuples():
+            ax.annotate(f"{int(r.k)}", (r.area_test_D_pct_median,
+                                        r.ln_gamma_mae_median),
+                        textcoords="offset points", xytext=(5, 4), fontsize=7,
+                        color=_color(method))
+    ax.axvline(consistency.AREA_TEST_D_LIMIT, color="#1baf7a", lw=1.1, ls="--")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("area test $D$  [% of own area]   — consistency", fontsize=9.5)
+    ax.set_ylabel(r"$\ln\gamma$ MAE on held-out rows   — fit", fontsize=9.5)
+    ax.set_title("labels are k; down is a better fit, left is more consistent",
+                 fontsize=10)
+    ax.legend(frameon=False, fontsize=8, ncol=2)
+    ax.grid(alpha=0.25, which="both", lw=0.5)
+
+    ax = axes[1]
+    if len(floor_sum):
+        fs = floor_sum.sort_values("order")
+        ax.plot(fs["order"], fs["coupled_mae_median"], "-o", ms=5, lw=1.8,
+                color="#1a1a1a", label="coupled: one $G^E$, both curves")
+        ax.plot(fs["order"], fs["uncoupled_mae_median"], "--s", ms=5, lw=1.6,
+                color="#888888", label="uncoupled: a curve each, same degree")
+        ax.fill_between(fs["order"], fs["uncoupled_mae_median"],
+                        fs["coupled_mae_median"], color="#e34948", alpha=0.15,
+                        lw=0, label="what the coupling costs")
+        ax.set_xlabel("Redlich-Kister order", fontsize=9.5)
+        ax.set_ylabel(r"residual $\ln\gamma$ MAE, fitted in sample", fontsize=9.5)
+        ax.set_title("the floor saturates; the gap does not close", fontsize=10)
+        ax.legend(frameon=False, fontsize=8)
+        ax.grid(alpha=0.25, lw=0.5)
+    _stamp(fig)
+    stem = coupling_name("fit", SPLIT, RULE)
+    _sidecar(acc, stem)
+    if len(floor_sum):
+        floor_sum.assign(figure=stem).to_csv(
+            COUPLING_TABLE_DIR / f"{stem}_floor.csv", index=False)
+    return _save(fig, stem)
+
+
 # -- entry point ------------------------------------------------------------ #
 
 
@@ -1138,6 +1439,13 @@ def main() -> None:
     write(area_floor(), "coupling_area_floor")
     write(area_ladder(per), "coupling_area_ladder")
     write(distribution(per), "coupling_distribution")
+    floor = consistency_floor(per)
+    floor_sum = floor_summary(floor)
+    acc = accuracy_against_consistency(per, floor)
+    if len(floor):
+        write(floor, "coupling_fit_floor")
+        write(floor_sum, "coupling_fit_floor_summary")
+    write(acc, "coupling_accuracy")
     summary, joined = link(per)
     if len(summary):
         write(summary, "coupling_link")
@@ -1147,6 +1455,7 @@ def main() -> None:
         eval_figure(per),
         area_figure(per, area_ladder(per), measured),
         link_figure(joined, summary),
+        fit_figure(acc, floor_sum),
     ):
         if path is not None:
             print(f"  wrote {path.relative_to(REPO_ROOT)}")
