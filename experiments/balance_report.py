@@ -978,10 +978,7 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
         g = lc[lc["dataset"] == ds]
         ks = sorted(g["k"].unique())
         xs = {k: i for i, k in enumerate(ks)}   # evenly spaced, as F4 draws it
-        for method in _present_names(g["method"], (*PRACTICE_METHODS,
-                                                   "tabicl_general",
-                                                   "tabicl_thermo"),
-                                     excluded=NOT_DRAWN):
+        for method in _present_names(g["method"], PRACTICE_METHODS):
             m = g[g["method"] == method].sort_values("k")
             if m.empty:
                 continue
@@ -1043,7 +1040,12 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
     fig.tight_layout(rect=(0, 0.2, 1, 0.95))
     k_frame = pd.concat(rows_k, ignore_index=True)
     n_frame = pd.concat(rows_n, ignore_index=True)
-    missing = sorted({"tabicl_general", "tabicl_thermo"} & set(k_frame["method"]))
+    # In the table, not on the page. `s36_learning_curve.csv` carries this
+    # project's own three proposals as well as the released models; this
+    # figure is about what a practitioner can buy with measurements, and the
+    # proposals have their own figures in S3.4 and S3.6.
+    undrawn = sorted(set(k_frame["method"]) - set(PRACTICE_METHODS)
+                     - {"unifac", "nrtl_fit_target"})
     fig.text(
         0.5, 0.015,
         "Upper row: S3.6's ladder, redrawn from `s36_learning_curve.csv` "
@@ -1056,11 +1058,12 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
         "and the upper row holds the context at 1,000 rows while the lower "
         "holds k fixed. What transfers is the statistic and the baseline's "
         "definition, not the sample.\n"
-        + (", ".join(LABEL.get(m, m) for m in missing)
-           + (" is" if len(missing) == 1 else " are")
-           + " drawn in the upper row only: the S3.6n configs carry no "
-             "`--model-path`, so the S3.4 checkpoints were never run on the "
-             "context axis.\n" if missing else "")
+        + (", ".join(LABEL.get(m, m) for m in undrawn)
+           + (" is" if len(undrawn) == 1 else " are")
+           + " in `s36_learning_curve.csv` and not drawn here: this panel "
+             "carries the released models against the practice they have to "
+             "beat. The `constant` floor and this project's own proposals "
+             "have their own figures.\n" if undrawn else "")
         + "The black line is practice at each rung, `min(UNIFAC, k-point "
         "NRTL)`; in the lower row it is flat by construction, because "
         "neither half of practice reads a cross-system context. Values: "
