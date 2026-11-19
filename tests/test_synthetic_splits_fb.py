@@ -22,7 +22,7 @@ ALIGNED = ("synth_fb_nrtl", "synth_fb_wilson", "synth_fb_uniquac")
 
 _HAVE = (fb.SPLIT_DIR / "synth_fb_nrtl.parquet").exists()
 needs_splits = pytest.mark.skipif(
-    not _HAVE, reason="Framing B splits not built; run experiments/s35_build_fb_splits.py"
+    not _HAVE, reason="Framing B splits not built; run experiments/archive/s35_build_fb_splits.py"
 )
 
 #: Columns that must be identical across model forms. Everything describing

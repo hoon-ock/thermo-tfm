@@ -20,7 +20,7 @@
 #
 # They are paired by construction: `CrossSystemTask.stream_key` drops both `k`
 # and the method, so at a given seed all three passes partition and query the
-# same systems. `experiments/s36_report.py` verifies that per (seed, k) rather
+# same systems. `experiments/report_learning_curves.py` verifies that per (seed, k) rather
 # than trusting it, and refuses to build a table if it fails.
 #
 # One pass only:

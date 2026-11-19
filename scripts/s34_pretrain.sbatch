@@ -48,7 +48,7 @@ if [ "$HAVE" -lt "$MAX_STEPS" ]; then
 fi
 echo "prior: $HAVE files in $PRIOR"
 
-if python experiments/s34_train.py --prior-dir "$PRIOR" --out "$OUT" \
+if python experiments/archive/s34_train.py --prior-dir "$PRIOR" --out "$OUT" \
      --max-steps "$MAX_STEPS" --batch-size "$BATCH" --seed "$SEED"; then
   echo "SUMMARY: ok  $ARM s$SEED"
 else

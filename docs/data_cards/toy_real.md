@@ -1,7 +1,7 @@
 # Data card — `toy_real`
 
 Binary vapour–liquid equilibrium from the **NIST ThermoML Archive**, converted
-to activity coefficients. Built by `experiments/s15_build_toy_real.py`; frozen
+to activity coefficients. Built by `experiments/archive/s15_build_toy_real.py`; frozen
 at `data/splits/toy_real.parquet`.
 
 ## Source

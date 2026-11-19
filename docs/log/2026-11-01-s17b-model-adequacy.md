@@ -1,6 +1,6 @@
 # 2026-11-01 — S1.7b: is a parametric GE model simply correct for these systems?
 
-Reproduce with `python experiments/s17b_model_adequacy.py` (~30 s).
+Reproduce with `python experiments/archive/s17b_model_adequacy.py` (~30 s).
 
 ## The question
 

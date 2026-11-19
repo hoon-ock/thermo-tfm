@@ -8,7 +8,7 @@ The clearest case is `nrtl_fit_target` on D2 at k = 2: slope 0.79 reads as a res
 Two parameters on two points. Slope alone would have passed it.
 
 `--` is UNIFAC on D3, which declines every ionic liquid. `nrtl_fit_target` has no k = 0 row at all, because a fit to the target's own
-points does not exist before there are any. Regenerate with `python experiments/s36_report.py`.
+points does not exist before there are any. Regenerate with `python experiments/report_learning_curves.py`.
 
 ## k = 0 (no measurement)
 

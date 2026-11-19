@@ -24,8 +24,8 @@ TABLE_DIR = REPO_ROOT / "reports" / "tables"
 
 
 def _module():
-    """Import ``experiments/s17a_coverage.py``, which is a script, not a package."""
-    path = REPO_ROOT / "experiments" / "s17a_coverage.py"
+    """Import ``experiments/archive/s17a_coverage.py``, which is a script, not a package."""
+    path = REPO_ROOT / "experiments" / "archive" / "s17a_coverage.py"
     spec = importlib.util.spec_from_file_location("s17a_coverage", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules["s17a_coverage"] = module

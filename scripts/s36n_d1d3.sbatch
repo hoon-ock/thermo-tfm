@@ -14,7 +14,7 @@
 # answer it produced -- 1,000 rows is a hardware limit that never saturated,
 # and the crossover against practice needs a few hundred rows -- is a
 # statement about one dataset. The balance figures it feeds
-# (`experiments/balance_report.py`) need only a prediction, an interval and a
+# (`experiments/report_balance.py`) need only a prediction, an interval and a
 # log density, which D1 and D3 both have; this closes the gap.
 #
 # WHAT IS DIFFERENT ON EACH DATASET IS IN THE CONFIGS, NOT HERE:
@@ -24,8 +24,8 @@
 #
 # PAIRED BY CONSTRUCTION, as on D2: `_partition` and the target draw consume
 # `rng` before the pool is sampled from a spawned stream, so the context size
-# cannot move which systems are scored. `balance_report.py` does not check
-# that itself -- `experiments/s36n_report.py:pairing()` does, on D2. Run the
+# cannot move which systems are scored. `report_balance.py` does not check
+# that itself -- `experiments/report_context_size.py:pairing()` does, on D2. Run the
 # equivalent check on these runs before quoting a curve from them.
 #
 # One run directory per point: the task name does not carry `n_context`, so

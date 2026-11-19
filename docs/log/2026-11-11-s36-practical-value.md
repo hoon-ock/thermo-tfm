@@ -28,7 +28,7 @@ zero degrees of freedom. Because practice is taken as `min(unifac,
 nrtl_fit_target)` at each k, that cell's practice is UNIFAC's 0.0580 and the
 comparison keeps the strongest form of the baseline.
 
-Reproduce: `python experiments/s36_report.py`. Tables
+Reproduce: `python experiments/report_learning_curves.py`. Tables
 `reports/tables/s36_{pairing,coverage,unavailable,per_seed,learning_curve,vs_practice,crossover,headline,variant_contrast}.csv`;
 figures `reports/figures/s36_learning_curves.png`, `s36_variant_contrast.png`.
 Runs: `scripts/s36_kshot.sbatch`, 27 cells (3 passes × D1–D3 × 3 seeds),
@@ -70,7 +70,7 @@ the three passes queried the same mixtures at each k. This is not decoration:
 without `min_rows` the eligibility floor moves with k, and on these splits
 k = 0 and k = 10 would have shared 27 of 50 query systems on D2 and 1 of 50 on
 D1, while S2.6 measured 0.045 of MAE movement from a partition change alone —
-larger than most of the k effects below. `s36_report.py` refuses to write a
+larger than most of the k effects below. `report_learning_curves.py` refuses to write a
 learning curve if this check fails.
 
 **Coverage, and a denominator that is not in the artifacts.** Systems scored

@@ -22,8 +22,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _report_module():
-    """Import ``experiments/s24b_report.py``, which is a script, not a package."""
-    path = REPO_ROOT / "experiments" / "s24b_report.py"
+    """Import ``experiments/archive/s24b_report.py``, which is a script, not a package."""
+    path = REPO_ROOT / "experiments" / "archive" / "s24b_report.py"
     spec = importlib.util.spec_from_file_location("s24b_report", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules["s24b_report"] = module

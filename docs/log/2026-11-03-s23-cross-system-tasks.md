@@ -1,6 +1,6 @@
 # 2026-11-03 — S2.3: Framing B cross-system tasks
 
-Reproduce with `python experiments/s23_task_report.py --cost`.
+Reproduce with `python experiments/archive/s23_task_report.py --cost`.
 Tables: `reports/tables/s23_coverage.csv`, `s23_cost.csv`, `s23.md`.
 
 ## What changed

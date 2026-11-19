@@ -30,12 +30,12 @@ echo "HF_HOME=$HF_HOME"
 
 rm -rf "$PRIOR"
 echo "--- generating $STEPS prior files"
-python experiments/s34_make_prior.py --arm thermo --seed 0 \
+python experiments/archive/s34_make_prior.py --arm thermo --seed 0 \
   --start 0 --count "$STEPS" --out "$PRIOR" --steps-total "$STEPS" --batch-size "$BATCH" || exit 1
 
 echo "--- training"
 START=$(date +%s)
-python experiments/s34_train.py --prior-dir "$PRIOR" --out "$THERMO_RESULTS/s34_bench_ckpt" \
+python experiments/archive/s34_train.py --prior-dir "$PRIOR" --out "$THERMO_RESULTS/s34_bench_ckpt" \
   --max-steps "$STEPS" --batch-size "$BATCH" --seed 0 || exit 1
 END=$(date +%s)
 

@@ -32,7 +32,7 @@ being worse on Gibbs–Duhem (0.188 vs 0.154 at k = 0) and 2.3× worse on the pu
 limits (0.0202 vs 0.0089). S2.6 found the same dissociation in the GP.
 **Smoothness is not consistency**, now on a second pair of models.
 
-Reproduce: `python experiments/s36b_report.py`. Tables
+Reproduce: `python experiments/report_consistency.py`. Tables
 `reports/tables/s36b_{pairing,collapse,ladder,response}.csv`; figure
 `reports/figures/s36b_consistency_ladder.png`. Runs:
 `scripts/s36b_consistency.sbatch`, 27 cells (3 passes × k ∈ {0, 2, 5} × 3

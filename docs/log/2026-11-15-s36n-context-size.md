@@ -25,7 +25,7 @@ measured one. The comment is corrected; this step supplies the measurement.
 | TabDPT | 0.1403 | 0.1236 | 0.1042 | 0.0771 | 0.0697 | **0.0639** |
 | UNIFAC | 0.0798 | 0.0798 | 0.0798 | 0.0798 | 0.0798 | 0.0798 |
 
-Reproduce: `python experiments/s36n_report.py`. Tables
+Reproduce: `python experiments/report_context_size.py`. Tables
 `reports/tables/s36n_{pairing,realised,curve,flatness,saturation}.csv`;
 figure `reports/figures/parity/contextsize_d2_spread.png`. Runs:
 `scripts/s36_context.sbatch`, config `configs/eval/s36n_d2.yaml`.
@@ -112,7 +112,7 @@ sweep is exactly where a model could buy MAE with a wider interval and have it
 pass unnoticed. Nothing was re-run; these are the calibration columns of the
 same six prediction files.
 
-Reproduce: `python experiments/balance_report.py` (add `--dataset d2` for
+Reproduce: `python experiments/report_balance.py` (add `--dataset d2` for
 this dataset alone). Tables
 `reports/tables/balance/balance_{cells,movement,flatness}_d2.csv` plus one
 sidecar per figure; figures
@@ -185,7 +185,7 @@ missing. Array `18973236` (12 tasks, 5–13 min each) supplied them:
 system sets at all six context sizes, both rungs, every seed
 (`balance_pairing_{d1,d3}.csv`): 23/19/14 systems per seed on D1 and 42/37/34
 on D3, against D2's 50. Delivered context rows are the request plus the k
-shots, exactly (`balance_realised_*.csv`). `balance_report.py` now refuses to
+shots, exactly (`balance_realised_*.csv`). `report_balance.py` now refuses to
 draw an unpaired sweep rather than captioning one.
 
 **The main D2 finding holds on both, and is larger.** Over 50 → 2,000 rows the

@@ -1,7 +1,7 @@
 # 2026-10-31 — S1.1 Generators, S1.2 Consistency checks
 
 Status: **done**. Code in `src/thermotfm/generators/` and `src/thermotfm/eval/`;
-figures regenerate with `python experiments/s11_generator_demo.py`.
+figures regenerate with `python experiments/archive/s11_generator_demo.py`.
 
 ## S1.1 Generators
 

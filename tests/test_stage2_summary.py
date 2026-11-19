@@ -32,8 +32,8 @@ TABLE_DIR = REPO_ROOT / "reports" / "tables"
 
 
 def _report_module():
-    """Import ``experiments/stage2_summary.py``, which is a script, not a package."""
-    path = REPO_ROOT / "experiments" / "stage2_summary.py"
+    """Import ``experiments/archive/stage2_summary.py``, which is a script, not a package."""
+    path = REPO_ROOT / "experiments" / "archive" / "stage2_summary.py"
     spec = importlib.util.spec_from_file_location("stage2_summary", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules["stage2_summary"] = module

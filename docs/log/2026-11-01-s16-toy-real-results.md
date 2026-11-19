@@ -4,7 +4,7 @@ Status: **done**. Reproduce with
 
 ```bash
 python experiments/run_inference.py   --config configs/eval/s16_toy_real.yaml   # ~85 s
-python experiments/s17_report.py --run s16_toy_real
+python experiments/archive/s17_report.py --run s16_toy_real
 ```
 
 6 methods × 8 tasks × 24 systems × 5 seeds → 479,370 prediction rows, 360

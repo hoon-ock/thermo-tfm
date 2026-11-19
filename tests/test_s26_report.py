@@ -30,7 +30,7 @@ TABLE_DIR = REPO_ROOT / "reports" / "tables"
 
 
 def _report_module():
-    path = REPO_ROOT / "experiments" / "s26_report.py"
+    path = REPO_ROOT / "experiments" / "archive" / "s26_report.py"
     spec = importlib.util.spec_from_file_location("s26_report", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules["s26_report"] = module

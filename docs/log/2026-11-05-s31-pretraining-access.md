@@ -4,7 +4,7 @@
 The other three Tier 2 candidates cannot be, at all.** Stage 3 is possible, but
 narrower than the plan assumed, and not on this hardware at scale.
 
-Reproduce with `python experiments/s31_pretraining_access.py` (~1 min, CPU).
+Reproduce with `python experiments/archive/s31_pretraining_access.py` (~1 min, CPU).
 Tables: `reports/tables/s31_pretraining_access.csv`,
 `reports/tables/s31_tabicl_smoke.csv`.
 
@@ -132,5 +132,5 @@ feasibility gate and says only that the experiment can be run.
 | The four checks, measured | `reports/tables/s31_tabicl_smoke.csv` |
 | Prior-format writer | `src/thermotfm/train/tabicl_prior.py` |
 | Format round-trip tests (9) | `tests/test_tabicl_prior.py` |
-| Gate script | `experiments/s31_pretraining_access.py` |
+| Gate script | `experiments/archive/s31_pretraining_access.py` |
 | The v2 flag set | `V2_FLAGS` in the gate script |

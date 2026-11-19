@@ -4,7 +4,7 @@
 evidence, states where it points in two directions at once, prices the options
 and names a recommendation; it does not make the call.
 
-Reproduce with `python experiments/s25_report.py` (~40 s, no model calls).
+Reproduce with `python experiments/archive/s25_report.py` (~40 s, no model calls).
 Tables: `reports/tables/s25_*.csv` and `s25.md`. Figures:
 `reports/figures/s25_failure_fingerprint.png`, `s25_deviation_bias.png`.
 Everything here reads saved results and already-committed tables; nothing in
@@ -504,7 +504,7 @@ not.
 | The three partition confounds | `reports/tables/s25_overlap_audit.csv` |
 | Narrative tables | `reports/tables/s25.md` |
 | Figures | `reports/figures/s25_failure_fingerprint.png`, `s25_deviation_bias.png` |
-| Script (reads saved results only) | `experiments/s25_report.py` |
+| Script (reads saved results only) | `experiments/archive/s25_report.py` |
 | Tests | `tests/test_s25_report.py` (15) |
 | Accuracy and calibration | `docs/log/2026-11-04-s24-benchmark.md` |
 | Consistency | `docs/log/2026-11-04-s24b-consistency.md` |

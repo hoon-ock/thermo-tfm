@@ -39,7 +39,7 @@ def _toy_tfm_factory(spec: Mapping[str, Any]) -> MethodFactory:
             if not path.exists():
                 raise FileNotFoundError(
                     f"no checkpoint at {path}. Run:\n"
-                    f" python experiments/s13_pretrain.py "
+                    f" python experiments/archive/s13_pretrain.py "
                     f"--config configs/pretrain/{run_name.replace('toy_', 'toy_')}.yaml"
                 )
             cache[seed] = NanoTabPFNRegressor.load(path, device=device, name=label)

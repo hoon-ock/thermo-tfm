@@ -192,7 +192,7 @@ def test_report_survives_a_run_with_no_prior_diagnostics(tmp_path) -> None:
     (run_dir / "prior_difficulty.json").write_text("null")
 
     spec = importlib.util.spec_from_file_location(
-        "s17_report", REPO_ROOT / "experiments" / "s17_report.py"
+        "s17_report", REPO_ROOT / "experiments" / "archive" / "s17_report.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -226,7 +226,11 @@ def test_pretraining_refuses_an_uncontrolled_comparison(tmp_path) -> None:
 
 def test_experiment_scripts_expose_help() -> None:
     """Each experiment must be runnable from the command line as documented."""
-    scripts = ("s11_generator_demo", "s13_pretrain", "s14_build_splits", "run_inference", "s17_report")
+    # The pipeline entry points that take arguments. Five of the analysis
+    # scripts have no command line yet and run their whole report regardless of
+    # what they are passed; they are left out rather than silently passing.
+    scripts = ("build_d2", "run_inference", "report_coupling", "report_consistency",
+               "report_balance")
     for script in scripts:
         result = subprocess.run(
             [sys.executable, str(REPO_ROOT / "experiments" / f"{script}.py"), "--help"],
@@ -262,7 +266,7 @@ def test_no_figure_function_hardcodes_a_stage_label() -> None:
 
 def test_report_figures_are_named_per_run() -> None:
     """Two runs producing the same plot must not collide on one filename."""
-    source = (REPO_ROOT / "experiments" / "s17_report.py").read_text()
+    source = (REPO_ROOT / "experiments" / "archive" / "s17_report.py").read_text()
     for stem in ("kshot_curves", "coverage", "accuracy_heatmap", "example_curves"):
         assert f'f"{{stem}}_{stem}' in source or f"{{stem}}_{stem}" in source, (
             f"{stem} figure is not prefixed with the run name"
@@ -282,7 +286,7 @@ def test_controlled_guard_generalises_to_every_scale() -> None:
     """
     import sys
 
-    sys.path.insert(0, str(REPO_ROOT / "experiments"))
+    sys.path.insert(0, str(REPO_ROOT / "experiments" / "archive"))
     from s13_pretrain import assert_controlled, sibling_arms
 
     for stem in ("toy", "scale2x", "scale4x"):
@@ -303,7 +307,7 @@ def test_the_guard_covers_a_sweep_not_just_a_pair() -> None:
     """
     import sys
 
-    sys.path.insert(0, str(REPO_ROOT / "experiments"))
+    sys.path.insert(0, str(REPO_ROOT / "experiments" / "archive"))
     from s13_pretrain import assert_controlled, sibling_arms
 
     arms = sorted((REPO_ROOT / "configs" / "pretrain").glob("fb_*.yaml"))
@@ -321,7 +325,7 @@ def test_an_arm_with_no_sibling_is_refused_not_skipped(tmp_path) -> None:
 
     import pytest as _pytest
 
-    sys.path.insert(0, str(REPO_ROOT / "experiments"))
+    sys.path.insert(0, str(REPO_ROOT / "experiments" / "archive"))
     from s13_pretrain import assert_controlled
 
     lonely = tmp_path / "solo.yaml"
@@ -336,7 +340,7 @@ def test_controlled_guard_catches_a_drifted_scaled_pair(tmp_path) -> None:
 
     import pytest as _pytest
 
-    sys.path.insert(0, str(REPO_ROOT / "experiments"))
+    sys.path.insert(0, str(REPO_ROOT / "experiments" / "archive"))
     from s13_pretrain import assert_controlled
 
     base = (REPO_ROOT / "configs" / "pretrain" / "_base.yaml").read_text()

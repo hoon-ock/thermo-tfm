@@ -126,7 +126,9 @@ def load_params(name: str, split_dir: Path | None = None) -> dict[str, dict]:
     """Exact generator parameters for a split, keyed by base ``system_id``."""
     path = Path(split_dir or SPLIT_DIR) / f"{name}.params.json"
     if not path.exists():
-        raise FileNotFoundError(f"{path} not found; rebuild with experiments/s14_build_splits.py")
+        raise FileNotFoundError(
+            f"{path} not found; rebuild with experiments/archive/s14_build_splits.py"
+        )
     return json.loads(path.read_text())
 
 
@@ -136,7 +138,7 @@ def load_split(name: str, split_dir: Path | None = None) -> pd.DataFrame:
     if not path.exists():
         raise FileNotFoundError(
             f"{path} not found. Build the frozen splits first:\n"
-            f" python experiments/s14_build_splits.py"
+            f" python experiments/archive/s14_build_splits.py"
         )
     return schema.validate_table(pd.read_parquet(path), allow_nan_targets=True)
 

@@ -25,7 +25,7 @@ one"). It is **not** a repeat of Stage 1's small-*k* accuracy gap. Stage 1 lost
 accuracy and kept consistency and calibration. Here all three go the wrong way.
 
 Reproduce: `sbatch scripts/s34_eval.sbatch` (18 cells, 3.34 h CPU total) then
-`python experiments/s34_report.py`. Tables `reports/tables/s34_*.csv` and
+`python experiments/archive/s34_report.py`. Tables `reports/tables/s34_*.csv` and
 `s34.md`; figure `reports/figures/s34_arm_contrast.png`.
 
 ---

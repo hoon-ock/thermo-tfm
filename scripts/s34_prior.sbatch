@@ -47,7 +47,7 @@ START=$(( SLICE * PER ))
 OUT="$THERMO_RESULTS/s34_prior/${ARM}_s${SEED}"
 
 echo "=== task=$TASK_ID arm=$ARM seed=$SEED slice=$SLICE -> [$START, $((START+PER))) of $MAX_STEPS ==="
-if python experiments/s34_make_prior.py --arm "$ARM" --seed "$SEED" \
+if python experiments/archive/s34_make_prior.py --arm "$ARM" --seed "$SEED" \
      --start "$START" --count "$PER" --out "$OUT" \
      --steps-total "$MAX_STEPS" --batch-size "$BATCH"; then
   echo "SUMMARY: ok  $ARM s$SEED slice $SLICE"

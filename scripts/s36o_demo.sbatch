@@ -60,7 +60,7 @@ if [ -f "$DONE" ]; then
   exit 0
 fi
 
-if python experiments/s36t_curve_demo.py \
+if python experiments/archive/s36t_curve_demo.py \
      --config "$CONFIG" --axis "$AXIS" --shot-fraction 0.5 \
      --context-k 2 --n-systems 6 --run-name "$RUN"; then
   echo "SUMMARY: ok  $RUN"

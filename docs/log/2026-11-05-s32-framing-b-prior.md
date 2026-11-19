@@ -9,7 +9,7 @@ and its descriptors carry real signal (**+0.50 R² lift** on held-out systems).
 plausible-looking tables that no model could have learned anything from. The
 verification is the result of this step as much as the generator is.
 
-Reproduce with `python experiments/s32_prior_report.py` (~3 min, CPU, no GPU).
+Reproduce with `python experiments/archive/s32_prior_report.py` (~3 min, CPU, no GPU).
 Tables: `reports/tables/s32_*.csv`. Figures:
 `reports/figures/s32_design_corrections.png` (the three errors and their fixes)
 and `s32_prior_vs_d2.png` (the two diagnostics against real data).
@@ -46,7 +46,7 @@ consistency metric, `CrossSystemFeaturizer`, and S3.1's `--prior_dir` writer.
 > `prior_stats.json`, so the field is unusable in those 18 saved files and no
 > S3.3 number is quoted from it. **Nothing else in this log changes**: no
 > `reports/tables/s32_*.csv` has a rejection column, and
-> `experiments/s32_prior_report.py` never read these counters. The accept-side
+> `experiments/archive/s32_prior_report.py` never read these counters. The accept-side
 > increment is now in `generators/framing_b.py` and pinned by
 > `tests/test_cross_system_prior.py::test_rejection_rate_has_a_denominator`, the
 > Framing B twin of a Framing A test that has asserted
@@ -96,7 +96,7 @@ leaves only "is the mapping well defined within a table at all".
 > per-system law, and 1.99 appearances. Those came from ad-hoc measurements
 > taken while debugging and were written straight into the log — which the
 > project's own rule forbids, and this is why. Re-run from
-> `experiments/s32_prior_report.py` the two headline numbers hold (**mixed is
+> `experiments/archive/s32_prior_report.py` the two headline numbers hold (**mixed is
 > negative, one model is ≈ +0.6**) but the third arm does **not**: fixing α
 > and a_ij gives **+0.539**, slightly *worse* than leaving them free, not the
 > +0.74 improvement claimed. **So per-system variation in α and a_ij is not
@@ -242,6 +242,6 @@ system — whether the control needs a matched quirk is open.
 | The design ablation | `reports/tables/s32_design_diagnostics.csv` |
 | The other checks | `reports/tables/s32_*.csv` |
 | Figures | `reports/figures/s32_design_corrections.png`, `s32_prior_vs_d2.png` |
-| Report script | `experiments/s32_prior_report.py` |
+| Report script | `experiments/archive/s32_prior_report.py` |
 | Tests (13) | `tests/test_cross_system_prior.py` |
 | The gate this follows | `docs/log/2026-11-05-s31-pretraining-access.md` |

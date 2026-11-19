@@ -448,7 +448,7 @@ is gradient-boosted trees. (`s36_headline.csv`)
 **And in pressure it repeats.** The thermodynamic version is the worst of all
 the foundation models at every k — 4.1%, 2.2%, 1.9% error at k = 0, 2, 5 —
 behind its own control and 3.3× worse than the untouched released model.
-(`s36c_bubble_point.csv`)
+(`report_vle.csv`)
 
 **On the consistency test itself, which is the axis it was built for, it is
 indistinguishable from its control and then behind it.** The two are 29.19%
@@ -518,7 +518,7 @@ argument.
 The worst single mixture tells the same story more sharply. At five
 measurements the foundation models' worst case is **3.2–4.6%**; UNIFAC's worst
 case is **28.7%**. For process design the catastrophic mixture matters more
-than the median one. (`s36c_bubble_point.csv`)
+than the median one. (`report_vle.csv`)
 
 **On ionic liquids, practice has no answer at all.** UNIFAC refuses **all 104**
 ionic-liquid mixtures in D3 — the method has no parameters for those chemical
@@ -684,7 +684,7 @@ holds at 0.100 → 0.096. The only residue of the expected asymmetry is in the
 **Measurements relocate the curve; they do not couple it.** Over the same
 ladder TabICL's Gibbs–Duhem violation improves by **10%** and remains roughly
 8,000× UNIFAC's, while its pressure error improves by **84%**.
-(`s36b_ladder.csv` + `s36c_bubble_point.csv`)
+(`s36b_ladder.csv` + `report_vle.csv`)
 
 **Per mixture, with the control that matters.** The aggregate decoupling could
 have been an averaging artefact — the worst-coupled mixtures might also be the
@@ -794,10 +794,10 @@ for.* That belongs in the results section, not only in the limitations.
 | 13 | Released models beat practice in 10/12 cells, from 0–2 measurements | `s36_headline.csv`, `s36_crossover.csv` | S3.6 | **F4** |
 | 14 | UNIFAC cannot answer at all on ionic liquids | `s36_unavailable.csv` | S3.6 | — |
 | 15 | Five measurements undo the hedging, on the same 50 systems | `s36_shrinkage.csv`, `s36_pairing.csv`, `s25_deviation_bias.csv` | S3.6, S2.5 | **F2** (bottom row) |
-| 16 | Pressure 3.5% → 0.56% while UNIFAC stays at 3.1% | `s36c_bubble_point.csv` | S3.6c | **F5** (right) |
+| 16 | Pressure 3.5% → 0.56% while UNIFAC stays at 3.1% | `report_vle.csv` | S3.6c | **F5** (right) |
 | 17 | Feeding the measured γ back reproduces the measured pressure exactly (8.8e-15%), so the error is the model's | `s36c_round_trip.csv` | S3.6c | — |
-| 18 | The law improves 10% while the pressure improves 84% | `s36b_ladder.csv`, `s36c_bubble_point.csv` | S3.6b/c | **F5** |
-| 19 | TabDPT: curves degrade with k while pressure improves | `s36b_ladder.csv`, `s36c_bubble_point.csv` | S3.6b | `s36b_consistency_ladder.png` |
+| 18 | The law improves 10% while the pressure improves 84% | `s36b_ladder.csv`, `report_vle.csv` | S3.6b/c | **F5** |
+| 19 | TabDPT: curves degrade with k while pressure improves | `s36b_ladder.csv`, `report_vle.csv` | S3.6b | `s36b_consistency_ladder.png` |
 | 20 | Smoothness is not consistency, shown on two unrelated models | `s36b_ladder.csv`, `s26_consistency.csv` | S3.6b, S2.6 | `s36b_consistency_ladder.png` |
 | 21 | Coverage cannot rank these methods: every one is inside 0.80–0.95, including the mean-predictor at width 1.44 | `s24_calibration.csv`, `s24_accuracy.csv` | S2.4 | **F6** |
 | 21b | TabDPT's intervals become overconfident once it has measurements (0.621 on D1, 0.783 on D3 at k = 5) while every other released model stays in band | `s24_calibration.csv` | S2.4 | **F6** |
@@ -822,7 +822,7 @@ All seven live in **`reports/figures/paper/`**, named `F1`–`F7`, with their
 sidecars in `reports/tables/paper/`. One command assembles the set:
 
 ```
-python experiments/paper_figures.py
+python experiments/archive/paper_figures.py
 ```
 
 Four are rendered for the paper; **F3, F4 and F5 are step figures promoted
@@ -1049,7 +1049,7 @@ venue's format is known**, not before.
 
 > **One thing a careful reviewer will notice first.** Stage 2's verdict table
 > carries a gate `shrinkage_fidelity`, "failed if any TFM parity slope is
-> below 0.75" (`experiments/stage2_summary.py`). The slope it thresholds mixes
+> below 0.75" (`experiments/archive/stage2_summary.py`). The slope it thresholds mixes
 > width and scatter, as §0 sets out, so the gate does not separate a model
 > that hedges from one that is merely noisy. **The threshold and its verdicts
 > are left exactly as recorded** — changing a committed Stage 2 judgement

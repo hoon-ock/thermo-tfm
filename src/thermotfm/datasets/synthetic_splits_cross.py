@@ -248,6 +248,6 @@ def load_fb_split(name: str, split_dir: Path = SPLIT_DIR) -> pd.DataFrame:
     path = split_dir / f"{name}.parquet"
     if not path.exists():
         raise FileNotFoundError(
-            f"{name} not built; run `python experiments/s35_build_fb_splits.py`"
+            f"{name} not built; run `python experiments/archive/s35_build_fb_splits.py`"
         )
     return schema.validate_table(pd.read_parquet(path), allow_nan_targets=True)

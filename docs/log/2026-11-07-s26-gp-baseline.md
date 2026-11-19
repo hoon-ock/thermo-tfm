@@ -17,7 +17,7 @@ partition axis. On the same systems the toy thermodynamic-prior arm loses MAE
 to the GP (0.204 against 0.157) and to every frozen TFM, while beating the GP
 6× on pure-component limits.
 
-Reproduce with `python experiments/s26_report.py` (seconds). Tables
+Reproduce with `python experiments/archive/s26_report.py` (seconds). Tables
 `reports/tables/s26_*.csv` and `s26.md`; figures
 `reports/figures/s26_consistency_dissociation.png` — which carries the first
 claim — `s26_vs_s33_landscape.png`, which carries the second, and
@@ -337,7 +337,7 @@ prints them — and no claim in this log rests on them beyond this paragraph.*
 | runs | `results/eval/s26_gp_s{0,1,2}/`, 31,192 prediction rows, 936 consistency rows |
 | tables | `reports/tables/s26_*.csv` (12), `s26.md` |
 | figures | `reports/figures/s26_consistency_dissociation.png`, `s26_coverage_vs_width.png`, `s26_vs_s33_landscape.png` |
-| report | `experiments/s26_report.py` |
+| report | `experiments/archive/s26_report.py` |
 | configs | `configs/eval/s26_gp_s{0,1,2}.yaml`, `s26_gp.yaml` |
 | cluster | `scripts/s26_gp.sbatch`, `logs/slurm-s26-18848018_*.out` |
 | tests | `tests/test_s26_report.py` |

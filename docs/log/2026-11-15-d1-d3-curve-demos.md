@@ -25,13 +25,13 @@ Median over the systems drawn from, TabICL, k = 0 → k = 2. On D3's
 temperature axis the whole curve follows. On its composition axis the curve
 reaches the two points and leaves the rest where it was.
 
-Reproduce: `python experiments/s36t_report.py`. Tables
+Reproduce: `python experiments/report_shot_placement.py`. Tables
 `reports/tables/demo/demo_response_summary.csv` and
 `demo_{d1,d3}_spread_{temperature,composition}_{curves,systems,response}.csv`.
 Runs: `scripts/s36t_demo.sbatch` (job 18970960),
 `scripts/s36tx_demo.sbatch` (job 18971024); configs
 `configs/eval/s36t_{d1,d3}.yaml`, `s36tx_d3.yaml`; runner
-`experiments/s36t_curve_demo.py`.
+`experiments/archive/s36t_curve_demo.py`.
 
 ---
 

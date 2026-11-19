@@ -16,7 +16,7 @@ because a horizontal line satisfies Gibbs–Duhem exactly. A rule that ranked on
 consistency alone would have selected a model that had stopped predicting.
 
 Reproduce with `python experiments/run_inference.py --config configs/eval/s33_ablation.yaml`
-(917 s) then `python experiments/s33_report.py` (1.7 s). Tables
+(917 s) then `python experiments/archive/s33_report.py` (1.7 s). Tables
 `reports/tables/s33_*.csv` and `s33.md`; figure
 `reports/figures/s33_ratio_response.png`, whose second panel is the one that
 carries the conclusion. Deleting the tables and re-running reproduces them
@@ -299,7 +299,7 @@ denominator.
 | checkpoints | `results/pretrain/fb_*_seed{0,1,2}/`, 18 runs, all `COMPLETE` |
 | tables | `reports/tables/s33_*.csv` (9), `reports/tables/s33.md` |
 | figure | `reports/figures/s33_ratio_response.png` |
-| report script | `experiments/s33_report.py` |
+| report script | `experiments/archive/s33_report.py` |
 | eval config | `configs/eval/s33_ablation.yaml` |
 | prior configs | `configs/prior/fb_*.yaml`, pretrain `configs/pretrain/fb_*.yaml` |
 | cluster driver | `scripts/s33_ablations.sbatch` |

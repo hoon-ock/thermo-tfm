@@ -166,7 +166,7 @@ rsync -a --partial swan:/work/ock/hoon/thermo-tfm/results/eval/s26_gp_s2/ result
 rsync -a --partial swan:/work/ock/hoon/thermo-tfm/logs/ logs/
 ```
 
-Then locally: `python experiments/s26_report.py`. Analysis stays here for the
+Then locally: `python experiments/archive/s26_report.py`. Analysis stays here for the
 reason the S3.3 section gives — the cluster does what needs a cluster.
 
 ## TabPFN
@@ -193,7 +193,7 @@ for d in results/s34_prior/*/; do echo "$(ls $d/batch_*.pt | wc -l) $d"; done
 sbatch --array=0-5%1 scripts/s34_pretrain.sbatch  # serialised, one GPU at a time
 # watch task 0; scancel if it is wrong
 sbatch scripts/s34_eval.sbatch                 # 18 cells: 2 arms x D1-D3 x 3 seeds
-python experiments/s34_report.py               # locally, after rsync
+python experiments/archive/s34_report.py               # locally, after rsync
 ```
 
 **Re-running one arm.** `S34_ARMS` overrides the arm list in all three stages,
@@ -301,7 +301,7 @@ S36_PASSES=base        sbatch --array=0-8 scripts/s36_kshot.sbatch
 S36_PASSES=s34_thermo  sbatch --array=0-8 scripts/s36_kshot.sbatch   # no token needed
 ```
 
-**Do not pass `--max-systems`.** `s36_report.py` reads `max_systems` out of the
+**Do not pass `--max-systems`.** `report_learning_curves.py` reads `max_systems` out of the
 saved `config.json` and refuses the directory, for the reason the S2.6 section
 gives: capping the dataset collapses the cross-system context with it.
 
@@ -310,7 +310,7 @@ gives: capping the dataset collapses the cross-system context with it.
 ```bash
 rsync -a --partial swan:/work/ock/$USER/thermo-tfm/results/eval/ results/eval/
 rsync -a --partial swan:/work/ock/$USER/thermo-tfm/logs/ logs/
-python experiments/s36_report.py
+python experiments/report_learning_curves.py
 ```
 
 Seven tables land in `reports/tables/`. The script **refuses to write the
@@ -375,7 +375,7 @@ rsync -a --partial --include='*/' --include='step-2000.ckpt' --exclude='*' \
 rsync -a --partial swan:/work/ock/hoon/thermo-tfm/logs/ logs/
 ```
 
-Then `python experiments/s34_report.py`.
+Then `python experiments/archive/s34_report.py`.
 
 The `_slice_*.json` files are small and are the **only** record of which prior
 each checkpoint learned — `s34_report.py::provenance` reads them, and without
@@ -401,7 +401,7 @@ Then locally:
 
 ```bash
 python -m pytest tests/ -q
-python experiments/s14_eval.py --config configs/eval/s33_ablation.yaml
+python experiments/run_inference.py --config configs/eval/s33_ablation.yaml
 ```
 
 The `toy_tfm` method resolves each arm's weights at

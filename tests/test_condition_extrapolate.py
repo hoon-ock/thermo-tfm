@@ -27,7 +27,7 @@ from thermotfm.utils.seeding import rng_for
 SPLIT = "synth_fb_nrtl"
 _HAVE = (fb.SPLIT_DIR / f"{SPLIT}.parquet").exists()
 needs_split = pytest.mark.skipif(
-    not _HAVE, reason="Framing B splits not built; run experiments/s35_build_fb_splits.py"
+    not _HAVE, reason="Framing B splits not built; run experiments/archive/s35_build_fb_splits.py"
 )
 
 

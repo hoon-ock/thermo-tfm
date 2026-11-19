@@ -215,7 +215,7 @@ def test_unifacs_d3_temperature_column_is_flagged_as_near_empty():
     if not rows:
         pytest.skip("UNIFAC absent from the D3 temperature run")
     assert all(int(r["n_rows"]) < 100 for r in rows), rows
-    src = (REPO / "experiments" / "s36_report.py").read_text()
+    src = (REPO / "experiments" / "report_learning_curves.py").read_text()
     assert "is a statistic about almost nothing" in src
 
 
@@ -889,7 +889,7 @@ def test_the_one_sided_captions_say_the_context_pool_is_cut_too():
     # Matched against the source with its line breaks removed: the captions
     # are built from wrapped string literals, so a phrase that reads as one
     # sentence is split across two lines in the file.
-    src = " ".join((REPO / "experiments" / "s36_report.py").read_text().split())
+    src = " ".join((REPO / "experiments" / "report_learning_curves.py").read_text().split())
     # Short phrases only: a caption is concatenated string literals, so the
     # quote marks between them survive the whitespace collapse and a longer
     # phrase can straddle a boundary that is not whitespace.
@@ -947,7 +947,7 @@ def test_the_demo_caption_discloses_the_rank_either_way():
     figure that needed the caveat would be the one without it.
     """
     src = " ".join(
-        (REPO / "experiments" / "s36b_report.py").read_text().split())
+        (REPO / "experiments" / "report_consistency.py").read_text().split())
     assert "among the worst-fitting" in src
     assert "as favourable cases" in src
     # Fragments only: the caption is concatenated string literals, so a
@@ -993,7 +993,7 @@ def test_the_one_sided_demo_only_rings_rows_inside_its_window():
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
-        "s36c_bubble_point", REPO / "experiments" / "s36c_bubble_point.py")
+        "report_vle", REPO / "experiments" / "report_vle.py")
     s36c = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(s36c)
     import pandas as pd
@@ -1052,7 +1052,7 @@ def test_a_promoted_figure_is_byte_identical_to_the_step_figure_it_names():
         assert hashlib.sha256(here.read_bytes()).hexdigest() == r["sha256"]
         assert r["sha256"] == r["source_sha256"], (
             f"{r['figure']} has drifted from {r['promoted_from']}; "
-            "re-run experiments/paper_figures.py"
+            "re-run experiments/archive/paper_figures.py"
         )
 
 
@@ -1083,7 +1083,8 @@ def test_the_aggregate_reports_refuse_a_partial_run():
     """
     import re
 
-    for name in ("s36b_report.py", "s36_report.py", "s35_rq3_report.py"):
+    for name in ("report_consistency.py", "report_learning_curves.py",
+                 "archive/s35_rq3_report.py"):
         src = (REPO / "experiments" / name).read_text()
         block = src[src.index("if missing:"):]
         head = block[: block.index("\n\n")]

@@ -37,7 +37,7 @@ UNIFAC is the control: it cannot use a measurement, and it does not move.
 control (0.987). Everything else this project has measured about that prior
 says the same thing; this says it in the units a process engineer uses.
 
-Reproduce: `python experiments/s36c_bubble_point.py`. Tables
+Reproduce: `python experiments/report_vle.py`. Tables
 `reports/tables/s36c_{bubble_point,per_system,round_trip,run_overlap}.csv`;
 figure `reports/figures/s36c_decoupling.png`.
 
@@ -205,11 +205,11 @@ ceiling 0.634 → 0.059, S3.6b) while its bubble point improves to 0.655%.
 
 | content | file |
 |---|---|
-| the ladder | `reports/tables/s36c_bubble_point.csv` |
+| the ladder | `reports/tables/report_vle.csv` |
 | per (method, k, seed, system) | `s36c_per_system.csv` |
 | the identity gate | `s36c_round_trip.csv` |
 | two run families on the same cell | `s36c_run_overlap.csv` |
 | the diagnostic and its cost, one k axis | `reports/figures/s36c_decoupling.png` |
-| the script | `experiments/s36c_bubble_point.py` |
-| its guards | `tests/test_s36c_bubble_point.py` |
+| the script | `experiments/report_vle.py` |
+| its guards | `tests/test_report_vle.py` |
 | the consistency half | `docs/log/2026-11-12-s36b-consistency-vs-k.md` |

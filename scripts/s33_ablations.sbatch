@@ -68,7 +68,7 @@ if [ -f "$DONE" ]; then
   exit 0
 fi
 
-if python experiments/s13_pretrain.py \
+if python experiments/archive/s13_pretrain.py \
      --config "configs/pretrain/${ARM}.yaml" --seeds "$SEED"; then
   echo "SUMMARY: ok  $ARM seed $SEED"
 else

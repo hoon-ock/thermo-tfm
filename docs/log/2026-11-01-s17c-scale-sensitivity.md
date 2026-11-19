@@ -1,6 +1,6 @@
 # 2026-11-01 — S1.7c: does model scale move the small-k crossover?
 
-Reproduce with `python experiments/s17c_scaling.py --eval` (~1 h pretraining,
+Reproduce with `python experiments/archive/s17c_scaling.py --eval` (~1 h pretraining,
 ~2 min evaluation).
 
 ## Why this was run

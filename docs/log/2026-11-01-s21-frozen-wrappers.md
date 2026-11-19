@@ -256,7 +256,7 @@ the table of what "no physics" costs.
 Regenerated from the saved predictions alone, never from a model:
 
 ```
-python experiments/s17_report.py --run s21_toy_real_frozen
+python experiments/archive/s17_report.py --run s21_toy_real_frozen
 ```
 
 | table above | file |

@@ -3,11 +3,11 @@
 Status: **done**. Reproduce with
 
 ```bash
-python experiments/s13_pretrain.py --config configs/pretrain/toy_thermo.yaml
-python experiments/s13_pretrain.py --config configs/pretrain/toy_general.yaml
-python experiments/s14_build_splits.py
+python experiments/archive/s13_pretrain.py --config configs/pretrain/toy_thermo.yaml
+python experiments/archive/s13_pretrain.py --config configs/pretrain/toy_general.yaml
+python experiments/archive/s14_build_splits.py
 python experiments/run_inference.py   --config configs/eval/s14_toy_synth.yaml   # ~25 min
-python experiments/s17_report.py --run s14_toy_synth
+python experiments/archive/s17_report.py --run s14_toy_synth
 ```
 
 Evaluation matrix: 5 methods × 8 tasks × 2 splits × 5 seeds → **14.6 M prediction rows**,

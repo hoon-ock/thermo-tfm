@@ -811,7 +811,7 @@ to the steps behind them, not the place to read status from.
 - [x] **S3.6c Bubble point** (added 2026-11-11): what the coupling violation
   costs in pressure. `docs/log/2026-11-12-s36c-bubble-point.md`,
   `reports/tables/s36c_*.csv`, `reports/figures/s36c_decoupling.png`,
-  `experiments/s36c_bubble_point.py`
+  `experiments/report_vle.py`
   - **The first pressure and the first vapour composition this project has
     produced.** Plan §4's "later a unified VLE output" had never been built.
   - **A closed loop**: D2's ln γ were derived from measured (T, P, x, y) by
@@ -841,7 +841,7 @@ to the steps behind them, not the place to read status from.
   `docs/log/2026-11-18-s36d-coupling-and-vle.md`,
   `reports/tables/coupling/*.csv`, `reports/figures/coupling/*.png`,
   `reports/tables/pxy/pxy_vle_d2_k_ladder.csv`,
-  `reports/figures/pxy/pxy_vle_d2_k.png`, `experiments/s36d_coupling.py`
+  `reports/figures/pxy/pxy_vle_d2_k.png`, `experiments/report_coupling.py`
   - All 27 dense-grid cells, three seeds, 108 distinct D2 mixtures.
     S3.6c's 115 published pressure rows reproduce to 5.3e-15 after the
     extension, so the new columns moved nothing.

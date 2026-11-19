@@ -1,18 +1,18 @@
 # S3.6d — the coupling as its own evaluation, and the two quantities beside the pressure
 
 **Date**: 2026-11-18
-**Scripts**: `experiments/s36d_coupling.py` (new), `experiments/s36c_bubble_point.py` (extended)
+**Scripts**: `experiments/report_coupling.py` (new), `experiments/report_vle.py` (extended)
 **Tables**: `reports/tables/coupling/*.csv`, `reports/tables/pxy/pxy_vle_d2_k_ladder.csv`
 **Figures**: `reports/figures/coupling/coupling_{demo,eval,area,link}_d2_spread.png`,
 `reports/figures/pxy/pxy_vle_d2_k.png`
-**Tests**: `tests/test_s36d_coupling.py` (new, 24), additions to
-`tests/test_consistency.py` (7) and `tests/test_s36c_bubble_point.py` (3).
+**Tests**: `tests/test_report_coupling.py` (new, 24), additions to
+`tests/test_consistency.py` (7) and `tests/test_report_vle.py` (3).
 
 **Coverage: all 27 dense-grid cells, three seeds** — base pass plus both S3.4
 checkpoints at k = 0/2/5 (`coupling_cells.csv`). `results/eval/` was rsynced
 from Swan mid-step; the first pass of this step ran on 3 of 27 cells and every
 number below is the three-seed version. **S3.6c's pressure numbers reproduce
-bit-for-bit** after the extension — all 115 rows of `s36c_bubble_point.csv`
+bit-for-bit** after the extension — all 115 rows of `report_vle.csv`
 within 5.3e-15 of the committed values — so the new columns were added without
 moving anything.
 
@@ -372,7 +372,7 @@ composition axis, not concentrated in one of the two answers — which is what
 
 In `fit` the rung is drawn as **marker fill and size** — open and small at
 k = 0, solid and large at k = 5 — rather than as a shape or a text label.
-Shape was the obvious choice and `experiments/palette_check.py` ruled it out:
+Shape was the obvious choice and `experiments/archive/palette_check.py` ruled it out:
 on exactly the six methods that figure draws, `tabicl` against `unifac`
 separates by **ΔE 6.4 under protanopia**, inside the band `figures.py` permits
 *only* with a secondary channel. Moving shape onto k would leave those two as
