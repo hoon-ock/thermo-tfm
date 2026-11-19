@@ -59,7 +59,7 @@ if [ -f "$DONE" ]; then
   exit 0
 fi
 
-if python experiments/s14_eval.py \
+if python experiments/run_inference.py \
      --config configs/eval/s36n_d2.yaml \
      --run-name "$RUN" --n-context "$N"; then
   echo "SUMMARY: ok  $RUN"

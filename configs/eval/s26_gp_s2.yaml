@@ -73,7 +73,7 @@ cross_system_context:
   k: 0
   n_context: 1000
 
-# Explicit: both are inherited from S1.6 otherwise, and s14_eval.py always
+# Explicit: both are inherited from S1.6 otherwise, and run_inference.py always
 # invokes them.
 cross_prior: null
 prior_difficulty: null

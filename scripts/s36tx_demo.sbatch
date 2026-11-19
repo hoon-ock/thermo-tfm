@@ -26,7 +26,7 @@
 # curve and there is no Gibbs-Duhem pair. And 27 systems is 0.3% of D3,
 # nearly all water + ionic liquid, so the panels speak for that corner.
 #
-# RUN BY `s36t_curve_demo.py --axis x`, NOT `s14_eval.py`, for the same
+# RUN BY `s36t_curve_demo.py --axis x`, NOT `run_inference.py`, for the same
 # reason the temperature demonstrations are: `run_consistency` looks up a
 # component-swapped twin for every system and D3 has none.
 #

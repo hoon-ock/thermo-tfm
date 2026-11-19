@@ -149,7 +149,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
             frame.loc[frame["method"] == VARIANT_METHOD, "method"] = f"tabicl_{variant}"
         frames.append(frame)
 
-        # `unavailable.csv`, not parquet -- s14_eval.py writes this one as CSV.
+        # `unavailable.csv`, not parquet -- run_inference.py writes this one as CSV.
         # It is empty-but-present when nothing was declined, which pandas reads
         # as an EmptyDataError rather than an empty frame.
         u = EVAL_DIR / run / "unavailable.csv"

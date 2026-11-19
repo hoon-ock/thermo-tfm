@@ -15,7 +15,7 @@ residual in the whole table — **1.0e-05**, against 0.358 for the selected arm 
 because a horizontal line satisfies Gibbs–Duhem exactly. A rule that ranked on
 consistency alone would have selected a model that had stopped predicting.
 
-Reproduce with `python experiments/s14_eval.py --config configs/eval/s33_ablation.yaml`
+Reproduce with `python experiments/run_inference.py --config configs/eval/s33_ablation.yaml`
 (917 s) then `python experiments/s33_report.py` (1.7 s). Tables
 `reports/tables/s33_*.csv` and `s33.md`; figure
 `reports/figures/s33_ratio_response.png`, whose second panel is the one that
@@ -229,7 +229,7 @@ a control. **That edit is the user's.**
 
 ## 8. A bug fixed on the way
 
-`FramingBMixture.sample_table` recorded rejections but never incremented
+`CrossSystemMixture.sample_table` recorded rejections but never incremented
 `stats.accepted`: it inlines what Framing A gets from `base.sample_valid_table`
 and carried over only the reject half. `rejection_rate` was therefore
 structurally **1.0** in every arm that drew a thermo table and 0.0 in the one
@@ -237,7 +237,7 @@ that did not — it measured nothing, and all 18 runs wrote that value into thei
 `prior_stats.json`.
 
 Fixed, and pinned by
-`tests/test_framing_b_prior.py::test_rejection_rate_has_a_denominator`, which
+`tests/test_cross_system_prior.py::test_rejection_rate_has_a_denominator`, which
 uses a seed that actually rejects — a seed with no rejections passes at rate 0.0
 without exercising the denominator at all. A counter consumes no RNG draw, so
 no generated table and no checkpoint changed, and the 21.8 CPU-hours were not
@@ -303,6 +303,6 @@ denominator.
 | eval config | `configs/eval/s33_ablation.yaml` |
 | prior configs | `configs/prior/fb_*.yaml`, pretrain `configs/pretrain/fb_*.yaml` |
 | cluster driver | `scripts/s33_ablations.sbatch` |
-| tests | `tests/test_s33_report.py` (12), `tests/test_framing_b_prior.py` (14) |
+| tests | `tests/test_s33_report.py` (12), `tests/test_cross_system_prior.py` (14) |
 | the bug's correction | `docs/log/2026-11-05-s32-framing-b-prior.md`, §1 |
 | builds on | `docs/log/2026-11-05-s32-framing-b-prior.md`, `docs/log/2026-11-05-s31-pretraining-access.md` |

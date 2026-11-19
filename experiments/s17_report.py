@@ -45,7 +45,7 @@ def _load(run: str) -> dict:
     if not run_dir.exists():
         raise SystemExit(
             f"{run_dir} not found. Run the evaluation first:\n"
-            f"    python experiments/s14_eval.py --config configs/eval/{run}.yaml"
+            f"    python experiments/run_inference.py --config configs/eval/{run}.yaml"
         )
     out = {
         "dir": run_dir,

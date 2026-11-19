@@ -1,19 +1,4 @@
-"""Temperature extrapolation: context at the low temperatures only.
-
-Synthetic and real data need different splits here, because they are shaped
-differently. A Framing A generator emits 1-5 **discrete** temperature levels,
-so splitting on a numeric median would cut through the middle of a level and
-leave the model interpolating within a temperature it has already seen. Real
-VLE is the opposite: an isobaric series has a different boiling temperature at
-nearly every composition (76 rows, 73 distinct temperatures is typical), so
-level-based splitting degenerates -- taking all but the highest "level" leaves
-a query set of one or two points.
-
-The task therefore picks its rule from the data: discrete levels when there are
-few of them, a quantile split when temperature is effectively continuous. The
-threshold is far above any synthetic table's level count and far below any real
-system's, so S1.4's splits are unchanged.
-"""
+"""Temperature extrapolation: context at the low temperatures only."""
 
 from __future__ import annotations
 
@@ -27,11 +12,6 @@ from thermotfm.tasks.featurize import DEFAULT_FEATURIZER, Featurizer
 
 class TemperatureExtrapolationTask(Task):
     """Context at the lowest temperature levels, query at the highest.
-
-    Splitting on discrete *levels* rather than on a numeric median matters:
-    Framing A tables hold a handful of distinct temperatures, so a median split
-    would usually cut through the middle of a level and leave the model
-    interpolating within a temperature it has already seen.
 
     Args:
         context_levels: how many of the lowest levels form the context. The

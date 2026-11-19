@@ -16,7 +16,7 @@
 # ln gamma2. The query grid here is temperature at the system's own
 # composition, and the figure is one curve rather than a Gibbs-Duhem pair.
 #
-# RUN BY `s36t_curve_demo.py`, NOT `s14_eval.py`. `run_consistency` looks up
+# RUN BY `s36t_curve_demo.py`, NOT `run_inference.py`. `run_consistency` looks up
 # a swapped twin for every system and skips the ones without; on these two
 # splits that is every system. Branching it would have put a second path
 # through a function whose outputs are committed across five steps, so the

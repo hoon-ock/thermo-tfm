@@ -11,7 +11,7 @@
 # difference attributable to the prior rather than to extra training.
 #
 # The weights are NOT named here: S3.4 produces one checkpoint per (arm, seed),
-# so the path arrives as `s14_eval.py --model-path ...` and is recorded in the
+# so the path arrives as `run_inference.py --model-path ...` and is recorded in the
 # saved config.json. For the same reason the output directory arrives as
 # `--run-name s34_general_d2_s<seed>`; the name below is the base, and an array
 # that does not override it writes every seed to one directory, which is the

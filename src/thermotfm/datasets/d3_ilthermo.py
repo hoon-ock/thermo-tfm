@@ -1,34 +1,4 @@
-"""D3: activity coefficients of molecular solutes in ionic liquids (ILThermo).
-
-The plan's hard chemical-family OOD stress test (Section 6): ionic liquids are
-poorly covered by UNIFAC and appear in neither D1 nor D2 -- which, after the
-family-label fix this dataset prompted, is literally true rather than nearly so.
-
-**D3 is structurally D1, not D2.** Around 90% of its points sit at ``x1 = 0``,
-so like D1 it mostly has no composition axis and the consistency metrics stay
-undefined. It does not broaden the RQ1 diagnosis; its value is unseen
-chemistry. Anyone reading a blank consistency column here should read it the
-same way as in ``d1_brouwer``.
-
-Three things specific to this source:
-
-* **There is no "Activity coefficient" property.** The relevant class is
-  ``Activity`` (key ``OeGx``), inside which most entries report
-  ``Activity coefficient of <solute>`` directly -- so ``ln gamma`` needs no
-  Raoult's law and no ``Psat``, unlike D2. A minority report
-  ``Activity of <solute>``, from which ``gamma = a / x`` only where ``x > 0``.
-* **Column order varies between entries**, so every column is found by matching
-  its header text. Reading by position would silently transpose temperature and
-  composition on part of the archive.
-* **Every value carries a reported uncertainty.** D3 gets a real per-point
-  ``noise_sigma``, which neither D1 (replicate estimate) nor D2 (zero) has.
-
-Like D1 and for a related but distinct reason, **component orderings are not
-swapped**: the ionic liquid is non-volatile, so its activity is never reported
-and ``ln_gamma2`` is missing. A swapped row would carry a NaN target. In D1 the
-asymmetry is physical; here it is a missing measurement. ``d2_thermoml`` does
-the opposite, and the three loaders must not be assumed to share behaviour.
-"""
+"""D3: activity coefficients of molecular solutes in ionic liquids (ILThermo)."""
 
 from __future__ import annotations
 
@@ -115,11 +85,7 @@ def _cell(row: list, index: int) -> tuple[float, float | None]:
 
 
 def parse_entry(entry: dict, smiles: dict[str, str]) -> pd.DataFrame | None:
-    """One cached ILThermo entry -> schema rows, or ``None`` if unusable.
-
-    Columns are located by header text, never by position: the service emits
-    them in different orders across entries.
-    """
+    """One cached ILThermo entry -> schema rows, or ``None`` if unusable."""
     labels = [str(h[0]).strip().lower() for h in entry.get("dhead", [])]
     components = entry.get("components", [])
     if len(components) != 2 or not entry.get("data"):
@@ -210,7 +176,7 @@ def build(*, verbose: bool = True) -> tuple[pd.DataFrame, BuildReport]:
     if not listing_path.exists():
         raise FileNotFoundError(
             f"{listing_path} not found. Download first:\n"
-            "    python experiments/s22_fetch_d3.py"
+            " python experiments/fetch_d3.py"
         )
     listing = json.loads(listing_path.read_text())
     smiles = _smiles_table()
@@ -231,7 +197,7 @@ def build(*, verbose: bool = True) -> tuple[pd.DataFrame, BuildReport]:
             continue
         frames.append(parsed)
         if verbose and i and i % 2000 == 0:
-            print(f"  {i:,}/{report.n_entries:,} entries", flush=True)
+            print(f" {i:,}/{report.n_entries:,} entries", flush=True)
 
     if not frames:
         return schema.empty_table(), report
@@ -302,7 +268,7 @@ def load(split_dir: Path = SPLIT_DIR) -> pd.DataFrame:
     if not path.exists():
         raise FileNotFoundError(
             f"{path} not found. Build it with:\n"
-            "    python experiments/s22_fetch_d3.py && python experiments/s22_build_d3.py"
+            " python experiments/fetch_d3.py && python experiments/build_d3.py"
         )
     return pd.read_parquet(path)
 

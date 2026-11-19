@@ -1,9 +1,4 @@
-"""Uncertainty metrics: NLL, interval coverage, interval width.
-
-Gate G4 asks whether nominal 90% intervals cover roughly 80-95% of
-observations. These functions take plain arrays so they work for any model
-whose wrapper can produce quantiles, not just the toy TFM.
-"""
+"""Uncertainty metrics: NLL, interval coverage, interval width."""
 
 from __future__ import annotations
 
@@ -20,12 +15,7 @@ def nll_from_log_prob(log_prob: np.ndarray) -> float:
 
 
 def median_nll_from_log_prob(log_prob: np.ndarray) -> float:
-    """Median negative log-likelihood -- robust to a few catastrophic points.
-
-    An overconfident method can put a single query point 100 sigma into its
-    tail, which dominates the mean NLL entirely. Reporting both says whether a
-    method is uniformly miscalibrated or merely has a bad tail.
-    """
+    """Median negative log-likelihood -- robust to a few catastrophic points."""
     log_prob = np.asarray(log_prob, dtype=float)
     mask = np.isfinite(log_prob)
     if not mask.any():
@@ -34,11 +24,7 @@ def median_nll_from_log_prob(log_prob: np.ndarray) -> float:
 
 
 def gaussian_nll(y_true: np.ndarray, mean: np.ndarray, std: np.ndarray) -> float:
-    """Mean NLL under a Gaussian with the given mean and std.
-
-    Reported alongside the model's own NLL so that models without a density
-    (e.g. a least-squares NRTL fit) are still comparable.
-    """
+    """Mean NLL under a Gaussian with the given mean and std."""
     y_true = np.asarray(y_true, dtype=float)
     mean = np.asarray(mean, dtype=float)
     std = np.maximum(np.asarray(std, dtype=float), 1e-12)

@@ -67,7 +67,7 @@ if [ -f "$DONE" ]; then
   exit 0
 fi
 
-if python experiments/s14_eval.py \
+if python experiments/run_inference.py \
      --config configs/eval/s36b_d2.yaml \
      --run-name "$RUN" --seeds "$SEED" \
      --context-k "$K" --n-context "$N"; then

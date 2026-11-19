@@ -6,7 +6,7 @@ Status: **done**. Reproduce with
 python experiments/s13_pretrain.py --config configs/pretrain/toy_thermo.yaml
 python experiments/s13_pretrain.py --config configs/pretrain/toy_general.yaml
 python experiments/s14_build_splits.py
-python experiments/s14_eval.py   --config configs/eval/s14_toy_synth.yaml   # ~25 min
+python experiments/run_inference.py   --config configs/eval/s14_toy_synth.yaml   # ~25 min
 python experiments/s17_report.py --run s14_toy_synth
 ```
 

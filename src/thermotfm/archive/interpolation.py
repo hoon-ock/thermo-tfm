@@ -10,12 +10,7 @@ from thermotfm.tasks.featurize import DEFAULT_FEATURIZER, Featurizer
 
 
 class InterpolationTask(Task):
-    """A uniformly random subset becomes the context; the rest is the query.
-
-    Everything the model is asked about lies inside the context's range, so
-    this is the easiest task and acts as the pipeline's sanity floor: every
-    method must beat the constant baseline here.
-    """
+    """A uniformly random subset becomes the context; the rest is the query."""
 
     def __init__(
         self, context_frac: float = 0.5, featurizer: Featurizer = DEFAULT_FEATURIZER

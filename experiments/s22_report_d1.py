@@ -1,20 +1,4 @@
-"""S2.2a report: characterise the frozen D1 split.
-
-    python experiments/s22_report_d1.py
-
-Reads ``data/splits/d1_brouwer.parquet`` and nothing else, and writes every
-number this step quotes to ``reports/tables/``. That is not bookkeeping: three
-separate errors in this project came from computing an aggregate at the
-terminal and typing it into a log (``pooled`` in S1.7c, the consistency table in
-S2.1, and the figures in the first version of the S2.2a log). A number that
-cannot be regenerated cannot be checked.
-
-What a reader needs from a dataset report is not "how big is it" -- the manifest
-says that -- but **what can be asked of it**. So the tables here are about
-feasibility: how many systems carry enough points for a within-system task, how
-many temperatures they span, and which leave-one-family-out splits have enough
-data on both sides to mean anything.
-"""
+"""S2.2a report: characterise the frozen D1 split."""
 
 from __future__ import annotations
 
@@ -110,12 +94,7 @@ def family_matrix(systems: pd.DataFrame) -> pd.DataFrame:
 
 
 def family_rows(t: pd.DataFrame) -> pd.DataFrame:
-    """Rows a leave-one-family-out split would hold out, per family.
-
-    A family appearing as either component is held out together -- splitting on
-    the solute side alone would leave the same chemistry in the context on the
-    solvent side, which is not a held-out family in any useful sense.
-    """
+    """Rows a leave-one-family-out split would hold out, per family."""
     rows = []
     families = sorted(set(t["c1_family"]) | set(t["c2_family"]))
     for family in families:
@@ -225,7 +204,7 @@ def to_markdown(s: pd.DataFrame, systems: pd.DataFrame, holdout: pd.DataFrame) -
         "",
         "The first of those is the planning consequence: within-system tasks are "
         "largely **infeasible** on D1, so the k-shot question has to be posed with a "
-        "*cross-system* context — which is what Framing B is for. The same question on "
+        "*cross-system* context — which is what cross-system is for. The same question on "
         "D2 will look different, since VLE systems carry whole composition curves.",
         "",
         f"The target spans {r.ln_gamma_min} to {r.ln_gamma_max} with median "

@@ -1,24 +1,4 @@
-"""Identify which prior config produced a prior directory on disk (S3.4).
-
-    python experiments/s34_verify_prior.py \
-        --prior-dir results/s34_prior/thermo_s0 --arm thermo --seed 0 \
-        --candidate configs/prior/s34_thermo.yaml \
-        --candidate configs/prior/fb_three.yaml
-
-``s34_make_prior.py`` records only the *path* of the config it read, not the
-resolved values, so "what did this run actually use" cannot be answered from
-the run's own artifacts -- only from git history, which does not prove the
-file was unmodified at submit time. This script answers it from the data.
-
-Table generation is deterministic: file ``index`` holds ``batch_size`` tables
-drawn with ``rng_for(seed, f"s34/{arm}/table/{index}/{b}")`` and a shape from
-``shape_for(index)``. So regenerating index 0 under a candidate config and
-comparing against the file on disk identifies the config that wrote it.
-
-The reference file is decoded with **TabICL's own reader**, the same
-discipline ``tests/test_tabicl_prior.py`` applies, rather than by inverting
-the sparse encoding here.
-"""
+"""Identify which prior config produced a prior directory on disk."""
 
 from __future__ import annotations
 
@@ -75,7 +55,6 @@ def main() -> None:
     # The reference file's mtime dates the row. A prior directory is addressed
     # by name and so can be regenerated in place, which makes an append-only
     # provenance file ambiguous about *which* generation a row describes unless
-    # each row carries this.
     ref_file = prior_dir / f"batch_{args.index:06d}.pt"
     ref_mtime = (
         pd.Timestamp(ref_file.stat().st_mtime, unit="s", tz="UTC").isoformat()
@@ -84,8 +63,8 @@ def main() -> None:
     )
     ref = LoadPriorDataset(data_dir=prior_dir, batch_size=args.batch_size, device="cpu")
     X_ref, y_ref, d, seq_lens, train_sizes, batch_size = ref._load_batch_file()
-    print(f"reference  {prior_dir}/batch_{args.index:06d}.pt")
-    print(f"  X {tuple(X_ref.shape)}  y {tuple(y_ref.shape)}  d={set(d.tolist())} "
+    print(f"reference {prior_dir}/batch_{args.index:06d}.pt")
+    print(f" X {tuple(X_ref.shape)} y {tuple(y_ref.shape)} d={set(d.tolist())} "
           f"seq_len={set(seq_lens.tolist())} train_size={set(train_sizes.tolist())}")
 
     verdicts: list[tuple[str, bool]] = []
@@ -104,12 +83,12 @@ def main() -> None:
         dx = float((Xt - X_ref).abs().max()) if shape_ok else float("nan")
         dy = float((yt - y_ref).abs().max()) if shape_ok else float("nan")
         weights = cfg.get("thermo", {}).get("weights")
-        print(f"\ncandidate  {cand}")
-        print(f"  thermo_frac={cfg.get('thermo_frac')}  weights={weights}")
-        print(f"  shapes {'match' if shape_ok else 'DIFFER'}  train_size {train_size} "
+        print(f"\ncandidate {cand}")
+        print(f" thermo_frac={cfg.get('thermo_frac')} weights={weights}")
+        print(f" shapes {'match' if shape_ok else 'DIFFER'} train_size {train_size} "
               f"vs {set(train_sizes.tolist())}")
-        print(f"  max|dX|={dx:.3e}  max|dy|={dy:.3e}")
-        print(f"  VERDICT: {'EXACT MATCH' if exact else 'different'}")
+        print(f" max|dX|={dx:.3e} max|dy|={dy:.3e}")
+        print(f" VERDICT: {'EXACT MATCH' if exact else 'different'}")
         verdicts.append((cand, exact))
         rows.append({
             "prior_dir": str(prior_dir), "arm": args.arm, "seed": args.seed,

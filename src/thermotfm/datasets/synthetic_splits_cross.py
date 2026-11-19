@@ -1,30 +1,4 @@
-"""Frozen Framing B evaluation sets, aligned across thermodynamic model forms.
-
-The Framing A sets in :mod:`thermotfm.datasets.synthetic_splits` carry no
-descriptor columns, so a 42-feature model cannot read them at all -- which is
-why `configs/eval/s33_ablation.yaml` ships with `cross_prior: null` and why
-S3.3 and S3.4 had no synthetic evaluation set of their own. These are that set.
-
-**Aligned** is the load-bearing word. Every draw except the parameter draw
-comes from a model-independent stream, so ``synth_fb_nrtl``,
-``synth_fb_wilson`` and ``synth_fb_uniquac`` contain the *same* systems, the
-same molecules, the same descriptors, the same (T, x1) grids and the same noise
-deviates, and differ **only** in ``ln_gamma1``/``ln_gamma2``. Two consequences:
-
-* the distance between two model forms is literally the row-wise difference
-  between two split files, and every cross-split comparison is paired per
-  system rather than per sample;
-* a model's error difference across splits cannot be the systems, the
-  molecules or the conditions, because those are identical.
-
-Separate sub-streams are required, not tidiness. ``uniquac.sample_params``
-draws two uniforms that ``wilson.sample_params`` does not, so one shared
-generator would leave the two splits with different composition grids -- the
-alignment would fail silently and every paired claim with it.
-
-System ids deliberately omit the split name, for the same reason: a join
-across model forms has to be possible.
-"""
+"""Frozen cross-system evaluation sets, aligned across thermodynamic model forms."""
 
 from __future__ import annotations
 
@@ -38,7 +12,7 @@ import pandas as pd
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.generators import base, registry
-from thermotfm.generators.framing_b import ComponentPool, FramingBMixture, attach_descriptors
+from thermotfm.generators.cross_system import ComponentPool, CrossSystemMixture, attach_descriptors
 from thermotfm.utils.seeding import rng_for
 
 SPLIT_DIR = REPO_ROOT / "data" / "splits"
@@ -57,7 +31,7 @@ STREAM = "split/fb"
 
 @dataclass(frozen=True)
 class FBSplitSpec:
-    """One frozen Framing B set.
+    """One frozen cross-system set.
 
     Attributes:
         models: one name applies to every world; several assign round-robin by
@@ -113,9 +87,9 @@ def _scaled(model: str, scale: float) -> FBSplitSpec:
 
 
 SPLITS: tuple[FBSplitSpec, ...] = (
-    FBSplitSpec("synth_fb_nrtl", "NRTL systems, Framing B.", ("nrtl",)),
-    FBSplitSpec("synth_fb_wilson", "Wilson systems, Framing B.", ("wilson",)),
-    FBSplitSpec("synth_fb_uniquac", "UNIQUAC systems, Framing B.", ("uniquac",)),
+    FBSplitSpec("synth_fb_nrtl", "NRTL systems, cross-system.", ("nrtl",)),
+    FBSplitSpec("synth_fb_wilson", "Wilson systems, cross-system.", ("wilson",)),
+    FBSplitSpec("synth_fb_uniquac", "UNIQUAC systems, cross-system.", ("uniquac",)),
     *(_ladder(s) for s in (0.0, 0.25, 0.5, 0.75)),
     *(_scaled(m, c) for m in ("nrtl", "wilson") for c in (0.5, 1.5)),
     FBSplitSpec(
@@ -163,9 +137,9 @@ def _draw_system(world: int, index: int, pool: ComponentPool,
 
 
 def build_fb_split(spec: FBSplitSpec) -> tuple[pd.DataFrame, dict, dict]:
-    """Generate one frozen Framing B set, in both component orderings."""
+    """Generate one frozen cross-system set, in both component orderings."""
     cfg = spec.config()
-    pool_size = FramingBMixture.pool_size_for(SYSTEMS_PER_WORLD)
+    pool_size = CrossSystemMixture.pool_size_for(SYSTEMS_PER_WORLD)
 
     frames: list[pd.DataFrame] = []
     params: dict[str, dict] = {}
@@ -225,23 +199,14 @@ def build_fb_split(spec: FBSplitSpec) -> tuple[pd.DataFrame, dict, dict]:
 
 
 def write_fb_splits(split_dir: Path = SPLIT_DIR) -> pd.DataFrame:
-    """Build every split, intersect the aligned ones, and write them.
-
-    A system rejected under one model form but accepted under another would
-    break the row alignment, so the aligned splits are reduced to the systems
-    every one of them accepted. The per-model rejection counts go into each
-    manifest and the intersection's cost into the returned summary: "UNIQUAC
-    rejected where NRTL did not" is itself a statement about model-form
-    distance, and the intersection biases the set toward systems that are
-    benign under every form -- which has to be reported, not hidden.
-    """
+    """Build every split, intersect the aligned ones, and write them."""
     split_dir.mkdir(parents=True, exist_ok=True)
     built = {spec.name: (spec, *build_fb_split(spec)) for spec in SPLITS}
 
     aligned = [name for name, (spec, *_rest) in built.items() if spec.aligned]
     keep: set[str] | None = None
     for name in aligned:
-        ids = set(built[name][3])          # params keys are the base system ids
+        ids = set(built[name][3]) # params keys are the base system ids
         keep = ids if keep is None else (keep & ids)
     keep = keep or set()
 

@@ -26,7 +26,7 @@
 # model. The two S3.4 passes carry one tabicl method each and do not need it,
 # so `S36B_PASSES=s34_thermo` runs without a token.
 #
-# ONE OUTPUT DIRECTORY PER TASK. `s14_eval.py` derives its output directory
+# ONE OUTPUT DIRECTORY PER TASK. `run_inference.py` derives its output directory
 # from `run_name` alone, so concurrent tasks sharing a config overwrite each
 # other -- the bug that cost the first S3.4 eval its run. `--run-name` carries
 # pass, k and seed.
@@ -59,7 +59,7 @@ SEED="${SEEDS[$(( REST % ${#SEEDS[@]} ))]}"
 RUN="s36b_${PASS}_d2_k${K}_s${SEED}"
 echo "=== task=$TASK_ID pass=$PASS k=$K seed=$SEED -> $RUN ==="
 
-# `config.json` is written last by s14_eval.py, after every parquet is on disk,
+# `config.json` is written last by run_inference.py, after every parquet is on disk,
 # so its presence means the run finished rather than that it started.
 DONE="$THERMO_RESULTS/eval/$RUN/config.json"
 if [ -f "$DONE" ]; then
@@ -89,7 +89,7 @@ if [ "$PASS" != base ]; then
         --seeds "$SEED" --context-k "$K" --model-path "$CKPT")
 fi
 
-if python experiments/s14_eval.py "${ARGS[@]}"; then
+if python experiments/run_inference.py "${ARGS[@]}"; then
   echo "SUMMARY: ok  $RUN"
 else
   echo "SUMMARY: failed  $RUN"; exit 1

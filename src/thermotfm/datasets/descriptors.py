@@ -1,24 +1,4 @@
-"""Molecular descriptors and chemical-family labels, shared by every dataset.
-
-Framing B gives a TFM the two components' properties as columns, so that it can
-generalise across systems rather than only within one. CLAUDE.md fixes the rule
-this module exists to enforce: *the same descriptor set is used for every
-dataset and every TFM*. A per-dataset descriptor list would make D1 and D2
-results incomparable while looking like they were measured the same way.
-
-Two deliberate restrictions:
-
-* **Descriptors only, never fingerprints.** The plan asks for 10-30
-  *physically meaningful* columns (Section 4). A Morgan fingerprint would
-  predict better and explain nothing, and the project's claim is about a
-  physical prior rather than about memorising structures.
-* **Nothing fitted to data.** Every value here is computed from the molecular
-  graph alone. Nothing is regressed on activity coefficients, so no descriptor
-  can smuggle evaluation data into a model (CLAUDE.md, no data leakage).
-
-Family labels come from SMARTS matching, for the leave-one-family-out splits in
-plan Section 6.
-"""
+"""Molecular descriptors and chemical-family labels, shared by every dataset."""
 
 from __future__ import annotations
 
@@ -33,11 +13,6 @@ from thermotfm.config import REPO_ROOT
 CACHE_DIR = REPO_ROOT / "data" / "processed"
 
 #: Descriptor name -> how to compute it from an RDKit molecule.
-#:
-#: Chosen for physical interpretability and for covering the effects that drive
-#: non-ideality in a mixture: size, polarity, hydrogen bonding, branching and
-#: aromaticity. The names are RDKit's own, so a reader can look any of them up.
-#: 20 columns per component, 40 per pair.
 def _descriptor_functions() -> dict[str, object]:
     from rdkit.Chem import Crippen, Descriptors
 
@@ -73,19 +48,6 @@ def _descriptor_functions() -> dict[str, object]:
 DESCRIPTOR_NAMES: tuple[str, ...] = tuple(sorted(_descriptor_functions()))
 
 #: Chemical family -> SMARTS, tried **in order**; first match wins.
-#:
-#: Order encodes specificity, not preference: water before alcohol (it would
-#: match a hydroxyl), acid before ester, nitro before the generic classes.
-#: Molecules matching nothing are labelled ``"other"`` and counted, never
-#: silently folded into a neighbouring family.
-#:
-#: Ionic liquids are **not** in this list. They were, as ``[+1,+2,-1,-2]``, and
-#: that was wrong in a way nothing caught until D3 arrived: a nitro group is a
-#: neutral functional group written with charge-separated nitrogen, so every
-#: nitroalkane, nitroarene and nitrate ester matched it. All 14 molecules
-#: labelled ``ionic_liquid`` in D1 and all 3 in D2 were nitro compounds, and
-#: neither dataset contained a single ionic liquid. An ionic liquid is a
-#: *salt* -- see :func:`is_ionic_liquid`, which tests for that directly.
 FAMILY_SMARTS: tuple[tuple[str, str], ...] = (
     ("water", "[OX2H2]"),
     ("carboxylic_acid", "[CX3](=O)[OX2H1]"),
@@ -129,14 +91,7 @@ def _canonical(smiles: str):
 
 
 def is_ionic_liquid(mol) -> bool:
-    """True when the molecule is a salt: separate ions of opposite charge.
-
-    The property that actually defines an ionic liquid, and the one the old
-    atom-level charge SMARTS did not test. A nitro group carries a formal ``+``
-    on nitrogen and a ``-`` on oxygen *within one covalent fragment*, so it
-    matched that pattern while being a neutral molecule; splitting into
-    fragments and summing formal charges separates the two cases exactly.
-    """
+    """True when the molecule is a salt: separate ions of opposite charge."""
     from rdkit import Chem
 
     fragments = Chem.GetMolFrags(mol, asMols=True, sanitizeFrags=False)
@@ -229,11 +184,7 @@ def attach(
     comp1_col: str,
     comp2_col: str,
 ) -> pd.DataFrame:
-    """Join both components' descriptors and families onto a schema table.
-
-    Columns are prefixed ``c1_``/``c2_`` and left as optional extras, so
-    :func:`thermotfm.schema.validate_table` is unchanged by their presence.
-    """
+    """Join both components' descriptors and families onto a schema table."""
     out = df.copy()
     for prefix, key in (("c1", comp1_col), ("c2", comp2_col)):
         joined = descriptors.reindex(out[key].to_numpy())

@@ -1,16 +1,4 @@
-"""S2.2a: build the frozen D1 split (Brouwer infinite-dilution coefficients).
-
-    python experiments/s22_build_d1.py            # build and freeze
-    python experiments/s22_build_d1.py --report   # re-print the manifest only
-
-Builds once and writes to ``data/splits/``; every experiment reuses the file
-(CLAUDE.md). Re-running must reproduce it byte for byte -- nothing here samples.
-
-The checks below are the point of the script as much as the build is. D1's
-headline figures are quoted in the research plan, so they are asserted against
-the file rather than trusted: a silently truncated download would otherwise
-become a dataset.
-"""
+"""Build the frozen D1 split: infinite-dilution activity coefficients."""
 
 from __future__ import annotations
 
@@ -81,28 +69,28 @@ def main() -> None:
     table, report = d1.build()
     problems = check(table, report)
 
-    print(f"rows            {report.n_rows:,} (raw {report.n_rows_raw:,})")
-    print(f"systems         {report.n_systems:,}  "
+    print(f"rows {report.n_rows:,} (raw {report.n_rows_raw:,})")
+    print(f"systems {report.n_systems:,} "
           f"({report.n_solutes} solutes x {report.n_solvents} solvents)")
-    print(f"temperature     {report.T_min_K} - {report.T_max_K} K")
-    print(f"molecules       {report.n_molecules}  "
+    print(f"temperature {report.T_min_K} - {report.T_max_K} K")
+    print(f"molecules {report.n_molecules} "
           f"(unparsable {report.n_unparsable_smiles}, "
           f"rows dropped {report.n_dropped_missing_descriptors})")
-    print(f"replicates      {report.n_replicate_groups:,} groups, "
+    print(f"replicates {report.n_replicate_groups:,} groups, "
           f"median sigma {report.noise_sigma_median:.4f} in ln gamma")
-    print(f"                {report.n_systems_without_replicates:,} systems use the global median")
+    print(f" {report.n_systems_without_replicates:,} systems use the global median")
     print("\nfamilies (both components pooled):")
     for family, n in sorted(report.family_counts.items(), key=lambda kv: -kv[1]):
-        print(f"  {family:18s} {n:,}")
+        print(f" {family:18s} {n:,}")
 
     if problems:
         print("\nFAILED:")
         for p in problems:
-            raise SystemExit("\n".join(f"  - {p}" for p in problems))
+            raise SystemExit("\n".join(f" - {p}" for p in problems))
     print("\nall checks pass")
 
     path = d1.write_split(table, report)
-    print(f"\nsplit  -> {path.relative_to(path.parents[2])}")
+    print(f"\nsplit -> {path.relative_to(path.parents[2])}")
     print(f"manifest -> {json.loads(manifest.read_text())['split']}.manifest.json")
 
 

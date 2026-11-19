@@ -59,7 +59,7 @@ if [ "$TASK_ID" -eq 0 ]; then
     echo "SUMMARY: skipped (already complete)  $RUN"
     exit 0
   fi
-  if python experiments/s14_eval.py --config configs/eval/s36r_d2.yaml; then
+  if python experiments/run_inference.py --config configs/eval/s36r_d2.yaml; then
     echo "SUMMARY: ok  $RUN"
   else
     echo "SUMMARY: failed  $RUN"; exit 1
@@ -77,7 +77,7 @@ if [ -f "$DONE" ]; then
   exit 0
 fi
 
-if python experiments/s14_eval.py \
+if python experiments/run_inference.py \
      --config configs/eval/s36bx_d2.yaml \
      --run-name "$RUN" --context-k "$K"; then
   echo "SUMMARY: ok  $RUN"

@@ -1,26 +1,4 @@
-"""Write one slice of a TabICL prior directory (S3.4, stage 1).
-
-    python experiments/s34_make_prior.py --arm thermo --seed 0 \
-        --start 0 --count 250 --out /work/.../prior/thermo_s0
-
-TabICL's trainer reads pre-generated batches from ``--prior_dir``; its
-built-in generators are a closed enum with no hook for ours. So the prior is
-written to disk first and trained on second, rather than racing a producer
-against the GPU inside one allocation. At 32 tables x 512 rows x 42 features
-a file is 2.8 MB, so a 2000-step prior is ~5.5 GB -- small enough that
-pre-generating is simpler, restartable, and leaves the prior as an
-inspectable artifact instead of something that existed only in flight.
-
-**Numbering is global, not per task.** ``LoadPriorDataset`` indexes files by
-position and *waits then times out* on a gap rather than wrapping, so an
-array has to tile ``0 .. steps_total-1`` exactly. Each task writes
-``[start, start+count)`` and nothing else.
-
-**Shapes come from a shared stream.** File ``i`` has the same row count and
-context split in the thermo arm and in the general control, because the two
-arms are a controlled comparison and must differ in content only -- the same
-discipline ``PriorLoader.SHAPE_STREAM`` enforces for the toy model.
-"""
+"""Write one slice of a TabICL prior directory."""
 
 from __future__ import annotations
 
@@ -36,7 +14,7 @@ from thermotfm.train.priors import TableSpec
 from thermotfm.train.tabicl_prior import write_prior_batch
 from thermotfm.utils.seeding import rng_for
 
-#: Framing B width: 20 descriptors x 2 components + T_K + x1.
+#: cross-system width: 20 descriptors x 2 components + T_K + x1.
 N_FEATURES = 42
 
 #: Shapes are drawn from this stream, shared by both arms so file i has the
@@ -101,12 +79,9 @@ def main() -> None:
                 "count": written, "steps_total": args.steps_total,
                 "batch_size": args.batch_size, "rows": list(args.rows),
                 "prior_config": f"configs/prior/s34_{args.arm}.yaml",
-                # The path alone is not provenance. The first S3.4 run recorded
+                # The path alone is not provenance. The first the continued-pretraining run run recorded
                 # only the path, the file's `weights` were still the
                 # placeholder, and answering "what did this train on?"
-                # afterwards took a byte-compare against regenerated tables
-                # (experiments/s34_verify_prior.py). Record the resolved values
-                # so the question is answered by the artifact.
                 "prior_config_resolved": cfg,
             },
             indent=2,

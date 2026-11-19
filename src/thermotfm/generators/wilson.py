@@ -1,8 +1,4 @@
-"""Wilson generator for Framing A tables.
-
-The Wilson model cannot represent liquid-liquid phase splitting, which makes it
-a useful contrast to NRTL inside the same prior.
-"""
+"""Wilson generator for within-system tables."""
 
 from __future__ import annotations
 
@@ -22,11 +18,7 @@ LAMBDA_SCALE_J_MOL = 3000.0
 
 @dataclass(frozen=True)
 class WilsonParams:
-    """Binary Wilson parameters.
-
-    ``Lambda_12 = (V2 / V1) * exp(-lambda12 / (R T))``, so the molar-volume
-    ratio comes straight from the latent component sizes.
-    """
+    """Binary Wilson parameters."""
 
     lambda12_J_mol: float
     lambda21_J_mol: float

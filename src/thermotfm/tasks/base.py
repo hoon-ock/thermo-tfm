@@ -1,15 +1,4 @@
-"""Context/query construction.
-
-A :class:`Task` turns a split frame into ``(context, query)`` pairs. Models
-never see a task -- they see arrays -- so adding a split type means adding a
-``Task`` subclass and nothing else.
-
-Two shapes. **Within-system** tasks (Stage 1) draw context and query from one
-system and implement :meth:`Task.split_indices`. **Cross-system** tasks
-(Framing B, Stage 2) draw the context from *other* systems and override
-:meth:`Task.instances`. The runner calls only ``instances``, so it needs no
-knowledge of which kind it has.
-"""
+"""Context/query construction."""
 
 from __future__ import annotations
 
@@ -64,14 +53,6 @@ class Task(ABC):
     ) -> tuple[np.ndarray, np.ndarray]:
         """Return ``(context_positions, query_positions)`` as positional indices.
 
-        The extension point for **within-system** tasks, where context and query
-        are drawn from the same table. Cross-system tasks (Framing B) take their
-        context from *other* systems entirely, so they override
-        :meth:`instances` instead and never implement this.
-
-        The real contract a task owes the runner is :meth:`instances`; this is
-        the convenience that covers the within-system case.
-
         Raises:
             InsufficientRows: if this system cannot support the task.
         """
@@ -82,15 +63,7 @@ class Task(ABC):
 
     @property
     def stream_key(self) -> str:
-        """Name of the random stream this task draws from.
-
-        Defaults to the task's own name, so every task is independent. A task
-        family that should be **compared** rather than merely run together
-        overrides it to share one stream -- see
-        :class:`~thermotfm.tasks.cross_system.CrossSystemTask`, where k = 0 and
-        k = 5 must hold out the same systems or the k effect is confounded with
-        which systems were drawn.
-        """
+        """Name of the random stream this task draws from."""
         return self.name
 
     def meta(self, table: pd.DataFrame) -> dict[str, Any]:

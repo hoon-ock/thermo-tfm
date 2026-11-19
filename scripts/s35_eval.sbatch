@@ -32,7 +32,7 @@ RUN="s35_rq4_${SPLIT#synth_fb_}"
 
 echo "=== task=$TASK_ID split=$SPLIT -> $RUN ==="
 
-# config.json is written last by s14_eval, after every parquet, so its presence
+# config.json is written last by run_inference, after every parquet, so its presence
 # means the run finished rather than that it started.
 DONE="$THERMO_RESULTS/eval/$RUN/config.json"
 if [ -f "$DONE" ]; then
@@ -40,7 +40,7 @@ if [ -f "$DONE" ]; then
   exit 0
 fi
 
-if python experiments/s14_eval.py --config configs/eval/s35_rq4.yaml \
+if python experiments/run_inference.py --config configs/eval/s35_rq4.yaml \
      --splits "$SPLIT" --run-name "$RUN"; then
   echo "SUMMARY: ok  $RUN"
 else

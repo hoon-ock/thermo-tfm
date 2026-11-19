@@ -56,7 +56,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
-from thermotfm.eval import consistency
+from thermotfm.eval import calibrate, consistency, floors, guards
 from thermotfm.reports.figures import (COUPLING_FIGURE_DIR, COUPLING_TABLE_DIR,
                                        _color, _style, coupling_name,
                                        method_label)
@@ -365,44 +365,15 @@ def verify_against_stored(per: pd.DataFrame, stored: pd.DataFrame) -> pd.DataFra
     `ATOL`, so a genuine difference in how the grid is read cannot hide under
     it.
     """
-    if stored.empty:
-        return pd.DataFrame()
-    keys = ["method", "k", "seed", schema.SYSTEM_ID, "run"]
-    cols = [c for c in SHARED_METRICS if c in stored.columns]
-    merged = per[keys + cols].merge(
-        stored[keys + cols], on=keys, suffixes=("_new", "_stored"), how="inner"
+    return guards.require_match(
+        per,
+        stored,
+        keys=["method", "k", "seed", schema.SYSTEM_ID, "run"],
+        columns=SHARED_METRICS,
+        atol=VERIFY_ATOL,
+        rtol=VERIFY_RTOL,
+        what="the consistency columns already published",
     )
-    rows = []
-    for c in cols:
-        a = merged[f"{c}_new"].to_numpy(float)
-        b = merged[f"{c}_stored"].to_numpy(float)
-        ok = np.isfinite(a) & np.isfinite(b)
-        diff = np.abs(a[ok] - b[ok])
-        rel = diff / np.maximum(np.abs(b[ok]), 1e-300)
-        tol = VERIFY_ATOL + VERIFY_RTOL * np.abs(b[ok])
-        rows.append(
-            {
-                "metric": c,
-                "n_compared": int(ok.sum()),
-                "n_over_tolerance": int((diff > tol).sum()),
-                "max_abs_diff": float(diff.max()) if diff.size else float("nan"),
-                "max_abs_rel_diff": float(rel.max()) if rel.size else float("nan"),
-                "max_rel_diff_over_tolerance": (
-                    float(rel[diff > tol].max()) if (diff > tol).any() else 0.0
-                ),
-                "atol": VERIFY_ATOL,
-                "rtol": VERIFY_RTOL,
-            }
-        )
-    check = pd.DataFrame(rows)
-    bad = check[check["n_over_tolerance"] > 0]
-    if len(bad):
-        raise SystemExit(
-            "the recomputed consistency columns disagree with the ones S3.6b "
-            "published, so the area test computed here would not be on the "
-            f"same footing as them:\n{bad.to_string(index=False)}"
-        )
-    return check
 
 
 def measured_reference(per: pd.DataFrame, curves: pd.DataFrame,
@@ -507,29 +478,10 @@ def area_floor(n_draws: int = FLOOR_DRAWS) -> pd.DataFrame:
     Deterministic: every draw comes from `rng_for`, so this table regenerates
     bit-identically.
     """
-    from thermotfm.generators import base, nrtl, uniquac, wilson
-    from thermotfm.utils.seeding import rng_for
-
-    grid = np.linspace(0.005, 0.995, 201)
-    T = np.full_like(grid, 330.0)
-    rows = []
-    for model in ("nrtl", "wilson", "uniquac"):
-        for seed in range(n_draws):
-            rng = rng_for(seed, f"s36d/area_floor/{model}")
-            cfg = base.GeneratorConfig()
-            c1, c2 = base.sample_pair(rng, "floor")
-            pmap = base.sample_param_map(rng)
-            if model == "nrtl":
-                p = nrtl.sample_params(rng, c1, c2, pmap, cfg)
-                g1, g2 = nrtl.ln_gammas(grid, *p.taus(T), p.alpha)
-            elif model == "wilson":
-                p = wilson.sample_params(rng, c1, c2, pmap, cfg)
-                g1, g2 = wilson.ln_gammas(grid, *p.lambdas(T))
-            else:
-                p = uniquac.sample_params(rng, c1, c2, pmap, cfg)
-                g1, g2 = uniquac.ln_gammas(grid, p.r1, p.r2, p.q1, p.q2, *p.taus(T))
-            rows.append({"model": model, "seed": seed, **consistency.area_test(grid, g1, g2)})
-    per = pd.DataFrame(rows)
+    per = calibrate.metric_floor(
+        lambda x, g1, g2: consistency.area_test(x, g1, g2),
+        calibrate.analytic_curves(n_draws, namespace="s36d/area_floor"),
+    )
     out = (
         per.groupby("model")
         .agg(
@@ -576,53 +528,13 @@ MIN_FLOOR_ROWS = 8
 FLOOR_ORDER = 4
 
 
-def _rk_coupled(x: np.ndarray, order: int) -> np.ndarray:
-    """Design matrix for a Redlich-Kister ``G^E``, stacked ``[ln g1; ln g2]``.
-
-    ``G^E/RT = x1 x2 sum_i A_i (x1 - x2)^i`` and the two coefficients are its
-    partial molar derivatives, ``ln g1 = g + x2 dg/dx1`` and
-    ``ln g2 = g - x1 dg/dx1``. Both are **linear in the A_i**, so the best
-    possible Redlich-Kister description of a measured pair is one least-squares
-    solve -- and it satisfies Gibbs-Duhem and both pure limits by construction,
-    at any order and for any coefficients.
-    """
-    x = np.asarray(x, float)
-    u = 2.0 * x - 1.0
-    basis, deriv = [], []
-    for i in range(order + 1):
-        basis.append(x * (1.0 - x) * u**i)
-        deriv.append(-(u ** (i + 1)) + (2 * i * x * (1 - x) * u ** (i - 1) if i else 0.0))
-    b = np.asarray(basis).T
-    db = np.asarray(deriv).T
-    return np.vstack([b + (1.0 - x)[:, None] * db, b - x[:, None] * db])
-
-
-def _rk_uncoupled(x: np.ndarray, order: int) -> np.ndarray:
-    """The same function space per curve, with the coupling removed.
-
-    ``ln g1 = (1 - x1) sum_i c_i u^i`` and ``ln g2 = x1 sum_i d_i u^i``, with
-    the sums running to ``order + 1``. **This is the magnitude control**, and
-    the degree matters: a coupled Redlich-Kister of order ``n`` produces
-    coefficient curves of polynomial degree ``n + 2``, because
-    ``ln g1 = g + x2 dg/dx1`` differentiates and re-multiplies. Matching
-    ``order`` term for term would hand the control a *lower* degree and make
-    the comparison meaningless -- it did, on the first version: at order 0 the
-    control scored worse than the constrained fit, a negative "cost of
-    coupling", which is impossible when the constrained model is a subspace.
-
-    At this degree the coupled model is **exactly a subspace** of the
-    uncoupled one, asserted in `tests/test_s36d_coupling.py`. The residual gap
-    is then the part of the data that only the coupling forbids, and nothing
-    else.
-    """
-    x = np.asarray(x, float)
-    u = 2.0 * x - 1.0
-    n, p = x.size, order + 2
-    poly = np.asarray([u**i for i in range(p)]).T
-    m = np.zeros((2 * n, 2 * p))
-    m[:n, :p] = (1.0 - x)[:, None] * poly
-    m[n:, p:] = x[:, None] * poly
-    return m
+#: Both design matrices, and the solve, are `thermotfm.eval.floors`: the
+#: coupled one is a Redlich-Kister ``G^E`` differentiated into both
+#: coefficients, the uncoupled one the same function space per curve with the
+#: coupling removed. Aliased rather than re-imported so the tests that assert
+#: the subspace property keep naming them here.
+_rk_coupled = floors.rk_coupled_design
+_rk_uncoupled = floors.rk_uncoupled_design
 
 
 def consistency_floor(per: pd.DataFrame, split: str = SPLIT) -> pd.DataFrame:
@@ -659,7 +571,6 @@ def consistency_floor(per: pd.DataFrame, split: str = SPLIT) -> pd.DataFrame:
             continue
         win = sub.iloc[in_window].sort_values("x1")
         x = win["x1"].to_numpy()
-        y = np.concatenate([win["ln_gamma1"].to_numpy(), win["ln_gamma2"].to_numpy()])
         # Which of the window rows each rung scored, so the floor can be read
         # on exactly the points a model was graded on.
         order_in_window = np.argsort(win.index.to_numpy())
@@ -673,23 +584,36 @@ def consistency_floor(per: pd.DataFrame, split: str = SPLIT) -> pd.DataFrame:
         del order_in_window
 
         for order in FLOOR_ORDERS:
-            row = {schema.SYSTEM_ID: sid, "order": order,
-                   "n_params_coupled": order + 1, "n_params_uncoupled": 2 * (order + 2),
-                   "n_rows": int(len(win))}
-            ok = True
-            for name, design in (("coupled", _rk_coupled), ("uncoupled", _rk_uncoupled)):
-                m = design(x, order)
-                if m.shape[1] > y.size - 2:
-                    ok = False
-                    break
-                coef, *_ = np.linalg.lstsq(m, y, rcond=None)
-                resid = np.abs(m @ coef - y)
-                row[f"{name}_mae"] = float(resid.mean())
-                for k, mask in scored.items():
-                    row[f"{name}_mae_k{k}"] = float(resid[mask].mean())
-            if ok:
-                rows.append(row)
-    return pd.DataFrame(rows)
+            fit = floors.fit_floor(x, win["ln_gamma1"].to_numpy(),
+                                   win["ln_gamma2"].to_numpy(), order)
+            if fit is None:
+                continue
+            row = {schema.SYSTEM_ID: sid, **{k: v for k, v in fit.items()
+                                             if k != "coupling_cost"}}
+            # The same residuals read on the rows each rung actually scored, so
+            # the comparison with a model at k = 2 or 5 is on the same points.
+            for k, mask in scored.items():
+                per_rung = floors.fit_floor(
+                    x, win["ln_gamma1"].to_numpy(), win["ln_gamma2"].to_numpy(),
+                    order, row_mask=mask,
+                )
+                if per_rung is None:
+                    continue
+                for name in ("coupled", "uncoupled"):
+                    row[f"{name}_mae_k{k}"] = per_rung[f"{name}_mae_masked"]
+            rows.append(row)
+    frame = pd.DataFrame(rows)
+    # Column order is part of a published artifact, so it is asserted rather
+    # than inherited from the order the two fits happen to be computed in.
+    lead = [schema.SYSTEM_ID, "order", "n_params_coupled", "n_params_uncoupled",
+            "n_rows"]
+    rungs = sorted(int(c.split("_k")[1]) for c in frame.columns
+                   if c.startswith("coupled_mae_k"))
+    ordered = lead + [
+        c for name in ("coupled", "uncoupled")
+        for c in [f"{name}_mae"] + [f"{name}_mae_k{k}" for k in rungs]
+    ]
+    return frame[[c for c in ordered if c in frame.columns]]
 
 
 def floor_summary(floor: pd.DataFrame) -> pd.DataFrame:

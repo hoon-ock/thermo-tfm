@@ -1,18 +1,4 @@
-"""S1.4 step 2: run every method on every task, split and seed.
-
-    python experiments/s14_eval.py --config configs/eval/s14_toy_synth.yaml
-
-Writes ``results/eval/<run_name>/`` containing ``predictions.parquet``,
-``consistency.parquet``, ``prior_difficulty.json`` and the resolved
-``config.json``. It computes **no summaries** -- ``experiments/s17_report.py``
-regenerates every table and figure from these files alone, so a reported
-number can always be traced back to the prediction behind it.
-
-Requires the S1.3 checkpoints:
-
-    python experiments/s13_pretrain.py --config configs/pretrain/toy_thermo.yaml
-    python experiments/s13_pretrain.py --config configs/pretrain/toy_general.yaml
-"""
+"""Run every method on every task, split and seed; write predictions to disk."""
 
 from __future__ import annotations
 
@@ -22,8 +8,8 @@ import time
 from pathlib import Path
 
 from thermotfm.config import REPO_ROOT, Config, load_config
-from thermotfm.eval.cross_prior import cross_prior_losses, crossover_holds, summarise
-from thermotfm.eval.prior_difficulty import prior_difficulty
+from thermotfm.archive.cross_prior import cross_prior_losses, crossover_holds, summarise
+from thermotfm.archive.prior_difficulty import prior_difficulty
 from thermotfm.eval.runner import Method, run_consistency, run_predictions, write_results
 from thermotfm.models.registry import build_method
 from thermotfm.tasks.dense_grid import DenseGridTask
@@ -42,19 +28,7 @@ def _spec_from_pretrain_config(name: str) -> TableSpec:
 
 
 def _table_spec_for(block) -> TableSpec:
-    """The table shape the arms in `block` actually pretrained with.
-
-    Derived from the arms' own pretrain configs rather than pinned to one file.
-    The old version hardcoded `_base.yaml` (Framing A, 2 features), so the
-    42-feature Framing B arms could not be evaluated at all -- which is why
-    S3.3 shipped with `cross_prior: null` and the diagnostic went unused on
-    every arm it was built for.
-
-    A mismatch between the evaluation shape and the training shape produces a
-    finite, meaningless loss rather than an error, so the arms are required to
-    agree and a mixed Framing A/B matrix raises instead of returning numbers.
-    `table_spec_config` overrides, for a caller with no arms to ask.
-    """
+    """The table shape the arms in `block` actually pretrained with."""
     override = block.get("table_spec_config") if hasattr(block, "get") else None
     if override:
         return _spec_from_pretrain_config(str(override))
@@ -146,17 +120,7 @@ MODEL_PATH_TYPES = ("tabicl",)
 
 
 def _with_model_path(cfg, model_path: str):
-    """Point the config's `tabicl` methods at a specific checkpoint.
-
-    Applied before the config is resolved and written beside the results, so
-    `config.json` records which weights produced the numbers.
-
-    **Refuses when it matches nothing.** If the override quietly applied to
-    no method, `tabicl` would fall back to the *released* checkpoint and the
-    run would finish, look healthy, and report the baseline under a label
-    saying it was the continued-pretrained model. That is the one failure
-    here that produces a wrong number instead of no number.
-    """
+    """Point the config's `tabicl` methods at a specific checkpoint."""
     path = Path(model_path)
     if not path.exists():
         raise SystemExit(f"--model-path {path} does not exist")
@@ -187,7 +151,7 @@ def main() -> None:
     parser.add_argument(
         "--model-path",
         default=None,
-        help="checkpoint for the `tabicl` methods in the config. S3.4 produces one "
+        help="checkpoint for the `tabicl` methods in the config. the continued-pretraining run produces one "
              "set of weights per (arm, seed) on the cluster, so the path cannot be "
              "static in a config file.",
     )
@@ -195,7 +159,7 @@ def main() -> None:
         "--splits",
         nargs="*",
         default=None,
-        help="override the config's split list. S3.5 scores one config across "
+        help="override the config's split list. the out-of-distribution study scores one config across "
              "twelve synthetic splits; serially that is a day in one job, so "
              "the array picks the split and --run-name keeps the outputs apart.",
     )
@@ -204,7 +168,7 @@ def main() -> None:
         default=None,
         help="override the config's run_name, which is the output directory. "
              "Required whenever an array runs several tasks against one config: "
-             "S3.4's first eval ran three seeds concurrently against a config "
+             "the continued-pretraining run's first eval ran three seeds concurrently against a config "
              "with a fixed run_name and they overwrote each other, leaving one "
              "seed where there should have been three.",
     )
@@ -215,7 +179,7 @@ def main() -> None:
         help="override `cross_system_context.k`. The consistency grid takes k "
              "from that block rather than from `tasks`, so a k ladder over the "
              "dense grid would otherwise need one near-identical config per "
-             "rung. S3.6b varies it from the array instead.",
+             "rung. the consistency-against-k run varies it from the array instead.",
     )
     parser.add_argument(
         "--n-context",
@@ -234,7 +198,7 @@ def main() -> None:
         help="override `dense_grid.n_curve_systems`, how many systems keep "
              "their full predicted curves. Retention only -- the curves are "
              "computed either way -- so raising it costs nothing but disk and "
-             "is what lets S3.6c read a bubble point off more than 8 systems.",
+             "is what lets the bubble-point step read a bubble point off more than 8 systems.",
     )
     args = parser.parse_args()
 
@@ -270,7 +234,7 @@ def main() -> None:
     tasks = build_tasks([dict(t) for t in cfg.tasks])
     splits = split_override if split_override is not None else list(cfg.splits)
 
-    print(f"S1.4 evaluation [{run_name}]: {len(methods)} methods x {len(tasks)} "
+    print(f"the synthetic evaluation evaluation [{run_name}]: {len(methods)} methods x {len(tasks)} "
           f"tasks x {len(splits)} splits x {len(seeds)} seeds")
 
     t0 = time.time()
@@ -285,9 +249,6 @@ def main() -> None:
 
     if args.skip_consistency or cfg.dense_grid is None:
         # A null dense_grid means the split has no composition curve to score:
-        # the consistency metrics need both activity coefficients on a dense
-        # grid, which D1 and D3 do not have (they sit at x1 -> 0). Skipping is
-        # correct there; pretending otherwise would report zeros as passes.
         consistency = curves = pd.DataFrame()
     else:
         print("\n-- consistency (dense grid)")
@@ -305,13 +266,13 @@ def main() -> None:
             consistency_kwargs["shot_x_range"] = (float(lo), float(hi))
         # `framing_b: true` runs the consistency grid with descriptor columns
         # and a cross-system context, which is what makes the question fair --
-        # S2.1 measured the violations on Framing A's worst case.
+        # the wrapper audit measured the violations on the within-system setting's worst case.
         cross = None
         if grid_cfg.pop("framing_b", False):
             from thermotfm.tasks.cross_system import CrossSystemTask
-            from thermotfm.tasks.featurize import FramingBFeaturizer
+            from thermotfm.tasks.featurize import CrossSystemFeaturizer
 
-            grid_cfg["featurizer"] = FramingBFeaturizer()
+            grid_cfg["featurizer"] = CrossSystemFeaturizer()
             cross = CrossSystemTask(**(cfg.to_dict().get("cross_system_context") or {}))
         consistency, curves = run_consistency(
             methods,
@@ -327,7 +288,7 @@ def main() -> None:
     difficulty = run_prior_difficulty(cfg)
     for row in difficulty:
         print(
-            f"  {row['prior']:8s} GP held-out MAE {row['gp_mae_mean']:.4f} "
+            f" {row['prior']:8s} GP held-out MAE {row['gp_mae_mean']:.4f} "
             f"(median {row['gp_mae_median']:.4f}) on z-scored targets, n={row['n_tables']}"
         )
 
@@ -335,13 +296,13 @@ def main() -> None:
     cross = run_cross_prior(cfg, seeds)
     if "summary" in cross:
         for arm, priors in sorted(cross["summary"].items()):
-            cells = "  ".join(
+            cells = " ".join(
                 f"{p}: {s['mean']:.4f}+/-{s['std']:.4f}" for p, s in sorted(priors.items())
             )
-            print(f"  {arm:16s} {cells}")
-        print(f"  crossover holds (each arm wins on its own prior): {cross['crossover_holds']}")
+            print(f" {arm:16s} {cells}")
+        print(f" crossover holds (each arm wins on its own prior): {cross['crossover_holds']}")
     else:
-        print(f"  skipped: {cross.get('skipped')}")
+        print(f" skipped: {cross.get('skipped')}")
 
     out_dir = RESULTS / run_name
     resolved = cfg.to_dict()
@@ -350,12 +311,6 @@ def main() -> None:
             "run_name": run_name,
             "splits": splits,
             # What each task *resolved to*, not only what the config asked for.
-            # A condition-extrapolation task's cutoff is computed from the
-            # training frame, so without this the only record of where the
-            # context ended is the config's quantile -- and recovering the
-            # kelvin value afterwards means replaying the partition. Same
-            # lesson as S3.4's `_slice_*.json`, which stored a config path and
-            # not the config.
             "tasks_resolved": [t.describe() for t in tasks],
             "seeds_run": seeds,
             "max_systems": max_systems,

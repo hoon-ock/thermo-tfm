@@ -3,7 +3,7 @@
 Status: **done**. Reproduce with
 
 ```bash
-python experiments/s14_eval.py   --config configs/eval/s16_toy_real.yaml   # ~85 s
+python experiments/run_inference.py   --config configs/eval/s16_toy_real.yaml   # ~85 s
 python experiments/s17_report.py --run s16_toy_real
 ```
 

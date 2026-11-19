@@ -1,7 +1,7 @@
 # 2026-11-01 — S2.1: frozen Tier 1 wrappers behind the common interface
 
 Reproduce with
-`python experiments/s14_eval.py --config configs/eval/s21_toy_real_frozen.yaml`
+`python experiments/run_inference.py --config configs/eval/s21_toy_real_frozen.yaml`
 in the `thermo-tfm-frozen` env.
 
 Stage 1's go/no-go was decided **GO** by the user on this date, with the gate

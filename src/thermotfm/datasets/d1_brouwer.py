@@ -1,34 +1,4 @@
-"""D1: infinite-dilution activity coefficients (Brouwer et al., 2021).
-
-The first Framing B dataset, and the easiest place to start Stage 2: already
-curated, openly licensed, and directly comparable to SPT-NRTL, GH-GNN and the
-matrix-completion work (plan Section 6).
-
-Source: ``Brouwer_2021.csv`` from the GH-GNN repository, 20,870 rows of
-``Solute_SMILES, Solvent_SMILES, log-gamma, T``. Only the *open* Brouwer data
-lives there; GH-GNN's own training set is DECHEMA-derived and licensed, is not
-in the repository, and must not be pulled in (CLAUDE.md).
-
-Three ways D1 differs from everything built in Stage 1, each of which would
-silently corrupt the split if the ``toy_real`` loader were copied blindly:
-
-**Swapping components is not a symmetry.** In ``toy_real`` the ``(2, 1)``
-ordering is the same measurement relabelled, so both orderings are stored and
-the Gibbs-Duhem metrics compare them. At infinite dilution, ``gamma_inf`` of A
-in B and of B in A are *different physical quantities*.
-:func:`~thermotfm.generators.base.swap_components` must never be applied here.
-A swapped row would be a fabricated measurement.
-
-**There is no composition axis.** Every row sits at the ``x1 -> 0`` limit (plan
-Section 4), so the consistency metrics the project leans on -- pure-component
-limits, Gibbs-Duhem, slope oscillation -- are *undefined* on D1, not passed.
-The RQ1 consistency diagnosis rides on D2. See ``docs/data_cards/d1.md``.
-
-**``ln_gamma2`` is NaN, not 0.** At ``x1 -> 0`` component 2 is pure, so
-``ln gamma2 = 0`` exactly. That is physically right and metrically poisonous:
-any aggregate averaging over both components would collect a free perfect score
-on half its terms. It is stored as missing.
-"""
+"""D1: infinite-dilution activity coefficients (Brouwer et al., 2021)."""
 
 from __future__ import annotations
 
@@ -83,31 +53,12 @@ class BuildReport:
 
 
 def system_id(solute: str, solvent: str) -> str:
-    """One system per ordered (solute, solvent) pair.
-
-    Ordered, not sorted: ``(A, B)`` and ``(B, A)`` are two different
-    measurements at infinite dilution and must stay two different systems.
-    """
+    """One system per ordered (solute, solvent) pair."""
     return f"{SOURCE_ID}::{solute}>>{solvent}"
 
 
 def estimate_noise(raw: pd.DataFrame) -> tuple[pd.Series, float, int, int]:
     """Per-system measurement scatter, from repeated measurements.
-
-    Literature values for the same (solute, solvent, temperature) come from
-    different laboratories, so their spread is a direct estimate of measurement
-    scatter -- the quantity S1.7b needed and had to work much harder for on
-    ``toy_real``. Systems with no repeats inherit the global median rather than
-    a zero, which would claim perfect precision.
-
-    **Groups with exactly zero scatter are discarded, not believed.** 197 of
-    D1's 1,460 replicate groups are bit-identical to the last digit, which is
-    one literature value entered twice rather than two laboratories agreeing
-    perfectly. Keeping them would hand those systems a measurement sigma of 0,
-    making their NLL meaningless -- the same failure
-    :data:`~thermotfm.models.base.MEASUREMENT_SIGMA_FLOOR` guards against
-    downstream. They fall back to the global median like any other system
-    without usable repeats.
 
     Returns:
         ``(sigma per system_id, global median, n usable replicate groups, n
@@ -141,7 +92,7 @@ def build(raw_path: Path = RAW_PATH) -> tuple[pd.DataFrame, BuildReport]:
     if not raw_path.exists():
         raise FileNotFoundError(
             f"{raw_path} not found. Fetch it with:\n"
-            "    gh api repos/edgarsmdn/GH-GNN/contents/data/raw/Brouwer_2021.csv "
+            " gh api repos/edgarsmdn/GH-GNN/contents/data/raw/Brouwer_2021.csv "
             "--jq '.download_url' | xargs curl -sL -o data/raw/Brouwer_2021.csv"
         )
     raw = pd.read_csv(raw_path)
@@ -227,6 +178,6 @@ def load(split_dir: Path = SPLIT_DIR) -> pd.DataFrame:
     path = split_dir / f"{SPLIT_NAME}.parquet"
     if not path.exists():
         raise FileNotFoundError(
-            f"{path} not found. Build it with:\n    python experiments/s22_build_d1.py"
+            f"{path} not found. Build it with:\n python experiments/build_d1.py"
         )
     return pd.read_parquet(path)

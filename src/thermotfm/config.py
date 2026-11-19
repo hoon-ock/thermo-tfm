@@ -1,12 +1,4 @@
-"""Config loading and run bookkeeping.
-
-Every run is driven by a YAML config and writes the *resolved* config next to
-its results, so a result directory is self-describing (CLAUDE.md).
-
-Configs support single inheritance via a top-level ``base:`` key holding a path
-relative to the config file. This is how the two pretraining configs stay
-identical apart from their prior: they inherit one base, so they cannot drift.
-"""
+"""Config loading and run bookkeeping."""
 
 from __future__ import annotations
 
@@ -21,11 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Config(Mapping[str, Any]):
-    """Immutable nested mapping with attribute access.
-
-    ``cfg.model.embedding_size`` and ``cfg["model"]["embedding_size"]`` are
-    equivalent. Nested dicts are wrapped lazily on access.
-    """
+    """Immutable nested mapping with attribute access."""
 
     __slots__ = ("_data",)
 
@@ -45,7 +33,7 @@ class Config(Mapping[str, Any]):
     def __getattr__(self, key: str) -> Any:
         try:
             return self[key]
-        except KeyError as exc:  # pragma: no cover - attribute protocol
+        except KeyError as exc: # pragma: no cover - attribute protocol
             raise AttributeError(key) from exc
 
     def __setattr__(self, key: str, value: Any) -> None:
@@ -125,12 +113,7 @@ def save_config(
 
 
 def controlled_diff(a: Config, b: Config, *, allowed: set[str]) -> dict[str, tuple[Any, Any]]:
-    """Return the top-level keys where ``a`` and ``b`` differ, minus ``allowed``.
-
-    Used to prove the thermo-prior and general-prior pretraining runs differ
-    only in the keys we intend (``prior``, ``run_name``). A non-empty result
-    means the controlled comparison has silently drifted.
-    """
+    """Return the top-level keys where ``a`` and ``b`` differ, minus ``allowed``."""
     keys = set(a) | set(b)
     diff: dict[str, tuple[Any, Any]] = {}
     for key in sorted(keys - allowed - {"_config_path"}):

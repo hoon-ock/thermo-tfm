@@ -1,17 +1,4 @@
-"""S1.7c: does model scale move the small-k crossover?
-
-    python experiments/s17c_scaling.py --eval      # evaluate each scale on toy_real
-    python experiments/s17c_scaling.py             # report from saved predictions
-
-Gate G3 fails its third criterion at the 368k-parameter toy scale. The research
-plan prescribes "increase toy size if needed", so this runs that as a scaling
-curve: a trend says whether capacity is the binding constraint, where a single
-larger point only says whether 4x happened to help.
-
-Evaluation reuses `configs/eval/s16_toy_real.yaml` unchanged except for the two
-toy-TFM checkpoint names and the output run name, so every scale is scored on
-the same systems, tasks and seeds as the published S1.6 result.
-"""
+"""Does model scale move the small-k crossover?"""
 
 from __future__ import annotations
 
@@ -27,7 +14,7 @@ import pandas as pd
 import yaml
 
 from thermotfm.config import REPO_ROOT, load_config
-from thermotfm.reports import scaling
+from thermotfm.archive import scaling
 from thermotfm.reports.figures import FIGURE_DIR
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -68,7 +55,7 @@ def eval_config_for(scale: str) -> tuple[str, list[int]]:
 
 
 def run_evaluations() -> None:
-    """Evaluate the 2x and 4x scales. 1x already exists as S1.6."""
+    """Evaluate the 2x and 4x scales. 1x already exists as the within-system evaluation."""
     for scale in ("2x", "4x"):
         thermo, _, eval_run = SCALES[scale]
         if not (REPO_ROOT / "results" / "pretrain" / f"{thermo}_seed0" / "model.pt").exists():
@@ -77,7 +64,7 @@ def run_evaluations() -> None:
         config, seeds = eval_config_for(scale)
         print(f"\n=== {scale} 평가 (시드 {seeds}) ===")
         subprocess.run(
-            [sys.executable, "-u", str(REPO_ROOT / "experiments" / "s14_eval.py"),
+            [sys.executable, "-u", str(REPO_ROOT / "experiments" / "run_inference.py"),
              "--config", config],
             check=True, cwd=REPO_ROOT,
         )
@@ -132,11 +119,11 @@ def figure(summary: pd.DataFrame, full: pd.DataFrame) -> None:
     ax.set_xscale("log")
     ax.set_xlabel("parameters")
     ax.set_ylabel("general error / thermo error")
-    ax.set_title("Relative gain — what the plan judges Stage 1 on\n(should hold or grow)",
+    ax.set_title("Relative gain — what the plan judges the within-system study on\n(should hold or grow)",
                  fontsize=10)
     ax.legend(fontsize=8, frameon=False)
 
-    fig.suptitle("S1.7c  Does model scale move the small-k crossover?", fontsize=11)
+    fig.suptitle("the scaling check Does model scale move the small-k crossover?", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     fig.savefig(FIGURE_DIR / "s17c_scaling.png", dpi=150, bbox_inches="tight")
@@ -145,10 +132,10 @@ def figure(summary: pd.DataFrame, full: pd.DataFrame) -> None:
 
 def to_markdown(summary: pd.DataFrame, full: pd.DataFrame) -> str:
     lines = [
-        "# S1.7c — does model scale move the small-k crossover?",
+        "# the scaling check — does model scale move the small-k crossover?",
         "",
         "Gate G3's third criterion fails at the 368k-parameter toy scale. The research",
-        "plan prescribes *\"increase toy size if needed\"*, and judges Stage 1 on",
+        "plan prescribes *\"increase toy size if needed\"*, and judges the within-system study on",
         "**relative** gain rather than absolute accuracy. Both are tracked here.",
         "",
         "All scales evaluated on `toy_real` with identical systems, tasks and task seeds;",
@@ -208,7 +195,7 @@ def main() -> None:
     print("\n=== 교차점 ===")
     for scale in summary.scale:
         k = scaling.crossover_k(full, scale)
-        print(f"  {scale}: {'없음 (k<=10)' if k is None else f'k={int(k)}'}")
+        print(f" {scale}: {'없음 (k<=10)' if k is None else f'k={int(k)}'}")
     print("\ntables -> reports/tables/s17c_scaling.md")
 
 

@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from thermotfm.eval.guards import GuardFailure
+
 REPO = Path(__file__).resolve().parents[1]
 
 
@@ -78,7 +80,7 @@ def test_the_recomputation_refuses_a_disagreement(monkeypatch):
     # A column read differently does not.
     stored = stored.copy()
     stored["gd_integral_mismatch"] = stored["gd_integral_mismatch"] * 1.02 + 1e-3
-    with pytest.raises(SystemExit, match="disagree"):
+    with pytest.raises(GuardFailure, match="disagree"):
         S36D.verify_against_stored(per, stored)
 
 
@@ -109,7 +111,7 @@ def test_the_verification_key_separates_the_three_passes(monkeypatch):
     swapped["run"] = swapped["run"].map(
         {"s36b_base_d2_k0_s0": "s36b_s34_thermo_d2_k0_s0",
          "s36b_s34_thermo_d2_k0_s0": "s36b_base_d2_k0_s0"})
-    with pytest.raises(SystemExit, match="disagree"):
+    with pytest.raises(GuardFailure, match="disagree"):
         S36D.verify_against_stored(per, swapped)
 
 
@@ -134,7 +136,7 @@ def test_the_tolerance_is_absolute_where_the_metric_is_noise():
 
     per["gd_residual_norm"] = [2e-5 * 1.001]
     stored["gd_residual_norm"] = [2e-5]
-    with pytest.raises(SystemExit, match="disagree"):
+    with pytest.raises(GuardFailure, match="disagree"):
         S36D.verify_against_stored(per, stored)
 
 

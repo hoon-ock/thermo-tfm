@@ -1,10 +1,4 @@
-"""Tables for the toy-real split, regenerated from the saved split alone.
-
-Nothing here re-reads the 189 MB ThermoML archive: the inputs are
-``data/splits/toy_real.parquet`` and its manifest, both written once by
-``experiments/s15_build_toy_real.py``. That keeps S1.5 under the same rule as
-S1.4 -- reports regenerate from saved results (plan Section 9).
-"""
+"""Tables for the toy-real split, regenerated from the saved split alone."""
 
 from __future__ import annotations
 
@@ -12,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from thermotfm import schema
+from thermotfm.eval import null_gate
 from thermotfm.eval.consistency import consistency_metrics
 
 #: Minimum points at one temperature before Gibbs-Duhem is worth computing.
@@ -31,36 +26,16 @@ def base_systems(df: pd.DataFrame) -> pd.DataFrame:
     return df[~df[schema.SYSTEM_ID].str.endswith("_swapped")]
 
 
-#: Two points this close in composition, at the same temperature, should lie
-#: at almost the same ``ln gamma``; what separates them is scatter.
-NEIGHBOUR_X_WINDOW = 0.02
-#: Fewer neighbouring pairs than this and the noise estimate is not meaningful.
-MIN_NEIGHBOUR_PAIRS = 5
+#: One implementation of the scatter estimate, owned by the pipeline's null
+#: gate, so this report and the gate can never disagree about what the data's
+#: own noise is.
+NEIGHBOUR_X_WINDOW = null_gate.NEIGHBOUR_X_WINDOW
+MIN_NEIGHBOUR_PAIRS = null_gate.MIN_NEIGHBOUR_PAIRS
 
 
 def estimate_noise(g: pd.DataFrame) -> float:
-    """Measurement scatter in ``ln gamma1``, from near-duplicate compositions.
-
-    Pairs are formed **within a temperature group**. Without that condition the
-    estimate silently absorbs real temperature dependence: acetone-methanol
-    spans 313-337 K with visibly separated isotherms, and pooling across them
-    reports scatter of 0.176 against a true 0.017 -- a tenfold overestimate
-    that would make clean data look unusable.
-
-    Returns NaN when too few pairs exist to estimate.
-    """
-    diffs = []
-    for _, h in g.groupby(g[schema.T_K].round(0)):
-        h = h.sort_values(schema.X1)
-        x = h[schema.X1].to_numpy()
-        y = h[schema.LN_GAMMA1].to_numpy()
-        for i in range(len(x) - 1):
-            if x[i + 1] - x[i] < NEIGHBOUR_X_WINDOW:
-                diffs.append(y[i + 1] - y[i])
-    if len(diffs) < MIN_NEIGHBOUR_PAIRS:
-        return float("nan")
-    # Each difference is of two noisy values, hence the sqrt(2).
-    return float(np.std(diffs) / np.sqrt(2))
+    """Measurement scatter in ``ln gamma1``, from near-duplicate compositions."""
+    return null_gate.measurement_scatter(g, target=schema.LN_GAMMA1)
 
 
 def summary_table(df: pd.DataFrame, manifest: dict) -> pd.DataFrame:
@@ -102,18 +77,7 @@ def summary_table(df: pd.DataFrame, manifest: dict) -> pd.DataFrame:
 
 
 def consistency_noise_floor(df: pd.DataFrame) -> pd.DataFrame:
-    """Consistency scores of the **measured** curves, per isothermal group.
-
-    These are a noise floor, not a target. Finite differences amplify
-    experimental scatter, points are irregularly spaced and pooled across
-    publications with differing systematic offsets, and an isobaric series
-    moves ``T`` with composition, breaking the constant-``T`` premise of
-    Gibbs-Duhem. A model predicting on a smooth dense grid scores better than
-    the measurements it was conditioned on, which demonstrates nothing.
-
-    S1.6 should therefore compare model against model on the dense grid, as
-    S1.4 did, and read this table only as "how rough is the raw data".
-    """
+    """Consistency scores of the **measured** curves, per isothermal group."""
     rows = []
     for system, g in base_systems(df).groupby(schema.SYSTEM_ID, sort=True):
         for temperature, h in g.groupby(g[schema.T_K].round(0)):
@@ -133,9 +97,9 @@ def consistency_noise_floor(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def to_markdown(summary: pd.DataFrame, noise_floor: pd.DataFrame, manifest: dict) -> str:
-    """Render the S1.5 report."""
+    """Render the within-system data build report."""
     lines = [
-        "# S1.5 — toy-real split from ThermoML",
+        "# the within-system data build — toy-real split from ThermoML",
         "",
         f"**{int(summary.n_points.sum())} points across {len(summary)} binary systems**, "
         f"assembled from {manifest.get('n_vle_datasets_joined', '?')} joined VLE datasets "
@@ -175,8 +139,9 @@ def to_markdown(summary: pd.DataFrame, noise_floor: pd.DataFrame, manifest: dict
         large_scatter = noisy[noisy.mean_GE_over_RT.abs() >= 0.05]
         lines += [
             f"**{len(noisy)} systems have SNR below 15** "
-            f"({', '.join('`' + s + '`' for s in noisy.system)}). Their S1.6 errors will be "
-            "dominated by measurement scatter rather than model quality, so a model that "
+            f"({', '.join('`' + s + '`' for s in noisy.system)}). Their errors "
+            "will be dominated by measurement scatter rather than model quality, "
+            "so a model that "
             "looks worse there may simply be declining to fit noise.",
             "",
         ]
@@ -212,7 +177,7 @@ def to_markdown(summary: pd.DataFrame, noise_floor: pd.DataFrame, manifest: dict
         "Computed on the "
         f"{len(noise_floor)} isothermal groups of at least {MIN_ISOTHERMAL_GROUP} points.",
         "",
-        "| metric | analytic curves (S1.2) | measured, median | measured, p90 |",
+        "| metric | analytic curves | measured, median | measured, p90 |",
         "|---|---|---|---|",
     ]
     analytic = {
@@ -235,8 +200,9 @@ def to_markdown(summary: pd.DataFrame, noise_floor: pd.DataFrame, manifest: dict
         "spaced and pooled across publications with differing systematic offsets; and an "
         "isobaric series moves `T` with composition, breaking the constant-`T` premise of "
         "Gibbs–Duhem. **A model predicting on a smooth dense grid will beat the "
-        "measurements it was conditioned on, which proves nothing.** S1.6 compares model "
-        "against model on the dense grid, exactly as S1.4 did.",
+        "measurements it was conditioned on, which proves nothing.** The evaluation "
+        "compares model against model on the dense grid, exactly as the synthetic "
+        "comparison did.",
         "",
         f"Only {len(noise_floor)} such groups exist across all {len(summary)} systems, and "
         f"{int((summary.n_isothermal_groups_ge_8 == 0).sum())} systems yield none, because "

@@ -1,29 +1,4 @@
-"""D2: binary VLE from the NIST ThermoML archive, at finite composition.
-
-The dataset the RQ1 consistency diagnosis depends on. D1 sits at the ``x1 -> 0``
-limit, so pure-component limits, Gibbs-Duhem and slope oscillation are
-*undefined* there; D2 carries whole composition curves, which is the only place
-those metrics mean anything (see ``docs/data_cards/d1.md``).
-
-This generalises the S1.5 ``toy_real`` extraction from 12 hand-picked systems to
-**every** binary VLE system in the archive. The parsing, the sibling-block join
-and the modified-Raoult conversion are reused unchanged from
-:mod:`thermotfm.datasets.thermoml`; what is new is that components are no longer
-drawn from a resolved target list, so every compound has to be identified from
-its InChIKey on the fly.
-
-Two differences from D1 that the loaders must not share:
-
-* **Component order *is* a symmetry here.** A VLE measurement of (A, B) is the
-  same measurement as (B, A) relabelled, so datasets arriving in either
-  orientation are merged into one system, and both orderings are stored --
-  which is what lets the Gibbs-Duhem metrics compare them. At infinite dilution
-  this would be false, which is why ``d1_brouwer`` forbids it.
-* **``noise_sigma`` stays 0.** D1 could estimate scatter from repeated
-  literature values at the same condition. Here the scatter is already baked
-  into the measurements and nothing synthetic was added, so the column keeps
-  its original meaning, matching ``toy_real``.
-"""
+"""D2: binary VLE from the NIST ThermoML archive, at finite composition."""
 
 from __future__ import annotations
 
@@ -50,11 +25,6 @@ SPLIT_NAME = "d2_thermoml"
 SOURCE_ID = "thermoml_2020_09_30"
 
 #: Points a system needs to be kept.
-#:
-#: Eight is the floor for a Gibbs-Duhem estimate by finite differences (the
-#: threshold S1.5's coverage figure already drew), and consistency is what D2
-#: exists to measure. Lower would admit systems on which the headline metric
-#: cannot be computed at all.
 MIN_POINTS_PER_SYSTEM = 8
 
 #: A system also needs to span enough composition for a curve to exist.
@@ -95,13 +65,7 @@ class Component:
 
 @cache
 def resolve(inchikey: str | None) -> Component | None:
-    """InChIKey -> CAS and SMILES, or ``None`` if it cannot be identified.
-
-    ThermoML carries only ``sStandardInChIKey``, but the saturation-pressure
-    correlations are keyed by CAS and the descriptors need SMILES, so both have
-    to be recovered. ``chemicals`` accepts an InChIKey **only** with the
-    ``InChIKey=`` prefix; the bare key raises.
-    """
+    """InChIKey -> CAS and SMILES, or ``None`` if it cannot be identified."""
     if not inchikey:
         return None
     import chemicals
@@ -119,11 +83,7 @@ def resolve(inchikey: str | None) -> Component | None:
 
 
 def system_id(a: Component, b: Component) -> str:
-    """Stable id for a pair, independent of the orientation it arrived in.
-
-    Keyed on InChIKey and sorted, so two files depositing the same mixture in
-    opposite orders land in one system instead of two half-populated ones.
-    """
+    """Stable id for a pair, independent of the orientation it arrived in."""
     lo, hi = sorted((a.inchikey, b.inchikey))
     return f"{SOURCE_ID}::{lo}|{hi}"
 
@@ -146,7 +106,7 @@ def sweep_archive(
 
     for i, path in enumerate(paths):
         if verbose and i and i % 2000 == 0:
-            print(f"  {i:,}/{len(paths):,} files, {len(collected):,} systems so far", flush=True)
+            print(f" {i:,}/{len(paths):,} files, {len(collected):,} systems so far", flush=True)
         try:
             blocks = parse_file(path)
         except Exception:
@@ -200,7 +160,7 @@ def sweep_archive(
     report.n_systems_kept = int(table[schema.SYSTEM_ID].nunique())
     report.n_rows_base = len(table)
     if verbose:
-        print(f"  kept {report.n_systems_kept:,} systems, {report.n_rows_base:,} rows")
+        print(f" kept {report.n_systems_kept:,} systems, {report.n_rows_base:,} rows")
     return table, report
 
 
@@ -267,15 +227,7 @@ def build(archive_dir: Path | None = None, *, verbose: bool = True, limit: int |
 
 
 def _swap_with_descriptors(table: pd.DataFrame) -> pd.DataFrame:
-    """Swap components, carrying the descriptor columns across with them.
-
-    Kept as a named wrapper because the D2 build reads better for it, but the
-    behaviour now lives in :func:`~thermotfm.generators.base.swap_components`
-    itself (S3.2). It used to be here because that function knew only the
-    schema columns and would leave the ``c1_*``/``c2_*`` blocks pointing at the
-    old molecules; fixing it at the source means the Framing B prior cannot
-    reintroduce the same bug.
-    """
+    """Swap components, carrying the descriptor columns across with them."""
     return swap_components(table)
 
 
@@ -306,6 +258,6 @@ def load(split_dir: Path = SPLIT_DIR) -> pd.DataFrame:
     path = split_dir / f"{SPLIT_NAME}.parquet"
     if not path.exists():
         raise FileNotFoundError(
-            f"{path} not found. Build it with:\n    python experiments/s22_build_d2.py"
+            f"{path} not found. Build it with:\n python experiments/build_d2.py"
         )
     return pd.read_parquet(path)

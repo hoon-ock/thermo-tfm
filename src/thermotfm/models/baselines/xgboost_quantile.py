@@ -1,18 +1,4 @@
-"""Gradient-boosting baseline with a real predictive distribution.
-
-XGBoost is in the plan's baseline list (Section 8) as the representative
-"strong general-purpose tabular model that knows no physics". Plain regression
-would give only a point prediction, which cannot be scored on the calibration
-and NLL columns that the reframed claim is built around, so it is fitted with
-the multi-quantile objective instead and reconstructed through the same
-:class:`~thermotfm.models.distributions.QuantileDist` the frozen TFMs use --
-making the comparison between them about the model, not about how the
-distribution was recovered.
-
-Expect it to be weak here, and for an informative reason: boosting fits
-piecewise-constant functions, and ``ln gamma`` is a smooth curve in ``x1``.
-That contrast is the point of including it.
-"""
+"""Gradient-boosting baseline with a real predictive distribution."""
 
 from __future__ import annotations
 

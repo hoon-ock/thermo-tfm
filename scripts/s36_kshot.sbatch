@@ -26,7 +26,7 @@
 # One pass only:
 #   S36_PASSES=base sbatch --array=0-8 scripts/s36_kshot.sbatch
 #
-# ONE OUTPUT DIRECTORY PER TASK. `s14_eval.py` derives its output directory
+# ONE OUTPUT DIRECTORY PER TASK. `run_inference.py` derives its output directory
 # from `run_name` alone, so concurrent tasks sharing a config overwrite each
 # other and only one seed survives -- the bug that cost the first S3.4 eval its
 # run (seeds_run: [1]). `--run-name` carries pass, dataset and seed.
@@ -66,7 +66,7 @@ RUN="s36_${PASS}_${DS}_s${SEED}"
 echo "=== task=$TASK_ID pass=$PASS dataset=$DS seed=$SEED -> $RUN ==="
 
 # Skip work that already succeeded. `config.json` is written last by
-# s14_eval.py, after every parquet is on disk, so its presence means the run
+# run_inference.py, after every parquet is on disk, so its presence means the run
 # finished rather than that it started.
 DONE="$THERMO_RESULTS/eval/$RUN/config.json"
 if [ -f "$DONE" ]; then
@@ -97,7 +97,7 @@ if [ "$PASS" != base ]; then
         --seeds "$SEED" --model-path "$CKPT")
 fi
 
-if python experiments/s14_eval.py "${ARGS[@]}"; then
+if python experiments/run_inference.py "${ARGS[@]}"; then
   echo "SUMMARY: ok  $RUN"
 else
   echo "SUMMARY: failed  $RUN"; exit 1

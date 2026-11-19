@@ -15,13 +15,13 @@ from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import d3_ilthermo as d3
 from thermotfm.datasets import descriptors as desc
-from thermotfm.tasks.featurize import FramingBFeaturizer
+from thermotfm.tasks.featurize import CrossSystemFeaturizer
 
 SMILES = {"AAA": "Cc1ccccc1", "BBB": "CC[n+]1ccn(C)c1.[Cl-]"}
 
 split_required = pytest.mark.skipif(
     not (d3.SPLIT_DIR / f"{d3.SPLIT_NAME}.parquet").exists(),
-    reason="D3 split not built; run experiments/s22_fetch_d3.py then s22_build_d3.py",
+    reason="D3 split not built; run experiments/fetch_d3.py then build_d3.py",
 )
 
 
@@ -194,6 +194,6 @@ def test_noise_sigma_is_positive_everywhere() -> None:
 
 @split_required
 def test_framing_b_transforms_d3_with_the_shared_featurizer() -> None:
-    X, y = FramingBFeaturizer().transform(d3.load().head(200))
+    X, y = CrossSystemFeaturizer().transform(d3.load().head(200))
     assert X.shape == (200, 2 * len(desc.DESCRIPTOR_NAMES) + 2)
     assert np.isfinite(X).all() and np.isfinite(y).all()

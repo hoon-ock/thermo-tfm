@@ -187,7 +187,7 @@ def test_report_survives_a_run_with_no_prior_diagnostics(tmp_path) -> None:
 
     run_dir = tmp_path / "results" / "eval" / "null_diag_run"
     write_results(run_dir, predictions, pd.DataFrame(), {"seeds_run": [0]})
-    # What experiments/s14_eval.py writes when the blocks are null.
+    # What experiments/run_inference.py writes when the blocks are null.
     (run_dir / "cross_prior.json").write_text("null")
     (run_dir / "prior_difficulty.json").write_text("null")
 
@@ -226,7 +226,7 @@ def test_pretraining_refuses_an_uncontrolled_comparison(tmp_path) -> None:
 
 def test_experiment_scripts_expose_help() -> None:
     """Each experiment must be runnable from the command line as documented."""
-    scripts = ("s11_generator_demo", "s13_pretrain", "s14_build_splits", "s14_eval", "s17_report")
+    scripts = ("s11_generator_demo", "s13_pretrain", "s14_build_splits", "run_inference", "s17_report")
     for script in scripts:
         result = subprocess.run(
             [sys.executable, str(REPO_ROOT / "experiments" / f"{script}.py"), "--help"],
@@ -362,7 +362,7 @@ def test_scaling_pooled_error_matches_the_published_s16_table() -> None:
     """
     import pandas as pd
 
-    from thermotfm.reports.scaling import ratios_for_run
+    from thermotfm.archive.scaling import ratios_for_run
 
     predictions = REPO_ROOT / "results" / "eval" / "s16_toy_real" / "predictions.parquet"
     published = REPO_ROOT / "reports" / "tables" / "s16_toy_real_accuracy.csv"
@@ -393,7 +393,7 @@ def test_crossover_requires_the_advantage_to_persist() -> None:
     """A single lucky k must not be reported as a crossover."""
     import pandas as pd
 
-    from thermotfm.reports.scaling import crossover_k
+    from thermotfm.archive.scaling import crossover_k
 
     def frame(ratios):
         return pd.DataFrame(

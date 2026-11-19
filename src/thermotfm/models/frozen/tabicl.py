@@ -1,8 +1,4 @@
-"""TabICL v2 (Inria), used frozen.
-
-The one API difference among the four: TabICL names its quantile-level
-argument ``alphas`` where the others use ``quantiles``.
-"""
+"""TabICL v2 (Inria), used frozen."""
 
 from __future__ import annotations
 

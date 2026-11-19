@@ -83,13 +83,13 @@ def test_targets_stay_float_which_is_what_selects_regression(tmp_path):
 def test_feature_order_is_preserved_column_for_column(tmp_path):
     """A TFM attends over columns, so a reordering would scramble the context.
 
-    `FramingBFeaturizer` fixes the order by sorted DESCRIPTOR_NAMES; a prior
+    `CrossSystemFeaturizer` fixes the order by sorted DESCRIPTOR_NAMES; a prior
     written today and a context built in S3.4 must agree, so the exporter must
     not permute anything.
     """
-    from thermotfm.tasks.featurize import FramingBFeaturizer
+    from thermotfm.tasks.featurize import CrossSystemFeaturizer
 
-    assert FramingBFeaturizer().n_features == N_FEATURES
+    assert CrossSystemFeaturizer().n_features == N_FEATURES
     # A column-indexed pattern: every cell equals its own column index.
     X = np.tile(np.arange(N_FEATURES, dtype=np.float32), (1, 8, 1))
     y = np.zeros((1, 8), dtype=np.float32)

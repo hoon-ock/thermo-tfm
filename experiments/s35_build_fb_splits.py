@@ -1,21 +1,9 @@
-"""Build the frozen Framing B evaluation splits (S3.5).
-
-    python experiments/s35_build_fb_splits.py
-
-Writes `data/splits/synth_fb_*.{parquet,manifest.json,params.json}` and the
-summary table `reports/tables/s35_fb_split_manifest.csv`.
-
-Splits are built once and reused (CLAUDE.md), so this is not part of any
-experiment's run path. The summary carries the per-model rejection counts and
-what the cross-model alignment cost, because "UNIQUAC rejected where NRTL did
-not" is a statement about model-form distance and the intersection biases the
-set toward systems that are benign under every model form.
-"""
+"""Build the frozen cross-system evaluation splits."""
 
 from __future__ import annotations
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import synthetic_splits_fb as fb
+from thermotfm.datasets import synthetic_splits_cross as fb
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 

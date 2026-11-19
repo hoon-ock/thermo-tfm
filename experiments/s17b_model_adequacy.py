@@ -1,20 +1,4 @@
-"""Option E: is a parametric GE model simply *correct* for these systems?
-
-    python experiments/s17b_model_adequacy.py
-
-Gate G3's third criterion asks the thermo arm to beat a 3-point NRTL fit. If
-NRTL is the true model class for real low-pressure VLE, three well-spread points
-nearly determine it and **no prior can win that comparison** -- the criterion
-would be asking for something unachievable rather than detecting something
-missing.
-
-This fits each GE model to every system's *entire* dataset and compares the
-residual against the measurement scatter estimated in S1.5. A residual at the
-scatter level means the model is correct and nothing can do better.
-
-Reads only `data/splits/toy_real.parquet`, the S1.5 summary table and the S1.6
-predictions; writes `reports/tables/s17b_model_adequacy.{csv,md}` and a figure.
-"""
+"""Is a parametric excess-Gibbs-energy model simply *correct* for these systems?"""
 
 from __future__ import annotations
 
@@ -28,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.eval.model_adequacy import fit_all
+from thermotfm.archive.model_adequacy import fit_all
 from thermotfm.reports.figures import FIGURE_DIR
 
 SPLIT = REPO_ROOT / "data" / "splits" / "toy_real.parquet"
@@ -42,7 +26,7 @@ ADEQUATE_RATIO = 1.5
 
 
 def k3_errors() -> pd.DataFrame:
-    """Per-system k=3 error for the thermo arm and the NRTL fit, from S1.6."""
+    """Per-system k=3 error for the thermo arm and the NRTL fit, from the within-system evaluation."""
     if not S16_PREDICTIONS.exists():
         return pd.DataFrame()
     d = pd.read_parquet(
@@ -81,11 +65,11 @@ def to_markdown(t: pd.DataFrame) -> str:
     measurable = nrtl4[nrtl4.ratio.notna()]
 
     lines = [
-        "# S1.7b — Is a parametric GE model simply correct for these systems?",
+        "# the model-adequacy check — Is a parametric GE model simply correct for these systems?",
         "",
         "Fits each excess-Gibbs-energy model to every system's **entire** dataset,",
         "jointly on `ln γ1` and `ln γ2`, and compares the residual against the",
-        "measurement scatter estimated in S1.5.",
+        "measurement scatter estimated in the within-system data build.",
         "",
         "`ratio = rmse_full / sigma_noise`. **≈1 means the residual *is* the measurement",
         "noise — the model is correct and nothing can do better.**",
@@ -184,7 +168,7 @@ def figure(t: pd.DataFrame) -> None:
     )
     ax.set_xlabel("fit residual / measurement scatter")
     ax.set_title(
-        "S1.7b  Is NRTL correctly specified?\n"
+        "the model-adequacy check Is NRTL correctly specified?\n"
         "Bars at ~1 mean the model explains the data down to the noise",
         fontsize=11,
     )
@@ -205,13 +189,13 @@ def main() -> None:
 
     nrtl4 = t[(t.model == "nrtl_4param") & t.ratio.notna()]
     print(f"측정 산포 추정이 가능한 계: {len(nrtl4)}/12")
-    print(f"NRTL-4 잔차 / 산포  중앙값 {nrtl4.ratio.median():.2f}  "
+    print(f"NRTL-4 잔차 / 산포 중앙값 {nrtl4.ratio.median():.2f} "
           f"범위 {nrtl4.ratio.min():.2f}-{nrtl4.ratio.max():.2f}")
-    print(f"  {ADEQUATE_RATIO}배 이내: {int((nrtl4.ratio <= ADEQUATE_RATIO).sum())}/{len(nrtl4)}")
+    print(f" {ADEQUATE_RATIO}배 이내: {int((nrtl4.ratio <= ADEQUATE_RATIO).sum())}/{len(nrtl4)}")
     print("\n모델별 중앙값 ratio:")
     for model, g in t.groupby("model", sort=True):
         ok = g[g.ratio.notna()]
-        print(f"  {model:16s} {ok.ratio.median():6.2f}  "
+        print(f" {model:16s} {ok.ratio.median():6.2f} "
               f"({int((ok.ratio <= ADEQUATE_RATIO).sum())}/{len(ok)} 적합)")
     print("\ntables -> reports/tables/s17b_model_adequacy.md")
 

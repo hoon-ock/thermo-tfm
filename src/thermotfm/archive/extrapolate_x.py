@@ -11,14 +11,7 @@ from thermotfm.tasks.featurize import DEFAULT_FEATURIZER, Featurizer
 
 
 class CompositionExtrapolationTask(Task):
-    """Context ``x1 <= threshold``, query ``x1 > threshold``.
-
-    The model must predict a region it has no measurement in. A method that
-    only interpolates its context points has nothing to go on here, whereas a
-    model carrying a thermodynamic prior knows the shape ``ln gamma(x1)`` has
-    to take -- including that it must return to zero at the pure-component
-    limit. This is the task gate G3 names alongside small k.
-    """
+    """Context ``x1 <= threshold``, query ``x1 > threshold``."""
 
     def __init__(
         self,

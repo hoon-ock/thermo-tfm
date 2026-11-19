@@ -1,13 +1,4 @@
-"""TabDPT (Layer 6), used frozen.
-
-The informative contrast in the Tier 1 set: TabDPT is pretrained on **real**
-tabular data rather than on a synthetic prior, so it separates "the synthetic
-prior is wrong for thermodynamics" from "the TFM architecture is" (RQ1).
-
-Its distribution arrives as a ``FullPrediction`` rather than through a
-quantiles output type, so the quantiles are taken with the package's own
-helper.
-"""
+"""TabDPT (Layer 6), used frozen."""
 
 from __future__ import annotations
 

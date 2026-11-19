@@ -345,7 +345,7 @@ def test_the_practice_envelope_the_figure_draws_is_the_table_column():
 _SPLITS = Path(__file__).resolve().parents[1] / "data" / "splits"
 needs_d1 = pytest.mark.skipif(
     not (_SPLITS / "d1_brouwer.parquet").exists(),
-    reason="D1 split not built; run experiments/s22_build_d1.py",
+    reason="D1 split not built; run experiments/build_d1.py",
 )
 
 

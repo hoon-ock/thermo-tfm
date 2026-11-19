@@ -48,7 +48,7 @@ CKPT=$(ls -1 "$CKPT_DIR"/step-*.ckpt 2>/dev/null | sort -t- -k2 -n | tail -1)
 [ -n "$CKPT" ] || { echo "ERROR: no checkpoint in $CKPT_DIR"; exit 1; }
 echo "    checkpoint $CKPT"
 
-if python experiments/s14_eval.py \
+if python experiments/run_inference.py \
      --config "configs/eval/s35_rq3_tabicl_${DS}.yaml" \
      --run-name "$RUN" --seeds "$SEED" --model-path "$CKPT"; then
   echo "SUMMARY: ok  $RUN"

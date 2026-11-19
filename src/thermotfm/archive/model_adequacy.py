@@ -1,43 +1,4 @@
-"""Is a parametric excess-Gibbs-energy model the *correct* model for a system?
-
-This answers a question the accuracy tables cannot. On real data the thermo arm
-loses to a 3-point NRTL fit at small k, and two explanations for that have
-already been refuted. The remaining possibility is that nothing is wrong at all:
-if NRTL is the true model class for real low-pressure VLE, then three
-well-spread points nearly determine it, and **no prior can beat a correctly
-specified parametric model in that regime**. Gate G3's small-k criterion would
-then be asking for something unachievable rather than detecting something
-missing.
-
-The test: fit a GE model to a system's **entire** dataset and compare what is
-left over against the measurement scatter.
-
-``rmse_full / sigma_noise ~ 1``  the model is correct; the residual *is* the
-                                measurement noise, and nothing can do better
-``rmse_full >> sigma_noise``     the model is mis-specified; the TFM's loss at
-                                small k is a real deficiency to be explained
-
-Three choices keep this honest rather than flattering:
-
-* **Both activity coefficients are fitted jointly.** A real NRTL model produces
-  ``ln gamma1`` and ``ln gamma2`` from one parameter set, so fitting only
-  ``ln gamma1`` -- which is what
-  :class:`~thermotfm.models.baselines.nrtl_fit.NRTLFitRegressor` does, correctly,
-  for its own purpose -- would flatter the model by giving it twice the freedom
-  per observation.
-* **The two-parameter form is the headline**, because that is what three points
-  can determine. The four-parameter temperature-dependent form is reported
-  beside it as the ceiling on what NRTL could manage with unlimited data.
-* **Wilson and UNIQUAC are fitted too.** If all three agree, the conclusion is
-  about parametric GE models in general rather than about NRTL in particular.
-
-One identity to know before reading the output: **with ``r = q = 1`` UNIQUAC's
-residual term is exactly Wilson with the two parameters swapped** (verified to
-machine precision). UNIQUAC is only a distinct model when its size parameters
-are real, which they are for actual molecules and are not for the fictitious
-components of the synthetic splits. ``sizes_resolved`` records which case
-applies, so a degenerate UNIQUAC cannot be mistaken for independent agreement.
-"""
+"""Is a parametric excess-Gibbs-energy model the *correct* model for a system?"""
 
 from __future__ import annotations
 
@@ -158,7 +119,7 @@ MODELS: dict[str, tuple] = {
         ("lambda12_J_mol", "lambda21_J_mol"),
     ),
     "uniquac_2param": (
-        None,  # needs the components' sizes; built per system
+        None, # needs the components' sizes; built per system
         np.array([500.0, 500.0]),
         (np.full(2, -DU_BOUND), np.full(2, DU_BOUND)),
         ("du12_J_mol", "du21_J_mol"),
@@ -167,22 +128,7 @@ MODELS: dict[str, tuple] = {
 
 
 def uniquac_size_parameters(comp1: str, comp2: str) -> tuple[float, float, float, float]:
-    """``(r1, r2, q1, q2)`` from the components' real liquid molar volumes.
-
-    UNIQUAC's combinatorial term depends on molecular size, and size is a known
-    property of a real molecule rather than something to fit -- fitting it would
-    hand UNIQUAC two extra parameters and make the comparison against the
-    two-parameter NRTL unfair.
-
-    Volumes come from :class:`thermo.VolumeLiquid` at 298.15 K, which reproduces
-    literature values for these components to within 0.4%. The ``r`` divisor is
-    the same one the generator uses (see
-    ``generators/uniquac.py::R_VOLUME_DIVISOR_CM3_MOL``).
-
-    Falls back to equal sizes if a volume is unavailable, which makes the
-    combinatorial term vanish; :func:`fit_all` records when that happened rather
-    than letting it pass as a successful fit.
-    """
+    """``(r1, r2, q1, q2)`` from the components' real liquid molar volumes."""
     import chemicals
     from thermo import VolumeLiquid
 

@@ -6,11 +6,7 @@ import torch
 
 
 def get_default_device() -> torch.device:
-    """Return the best available device.
-
-    Precedence follows ``automl/nanoTabPFN``'s ``train.py`` so that behaviour is
-    identical whether we develop on an Apple machine (mps) or move to a CUDA box.
-    """
+    """Return the best available device."""
     if torch.cuda.is_available():
         return torch.device("cuda")
     if torch.backends.mps.is_available():

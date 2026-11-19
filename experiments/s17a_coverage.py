@@ -1,38 +1,4 @@
-"""The two refuted explanations for the small-k weakness, made reproducible.
-
-    python experiments/s17a_coverage.py
-
-Stage 1 proposed four explanations for why the thermo arm loses to a k-point
-NRTL fit below k = 10. Two were refuted, and S1.7b/S1.7c each left a committed
-table behind. **The other two left none** -- their numbers existed only as
-prose in `docs/log/`, which is exactly what CLAUDE.md forbids a log to quote.
-This script regenerates both from saved artifacts.
-
-**The prior-coverage hypothesis (S1.7a).** "The thermo arm fails on real data
-because real systems sit where the prior is thin." Tested by correlating each
-real system's *rarity* in the prior against the arm's k = 3 error, it first
-looked strongly confirmed. It is a **confound**: rarity is computed from the
-system's ``ln gamma1`` span, and absolute error grows with span for *any*
-model, so the correlation is between a quantity and itself relabelled. It would
-appear even if the prior covered everything perfectly. Normalising each error
-by its own span is the scale-free question -- "what fraction of the signal was
-missed?" -- and there the correlation collapses and changes sign.
-
-Rejecting it mattered: raising ``LAMBDA_SCALE_J_MOL`` in `generators/wilson.py`
-was S1.7's recommended *first* action, which would have tuned the generator to
-fix a problem that does not exist -- and tuned it against scores from our own
-simulator, which the leakage rule exists to prevent.
-
-**The unfair-baseline hypothesis.** "`nrtl_fit` only wins because NRTL
-generates half of `synth_id`." Refuted by breaking the saved S1.4 predictions
-down by generating model: if that were the cause, the baseline's edge would
-*shrink* on Wilson- and UNIQUAC-generated systems. It grows.
-
-Note on the seed: the 2026-11-01 S1.7a run did not record one, so figures here
-need not match that log digit for digit. What must survive is the **verdict** --
-a strongly positive absolute correlation and a collapsed, sign-flipped
-normalised one.
-"""
+"""The two refuted explanations for the small-k weakness, made reproducible."""
 
 from __future__ import annotations
 
@@ -56,8 +22,6 @@ N_PRIOR_TABLES = 3000
 
 #: Must be disjoint from every other stream in the project, so this diagnostic
 #: never shares tables with pretraining, a split, or another diagnostic.
-#: 777000 is prior_difficulty and 888000 is cross_prior
-#: (see configs/eval/s14_toy_synth.yaml).
 SEED = 666000
 
 #: The context size gate G3's third criterion is stated at.
@@ -76,12 +40,7 @@ def _span(values: pd.Series) -> float:
 
 
 def prior_spans() -> pd.DataFrame:
-    """Draw ``N_PRIOR_TABLES`` prior tables and record each one's span and model.
-
-    The generating model is carried on every table (``schema.MODEL_NAME``), so
-    the NRTL-only and Wilson-only halves come out of the same draw rather than
-    needing a second one.
-    """
+    """Draw ``N_PRIOR_TABLES`` prior tables and record each one's span and model."""
     cfg = yaml.safe_load(PRIOR_CONFIG.read_text())
     mixture = mixture_from_config(cfg)
     rng = np.random.default_rng(SEED)
@@ -106,7 +65,7 @@ def real_spans() -> pd.DataFrame:
 
 
 def k3_errors() -> pd.DataFrame:
-    """Per-system k = 3 MAE for the thermo arm and the NRTL fit, from S1.6."""
+    """Per-system k = 3 MAE for the thermo arm and the NRTL fit, from the within-system evaluation."""
     pred = pd.read_parquet(S16_PREDICTIONS)
     d = pred[(pred["task"] == K_TASK) & (~pred[schema.SYSTEM_ID].str.endswith(SWAPPED_SUFFIX))]
     d = d[d["method"].isin([THERMO, NRTL_FIT])].copy()
@@ -119,12 +78,7 @@ def k3_errors() -> pd.DataFrame:
 
 
 def rarity_table(prior: pd.DataFrame, real: pd.DataFrame, errors: pd.DataFrame) -> pd.DataFrame:
-    """Per real system: span, rarity in the prior, and error in both forms.
-
-    ``rarity`` is the fraction of prior tables whose span is *lower* than this
-    system's. 0.98 means 98% of the prior is milder, i.e. the system sits in
-    the prior's extreme tail.
-    """
+    """Per real system: span, rarity in the prior, and error in both forms."""
     merged = real.merge(errors, on=schema.SYSTEM_ID, how="inner")
     if len(merged) != len(real):
         missing = sorted(set(real[schema.SYSTEM_ID]) - set(errors[schema.SYSTEM_ID]))
@@ -141,12 +95,7 @@ def rarity_table(prior: pd.DataFrame, real: pd.DataFrame, errors: pd.DataFrame) 
 
 
 def correlations(rarity: pd.DataFrame) -> pd.DataFrame:
-    """Spearman correlation of rarity against error, absolute and normalised.
-
-    The refutation rests on the **sign flip and the magnitude collapse** between
-    these two rows, not on a p-value: with 12 systems the test is weak either
-    way.
-    """
+    """Spearman correlation of rarity against error, absolute and normalised."""
     rows = []
     for metric, column in (
         ("absolute MAE", "thermo_mae"),
@@ -166,11 +115,7 @@ def correlations(rarity: pd.DataFrame) -> pd.DataFrame:
 
 
 def span_distributions(prior: pd.DataFrame, real: pd.DataFrame) -> pd.DataFrame:
-    """p10/p50/p90 of span for the prior, each of its halves, and the real data.
-
-    A second, independent check on the hypothesis: if real systems really sat
-    outside the prior, these distributions would not overlap.
-    """
+    """p10/p50/p90 of span for the prior, each of its halves, and the real data."""
     groups = {
         "prior (NRTL + Wilson mixture)": prior["span"],
         "prior, NRTL half only": prior.loc[prior["model_name"] == "nrtl", "span"],
@@ -192,12 +137,7 @@ def span_distributions(prior: pd.DataFrame, real: pd.DataFrame) -> pd.DataFrame:
 
 
 def real_systems_in_prior_tail(prior: pd.DataFrame, rarity: pd.DataFrame) -> pd.DataFrame:
-    """Where the most non-ideal real systems sit inside each prior half.
-
-    The hypothesis was specifically about a *Wilson*-shaped gap. If the real
-    systems in the mixture's top decile are equally extreme within the NRTL
-    half, the gap was never Wilson-specific.
-    """
+    """Where the most non-ideal real systems sit inside each prior half."""
     halves = {
         "mixture": prior["span"].to_numpy(),
         "nrtl": prior.loc[prior["model_name"] == "nrtl", "span"].to_numpy(),
@@ -214,13 +154,7 @@ def real_systems_in_prior_tail(prior: pd.DataFrame, rarity: pd.DataFrame) -> pd.
 
 
 def baseline_by_generating_model() -> pd.DataFrame:
-    """Row 1's decisive test: is the baseline's edge an NRTL-generated artifact?
-
-    A pure re-read of the saved S1.4 predictions. ``ratio`` is the per-system
-    median of ``nrtl_fit`` MAE over ``toy_tfm_thermo`` MAE at k = 3; below 1
-    means the baseline wins. If the edge came from NRTL having generated half of
-    ``synth_id``, it would be *smallest* on the systems NRTL did not generate.
-    """
+    """Row 1's decisive test: is the baseline's edge an NRTL-generated artifact?"""
     pred = pd.read_parquet(S14_PREDICTIONS)
     d = pred[(pred["split"] == "synth_id") & (pred["task"] == K_TASK)]
     d = d[d["method"].isin([THERMO, NRTL_FIT])].copy()
@@ -260,9 +194,9 @@ def _markdown(
     baseline: pd.DataFrame,
 ) -> str:
     lines = [
-        "# S1.7a — the two refuted explanations, regenerated",
+        "# The two refuted explanations, regenerated",
         "",
-        "Regenerated by `experiments/s17a_coverage.py`. The 2026-11-01 S1.7a run did",
+        "Regenerated by `experiments/s17a_coverage.py`. The original run did",
         f"not record a seed, so figures here need not match that log exactly; this run",
         f"uses seed {SEED} and {N_PRIOR_TABLES} prior tables. What must survive is the",
         "verdict, not the digits.",

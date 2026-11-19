@@ -70,7 +70,7 @@ def load_runs() -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
     if not consistency:
         raise SystemExit(
             "no S2.4b results found. Run each seed:\n"
-            + "\n".join(f"    python experiments/s14_eval.py --config configs/eval/{r}.yaml"
+            + "\n".join(f"    python experiments/run_inference.py --config configs/eval/{r}.yaml"
                         for r in RUNS)
         )
     if missing:

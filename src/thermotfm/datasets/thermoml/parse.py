@@ -1,48 +1,4 @@
-"""Parse the NIST ThermoML archive into binary VLE datasets.
-
-No maintained ThermoML parser exists on PyPI, so this one is written against
-the archive's own files and ``ThermoML.xsd``.
-
-Archive layout
---------------
-``ThermoML.v2020-09-30.tgz`` unpacks to 11,923 XML files (with JSON mirrors)
-under DOI-prefix directories. Each file is a ``DataReport`` holding one
-publication::
-
-    DataReport
-      Citation              sDOI, sTitle, sAuthor, yrPubYr
-      Compound*             RegNum/nOrgNum (file-local id), sStandardInChIKey
-      PureOrMixtureData*    one measurement block
-        Component*          RegNum/nOrgNum -- which compounds take part
-        Property*           nPropNumber + ePropName + PropPhaseID (measured)
-        Constraint*         held fixed for the whole block
-        Variable*           nVarNumber + type (varies row to row)
-        NumValues*          one row: VariableValue* + PropertyValue*
-
-Compounds carry **no CAS number** -- only ``sStandardInChIKey``. Mapping to CAS
-goes through :mod:`chemicals` (see :mod:`~thermotfm.datasets.thermoml.select`).
-
-The sibling-block problem
--------------------------
-A single VLE experiment is **split across sibling blocks** that each report one
-property against the same conditions. An isobaric ethanol-water set appears as:
-
-================  ====================================  ==========  ==========
-block             property                              constraint  variable
-================  ====================================  ==========  ==========
-#1                Boiling temperature at pressure P, K  P = 101.3   x1
-#2                Mole fraction [Gas]                   P = 101.3   x1
-================  ====================================  ==========  ==========
-
-Neither block alone has all of ``(T, P, x1, y1)``, so a naive per-block scan
-finds **zero** usable VLE sets across all nine target systems. Joining siblings
-that share components, constraints and row-by-row variable values recovers
-them. :func:`join_vle_blocks` does that.
-
-Isothermal sets follow the mirrored pattern: one block reports
-``Vapor or sublimation pressure, kPa`` and its sibling ``Mole fraction [Gas]``,
-both against ``(x1, T)``.
-"""
+"""Parse the NIST ThermoML archive into binary VLE datasets."""
 
 from __future__ import annotations
 
@@ -143,11 +99,7 @@ class DataBlock:
 
 @dataclass
 class VLEDataset:
-    """A binary VLE dataset with all of ``T``, ``P``, ``x1`` and ``y1``.
-
-    Assembled from one or more sibling :class:`DataBlock`\\ s. ``x1``/``y1``
-    refer to ``component1_org_num``; SI units throughout.
-    """
+    """A binary VLE dataset with all of ``T``, ``P``, ``x1`` and ``y1``."""
 
     source_file: str
     doi: str | None
@@ -232,11 +184,7 @@ def _parse_rows(block: ET.Element) -> tuple[tuple[dict[str, float], dict[str, fl
 
 
 def parse_file(path: str | Path) -> list[DataBlock]:
-    """Parse one ThermoML XML file into its data blocks.
-
-    Returns an empty list if the file is malformed, so a sweep over the whole
-    archive does not stop on one bad file. Callers should count those.
-    """
+    """Parse one ThermoML XML file into its data blocks."""
     path = Path(path)
     try:
         root = ET.parse(path).getroot()
@@ -269,7 +217,7 @@ def parse_file(path: str | Path) -> list[DataBlock]:
                 doi=doi,
                 block_number=element.findtext("t:nPureOrMixtureDataNumber", namespaces=NS),
                 compounds=compounds,
-                component_org_nums=components,  # type: ignore[arg-type]
+                component_org_nums=components, # type: ignore[arg-type]
                 properties=tuple(
                     q for p in element.findall("t:Property", NS)
                     if (q := _quantity_from_property(p)) is not None
@@ -300,14 +248,7 @@ def iter_data_blocks(root_dir: str | Path, pattern: str = "*/*.xml") -> Iterator
 
 
 def _siblings(blocks: list[DataBlock]) -> Iterator[list[DataBlock]]:
-    """Group blocks that describe the same measurement series.
-
-    Two blocks belong together when they share the same components, the same
-    constraints, and identical row-by-row variable values. That last condition
-    is what makes the join safe: a file often holds several series on the same
-    components (different solvents, different pressures), and matching only on
-    components would silently splice them together.
-    """
+    """Group blocks that describe the same measurement series."""
     groups: dict[Any, list[DataBlock]] = {}
     for block in blocks:
         key = (
@@ -330,15 +271,7 @@ def _series(block: DataBlock, quantity: Quantity | None, *, scale: float = 1.0):
 
 
 def join_vle_blocks(blocks: list[DataBlock]) -> list[VLEDataset]:
-    """Assemble complete binary VLE datasets from one file's blocks.
-
-    Looks across sibling blocks for all four of ``T``, ``P``, ``x1`` and
-    ``y1``, taking each from wherever it appears -- a constraint, a variable,
-    or a measured property. See the module docstring for why this is necessary.
-
-    ``x1``/``y1`` refer to whichever component the vapour-phase mole fraction
-    was reported for, so ``component1`` is that component.
-    """
+    """Assemble complete binary VLE datasets from one file's blocks."""
     out: list[VLEDataset] = []
     for group in _siblings(blocks):
         head = group[0]

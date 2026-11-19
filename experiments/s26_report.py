@@ -110,7 +110,7 @@ def load_runs() -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
         raise SystemExit(
             "no S2.6 results found. Run each seed:\n"
             + "\n".join(
-                f"    python experiments/s14_eval.py --config configs/eval/{r}.yaml"
+                f"    python experiments/run_inference.py --config configs/eval/{r}.yaml"
                 for r in RUNS
             )
         )

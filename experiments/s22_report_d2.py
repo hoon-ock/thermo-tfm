@@ -1,18 +1,4 @@
-"""S2.2b report: characterise the frozen D2 split.
-
-    python experiments/s22_report_d2.py
-
-Reads ``data/splits/d2_thermoml.parquet`` and nothing else. Like the D1 report,
-this is about **what can be asked of the data** rather than how big it is -- but
-D2 carries composition curves, so it can answer one question D1 cannot: whether
-the archive contains negative-deviation systems at all.
-
-That question is not idle. The ``toy_real`` data card records a known bias:
-across the 80 well-covered systems available in S1.5, the most negative mean
-``GE/RT`` was only -0.022, so the negative-deviation family the research plan
-wanted had no representative. With 956 systems instead of 80, it is worth
-re-asking before S2.4 designs splits around chemistry.
-"""
+"""S2.2b report: characterise the frozen D2 split."""
 
 from __future__ import annotations
 

@@ -1,18 +1,4 @@
-"""S1.5: build the toy-real split from the NIST ThermoML archive.
-
-Prerequisite -- download and extract the archive into ``data/raw/``:
-
-    curl -L -o data/raw/ThermoML.v2020-09-30.tgz \
-      https://data.nist.gov/od/ds/mds2-2422/ThermoML.v2020-09-30.tgz
-    cd data/raw && tar xzf ThermoML.v2020-09-30.tgz   # verify the .sha256 first
-
-Then:
-
-    python experiments/s15_build_toy_real.py
-
-Writes ``data/splits/toy_real.parquet`` and its manifest, and prints the
-per-system summary that the data card is built from.
-"""
+"""Build the single-system evaluation split from the NIST ThermoML archive."""
 
 from __future__ import annotations
 
@@ -24,19 +10,15 @@ import pandas as pd
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import SPLIT_DIR
-from thermotfm.datasets.toy_real import ARCHIVE_DIR, SPLIT_NAME, write_split
+from thermotfm.archive.toy_real_dataset import ARCHIVE_DIR, SPLIT_NAME, write_split
 from thermotfm.reports import figures
-from thermotfm.reports import toy_real as toy_real_report
+from thermotfm.archive import toy_real_report
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 
 
 def write_report() -> None:
-    """Build the S1.5 tables and figures from the saved split alone.
-
-    Deliberately does not touch the 189 MB archive, so the report regenerates
-    in seconds and from stored results only (plan Section 9).
-    """
+    """Build the within-system data build tables and figures from the saved split alone."""
     df = pd.read_parquet(SPLIT_DIR / f"{SPLIT_NAME}.parquet")
     manifest = json.loads((SPLIT_DIR / f"{SPLIT_NAME}.manifest.json").read_text())
 
@@ -50,11 +32,11 @@ def write_report() -> None:
     )
 
     written = [
-        figures.toy_real_curves(df, title="S1.5  Measured activity coefficients from ThermoML"),
-        figures.toy_real_coverage(df, title="S1.5  Coverage of the toy-real split"),
+        figures.toy_real_curves(df, title="the within-system data build Measured activity coefficients from ThermoML"),
+        figures.toy_real_coverage(df, title="the within-system data build Coverage of the toy-real split"),
     ]
     print(f"\ntables -> {(TABLE_DIR / 's15_toy_real.md').relative_to(REPO_ROOT)}")
-    print("         s15_toy_real_summary.csv, s15_toy_real_consistency.csv")
+    print(" s15_toy_real_summary.csv, s15_toy_real_consistency.csv")
     for path in written:
         print(f"figure -> {path.relative_to(REPO_ROOT)}")
 

@@ -1,14 +1,4 @@
-"""Pretraining loop for the toy TFM.
-
-Written fresh rather than vendored -- upstream's ``train.py`` is cross-entropy
-only and coupled to an HDF5 prior dump -- but it follows the same structure:
-schedule-free AdamW, gradient-norm clipping at 1.0, and one train/test split
-index shared by each batch.
-
-Everything a run needs to be reproducible is written to its output directory:
-the resolved config, the loss history, the prior's generation and filter
-statistics, and the final checkpoint.
-"""
+"""Pretraining loop for the toy TFM."""
 
 from __future__ import annotations
 
@@ -37,10 +27,9 @@ class TrainConfig:
     grad_clip: float = 1.0
     steps_per_eval: int = 100
     log_every: int = 25
-    #: Also write the weights at each evaluation. Off by default (Stage 1 runs
+    #: Also write the weights at each evaluation. Off by default (the within-system study runs
     #: finish in minutes), on for cluster runs: a SLURM wall-clock limit sends
     #: SIGTERM, which the KeyboardInterrupt handler below does not catch, so
-    #: without this a run cancelled at 5h59m leaves nothing at all.
     checkpoint_at_eval: bool = False
 
     @classmethod
@@ -53,18 +42,7 @@ class TrainConfig:
 
 @dataclass
 class TrainHistory:
-    """Per-step training loss and periodic held-out loss.
-
-    ``wall_clock_s`` is cumulative time spent inside the optimisation step. On
-    an asynchronous backend (CUDA, MPS) that is dispatch time, not completion
-    time, so it understates real compute and should not be used to compare
-    arms. The quantity that *is* controlled between the two arms is the number
-    of gradient steps, which ``configs/pretrain/_base.yaml`` fixes and
-    ``experiments/s13_pretrain.py`` asserts cannot differ. ``wall_clock_s`` is
-    kept only as a rough progress signal; note also that it excludes prior
-    generation, which is on CPU and is several times more expensive for the
-    thermodynamic prior than for the random-MLP one.
-    """
+    """Per-step training loss and periodic held-out loss."""
 
     steps: list[int] = field(default_factory=list)
     train_loss: list[float] = field(default_factory=list)
@@ -83,11 +61,7 @@ class TrainHistory:
 
 
 def materialize_validation(prior: PriorLoader) -> list[dict[str, Any]]:
-    """Freeze a prior's batches into a fixed list, so eval loss is comparable.
-
-    The validation prior must be constructed with a seed that no training
-    stream uses (see :func:`thermotfm.utils.seeding.rng_for`).
-    """
+    """Freeze a prior's batches into a fixed list, so eval loss is comparable."""
     return [{k: (v.clone() if torch.is_tensor(v) else v) for k, v in b.items()} for b in prior]
 
 
@@ -135,12 +109,6 @@ def pretrain(
 
     Returns:
         The :class:`TrainHistory`.
-
-    Note:
-        schedule-free AdamW keeps a separate averaged iterate. ``optimizer.eval()``
-        must be called before evaluating *or saving* weights, and ``optimizer.train()``
-        before resuming; getting this wrong silently evaluates the wrong
-        parameters. The loop does it at every switch and once at the end.
     """
     cfg = train_config or TrainConfig()
     device = regressor.device
@@ -189,8 +157,6 @@ def pretrain(
                     # Inside the optimizer.eval() bracket on purpose: that is
                     # where the schedule-free averaged iterate is in the
                     # weights, which is what `save` must capture. Written to a
-                    # temporary name and renamed, so a kill mid-write cannot
-                    # leave a truncated checkpoint behind.
                     out = Path(output_dir)
                     out.mkdir(parents=True, exist_ok=True)
                     tmp = out / "model.pt.partial"
@@ -201,16 +167,16 @@ def pretrain(
                     )
                 if verbose:
                     print(
-                        f"  step {step + 1:5d}/{len(prior)} | {train_time:6.1f}s | "
+                        f" step {step + 1:5d}/{len(prior)} | {train_time:6.1f}s | "
                         f"train {float(loss.item()):7.4f} | heldout {eval_loss:7.4f}"
                     )
             elif verbose and (step + 1) % cfg.log_every == 0:
                 recent = float(np.mean(history.train_loss[-cfg.log_every:]))
                 print(
-                    f"  step {step + 1:5d}/{len(prior)} | {train_time:6.1f}s | train {recent:7.4f}"
+                    f" step {step + 1:5d}/{len(prior)} | {train_time:6.1f}s | train {recent:7.4f}"
                 )
     except KeyboardInterrupt:
-        print("  interrupted; keeping the weights trained so far")
+        print(" interrupted; keeping the weights trained so far")
 
     # Leave the averaged (evaluation) iterate in the weights before returning,
     # so whatever the caller saves is what inference should use.

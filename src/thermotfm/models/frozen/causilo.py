@@ -1,9 +1,4 @@
-"""Causilo (Nums AI), used frozen.
-
-Apache-2.0 code with weights under a separate Causilo License v1.0. The
-cheapest of the four on this hardware, and the only one that advertises
-quantile regression as a headline feature rather than an extra output type.
-"""
+"""Causilo (Nums AI), used frozen."""
 
 from __future__ import annotations
 

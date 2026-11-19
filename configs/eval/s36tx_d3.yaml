@@ -23,7 +23,7 @@
 # often carries two points; on the best-covered level the eligible pool goes
 # from 12 systems to 27, which is what makes three panels per seed safe.
 #
-# Run by `experiments/s36t_curve_demo.py --axis x`, not `s14_eval.py`:
+# Run by `experiments/s36t_curve_demo.py --axis x`, not `run_inference.py`:
 # `run_consistency` looks up a component-swapped twin for every system and
 # D3 has none, so every system would be skipped. Methods, seeds and the
 # cross-system context are copied from `s36t_d3.yaml` so the two axes are

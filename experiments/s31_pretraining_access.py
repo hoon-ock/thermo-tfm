@@ -1,28 +1,4 @@
-"""S3.1: can continued pretraining on a custom prior actually be run?
-
-    python experiments/s31_pretraining_access.py            # ~2 min, CPU
-    python experiments/s31_pretraining_access.py --no-train  # inventory only
-
-The Stage 3 gate. Stage 2 established the target -- frozen TFMs violate
-Gibbs-Duhem by ~10^4, and on D2's negative-deviation band they resolve about
-half the signal and fill the rest in with the context mean, which S2.5a showed
-the context cannot fix. The remedy left is a thermodynamic prior, and S3.4 is
-where it gets tested. This asks whether S3.4 is possible at all.
-
-Reading a package's source is not evidence that it runs, so this script does
-not stop at an inventory. For the one viable candidate it proves four things,
-each of which can fail independently:
-
-1. the released architecture round-trips under a **strict** state-dict load,
-2. a custom prior written by us is readable by **TabICL's own** loader,
-3. continued pretraining actually steps, with a finite loss,
-4. the trainer's checkpoint loads back into the Stage 2 wrapper and predicts,
-   so whatever S3.4 produces is evaluable by the existing harness.
-
-Step time is measured too: on 8 CPU cores it is what decides whether S3.4 is
-feasible on this machine or needs a GPU, and an honest "needs a GPU" is a
-useful gate outcome.
-"""
+"""Can continued pretraining on a custom prior be run, per released model?"""
 
 from __future__ import annotations
 
@@ -47,13 +23,10 @@ from thermotfm.config import REPO_ROOT
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s31"
 
-#: Framing B's width: 20 RDKit descriptors x 2 components + T_K + x1.
+#: the cross-system setting's width: 20 RDKit descriptors x 2 components + T_K + x1.
 N_FEATURES = 42
 
-#: Verdicts, in the vocabulary the plan's Tier 2 question asks for.
-#: A  continued pretraining on a custom prior is runnable from the wheel
-#: C  only downstream fine-tuning on one labelled table
-#: D  no training code at all -- would need the authors' research repo
+#: Verdicts, in the vocabulary the design rule's Tier 2 question asks for.
 INVENTORY = [
     {
         "package": "tabicl",
@@ -100,7 +73,6 @@ INVENTORY = [
 #: The released v2 regressor's architecture, which the trainer does NOT read
 #: from the checkpoint -- `build_model` reconstructs it from CLI args whose
 #: defaults are v1-flavoured. Every flag here differs from a default or is
-#: load-bearing; getting one wrong fails the strict load in check 1.
 V2_FLAGS = [
     "--regression_method", "quantile", "--num_quantiles", "999",
     "--norm_type", "layernorm_nobias",
@@ -152,16 +124,12 @@ def released_checkpoint() -> Path | None:
 
 
 def check_strict_load(ckpt: Path) -> dict:
-    """Check 1: the architecture round-trips under strict=True.
-
-    A non-strict load that silently skipped tensors would look like success
-    and leave a model that is not the released one, so this asserts the count.
-    """
+    """Check 1: the architecture round-trips under strict=True."""
     from tabicl._model.tabicl import TabICL
 
     blob = torch.load(ckpt, map_location="cpu", weights_only=True)
     model = TabICL(**blob["config"])
-    model.load_state_dict(blob["state_dict"])  # strict=True by default
+    model.load_state_dict(blob["state_dict"]) # strict=True by default
     return {
         "n_tensors_checkpoint": len(blob["state_dict"]),
         "n_tensors_model": len(model.state_dict()),
@@ -172,11 +140,7 @@ def check_strict_load(ckpt: Path) -> dict:
 
 
 def write_prior(out_dir: Path, *, n_batches=24, batch_size=2, seq_len=256) -> dict:
-    """Check 2: our prior files are readable by TabICL's own loader.
-
-    Random tables on purpose. S3.1 proves the pipe holds at the right shape;
-    filling it with thermodynamics is S3.2.
-    """
+    """Check 2: our prior files are readable by TabICL's own loader."""
     from tabicl.prior._genload import LoadPriorDataset
 
     from thermotfm.train.tabicl_prior import write_prior_batches
@@ -206,11 +170,7 @@ def write_prior(out_dir: Path, *, n_batches=24, batch_size=2, seq_len=256) -> di
 
 
 def run_training(prior_dir: Path, ckpt_dir: Path, released: Path, *, steps: int) -> dict:
-    """Check 3: continued pretraining steps, with a finite loss.
-
-    CPU, not MPS: tabicl's own `_torch_devices.py` warns that virtualised
-    Apple Silicon can silently corrupt `F.linear` on 3D inputs.
-    """
+    """Check 3: continued pretraining steps, with a finite loss."""
     cmd = [
         sys.executable, "-u", "-m", "tabicl.train",
         "--device", "cpu", "--amp", "False",
@@ -234,7 +194,7 @@ def run_training(prior_dir: Path, ckpt_dir: Path, released: Path, *, steps: int)
     losses = [float(m) for m in re.findall(r"pinball=([0-9.eE+-]+)", out)]
     # tqdm reports the trainer's own per-step time. `wall_clock_s` includes
     # interpreter start, checkpoint load and prior warm-up, which at 4 steps
-    # dominates it -- quoting that as a step cost would overstate S3.4 by ~3x.
+    # dominates it -- quoting that as a step cost would overstate the continued-pretraining run by ~3x.
     step_times = [float(m) for m in re.findall(r"train_time=([0-9.eE+-]+)", out)]
     return {
         "train_exit_code": proc.returncode,
@@ -248,7 +208,7 @@ def run_training(prior_dir: Path, ckpt_dir: Path, released: Path, *, steps: int)
         "median_train_time_s": round(float(np.median(step_times)), 2) if step_times else float("nan"),
         "batch_size": 2,
         "seq_len": 256,
-        # Throughput, so S3.4 can be sized without re-deriving it from a
+        # Throughput, so the continued-pretraining run can be sized without re-deriving it from a
         # step time that is tied to this batch size.
         "tables_per_second": round(2 / float(np.median(step_times)), 2) if step_times else float("nan"),
         "device": "cpu",
@@ -256,11 +216,7 @@ def run_training(prior_dir: Path, ckpt_dir: Path, released: Path, *, steps: int)
 
 
 def check_reload(ckpt_dir: Path) -> dict:
-    """Check 4: the trainer's checkpoint predicts through the Stage 2 wrapper.
-
-    Without this, whatever S3.4 produces would not be evaluable by the harness
-    that produced every Stage 2 number.
-    """
+    """Check 4: the trainer's checkpoint predicts through the cross-system benchmark wrapper."""
     from thermotfm.models.frozen.tabicl import TabICLFrozenRegressor
 
     saved = sorted(ckpt_dir.glob("step-*.ckpt"))

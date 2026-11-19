@@ -1,15 +1,4 @@
-"""Regression output heads for the toy TFM.
-
-The vendored ``NanoTabPFNModel`` decodes to ``num_outputs`` numbers per query
-row and says nothing about what they mean. A head supplies that meaning: the
-loss during pretraining, and the predictive distribution at inference.
-
-Both heads operate on **z-scored targets**. ``TargetEncoder`` in the vendored
-model embeds raw ``y`` with a ``Linear(1, E)``, so an unscaled ``ln gamma``
-would make the embedding scale depend on the system's non-ideality. The
-wrapper standardises with context statistics and passes ``(mu, sigma)`` back
-here to invert the transform.
-"""
+"""Regression output heads for the toy TFM."""
 
 from __future__ import annotations
 
@@ -62,12 +51,7 @@ class RegressionHead(ABC):
 
 
 class GaussianHead(RegressionHead):
-    """Two outputs: mean and (softplus) standard deviation of a Gaussian.
-
-    The simplest thing that produces a calibrated-ish interval. Its weakness is
-    that intervals are forced symmetric, which is why :class:`RiemannHead` is
-    the default.
-    """
+    """Two outputs: mean and (softplus) standard deviation of a Gaussian."""
 
     name = "gaussian"
 
@@ -100,18 +84,7 @@ class GaussianHead(RegressionHead):
 
 
 class RiemannHead(RegressionHead):
-    """TabPFN's binned ("bar") distribution over z-scored targets.
-
-    ``n_bins`` logits define a piecewise-constant density on a fixed grid
-    spanning ``[-half_width, half_width]`` in z-score units; the outer bins
-    become exponential tails in :class:`~thermotfm.models.distributions.RiemannDist`
-    so the support stays unbounded. The loss is plain cross-entropy on the bin
-    containing the target, which is why this head can represent skewed and
-    multi-modal predictive distributions that a Gaussian cannot.
-
-    ``half_width`` of 4 z-scores keeps essentially all in-distribution targets
-    inside the grid while leaving the tails to absorb the rest.
-    """
+    """TabPFN's binned ("bar") distribution over z-scored targets."""
 
     name = "riemann"
 

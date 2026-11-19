@@ -1,25 +1,7 @@
-"""Prior data loaders.
+"""Prior data loaders: an endless stream of pretraining tables.
 
-A prior yields batches in exactly the dict contract the vendored nanoTabPFN
-training loop expects::
-
-    {"x": (B, R, C) float tensor,
-     "y": (B, R)    float tensor,   # z-scored with CONTEXT statistics
-     "train_test_split_index": int} # one value shared by the whole batch
-
-Two constraints come from the vendored architecture and are enforced here:
-feature and row counts must be uniform inside a batch, and the split index is a
-single integer per batch.
-
-The controlled comparison
--------------------------
-The thermodynamic prior and the general prior are the only difference between
-the two Stage 1 pretraining runs. For that to mean anything they must agree on
-everything else: number of features, row-count distribution, context-size
-distribution, target noise, and even structural quirks such as a feature taking
-only a handful of distinct values (temperature levels in the thermodynamic
-tables). :class:`TableSpec` is the single object both sides are built from, so
-a change to the table shape cannot be applied to one arm only.
+Each loader yields ``(X, y)`` batches of one shape, so two priors can be
+compared step for step.
 """
 
 from __future__ import annotations
@@ -39,14 +21,6 @@ MIN_SIGMA = 1e-6
 #: Target scale assumed when a context carries no scale information -- a single
 #: row, or several rows with identical targets. Training and inference MUST use
 #: the same value: the model learns what a "1 sigma" target looks like under
-#: this convention, and a different convention at inference rescales every
-#: prediction by a constant factor. It is referenced by
-#: :class:`~thermotfm.models.toy_tfm.NanoTabPFNRegressor` for exactly that
-#: reason.
-#:
-#: 1.0 means a degenerate context leaves the targets in raw ``ln gamma`` units,
-#: offset by the context value. There is no better choice: with one
-#: measurement there is genuinely nothing to estimate a scale from.
 DEGENERATE_CONTEXT_SIGMA = 1.0
 
 
@@ -55,7 +29,7 @@ class TableSpec:
     """Shape of the tables a prior produces. Shared by every prior.
 
     Attributes:
-        n_features: columns of ``x``. Framing A uses 2: ``(T_K, x1)``.
+        n_features: columns of ``x``. Within-system uses 2: ``(T_K, x1)``.
         n_rows: inclusive range for rows per table; one value is drawn per batch
             because the architecture needs a uniform row count inside a batch.
         context_frac: inclusive range for the fraction of rows used as context.
@@ -111,13 +85,7 @@ class TableSpec:
         return cls(**kwargs)
 
     def sample_shape(self, rng: np.random.Generator) -> tuple[int, int]:
-        """Draw ``(n_rows, context_size)`` for one batch.
-
-        Two regimes, mixed by ``small_context_prob``: a small absolute context
-        (the k-shot regime) or a fraction of the table's rows (the ordinary
-        interpolation regime). See the class docstring for why the small
-        regime has to be sampled explicitly.
-        """
+        """Draw ``(n_rows, context_size)`` for one batch."""
         n_rows = int(rng.integers(self.n_rows[0], self.n_rows[1] + 1))
         if rng.random() < self.small_context_prob:
             lo, hi = self.small_context_range
@@ -129,12 +97,6 @@ class TableSpec:
 
 def standardize_with_context(y: np.ndarray, context_size: int) -> np.ndarray:
     """Z-score each row-block of ``y`` using its first ``context_size`` entries.
-
-    The vendored ``TargetEncoder`` embeds raw ``y`` through a ``Linear(1, E)``
-    and pads query positions with ``mean(y_context)``, so an unscaled target
-    would make the embedding magnitude depend on how non-ideal the system is.
-    Standardising with *context* statistics (never query statistics) keeps the
-    transform invertible at inference without leaking the answer.
 
     Args:
         y: ``(B, R)`` raw targets.
@@ -151,10 +113,7 @@ def standardize_with_context(y: np.ndarray, context_size: int) -> np.ndarray:
 
 
 class PriorLoader(ABC):
-    """Base class: draws tables, assembles batches, yields the nanoTabPFN dict.
-
-    Subclasses implement :meth:`sample_table` only.
-    """
+    """Base class: draws tables, assembles batches, yields the nanoTabPFN dict."""
 
     #: Name recorded in run configs and result tables.
     name: str = "prior"
@@ -198,16 +157,7 @@ class PriorLoader(ABC):
     def _draw_standardized_table(
         self, step: int, b: int, n_rows: int, context_size: int
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Draw one table, shuffle its rows, z-score it, and apply the shared filter.
-
-        Row shuffling matters: generators emit rows in a structured order (the
-        thermodynamic ones sort by temperature), so taking the first
-        ``context_size`` rows as context would silently make every pretraining
-        batch a temperature-extrapolation task. Shuffling makes the split a
-        random subset, which is the regime the context/query attention is
-        supposed to learn; the extrapolation splits are constructed
-        deliberately at evaluation time instead.
-        """
+        """Draw one table, shuffle its rows, z-score it, and apply the shared filter."""
         spec = self.table_spec
         for attempt in range(spec.max_resample_attempts):
             rng = rng_for(self.seed, f"prior/{self.name}/table/{step}/{b}/{attempt}")
@@ -234,8 +184,6 @@ class PriorLoader(ABC):
     #: Stream name for batch *shapes*. Deliberately independent of ``self.name``
     #: so that two priors run at the same seed see exactly the same sequence of
     #: row counts and context sizes, and differ only in table content. Keying
-    #: this on the prior name would leave the arms' table shapes uncorrelated --
-    #: unbiased over many steps, but a needless loosening of the control.
     SHAPE_STREAM = "prior/batch_shapes"
 
     def __iter__(self) -> Iterator[dict[str, Any]]:

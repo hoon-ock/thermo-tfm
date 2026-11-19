@@ -1,16 +1,4 @@
-"""S2.2c report: characterise D3, and close S2.2 with a D1/D2/D3 comparison.
-
-    python experiments/s22_report_d3.py
-
-Reads the three frozen splits and nothing else.
-
-The number this report exists to make unmissable is the **fraction of rows at
-x1 = 0**. D3 looks like a composition dataset -- it has an `x1` column and
-finite-composition rows in it -- but it is overwhelmingly infinite dilution, so
-it does not broaden the RQ1 consistency diagnosis. Printing that fraction
-beside D1's and D2's is the cheapest way to stop the dataset being read as
-something it is not.
-"""
+"""S2.2c report: characterise D3, and close S2.2 with a D1/D2/D3 comparison."""
 
 from __future__ import annotations
 
@@ -77,8 +65,6 @@ def comparison() -> pd.DataFrame:
         # Union, not a sum of two nuniques. Adding them double-counts any salt
         # that appears in both component positions, which is exactly what
         # happened: the committed table read 243 where the split holds 242, and
-        # the S2.2c/S2.4/S2.5 logs' "2 of 242" was right against a `reports/`
-        # artifact that was wrong. Found while building the Stage 2 synthesis.
         ils = len(
             set(base.loc[base["c2_family"] == "ionic_liquid", schema.COMP2])
             | set(base.loc[base["c1_family"] == "ionic_liquid", schema.COMP1])

@@ -10,7 +10,7 @@
 # its arms and priors to these rather than replacing them. That is how this
 # config first ran: it inherited `s16_toy_real.yaml`'s Framing A `toy_thermo` /
 # `toy_general` arms into a Framing B matrix. The width guard in
-# `s14_eval.py::_table_spec_for` caught it, but a config whose meaning depends
+# `run_inference.py::_table_spec_for` caught it, but a config whose meaning depends
 # on what another file happens to contain should not be relied on to be caught.
 run_name: s35_crossprior
 

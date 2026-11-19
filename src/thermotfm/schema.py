@@ -1,34 +1,27 @@
-"""The shared table schema.
-
-Every generator (``src/thermotfm/generators``) and every real-data loader
-(``src/thermotfm/datasets``) emits a :class:`pandas.DataFrame` with these
-columns, in SI units with the unit in the column name. Nothing downstream
-(tasks, models, eval) reads any other column name, so adding a Stage 2/3
-dataset means writing a loader, not touching the pipeline.
-"""
+"""The shared table schema."""
 
 from __future__ import annotations
 
 import pandas as pd
 
 # --- identity -----------------------------------------------------------------
-SYSTEM_ID = "system_id"  # unique per (component pair, ordering, source table)
-COMP1 = "comp1"  # component-1 name (fictitious id for synthetic data)
+SYSTEM_ID = "system_id" # unique per (component pair, ordering, source table)
+COMP1 = "comp1" # component-1 name (fictitious id for synthetic data)
 COMP2 = "comp2"
 
 # --- conditions ---------------------------------------------------------------
-T_K = "T_K"  # temperature, K
-P_PA = "P_Pa"  # pressure, Pa (NaN where undefined, e.g. isothermal gamma data)
-X1 = "x1"  # liquid mole fraction of component 1, mol/mol
+T_K = "T_K" # temperature, K
+P_PA = "P_Pa" # pressure, Pa (NaN where undefined, e.g. isothermal gamma data)
+X1 = "x1" # liquid mole fraction of component 1, mol/mol
 
 # --- targets ------------------------------------------------------------------
-LN_GAMMA1 = "ln_gamma1"  # natural log activity coefficient of component 1
+LN_GAMMA1 = "ln_gamma1" # natural log activity coefficient of component 1
 LN_GAMMA2 = "ln_gamma2"
 
 # --- provenance ---------------------------------------------------------------
-MODEL_NAME = "model_name"  # generating thermodynamic model, or "experiment"
-SOURCE = "source"  # generator config name, or dataset/citation id
-NOISE_SIGMA = "noise_sigma"  # std of the noise added to ln_gamma (0.0 if none)
+MODEL_NAME = "model_name" # generating thermodynamic model, or "experiment"
+SOURCE = "source" # generator config name, or dataset/citation id
+NOISE_SIGMA = "noise_sigma" # std of the noise added to ln_gamma (0.0 if none)
 
 REQUIRED_COLUMNS: tuple[str, ...] = (
     SYSTEM_ID,
@@ -44,8 +37,8 @@ REQUIRED_COLUMNS: tuple[str, ...] = (
     NOISE_SIGMA,
 )
 
-# Columns real VLE loaders (S1.5+) may add. Downstream code must not require them.
-Y1 = "y1"  # vapor mole fraction of component 1, mol/mol
+# Columns real VLE loaders may add. Downstream code must not require them.
+Y1 = "y1" # vapor mole fraction of component 1, mol/mol
 OPTIONAL_COLUMNS: tuple[str, ...] = (Y1,)
 
 FLOAT_COLUMNS: tuple[str, ...] = (T_K, P_PA, X1, LN_GAMMA1, LN_GAMMA2, NOISE_SIGMA)

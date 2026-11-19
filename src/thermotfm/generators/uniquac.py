@@ -1,12 +1,4 @@
-"""UNIQUAC generator for Framing A tables.
-
-UNIQUAC is deliberately **excluded from the pretraining prior** (see
-``configs/prior/thermo_acm.yaml``). Its combinatorial term makes ``ln gamma``
-non-zero even with ideal residual interactions whenever the two components
-differ in size, so UNIQUAC tables are structurally unlike NRTL/Wilson tables.
-That makes it the model-form out-of-distribution test set for S1.4 (plan
-Section 9, "Toy data").
-"""
+"""UNIQUAC generator for within-system tables."""
 
 from __future__ import annotations
 
@@ -28,7 +20,6 @@ DU_SCALE_J_MOL = 2400.0
 # r_i = V_molar / R_VOLUME_DIVISOR_CM3_MOL. Calibrated so that water (18),
 # ethanol (59) and n-hexane (131) cm3/mol reproduce published r of ~0.92,
 # ~2.11 and ~4.50: the van der Waals volume is roughly 0.55 of the molar
-# volume, and UNIQUAC divides that by 15.17.
 R_VOLUME_DIVISOR_CM3_MOL = 27.6
 
 
@@ -92,7 +83,7 @@ def ln_gammas(
     ln_c2 = np.log(r2 / r_sum) + (z / 2.0) * q2 * np.log(th2 / phi2) + l2 - (r2 / r_sum) * l_mix
 
     # Residual part: ln gamma_i^R = q_i [1 - ln(sum_j th_j tau_ji)
-    #                                     - sum_j th_j tau_ij / sum_k th_k tau_kj]
+    # - sum_j th_j tau_ij / sum_k th_k tau_kj]
     s1 = th1 + th2 * tau21
     s2 = th2 + th1 * tau12
     ln_r1 = q1 * (1.0 - np.log(s1) - (th1 / s1 + th2 * tau12 / s2))
@@ -119,7 +110,6 @@ def sample_params(
     # `size_shrink` pulls the size parameters toward unity. Applied *after* both
     # uniforms are drawn, so the random stream is identical at every shrink
     # value and the ladder's rungs differ only in the curve they produce. At
-    # s = 1 this is the identity and every existing table stays bit-identical.
     s = float(cfg.size_shrink)
     if s != 1.0:
         r1, r2 = 1.0 + s * (r1 - 1.0), 1.0 + s * (r2 - 1.0)

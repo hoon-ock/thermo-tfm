@@ -1,13 +1,4 @@
-"""Seeding helpers.
-
-Two rules this module enforces:
-
-1. Every experiment is driven by a single integer ``seed`` (CLAUDE.md).
-2. Different *uses* of randomness derive independent streams from that seed via
-   :func:`rng_for`, so that (say) changing the number of pretraining steps never
-   shifts the parameters drawn by a generator, and the frozen evaluation splits
-   can be guaranteed disjoint from any pretraining stream.
-"""
+"""Seeding helpers."""
 
 from __future__ import annotations
 
@@ -28,10 +19,7 @@ def set_seed(seed: int) -> None:
 
 
 def stream_id(name: str) -> int:
-    """Map a stream name to a stable 64-bit integer (stable across processes).
-
-    ``hash()`` is salted per process, so we use blake2b instead.
-    """
+    """Map a stream name to a stable 64-bit integer (stable across processes)."""
     digest = hashlib.blake2b(name.encode("utf-8"), digest_size=8).digest()
     return int.from_bytes(digest, "big")
 

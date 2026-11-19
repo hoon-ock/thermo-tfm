@@ -1,15 +1,4 @@
-"""S3.5: how far apart are the activity-coefficient model forms?
-
-    python experiments/s35_model_distance.py
-
-Writes `reports/tables/s35_model_distance.csv` (every ordered pair over the
-three model forms plus the lambda ladder and the magnitude controls) and
-`reports/tables/s35_distance_guards.csv` (the checks that say whether the
-table means anything).
-
-This is the x-axis of S3.5's headline figure, computed before any model is
-run, so the axis cannot be chosen after seeing which choice helps.
-"""
+"""How far apart are the activity-coefficient models, measured on their curves?"""
 
 from __future__ import annotations
 
@@ -43,7 +32,7 @@ def specs() -> list[md.ModelSpec]:
             base.GeneratorConfig(size_shrink=s),
         )
         for s in LADDER
-        if s != 1.0  # rq100 is `uniquac` itself; a duplicate label would lie
+        if s != 1.0 # rq100 is `uniquac` itself; a duplicate label would lie
     ]
     # The magnitude control: in-distribution by model form, shifted in
     # difficulty. Without these the degradation trend cannot be separated from
@@ -130,8 +119,8 @@ def main() -> None:
 
     print("\nguards:")
     for r in g.itertuples():
-        mark = "ok  " if r.passes else "FAIL"
-        print(f"  {mark} {r.guard:34s} {r.value: .6f}")
+        mark = "ok " if r.passes else "FAIL"
+        print(f" {mark} {r.guard:34s} {r.value: .6f}")
 
     core = table[table["model_a"].isin(["nrtl", "wilson", "uniquac"])
                  & table["model_b"].isin(["nrtl", "wilson", "uniquac"])]

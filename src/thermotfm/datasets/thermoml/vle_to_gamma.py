@@ -1,25 +1,11 @@
 """Convert binary VLE measurements to activity coefficients.
 
-Modified Raoult's law::
+Modified Raoult, inverted -- the relation :mod:`thermotfm.eval.vle` runs
+forward::
 
-    gamma_i = y_i * P / (x_i * Psat_i(T))
+    gamma_i = y_i P / (x_i Psat_i(T))
 
-Saturation pressures come from :class:`thermo.VaporPressure`, which carries
-several fitted correlations per compound (Wagner, DIPPR, Antoine, ...). We take
-its default and **also evaluate a second correlation** to measure the spread:
-``Psat`` enters ``ln gamma`` logarithmically, so a 2% disagreement between
-correlations is a 0.02 systematic error in ``ln gamma`` -- comparable to the
-measurement noise we put in the synthetic prior, and the dominant systematic
-error in this conversion. It is recorded per system in the data card rather
-than hidden.
-
-What this assumes, and when it breaks
--------------------------------------
-Modified Raoult's law treats the vapour as an ideal gas and drops the Poynting
-correction and the fugacity-coefficient ratio. That is sound at low pressure
-and degrades as pressure rises, so :data:`MAX_PRESSURE_PA` excludes points
-above 200 kPa. Every exclusion is counted and reported -- a silently shortened
-dataset would look like clean data.
+Assumes an ideal vapour, which bounds this loader to low pressure.
 """
 
 from __future__ import annotations
@@ -81,16 +67,7 @@ def psat_pa(cas: str, T_K: np.ndarray) -> np.ndarray:
 
 
 def psat_spread(cas: str, T_K: np.ndarray) -> float:
-    """Max relative disagreement across correlations **valid at these temperatures**.
-
-    Honouring each correlation's own ``T_limits`` is not a detail. Water at
-    351.5 K is inside the range of seven correlations, which agree to 0.2%, and
-    outside ``ANTOINE_WEBBOOK``'s stated 379-573 K band, where it extrapolates
-    to 23 kPa against a true 44 kPa. Including that extrapolation reports a 48%
-    spread and makes sound data look unusable.
-
-    Returns 0.0 when fewer than two correlations are valid over the range.
-    """
+    """Max relative disagreement across correlations **valid at these temperatures**."""
     vp = _vapor_pressure(cas)
     T = np.atleast_1d(np.asarray(T_K, dtype=float))
     limits = getattr(vp, "T_limits", {}) or {}

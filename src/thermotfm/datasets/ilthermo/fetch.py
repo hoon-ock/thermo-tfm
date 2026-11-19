@@ -1,20 +1,4 @@
-"""Download ILThermo 2.0 entries once and cache them as raw JSON.
-
-ILThermo has **no official API**. The service returns JSON from a handful of
-endpoints that the community package ``ilthermopy`` (MIT) wraps, and whose
-stability depends on NIST not changing its web front end. That makes a
-live-querying build unreproducible by construction.
-
-So the download is separated from the build: this module fetches each entry
-once into ``data/raw/ilthermo/``, and :mod:`thermotfm.datasets.d3_ilthermo`
-reads only that cache. The frozen split is then reproducible without the
-network, which is the same contract the ThermoML ``.tgz`` gives D2.
-
-Two things this must get right. The service returns **403 without a browser
-User-Agent**, and ~10,700 sequential requests deserve a delay rather than a
-flood -- so the download is polite and resumable, and re-running it costs
-nothing for entries already on disk.
-"""
+"""Download ILThermo 2.0 entries once and cache them as raw JSON."""
 
 from __future__ import annotations
 
@@ -33,10 +17,6 @@ SEARCH_URL = f"{BASE}/ilsearch"
 ENTRY_URL = f"{BASE}/ilset"
 
 #: ILThermo property key for the ``Activity`` class.
-#:
-#: There is no "Activity coefficient" property in the database; this class is
-#: where activity coefficients live, most entries reporting
-#: ``Activity coefficient of <solute>`` directly.
 ACTIVITY_KEY = "OeGx"
 
 #: urllib's default agent gets a 403; the service wants a browser-like one.
@@ -74,12 +54,6 @@ def search(prop_key: str = ACTIVITY_KEY, n_compounds: int = 2) -> dict:
 
 
 #: SMILES for every ILThermo compound, by ``idout``.
-#:
-#: ILThermo itself publishes no structures -- an entry names its components and
-#: gives a formula, neither of which the descriptor pipeline can use. This table
-#: is the structure-resolution work ``ilthermopy`` did (MIT); it is vendored
-#: into the cache rather than taken as a runtime dependency, so the build needs
-#: no network and no third-party import.
 COMPOUNDS_URL = (
     "https://raw.githubusercontent.com/IvanChernyshov/ILThermoPy/main/"
     "src/ilthermopy/data/compounds.csv"
@@ -125,13 +99,13 @@ def download_all(
         try:
             path.write_text(json.dumps(_get(f"{ENTRY_URL}?set={setid}")))
             report.n_downloaded += 1
-        except Exception as exc:  # noqa: BLE001 - a failed entry is recorded, not fatal
+        except Exception as exc: # noqa: BLE001 - a failed entry is recorded, not fatal
             report.n_failed += 1
             if verbose:
-                print(f"  [fail] {setid}: {type(exc).__name__}", flush=True)
+                print(f" [fail] {setid}: {type(exc).__name__}", flush=True)
         time.sleep(DELAY_S)
         if verbose and i and i % 500 == 0:
-            print(f"  {i:,}/{len(rows):,}  downloaded {report.n_downloaded:,}  "
-                  f"cached {report.n_cached:,}  failed {report.n_failed:,}", flush=True)
+            print(f" {i:,}/{len(rows):,} downloaded {report.n_downloaded:,} "
+                  f"cached {report.n_cached:,} failed {report.n_failed:,}", flush=True)
 
     return report

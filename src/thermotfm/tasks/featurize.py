@@ -1,11 +1,4 @@
-"""Schema DataFrame -> (X, y) matrices.
-
-Framing A (Stage 1) uses one table per binary system with features
-``(T_K, x1)`` and target ``ln gamma1``. Framing B (Stage 2) is the second
-:class:`Featurizer` implementation, adding component descriptors so a model can
-generalise *across* systems. Nothing downstream changed to accommodate it --
-every task, model and metric takes arrays.
-"""
+"""Schema DataFrame -> (X, y) matrices."""
 
 from __future__ import annotations
 
@@ -46,14 +39,7 @@ class Featurizer(ABC):
         return X, y
 
     def condition_indices(self) -> dict[str, int]:
-        """Positions of ``T_K`` and ``x1`` in the feature matrix.
-
-        The runner records temperature and composition alongside every
-        prediction, and their position is **not** fixed across framings:
-        Framing A puts them first, Framing B puts them last after 40 descriptor
-        columns. Reading position 0 and 1 regardless would silently log
-        descriptor values as temperatures.
-        """
+        """Positions of ``T_K`` and ``x1`` in the feature matrix."""
         names = self.feature_names
         out = {}
         for key, column in (("t_index", schema.T_K), ("x_index", schema.X1)):
@@ -66,7 +52,7 @@ class Featurizer(ABC):
         return df.loc[:, list(self.feature_names)].to_numpy(dtype=float)
 
 
-class FramingAFeaturizer(Featurizer):
+class WithinSystemFeaturizer(Featurizer):
     """``(T_K, x1) -> ln gamma1`` within a single binary system.
 
     Args:
@@ -92,24 +78,8 @@ class FramingAFeaturizer(Featurizer):
         return self._target
 
 
-class FramingBFeaturizer(Featurizer):
+class CrossSystemFeaturizer(Featurizer):
     """``(component descriptors, T_K, x1) -> ln gamma1`` across many systems.
-
-    The Stage 2 framing. A table here holds rows from *many* binary systems, so
-    the model has to learn from the components' properties rather than from one
-    system's curve shape -- which is the only way a prediction for an unseen
-    pair is possible at all.
-
-    Feature order is ``c1`` descriptors, then ``c2``, then the conditions, and
-    it is fixed by :data:`~thermotfm.datasets.descriptors.DESCRIPTOR_NAMES`
-    being sorted. That matters more than it looks: a TFM attends over columns,
-    so a feature order that drifted between fitting and querying would silently
-    scramble the context.
-
-    ``x1`` is kept even for D1, where it is identically 0. Dropping a constant
-    column per dataset would make the feature matrices differ in width between
-    datasets and break the "same descriptor set everywhere" rule in CLAUDE.md;
-    a constant column costs a TFM nothing.
 
     Args:
         target: which activity coefficient to predict.
@@ -144,4 +114,4 @@ class FramingBFeaturizer(Featurizer):
         return self._target
 
 
-DEFAULT_FEATURIZER = FramingAFeaturizer()
+DEFAULT_FEATURIZER = WithinSystemFeaturizer()

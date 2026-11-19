@@ -18,7 +18,7 @@
 #
 # ONE TASK PER (arm, dataset, seed), AND ONE OUTPUT DIRECTORY PER TASK. The
 # first S3.4 eval ran three seeds of an arm concurrently against a config whose
-# `run_name` is fixed, and `s14_eval.py` derives its output directory from that
+# `run_name` is fixed, and `run_inference.py` derives its output directory from that
 # name alone -- so the three tasks wrote the same directory and only one seed
 # survived (seeds_run: [1]). `--run-name` carries the seed, which is what makes
 # the array safe; `--seeds` alone is not enough.
@@ -46,7 +46,7 @@ CKPT_DIR="$THERMO_RESULTS/s34_ckpt/${ARM}_s${SEED}"
 echo "=== task=$TASK_ID arm=$ARM dataset=$DS seed=$SEED -> $RUN ==="
 
 # Skip work that already succeeded, the S2.6/S3.3 pattern. `config.json` is
-# written last by s14_eval, after every parquet is on disk, so its presence
+# written last by run_inference, after every parquet is on disk, so its presence
 # means the run finished rather than that it started.
 DONE="$THERMO_RESULTS/eval/$RUN/config.json"
 if [ -f "$DONE" ]; then
@@ -67,7 +67,7 @@ echo "    checkpoint $CKPT"
 SLICE="$THERMO_RESULTS/s34_prior/${ARM}_s${SEED}/_slice_000000.json"
 [ -f "$SLICE" ] && { echo "    prior provenance:"; sed 's/^/      /' "$SLICE"; }
 
-if python experiments/s14_eval.py \
+if python experiments/run_inference.py \
      --config "configs/eval/s34_${ARM}_${DS}.yaml" \
      --run-name "$RUN" --seeds "$SEED" --model-path "$CKPT"; then
   echo "SUMMARY: ok  $RUN"

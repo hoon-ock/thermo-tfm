@@ -40,7 +40,7 @@ if [ -f "$DONE" ]; then
   exit 0
 fi
 
-if python experiments/s14_eval.py --config "configs/eval/${RUN}.yaml"; then
+if python experiments/run_inference.py --config "configs/eval/${RUN}.yaml"; then
   echo "SUMMARY: ok  $RUN"
 else
   echo "SUMMARY: failed  $RUN"; exit 1

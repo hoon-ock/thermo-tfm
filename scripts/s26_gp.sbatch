@@ -57,7 +57,7 @@ if [ -z "${TABPFN_TOKEN:-}" ]; then
 fi
 
 # Skip work that already succeeded, the S3.3 pattern. `config.json` is written
-# last by s14_eval, after every parquet is on disk, so its presence means the
+# last by run_inference, after every parquet is on disk, so its presence means the
 # run finished rather than that it started.
 DONE="$THERMO_RESULTS/eval/$RUN/config.json"
 if [ -f "$DONE" ]; then
@@ -68,7 +68,7 @@ fi
 # No --max-systems. It caps the *dataset*, which collapses the cross-system
 # context along with it -- the local smoke ran at 17 context rows against the
 # configured 1,000. `s26_report.py` refuses such a directory outright.
-if python experiments/s14_eval.py --config "configs/eval/${RUN}.yaml"; then
+if python experiments/run_inference.py --config "configs/eval/${RUN}.yaml"; then
   echo "SUMMARY: ok  seed $SEED"
 else
   echo "SUMMARY: failed  seed $SEED"; exit 1

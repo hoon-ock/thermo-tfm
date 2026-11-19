@@ -1,9 +1,4 @@
-"""k-shot task: k measurements on the target system, predict the rest.
-
-This is the practical-value question of RQ5 in miniature, and the regime gate
-G3 singles out (``k <= 3``): with only a handful of measurements, does placing
-them in a TFM's context beat fitting NRTL to them?
-"""
+"""k-shot task: k measurements on the target system, predict the rest."""
 
 from __future__ import annotations
 
@@ -24,7 +19,7 @@ class KShotTask(Task):
             experimenter choosing k measurements would spread them out, and at
             k = 1 or 2 a clustered draw makes the task needlessly hopeless for
             every method. Both variants are reported.
-        featurizer: Framing A by default.
+        featurizer: within-system by default.
     """
 
     def __init__(

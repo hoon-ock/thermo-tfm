@@ -1,16 +1,4 @@
-"""Shared machinery for the frozen Tier 1 TFMs.
-
-The S2.0 smoke test found that TabPFN, TabICL, Causilo and TabDPT all answer
-``predict(X, output_type=...)`` with a predictive distribution, and differ only
-in the companion argument and the returned shape
-(``docs/log/2026-11-01-s20-env-smoke.md``). Everything that is the same across
-the four lives here; a subclass supplies two short methods.
-
-That split is the point. If per-model handling leaked into the evaluation
-runner, every later comparison would be conditional on which model it was about
--- which is exactly the design rule in plan Section 9 that this package exists
-to honour.
-"""
+"""Shared machinery for the frozen Tier 1 TFMs."""
 
 from __future__ import annotations
 
@@ -24,12 +12,6 @@ from thermotfm.models.distributions import GaussianDist, PredictiveDist, Quantil
 from thermotfm.train.priors import DEGENERATE_CONTEXT_SIGMA
 
 #: Quantile levels every frozen wrapper queries with.
-#:
-#: Dense enough that the piecewise-constant density of :class:`QuantileDist`
-#: resolves NLL rather than smearing it across a third of the distribution, and
-#: reaching 0.01/0.99 so the exponential tails carry only 2% of the mass between
-#: them. Three levels -- enough for a 90% interval -- would have been enough for
-#: coverage but not for NLL, and both are reported.
 QUANTILE_GRID: np.ndarray = np.concatenate(
     [[0.01, 0.025], np.arange(0.05, 0.96, 0.05), [0.975, 0.99]]
 )
@@ -44,13 +26,9 @@ MIN_SIGMA = 1e-6
 class FrozenTFMRegressor(TFMRegressor):
     """A released TFM, used as-is, behind the project's one model interface.
 
-    ``fit`` stores the context; no weights move. ``predict_dist`` runs the
-    package's own fit/predict pair -- for a PFN-style model that *is* the
-    forward pass over context plus queries.
-
     Args:
-        device: ``"cpu"`` by default, matching every Stage 1 config. MPS is
-            roughly twice as fast (S2.0) but silently falls back to CPU for
+        device: ``"cpu"`` by default, matching every the within-system study config. MPS is
+            roughly twice as fast but silently falls back to CPU for
             unsupported ops, so published numbers should come from CPU.
         name: label used in result tables.
         default_sigma: predictive std when the context is too small to say
@@ -130,23 +108,14 @@ class FrozenTFMRegressor(TFMRegressor):
         return dist
 
     def _cast(self, *arrays: np.ndarray) -> tuple[np.ndarray, ...]:
-        """Metal has no float64 at all, so MPS inputs must be narrowed.
-
-        TabDPT raises without this while the others cast internally, so it is a
-        property of the device rather than of one package (S2.0).
-        """
+        """Metal has no float64 at all, so MPS inputs must be narrowed."""
         if self.device == "mps":
             return tuple(a.astype(np.float32) for a in arrays)
         return arrays
 
 
 def as_rows_by_levels(q: np.ndarray, n_rows: int, n_levels: int) -> np.ndarray:
-    """Normalise the packages' disagreeing quantile shapes to ``(rows, levels)``.
-
-    They return a list of per-level arrays, an ``(n, levels)`` matrix, or a dict.
-    Written once here rather than four times, which was the finding that made
-    the common wrapper worth building.
-    """
+    """Normalise the packages' disagreeing quantile shapes to ``(rows, levels)``."""
     q = np.atleast_2d(q)
     if q.shape == (n_rows, n_levels):
         return q
@@ -158,11 +127,7 @@ def as_rows_by_levels(q: np.ndarray, n_rows: int, n_levels: int) -> np.ndarray:
 
 
 def widened_to_floor(dist: QuantileDist, floor: float) -> QuantileDist:
-    """Re-centre and stretch a distribution whose std sits below the floor.
-
-    Scaling about the mean preserves the shape -- the skew the quantile
-    representation exists to keep -- while lifting the width to the floor.
-    """
+    """Re-centre and stretch a distribution whose std sits below the floor."""
     mean = dist.mean[:, None]
     scale = np.maximum(floor / np.maximum(dist.std, 1e-12), 1.0)[:, None]
     return QuantileDist(dist.levels, mean + (dist.values - mean) * scale)

@@ -7,7 +7,7 @@
 # grid is temperature instead, at the system's own composition, and the
 # figure is one curve rather than a Gibbs-Duhem pair.
 #
-# Run by `experiments/s36t_curve_demo.py`, not `s14_eval.py`:
+# Run by `experiments/s36t_curve_demo.py`, not `run_inference.py`:
 # `run_consistency` requires a swapped twin for every system and would skip
 # all of them. Methods, seeds and the cross-system context are copied from
 # `s35_rq3_d1.yaml` so the conditioning matches the runs this dataset already has.

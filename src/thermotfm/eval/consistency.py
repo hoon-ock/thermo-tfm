@@ -1,33 +1,4 @@
-"""Thermodynamic-consistency metrics.
-
-Every function here takes dense arrays on a composition grid, so the *same*
-code grades a generator's analytic curve and a model's predicted curve. That is
-what makes the consistency columns of the S1.4 tables comparable across
-methods.
-
-A note on component-order symmetry in Framing A
------------------------------------------------
-The research plan lists "component-order symmetry violation" as a metric. In
-Framing A the model maps ``(T, x1) -> ln gamma1`` for one component ordering,
-and the two orderings of a system are *different tables with different
-targets*: ordering 1 gives ``ln gamma_A(x_A)``, ordering 2 gives
-``ln gamma_B(x_B)``. There is therefore no pure relabeling for the model to be
-invariant to, and a naive "predict both orderings and difference them" metric
-would compare two different physical quantities.
-
-Two well-defined checks replace it, and together they cover what the plan
-intends:
-
-* :func:`gibbs_duhem_residual` and :func:`gibbs_duhem_integral_mismatch` take
-  ``ln gamma1`` from ordering 1 and ``ln gamma2`` from ordering 2 and ask
-  whether the pair describes one coherent system.
-* :func:`ordering_error_gap` asks whether the model is equally accurate on both
-  orderings. A model that implicitly assumes ``x1`` is the dilute component
-  shows a large gap.
-
-Row-permutation invariance of the context is a property of the architecture
-rather than a research metric, so it is asserted in the tests instead.
-"""
+"""Thermodynamic-consistency metrics."""
 
 from __future__ import annotations
 
@@ -66,11 +37,6 @@ def pure_limit_violation(
 ) -> dict[str, float]:
     """How far the curves miss the pure-component limits.
 
-    Thermodynamics requires ``ln gamma1 -> 0`` as ``x1 -> 1`` and
-    ``ln gamma2 -> 0`` as ``x1 -> 0``. A grid rarely contains the exact
-    endpoint, so a straight line is fitted through the ``n_extrap`` points
-    nearest each limit and extrapolated to it.
-
     Args:
         x1: composition grid.
         ln_gamma1: ``ln gamma1`` on that grid.
@@ -106,10 +72,6 @@ def gibbs_duhem_residual(
     x_range: tuple[float, float] = (0.05, 0.95),
 ) -> dict[str, float]:
     """Finite-difference Gibbs-Duhem residual at constant temperature.
-
-    At constant ``T`` (and ``P``), ``x1 dln(gamma1)/dx1 + x2 dln(gamma2)/dx1 = 0``
-    for any model derived from an excess-Gibbs-energy function. Derivatives are
-    central differences via :func:`numpy.gradient`.
 
     Args:
         x1: composition grid, at a single temperature.
@@ -151,20 +113,6 @@ def gibbs_duhem_implied_ln_gamma2(
 ) -> tuple[np.ndarray, np.ndarray]:
     """``ln gamma2`` as Gibbs-Duhem implies it from the ``ln gamma1`` curve alone.
 
-    Integrating ``dln(gamma2) = -(x1 / x2) dln(gamma1)`` outward from the
-    dilute end determines one coefficient from the other. The result is
-    anchored at zero on the first grid point, because the integration begins
-    at the grid's lowest ``x1`` rather than at exactly 0 — so it is a *shape*,
-    to be compared against ``ln gamma2 - ln gamma2[0]``.
-
-    **This exists so that a figure can draw the curve behind the number.**
-    :func:`gibbs_duhem_integral_mismatch` used to compute this array and
-    discard it, which left a plot with two bad options: re-derive the three
-    lines and risk the anchoring convention or the ``x_max`` truncation
-    drifting, or plot something that is not quite what the published residual
-    measures. Both callers now share one implementation, so the curve in a
-    figure is by construction the curve the metric scored.
-
     Returns:
         ``(x, implied)`` on the truncated grid. The integrand diverges as
         ``x1 -> 1``, which is what ``x_max`` is for.
@@ -186,14 +134,6 @@ def gibbs_duhem_integral_mismatch(
     x_max: float = 0.9,
 ) -> dict[str, float]:
     """Integral form of Gibbs-Duhem, reported directly in ``ln gamma`` units.
-
-    Integrating ``dln(gamma2) = -(x1 / x2) dln(gamma1)`` from ``x1 = 0``, where
-    ``ln gamma2 = 0``, predicts ``ln gamma2`` from the ``ln gamma1`` curve
-    alone. Comparing that prediction with the supplied ``ln gamma2`` gives a
-    mismatch in the same units as MAE, which makes it easier to read than the
-    derivative residual.
-
-    The integrand diverges as ``x1 -> 1``, so the comparison stops at ``x_max``.
 
     Returns:
         ``gd_integral_mismatch`` (RMS) and ``gd_integral_mismatch_norm``.
@@ -219,9 +159,6 @@ def gibbs_duhem_integral_mismatch(
 #: The area test's own pass band, from the applied-thermodynamics literature
 #: rather than from this project: an isothermal binary set is accepted as
 #: consistent when ``D <= 2`` per cent. Reported as a constant because it is
-#: the **second** metric here with a universal threshold -- the first is
-#: :data:`smoothness`'s 2.66 oscillation ceiling -- and a threshold nobody can
-#: tune is worth more than a ratio against a reference method.
 AREA_TEST_D_LIMIT = 2.0
 
 #: Herington's companion criterion for data taken at varying temperature:
@@ -238,44 +175,6 @@ def area_test(
     n_extrap: int = 4,
 ) -> dict[str, float]:
     """Redlich-Kister area test, the form applied thermodynamics actually uses.
-
-    For an isothermal binary,
-
-        int_0^1 ln(gamma1 / gamma2) dx1 = 0
-
-    because ``G^E/RT = x1 ln gamma1 + x2 ln gamma2`` vanishes at both pure ends
-    and ``d(G^E/RT)/dx1 = ln(gamma1/gamma2)`` by Gibbs-Duhem. So this one
-    scalar bundles **both** constraints the project measures separately: a
-    curve pair passes only if it is coupled *and* lands its pure limits.
-
-    Why it is here when two Gibbs-Duhem metrics already are: those report a
-    residual whose size can only be read against another method's residual,
-    which is how a discretisation floor came to be quoted as a 12,000-fold
-    ratio. The area test is reported as ``D``, a **percentage of the curve's
-    own area**, and the literature accepts ``D <= 2``
-    (:data:`AREA_TEST_D_LIMIT`). That makes a model's answer pass or fail on
-    its own, with no reference method in the denominator.
-
-    **The integral is closed onto [0, 1] rather than taken as the grid lies.**
-    The integrand is finite at both ends -- it tends to ``ln gamma1^inf`` as
-    ``x1 -> 0`` and to ``-ln gamma2^inf`` as ``x1 -> 1`` -- so the uncovered
-    slivers can be estimated by extending it linearly through its
-    ``n_extrap`` nearest points, exactly as :func:`pure_limit_violation`
-    extrapolates to the limits. This is not cosmetic. Over 300 exact analytic
-    NRTL, Wilson and UNIQUAC systems on the project's own 0.005-0.995 grid the
-    *truncated* ``D`` has median 0.399% and reaches **5.21%** -- past the
-    literature's own limit, from arithmetic alone, because a near-ideal pair
-    has little area in the denominator. Closed, the same curves have median
-    0.0008% and reach **0.019%**, which is a hundredfold below the limit.
-    Measured in `reports/tables/coupling/coupling_area_floor.csv`, which
-    regenerates from `experiments/s36d_coupling.py`. The
-    truncated value is kept as ``area_test_D_pct_grid`` so the size of the
-    correction stays visible, and ``area_tail_bound`` bounds what was added.
-
-    **What it is blind to.** A wiggle symmetric about the true curve integrates
-    away: perturbing an exact ``ln gamma2`` by ``0.05 sin(8 pi x)`` *lowers*
-    ``D``. The area test grades the coupling, not the shape, which is why
-    :func:`smoothness` is reported beside it.
 
     Args:
         x1: composition grid, at a single temperature.
@@ -343,17 +242,7 @@ def area_test(
 
 
 def herington_J_pct(T_K: np.ndarray) -> float:
-    """Herington's temperature term, ``150 |Tmax - Tmin| / Tmin``, in per cent.
-
-    The area test above assumes one temperature. Most ThermoML VLE is
-    isobaric, so a set spans a temperature range and ``D`` picks up a term
-    that is not an inconsistency. Herington's thermal correction is the
-    standard answer: accept when ``|D - J| < 10``
-    (:data:`HERINGTON_DJ_LIMIT`).
-
-    Returns 0.0 for a single temperature, which is the isothermal case and
-    makes ``|D - J|`` reduce to ``D``.
-    """
+    """Herington's temperature term, ``150 |Tmax - Tmin| / Tmin``, in per cent."""
     T = np.asarray(T_K, dtype=float)
     T = T[np.isfinite(T)]
     if T.size == 0:
@@ -371,27 +260,6 @@ def smoothness(
     x_range: tuple[float, float] = (0.05, 0.95),
 ) -> dict[str, float]:
     """Curve roughness of ``ln gamma1``.
-
-    Physical ``ln gamma`` curves are smooth. Two complementary statistics:
-
-    * ``roughness_norm`` -- RMS second derivative divided by the curve's span.
-      Across 150 random systems per model the median is 2.1-2.8 for all three
-      of NRTL, Wilson and UNIQUAC, but the upper tail reaches 14-34 because
-      near-ideal systems have a small span in the denominator. So this is a
-      *comparative* statistic, not one with a universal pass band: corrupting a
-      given curve raises it by >=1.9x for piecewise-linear interpolation and
-      >=3.4x for a visible wiggle. The ``x_range`` window excludes the
-      pure-component ends, where real curvature is genuinely large and would
-      otherwise dominate the statistic.
-    * ``slope_oscillation`` -- total variation of the first derivative divided
-      by its range. Exactly 1 when the slope changes monotonically; values
-      above 1 come from genuinely S-shaped curves. Over ~8900 random analytic
-      systems (3000 draws per model) the 99th percentile was 1.5-1.9 and the
-      maximum 2.66, with none above 3.0, so this statistic *does* have a
-      universal pass band for thermodynamically valid curves -- while a jagged
-      curve scores 5-10. Unlike ``roughness_norm`` it does not depend on grid
-      density. It is blind to kinks in an otherwise convex curve, which is why
-      both statistics are reported.
 
     Args:
         x1: composition grid.
@@ -425,13 +293,7 @@ def smoothness(
 
 
 def ordering_error_gap(error_ordering1: float, error_ordering2: float) -> float:
-    """Absolute difference in error between the two component orderings.
-
-    See the module docstring: this is the Framing A stand-in for the plan's
-    component-order symmetry metric. 0 means the model treats ``x1`` and
-    ``x2`` as interchangeable roles; a large value means it has learned an
-    ordering-dependent shortcut.
-    """
+    """Absolute difference in error between the two component orderings."""
     if not (np.isfinite(error_ordering1) and np.isfinite(error_ordering2)):
         return float("nan")
     return float(abs(error_ordering1 - error_ordering2))

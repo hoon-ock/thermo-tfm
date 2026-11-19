@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from thermotfm import schema
-from thermotfm.datasets import synthetic_splits_fb as fb
+from thermotfm.datasets import synthetic_splits_cross as fb
 from thermotfm.generators import registry
 
 ALIGNED = ("synth_fb_nrtl", "synth_fb_wilson", "synth_fb_uniquac")

@@ -1,37 +1,4 @@
-"""NRTL fitted to the context points: current practice.
-
-This is the baseline the proposal has to beat at small k (gate G3). It is a
-domain model, so unlike the GP it knows the feature columns mean ``(T_K, x1)``
-and that the target is ``ln gamma1``.
-
-Parameterisation and the under-determined regime
-------------------------------------------------
-Binary NRTL has ``tau12``, ``tau21`` and ``alpha12``. With a handful of points
-``alpha`` is never identifiable, so it is fixed at 0.3 -- what a practitioner
-does when data are scarce. How many of the remaining parameters are fitted
-adapts to what the context can actually support, and the choice is recorded on
-every prediction rather than hidden:
-
-================  ==========================================================
-form              when
-================  ==========================================================
-``symmetric``     1 context point. One equation cannot determine two
-                  parameters, so ``tau12 = tau21`` is imposed. Without this
-                  the result would be whatever the optimiser drifted to from
-                  its initial guess, which is not a baseline, it is noise.
-``constant``      2 or more points: ``tau12``, ``tau21``, independent of T.
-``temperature``   at least 2 distinct temperatures and at least 8 points:
-                  ``tau_ij = a_ij + b_ij / T``, 4 parameters.
-================  ==========================================================
-
-The uncertainty is a plug-in residual estimate, ``sigma^2 = SSR / (n - p)``,
-with ``default_sigma`` when there are no degrees of freedom, and floored at
-:data:`~thermotfm.models.base.MEASUREMENT_SIGMA_FLOOR`. It takes no account of
-parameter uncertainty, so this baseline is expected to look overconfident when
-extrapolating and at small k, where a nearly saturated fit leaves almost no
-residual -- a result worth reporting, not a bug to paper over. The floor keeps
-that overconfidence readable instead of letting the NLL underflow.
-"""
+"""NRTL fitted to the context points: current practice."""
 
 from __future__ import annotations
 

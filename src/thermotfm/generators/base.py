@@ -1,22 +1,4 @@
-"""Shared machinery for the Framing A synthetic generators.
-
-Layering (research plan Section 7):
-
-1. :class:`LatentComponent` -- latent properties sampled per fictitious
-   component. Framing A never exposes them as columns; they exist so that the
-   *distribution* of model parameters is physically structured rather than
-   independent noise, and so Stage 2's Framing B descriptor generator can reuse
-   this layer unchanged.
-2. :class:`ParamMap` -- a randomized functional form, **resampled per table**,
-   mapping latent *differences* to a (magnitude, asymmetry) pair.
-3. Each model module (:mod:`~thermotfm.generators.nrtl`, ``wilson``,
-   ``uniquac``) scales that pair into its own parameter units and evaluates
-   ``ln gamma`` in closed form.
-
-Leakage rule (CLAUDE.md): parameters here come from random sampling over
-physically plausible ranges only. No real UNIFAC/SPT parameter ever enters this
-module; a distilled variant would live under a separate ``*_distill`` name.
-"""
+"""Shared machinery for the within-system synthetic generators."""
 
 from __future__ import annotations
 
@@ -29,7 +11,7 @@ import pandas as pd
 
 from thermotfm import schema
 
-R_GAS = 8.31446261815324  # J/(mol K)
+R_GAS = 8.31446261815324 # J/(mol K)
 
 
 class RejectedTable(RuntimeError):
@@ -38,7 +20,7 @@ class RejectedTable(RuntimeError):
 
 @dataclass
 class GenerationStats:
-    """Counts of accepted and rejected draws, logged per run (plan Section 7.6)."""
+    """Counts of accepted and rejected draws, logged per run (the design rule.6)."""
 
     accepted: int = 0
     rejected: int = 0
@@ -64,7 +46,7 @@ class GenerationStats:
 
 @dataclass(frozen=True)
 class GeneratorConfig:
-    """Settings shared by every Framing A generator.
+    """Settings shared by every within-system generator.
 
     Attributes:
         n_rows: rows in the generated table (conditions per system).
@@ -78,7 +60,7 @@ class GeneratorConfig:
         noise: whether to add measurement noise to ``ln gamma``.
         noise_sigma_range: log-uniform range for the per-table noise std, in
             ``ln gamma`` units. 0.005-0.05 brackets real low-pressure VLE
-            precision (plan Section 7.5).
+            precision (the design rule.5).
         max_abs_ln_gamma: tables exceeding this are rejected as non-physical.
         min_abs_ln_gamma_range: tables whose ``ln gamma1`` spans less than this
             are rejected as degenerate (indistinguishable from ideal + noise).
@@ -89,7 +71,7 @@ class GeneratorConfig:
             combinatorial term vanishes identically and the residual term is
             *exactly* Wilson with the two parameters swapped, so this walks
             UNIQUAC continuously onto the Wilson functional form. That is what
-            turns model-form distance (S3.5, RQ4) from a handful of scattered
+            turns model-form distance from a handful of scattered
             pairs into a dose-response. See
             :func:`thermotfm.generators.uniquac.sample_params` and the identity
             test that licenses it.
@@ -137,12 +119,7 @@ class GeneratorConfig:
 
 @dataclass(frozen=True)
 class LatentComponent:
-    """Latent properties of one fictitious component.
-
-    Ranges are chosen to span real organic liquids: molar volumes from water
-    (~18 cm3/mol) to heavy alkanes (~250 cm3/mol), and the three dimensionless
-    0-1 scores from alkane (all zero) to water (all one).
-    """
+    """Latent properties of one fictitious component."""
 
     name: str
     molar_volume_cm3_mol: float
@@ -157,12 +134,7 @@ class LatentComponent:
 
 
 def sample_component(rng: np.random.Generator, name: str) -> LatentComponent:
-    """Draw one fictitious component.
-
-    Polarity and H-bonding are correlated through a shared ``class_score``, so
-    the population contains recognisable archetypes (non-polar, polar aprotic,
-    protic) rather than independent noise.
-    """
+    """Draw one fictitious component."""
     class_score = rng.beta(1.3, 1.3)
     polarity = float(np.clip(class_score + rng.normal(0.0, 0.15), 0.0, 1.0))
     # Protic character only appears at moderate-to-high polarity.
@@ -199,21 +171,7 @@ def sample_pair(
 
 @dataclass(frozen=True)
 class ParamMap:
-    """A randomized map from latent differences to (magnitude, asymmetry).
-
-    ``magnitude`` is a dimensionless, signed non-ideality strength: positive
-    means positive deviation from Raoult's law (the alcohol-alkane case),
-    negative means negative deviation (the acetone-chloroform case). Each model
-    module multiplies it by a parameter scale in its own units.
-
-    ``asymmetry`` in (-1, 1) splits that strength unevenly between the two
-    binary interaction parameters, which is what makes ``ln gamma1`` and
-    ``ln gamma2`` curves differently shaped.
-
-    The functional ``form`` and every coefficient are resampled per table, so
-    the prior does not encode one fixed latent-to-parameter relationship
-    (plan Section 7.3).
-    """
+    """A randomized map from latent differences to (magnitude, asymmetry)."""
 
     form: str
     w_polarity: float
@@ -321,12 +279,7 @@ def sample_grid(rng: np.random.Generator, cfg: GeneratorConfig) -> tuple[np.ndar
 def add_noise(
     rng: np.random.Generator, df: pd.DataFrame, cfg: GeneratorConfig
 ) -> pd.DataFrame:
-    """Add heteroscedastic measurement noise to both ``ln gamma`` columns.
-
-    The per-table std is log-uniform over ``cfg.noise_sigma_range``; within a
-    table the std grows mildly with ``|ln gamma|``, since experimental error on
-    strongly non-ideal systems is larger in absolute terms.
-    """
+    """Add heteroscedastic measurement noise to both ``ln gamma`` columns."""
     df = df.copy()
     if not cfg.noise:
         df[schema.NOISE_SIGMA] = 0.0
@@ -359,7 +312,7 @@ def assemble_table(
             schema.COMP1: c1.name,
             schema.COMP2: c2.name,
             schema.T_K: np.asarray(T, dtype=float),
-            schema.P_PA: np.nan,  # Framing A activity-coefficient data is P-independent.
+            schema.P_PA: np.nan, # within-system activity-coefficient data is P-independent.
             schema.X1: np.asarray(x1, dtype=float),
             schema.LN_GAMMA1: np.asarray(ln_gamma1, dtype=float),
             schema.LN_GAMMA2: np.asarray(ln_gamma2, dtype=float),
@@ -389,15 +342,7 @@ def finalize(df: pd.DataFrame, cfg: GeneratorConfig) -> pd.DataFrame:
 
 @dataclass(frozen=True)
 class SystemDraw:
-    """Everything about one generated system, not just its measurements.
-
-    ``generate_table`` returns only the noisy table, because that is what the
-    shared schema holds and what a real dataset could ever provide. But the
-    frozen evaluation splits also store the exact parameters behind each
-    system, so that analytic curves can be evaluated on any grid later --
-    for figures, and for the "what does a thermodynamically exact answer
-    score" reference row in the consistency tables.
-    """
+    """Everything about one generated system, not just its measurements."""
 
     table: pd.DataFrame
     model_name: str
@@ -420,11 +365,7 @@ def sample_valid_table(
     system_id: str,
     stats: GenerationStats | None = None,
 ) -> pd.DataFrame:
-    """Retry ``generator`` until it yields a table that passes :func:`finalize`.
-
-    Rejections are counted in ``stats`` so the run log can report the rejection
-    rate and its reasons (plan Section 7.6).
-    """
+    """Retry ``generator`` until it yields a table that passes :func:`finalize`."""
     for _ in range(cfg.max_attempts):
         try:
             df = generator(rng, cfg, system_id)
@@ -441,20 +382,7 @@ def sample_valid_table(
 
 
 def swap_components(df: pd.DataFrame) -> pd.DataFrame:
-    """Return the same physical system with components 1 and 2 exchanged.
-
-    This is the component-order symmetry operation of plan Section 4: used as
-    prior augmentation during pretraining, and as the second ordering needed by
-    the symmetry and Gibbs-Duhem consistency metrics.
-
-    **The descriptor blocks move with their components.** This function
-    predates Framing B, and for a while handled only the schema columns -- so
-    on a table carrying ``c1_*``/``c2_*`` it swapped the labels while leaving
-    the descriptors pointing at the old molecules, silently describing the
-    wrong chemistry. The D2 loader worked around it with a private wrapper;
-    doing it here instead means no caller can forget. Blocks absent from the
-    table are skipped, so Framing A tables are unaffected.
-    """
+    """Return the same physical system with components 1 and 2 exchanged."""
     out = df.copy()
     out[schema.COMP1] = df[schema.COMP2].to_numpy()
     out[schema.COMP2] = df[schema.COMP1].to_numpy()

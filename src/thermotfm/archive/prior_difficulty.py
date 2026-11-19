@@ -1,16 +1,4 @@
-"""Is one prior simply harder than the other?
-
-The Stage 1 claim rests on a comparison of two pretrained models' *losses*. If
-the thermodynamic prior's tables were intrinsically easier to predict than the
-random-MLP prior's, a lower loss would say nothing about whether physics is a
-useful inductive bias -- it would only say the task was easier.
-
-This module measures that confound directly: a model-free reference (a GP, the
-same one used as an S1.4 baseline) is fitted to held-out tables from each
-prior, under the same context/query split. Its error is a proxy for how much
-signal each prior's tables contain. The numbers belong in the S1.4 report
-next to the pretraining losses.
-"""
+"""Is one prior simply harder than the other?"""
 
 from __future__ import annotations
 

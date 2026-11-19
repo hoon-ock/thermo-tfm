@@ -1,9 +1,4 @@
-"""Predictive distributions returned by :meth:`TFMRegressor.predict_dist`.
-
-Both live in *physical* ``ln gamma`` units: the standardisation a model applies
-internally is undone before a distribution is constructed, so every metric in
-:mod:`thermotfm.eval` compares like with like across methods.
-"""
+"""Predictive distributions returned by :meth:`TFMRegressor.predict_dist`."""
 
 from __future__ import annotations
 
@@ -77,16 +72,6 @@ class GaussianDist(PredictiveDist):
 class RiemannDist(PredictiveDist):
     """Piecewise-constant ("bar") distribution over bins, with exponential tails.
 
-    This is TabPFN's regression output: the model emits a probability over ``K``
-    bins instead of a mean and a variance, so the predictive distribution can be
-    skewed, heavy-tailed or multi-modal. That flexibility is what the G4
-    calibration gate asks for.
-
-    The two outer bins are replaced by exponential tails so the support is the
-    whole real line and a query far outside the context range is not assigned
-    zero density. Each tail's scale is half its bin width, which reproduces the
-    uniform bin's mean while giving slightly heavier tails.
-
     Args:
         probs: ``(n_query, K)`` bin probabilities; rows are renormalised.
         edges: ``(K + 1,)`` bin edges in physical ``ln gamma`` units, ascending.
@@ -123,9 +108,9 @@ class RiemannDist(PredictiveDist):
     @property
     def _bin_second_moments(self) -> np.ndarray:
         m = self._bin_means
-        var = self.widths**2 / 12.0  # uniform interior bins
+        var = self.widths**2 / 12.0 # uniform interior bins
         var = var.copy()
-        var[0] = self.tail_scale_left**2  # exponential tail variance = scale^2
+        var[0] = self.tail_scale_left**2 # exponential tail variance = scale^2
         var[-1] = self.tail_scale_right**2
         return var + m**2
 
@@ -209,25 +194,6 @@ class RiemannDist(PredictiveDist):
 class QuantileDist(PredictiveDist):
     """Distribution defined by its own quantiles, with per-row knots.
 
-    This is what every frozen Tier 1 TFM gives us. TabPFN, TabICL, Causilo and
-    TabDPT all answer ``predict(X, output_type="quantiles", ...)`` and nothing
-    more structured is available through their public APIs, so the predictive
-    distribution has to be reconstructed from the quantiles themselves.
-
-    Collapsing those quantiles to a mean and a std would be the easy shim and
-    the wrong one: the reframed core claim rests on calibration, and a Gaussian
-    cannot represent the skew that a genuinely non-ideal ``ln gamma`` posterior
-    has. :class:`RiemannDist` keeps that shape but cannot be reused here --
-    its ``edges`` are shared by every query row, whereas quantiles differ row by
-    row. Hence a separate class rather than a generalisation of that one.
-
-    The CDF is piecewise linear between knots, which makes the density
-    piecewise constant -- ``delta level / delta value`` on each segment. Beyond
-    the outer knots the support is extended with **exponential tails**, the same
-    convention :class:`RiemannDist` uses, so the two classes do not disagree
-    about what happens far from the context. Each tail's scale is taken from the
-    adjacent segment's width, which keeps the density continuous at the knot.
-
     Args:
         levels: ``(K,)`` quantile levels, strictly ascending inside ``(0, 1)``.
             The same levels apply to every row.
@@ -257,27 +223,11 @@ class QuantileDist(PredictiveDist):
 
         # Segment geometry. Widths are floored so a model that returns identical
         # values for adjacent levels gives a finite density instead of inf.
-        self._dp = np.diff(levels)                       # (K-1,)
-        self._dy = np.maximum(np.diff(self.values, axis=1), EPS)  # (n, K-1)
+        self._dp = np.diff(levels) # (K-1,)
+        self._dy = np.maximum(np.diff(self.values, axis=1), EPS) # (n, K-1)
 
         # Exponential tail scales, fitted to the **outer two knots** rather than
         # to the adjacent segment's average density.
-        #
-        # Matching the segment density instead would look tidier -- the density
-        # would be continuous at the outer knot -- but it is continuity with the
-        # wrong quantity. ``dp / dy`` is the *mean* density across the segment,
-        # which exceeds the true density at the outer end of a decaying tail, and
-        # an exponential carrying the fixed outer mass at that inflated density
-        # has to decay too fast. Measured against a Gaussian it put 4 sigma a
-        # full nat too far out, which would show up directly in NLL.
-        #
-        # Fitting the log-slope through both knots estimates the decay from the
-        # data instead. Continuity is not lost by this: the interior density is
-        # piecewise constant and already discontinuous at *every* knot, so the
-        # outer knot was never special.
-        #
-        #   left:   F(y)  = p0      * exp((y - y0) / s)    through (y1, p1)
-        #   right:  S(y)  = (1-pK)  * exp(-(y - yK) / s)   through (y_{K-2}, ...)
         self._tail_scale_left = np.maximum(
             self._dy[:, 0] / np.log(levels[1] / levels[0]), EPS
         )
@@ -289,12 +239,7 @@ class QuantileDist(PredictiveDist):
 
     @property
     def mean(self) -> np.ndarray:
-        """Mean by integrating the piecewise-constant density, tails included.
-
-        Each interior segment contributes its probability mass times its
-        midpoint; each tail contributes its mass times (outer knot -/+ scale),
-        the mean of an exponential measured from that knot.
-        """
+        """Mean by integrating the piecewise-constant density, tails included."""
         midpoints = 0.5 * (self.values[:, :-1] + self.values[:, 1:])
         interior = midpoints @ self._dp
         left = self.levels[0] * (self.values[:, 0] - self._tail_scale_left)
@@ -322,7 +267,7 @@ class QuantileDist(PredictiveDist):
             raise ValueError("q must lie strictly inside (0, 1)")
         n = self.values.shape[0]
         if q <= self.levels[0]:
-            # F(y) = p0 * exp((y - y0) / s)  ->  invert.
+            # F(y) = p0 * exp((y - y0) / s) -> invert.
             return self.values[:, 0] + self._tail_scale_left * np.log(
                 max(q / self.levels[0], EPS)
             )

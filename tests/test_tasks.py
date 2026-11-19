@@ -10,10 +10,10 @@ from thermotfm.generators import nrtl
 from thermotfm.generators.base import GeneratorConfig, swap_components
 from thermotfm.tasks.base import InsufficientRows
 from thermotfm.tasks.dense_grid import DenseGridTask, composition_grid, paired_dense_grid
-from thermotfm.tasks.extrapolate_T import TemperatureExtrapolationTask
-from thermotfm.tasks.extrapolate_x import CompositionExtrapolationTask
-from thermotfm.tasks.interpolation import InterpolationTask
-from thermotfm.tasks.kshot import KShotTask
+from thermotfm.archive.extrapolate_T import TemperatureExtrapolationTask
+from thermotfm.archive.extrapolate_x import CompositionExtrapolationTask
+from thermotfm.archive.interpolation import InterpolationTask
+from thermotfm.archive.kshot import KShotTask
 from thermotfm.tasks.registry import build_task, build_tasks
 from thermotfm.utils.seeding import rng_for
 

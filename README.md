@@ -1,29 +1,12 @@
 # thermo-tfm
 
-Further pretraining tabular foundation models on a **thermodynamic synthetic
-prior**, so they can predict mixture properties (activity coefficients, VLE)
-in context from a handful of measurements.
+Predicting mixture thermodynamics — activity coefficients and low-pressure
+vapour–liquid equilibrium — with **tabular foundation models**, by placing a few
+measurements of the target mixture in the model's context at prediction time
+instead of fitting parameters to them.
 
-The research plan, prior work and experimental design live in
-[`docs/RESEARCH_PLAN.md`](docs/RESEARCH_PLAN.md). Per-step results are in
-[`docs/log/`](docs/log).
-
-**Current stage: Stage 1 (feasibility), steps S1.0-S1.4 implemented.**
-
-## The Stage 1 question
-
-Does a thermodynamic prior beat a general-purpose prior? The design is a
-controlled comparison: **two copies of one small TFM, identical architecture,
-identical step count, identical seeds and identical table shapes, differing
-only in the data-generating process behind the pretraining tables.**
-
-Three mechanisms keep that honest, and each is asserted rather than assumed:
-
-| Mechanism | Where |
-|---|---|
-| The two pretraining configs inherit one base and may differ only in `run_name` and `prior_config` | `configs/pretrain/_base.yaml`; asserted in `experiments/s13_pretrain.py` and `tests/test_priors.py` |
-| Both priors are built from one shared `TableSpec` and one shared batch-shape stream, so they see the same row counts and context sizes step for step | `src/thermotfm/train/priors.py` |
-| UNIQUAC is excluded from the prior and used only as the model-form OOD split | `configs/prior/thermo_acm.yaml`, `tests/test_pipeline.py` |
+The repository is one pipeline. Adding a property or a model means adding a
+loader, a metric or a wrapper; it does not mean changing the pipeline.
 
 ## Setup
 
@@ -31,78 +14,120 @@ Three mechanisms keep that honest, and each is asserted rather than assumed:
 conda env create -f environment.yml
 conda activate thermo-tfm
 pip install -e ".[dev]"
-pytest                       # 179 tests
+pytest
 ```
 
 Runs on CUDA, Apple MPS or CPU, chosen automatically (`device: auto`).
 
-## Running Stage 1
+## The pipeline
+
+Eight stages. Each reads what the previous one wrote; nothing recomputes
+upstream work.
+
+| | stage | what it does | entry point |
+|---|---|---|---|
+| 0 | **load** | raw data → the shared table schema → frozen splits, written once and reused | `experiments/build_d{1,2,3}.py` |
+| 0.5 | **calibrate** | what a metric reads when the answer is already right: its floor on exact analytic curves, whether a flat prediction fools it, what a sparse grid costs | `eval/calibrate.py` |
+| 1 | **null gate** | the zero-parameter physical answer (ideal mixing) against the data's own scatter. If the null wins, the target carries no signal and the inference is not worth paying for | `eval/null_gate.py` |
+| 2 | **infer** | every model and baseline over a grid of context size × target measurements × seeds. Predictions go to disk | `experiments/run_inference.py --config …` |
+| 3 | **guard** | four checks that refuse rather than warn: pairing, collapse, round trip, recompute-and-match | `eval/guards.py` |
+| 4 | **primary** | accuracy (MAE, R², parity slope with R² beside it) and reliability (interval coverage *with* width and NLL) | `eval/accuracy.py`, `eval/calibration.py` |
+| 5 | **secondary** | extrapolation beyond the context's range, and thermodynamic consistency | `tasks/condition_extrapolate.py`, `eval/consistency.py`, `eval/floors.py` |
+| 6 | **decision** | the predicted coefficients turned into what an engineer reads: bubble-point pressure, vapour composition, relative volatility | `eval/vle.py` |
+| 7 | **report** | tables and figures, regenerated from saved predictions only | `experiments/*_report.py` |
+
+### Why stages 0.5, 1 and 3 exist
+
+They are cheap and each one caught a real error:
+
+- A consistency metric computed by finite differences has an **arithmetic floor**.
+  Measure it on exact curves or a ratio against a structurally consistent
+  reference reports the floor as a result.
+- **Ideal mixing is a strong answer** for an excess property. Target the total
+  rather than the excess quantity and every method scores well while the dataset
+  measures nothing.
+- A **collapsed prediction satisfies a differential constraint exactly**, a
+  ladder whose rungs score different systems is not a curve, and a derived
+  quantity whose defining identity does not close reports a wiring bug under a
+  model's name.
+
+## Running it
 
 ```bash
-# S1.1  inspect what the generators produce
-python experiments/s11_generator_demo.py
+# frozen splits, once
+python experiments/build_d2.py
 
-# S1.3  pretrain both arms (5 seeds each)
-python experiments/s13_pretrain.py --config configs/pretrain/toy_thermo.yaml
-python experiments/s13_pretrain.py --config configs/pretrain/toy_general.yaml
+# inference; the config fixes the dataset, methods, tasks, context size and seeds
+python experiments/run_inference.py --config configs/eval/<config>.yaml
 
-# S1.4  frozen splits, then the result matrix, then the report
-python experiments/s14_build_splits.py
-python experiments/s14_eval.py   --config configs/eval/s14_toy_synth.yaml
-python experiments/s17_report.py --run s14_toy_synth
+# tables and figures, from the saved predictions only
+python experiments/<name>_report.py
 ```
 
-Every run writes its **resolved** config next to its results, and
-`s17_report.py` reads only saved files -- it never calls a model, so the report
-is reproducible from `results/` alone.
+Every run writes its **resolved** config beside its results, and every report
+script reads only saved files — it never calls a model.
 
 ## Layout
 
 ```
 src/thermotfm/
-  schema.py        shared table contract: the one set of column names
-  generators/      NRTL, Wilson, UNIQUAC -> synthetic tables (+ exact parameters)
-  datasets/        frozen evaluation splits; real-data loaders from S1.5
-  tasks/           context/query construction + featurization
+  schema.py        the one set of column names, shared by every generator and loader
+  datasets/        real-data loaders and frozen splits; descriptors
+  generators/      NRTL, Wilson, UNIQUAC tables with exact parameters
+  tasks/           context/query construction and featurization
   models/          one TFMRegressor interface for every method
+    frozen/        released tabular foundation models, used as published
+    baselines/     UNIFAC, a k-point NRTL fit, GP, XGBoost, constant
     nanotabpfn/    vendored upstream architecture, unmodified (see NOTICE)
-    heads.py       Gaussian and Riemann ("bar") regression heads
-    baselines/     NRTL fit, GP, constant; UNIFAC stub for S1.6
-  train/           the two priors and the pretraining loop
-  eval/            accuracy, thermodynamic consistency, calibration, runner
+  train/           pretraining loop and synthetic priors (supplementary; not
+                   used by the prediction pipeline)
+  eval/            the stages above, plus the inference runner
   reports/         tables and figures, from saved results only
-configs/           prior / pretrain / eval configs (with inheritance)
-experiments/       one script per plan step
-data/splits/       frozen splits + manifests + exact generator parameters
+  archive/         the within-system setting, fenced: nothing in the pipeline
+                   imports it. Kept so earlier published numbers regenerate
+configs/           prior / pretrain / eval configs, with inheritance
+experiments/       data builds, the inference driver, and report scripts
+data/splits/       frozen splits, manifests and exact generator parameters
+docs/data_cards/   provenance, coverage and known bias, per dataset
+reports/           committed tables and figures
 ```
 
-## Design notes worth knowing before changing things
+## Datasets
 
-- **The toy TFM is a vendored nanoTabPFN with a new head, not a fork.**
-  `NanoTabPFNModel`'s decoder emits `num_outputs` numbers and says nothing
-  about their meaning, so regression needs no architecture change --
-  only a loss, a predictive distribution, and target standardisation.
-  `model.py` is byte-identical to upstream and `tests/test_vendored_nanotabpfn.py`
-  enforces the checksum. The one behavioural fix we need (its feature
-  normalisation returns NaN for a single-row context, which the k=1 task hits)
-  lives in `models/safe_encoder.py` as a subclass, and is bit-identical to
-  upstream everywhere else.
+Three, all open, documented in [`docs/data_cards/`](docs/data_cards):
 
-- **Targets are z-scored with context statistics.** Upstream's `TargetEncoder`
-  embeds raw `y`, so an unscaled `ln gamma` would make the embedding depend on
-  how non-ideal a system happens to be.
+| | source | property |
+|---|---|---|
+| D1 | Brouwer et al. (2021), curated by Winter et al. (2022) | infinite-dilution activity coefficients over temperature |
+| D2 | NIST ThermoML, own curation | binary low-pressure VLE → activity coefficients at finite composition |
+| D3 | NIST ILThermo | ionic-liquid mixtures |
 
-- **Component-order symmetry is measured indirectly in Framing A.** A model
-  predicting only `ln gamma1` for one ordering has no pure relabeling to be
-  invariant to, so the plan's symmetry metric is replaced by Gibbs-Duhem
-  consistency between the two orderings plus an ordering error gap. The
-  reasoning is in the module docstring of `eval/consistency.py`.
+Raw archives are not redistributed; the loaders rebuild `data/splits/` from them.
 
-- **A flat prediction satisfies Gibbs-Duhem trivially.** The `constant`
-  baseline therefore scores ~0 on the consistency columns; read them alongside
-  accuracy and `pure_limit_max`.
+## Rules that the code enforces
 
-- **No leakage.** Generator parameters are randomly sampled from physically
-  plausible ranges only. Nothing is tuned on evaluation data, and any future
-  variant using real UNIFAC or SPT parameters must live under a separate
-  `*_distill` name.
+- **Splits are created once and reused.** Never regenerated per run, so a result
+  table always refers to the same held-out systems.
+- **Every number in a report comes from a committed file under `reports/`,**
+  written by a script that reads only saved results.
+- **Seeds are fixed per run and results are reported over several of them.**
+- **No leakage.** Generator parameters are sampled from physically plausible
+  ranges only; nothing is tuned on evaluation data. A variant using real UNIFAC
+  or published fitted parameters must live under a separate `*_distill` name.
+- **One wrapper interface for every model** (`fit`, `predict_dist`), so no
+  experiment contains a per-model branch.
+
+## Notes before changing things
+
+- **The in-house model is a vendored nanoTabPFN with a new head, not a fork.**
+  `model.py` is byte-identical to upstream and a checksum test enforces it. The
+  one behavioural fix needed — its feature normalisation returns NaN for a
+  single-row context — lives in `models/safe_encoder.py` as a subclass.
+- **Targets are z-scored with context statistics,** because the upstream target
+  encoder embeds raw `y`: unscaled, the embedding would depend on how non-ideal
+  a mixture happens to be.
+- **Interval coverage ranks nothing on its own.** A predictor that knows nothing
+  sits inside the nominal band. Read coverage with width and NLL beside it, and
+  only between methods whose uncertainty comes from their own formulation.
+- **Smoothness is not consistency.** The smoothest curves measured here belong to
+  methods that fail the couplings worst; the two must be reported together.

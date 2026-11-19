@@ -1,22 +1,4 @@
-"""Evaluation runner.
-
-Iterates ``methods x tasks x splits x seeds`` and writes **raw per-query
-predictions** to disk. Nothing here computes a summary: the tables and figures
-in :mod:`thermotfm.reports` are regenerated from the saved files alone, so a
-reported number can always be traced back to the prediction that produced it
-(plan Section 9).
-
-Two output files:
-
-* ``predictions.parquet`` -- one row per query point, for the accuracy and
-  calibration metrics.
-* ``consistency.parquet`` -- one row per system per method, holding the
-  thermodynamic-consistency scores of the predicted curve on a dense
-  composition grid.
-
-All methods see **identical context/query splits** at a given seed: the task
-random stream depends on ``(seed, task, split)`` and not on the method.
-"""
+"""Evaluation runner."""
 
 from __future__ import annotations
 
@@ -67,13 +49,7 @@ def _predict_rows(
     t_index: int = 0,
     x_index: int = 1,
 ) -> list[dict[str, Any]]:
-    """Fit on the context and emit one record per query point.
-
-    ``t_index``/``x_index`` default to Framing A's layout but are overridden by
-    the task's own metadata: Framing B puts the conditions *after* 40 descriptor
-    columns, and reading positions 0 and 1 there would log descriptor values as
-    temperature and composition.
-    """
+    """Fit on the context and emit one record per query point."""
     t_index = int(inst.meta.get("t_index", t_index))
     x_index = int(inst.meta.get("x_index", x_index))
     model.set_target_shots(int(inst.meta.get("n_target_shots", 0)))
@@ -147,14 +123,12 @@ def run_predictions(
             keep = sorted(df[schema.SYSTEM_ID].unique())[:max_systems]
             df = df[df[schema.SYSTEM_ID].isin(keep)]
             if verbose:
-                print(f"  [{split_name}] capped at {len(keep)} systems (max_systems={max_systems})")
+                print(f" [{split_name}] capped at {len(keep)} systems (max_systems={max_systems})")
 
         for task in tasks:
             for seed in seeds:
                 # Task stream is independent of the method, so every method
                 # gets exactly the same context and query rows.
-                # stream_key, not task.name: tasks meant to be compared share
-                # a stream so their splits are paired (see Task.stream_key).
                 rng = rng_for(seed, f"task/{task.stream_key}/{split_name}")
                 instances = list(task.instances(df, rng))
                 for method in methods:
@@ -169,12 +143,10 @@ def run_predictions(
                                     split=split_name,
                                 )
                             )
-                        except Exception as exc:  # noqa: BLE001
+                        except Exception as exc: # noqa: BLE001
                             # A method that cannot serve a system is absent from
                             # that row, not fatal to the sweep. UNIFAC has no
                             # groups for an ionic liquid, which is a finding
-                            # rather than a crash -- and a 12-hour run must not
-                            # die on row 40,000.
                             n_unavailable += 1
                             unavailable.append(
                                 {
@@ -187,13 +159,13 @@ def run_predictions(
                     if verbose:
                         miss = f" ({n_unavailable} unavailable)" if n_unavailable else ""
                         print(
-                            f"  [{split_name}] {task.name:20s} seed {seed} "
+                            f" [{split_name}] {task.name:20s} seed {seed} "
                             f"{method.label:18s} {len(instances):4d} systems "
                             f"{time.time() - t0:6.1f}s{miss}",
                             flush=True,
                         )
     if unavailable and verbose:
-        print(f"\n  {len(unavailable):,} (method, system) cells unavailable", flush=True)
+        print(f"\n {len(unavailable):,} (method, system) cells unavailable", flush=True)
     return pd.DataFrame.from_records(records)
 
 
@@ -212,15 +184,6 @@ def run_consistency(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Score the thermodynamic consistency of each method's predicted curves.
 
-    For every base system the method is conditioned twice -- on the system and
-    on its component-swapped twin -- giving ``ln gamma1(x1)`` and
-    ``ln gamma2(x1)`` on one shared grid. Those two curves are what the
-    Gibbs-Duhem and pure-limit metrics need.
-
-    The same metrics are also computed on the *generator's* analytic curves and
-    recorded under the method label ``"ground_truth"``, so the tables show what
-    a thermodynamically exact answer scores on this grid.
-
     Args:
         shot_x_range: restrict the k target measurements to this composition
             window, leaving the rest of the drawn curve as extrapolation.
@@ -234,9 +197,9 @@ def run_consistency(
         cross_system: if given, the context comes from **other systems** via
             this task's partition, and only its held-out systems are scored.
 
-            This is what makes the consistency question fair. S2.1 found the
+            This is what makes the consistency question fair. the wrapper audit found the
             frozen TFMs violating every column -- TabPFN at slope oscillation
-            29.4 against an analytic ceiling of 2.66 -- but on Framing A with a
+            29.4 against an analytic ceiling of 2.66 -- but on within-system with a
             context of 1-10 rows from the system itself, which is their worst
             case. With a thousand rows from other mixtures and 40 descriptor
             columns, the excuse is gone and the violations either survive or
@@ -259,22 +222,18 @@ def run_consistency(
             # that are in the context rather than the query set.
             systems = systems[:max_systems]
             if verbose:
-                print(f"  [{split_name}] consistency capped at {len(systems)} base systems")
+                print(f" [{split_name}] consistency capped at {len(systems)} base systems")
         by_id = {str(k): v.reset_index(drop=True) for k, v in df.groupby(schema.SYSTEM_ID)}
         # Synthetic splits ship the exact generator parameters, so a
         # thermodynamically perfect reference curve can be evaluated on any
         # grid. Real measurements have no such thing: there is no exact curve,
-        # only noisy observations. Rather than fake a reference by
-        # interpolating the measurements -- which would score worse than the
-        # models and mean nothing -- the ground_truth row is simply omitted,
-        # and the comparison becomes model against model.
         try:
             split_params = load_params(split_name)
         except FileNotFoundError:
             split_params = None
             if verbose:
                 print(
-                    f"  [{split_name}] no generator parameters: omitting the ground_truth "
+                    f" [{split_name}] no generator parameters: omitting the ground_truth "
                     "reference row (real data has no exact curve)"
                 )
 
@@ -296,7 +255,7 @@ def run_consistency(
                 if max_systems is not None:
                     scored = scored[:max_systems]
                 if verbose:
-                    print(f"  [{split_name}] seed {seed}: cross-system context "
+                    print(f" [{split_name}] seed {seed}: cross-system context "
                           f"{context[0].shape}, {len(scored)} of {len(held_out)} "
                           f"held-out systems scored", flush=True)
 
@@ -316,7 +275,6 @@ def run_consistency(
                             # Without this the configured k reached the
                             # partition and nothing else: the grid context was
                             # the cross-system pool alone at every rung, and
-                            # the metrics came back bit-identical.
                             k=(cross_system.k if cross_system is not None else 0),
                             shot_x_range=shot_x_range,
                         )
@@ -325,13 +283,10 @@ def run_consistency(
                     # The pair is built on one isotherm, so a system whose
                     # swapped twin has fewer than two rows near that
                     # temperature cannot support the grid. `instances()` skips
-                    # such systems; this loop calls paired_dense_grid directly
-                    # and did not, so one unusable system aborted the whole run
-                    # after two of three seeds had already finished.
                     n_skipped += 1
 
             if verbose and n_skipped:
-                print(f"  [{split_name}] seed {seed}: {n_skipped} systems skipped "
+                print(f" [{split_name}] seed {seed}: {n_skipped} systems skipped "
                       "(twin has too few rows on the chosen isotherm)", flush=True)
 
             for method in methods:
@@ -343,8 +298,6 @@ def run_consistency(
                         # Same handshake _predict_rows performs. Without it UNIFAC
                         # reads two descriptor columns as temperature and
                         # composition and returns a flat curve, which then scores a
-                        # perfect roughness of 0 -- a consistency pass earned by a
-                        # bug.
                         layout = (
                             pair.base.meta.get("t_index", 0),
                             pair.base.meta.get("x_index", 1),
@@ -368,11 +321,10 @@ def run_consistency(
                         # The twin is queried at 1 - grid, so its predictions are
                         # already aligned with `grid` index by index.
                         ln_g2 = model.predict_dist(pair.swapped.X_qry).mean
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc: # noqa: BLE001
                         # A method that cannot serve a system is absent
                         # from that row, not fatal to the run -- UNIFAC
                         # has no groups for some D2 components. The same
-                        # handling run_predictions already has.
                         n_unavailable += 1
                         del exc
                         continue
@@ -394,7 +346,7 @@ def run_consistency(
                         )
                 if verbose:
                     print(
-                        f"  [{split_name}] dense_grid seed {seed} {method.label:18s} "
+                        f" [{split_name}] dense_grid seed {seed} {method.label:18s} "
                         f"{len(pairs):4d} systems {time.time() - t0:6.1f}s",
                         # Without this the dense-grid progress is invisible
                         # under redirection, and a long run looks stalled.
@@ -441,8 +393,8 @@ def _curve_rows(
             "x1": float(pair.grid[i]),
             "ln_gamma1": float(ln_g1[i]),
             "ln_gamma2": float(ln_g2[i]),
-            # Column 1 is `x1` in Framing A but a c1 descriptor in Framing B,
-            # where x1 is column 41. The featurizer records the index; use it.
+            # `x1` is column 1 within-system but column 41 cross-system.
+            # The featurizer records the index; use it.
             "context_x1": (
                 float(pair.base.X_ctx[i, pair.base.meta["x_index"]])
                 if i < pair.base.n_context
@@ -455,13 +407,7 @@ def _curve_rows(
 
 
 def _analytic_curves_on_grid(pair, split_params) -> tuple[np.ndarray, np.ndarray] | None:
-    """Exact ``ln gamma`` curves for a system on the dense grid.
-
-    Evaluated from the generator parameters stored with the frozen split, so
-    this row is noise-free and thermodynamically exact by construction. It is
-    a reference, not a competitor: it shows what the consistency metrics score
-    when the curve is right, which is what makes the other rows readable.
-    """
+    """Exact ``ln gamma`` curves for a system on the dense grid."""
     if split_params is None:
         return None
     entry = split_params.get(pair.system_id)

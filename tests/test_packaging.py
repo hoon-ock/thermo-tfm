@@ -100,14 +100,14 @@ def test_the_scan_sees_something() -> None:
 
 
 def _eval_module():
-    """Import `experiments/s14_eval.py`; scripts are not a package."""
+    """Import `experiments/run_inference.py`; scripts are not a package."""
     import importlib.util
     import sys
 
-    path = REPO_ROOT / "experiments" / "s14_eval.py"
-    spec = importlib.util.spec_from_file_location("s14_eval", path)
+    path = REPO_ROOT / "experiments" / "run_inference.py"
+    spec = importlib.util.spec_from_file_location("run_inference", path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["s14_eval"] = module
+    sys.modules["run_inference"] = module
     spec.loader.exec_module(module)
     return module
 

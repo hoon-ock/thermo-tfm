@@ -1,43 +1,4 @@
-"""Stage 2 synthesis tables: the RQ1 answer, rolled across D1, D2 and D3.
-
-    python experiments/stage2_summary.py
-
-Stage 2 ran ten steps and left 56 committed tables, but no single view of what
-RQ1 asked and what came back. The per-step reports each answer their own
-question on their own dataset; S2.5 is the closest thing to a diagnosis but
-leads with D2, because D2 is where the consistency metrics are *definable*, and
-it predates S2.5a's mechanism result. This script builds the four aggregates
-that have no committed artifact.
-
-Like ``experiments/stage1_summary.py`` it **introduces no new measurement**: it
-re-reads committed CSVs under ``reports/tables/`` and never touches
-``results/``, a checkpoint, a split or a model. ``_read`` is the only file seam,
-and it fails loudly rather than skipping, because a silently absent input would
-turn a missing step into a smaller table rather than an error.
-
-Three things in the Stage 1 template are deliberately **not** carried over, and
-the reasons are the interesting part of the Stage 2 design:
-
-* **No arm ratio.** Stage 1's headline statistic divides the general arm's error
-  by the thermo arm's. Stage 2 has no matched pair -- there is no Tier 2 arm --
-  so the normaliser is *skill against* ``constant``, the predict-the-mean floor.
-  Porting ``ratio_general_over_thermo`` would be a category error.
-* **No distance-from-prior split order.** D1, D2 and D3 are different domains,
-  not increasing distance from one prior. Rolling them into a single trend
-  would read a domain difference as a generalisation trend. The ordered axis
-  here is hold-out severity, ``pair -> component -> family``.
-* **Seeds cannot be ignored.** Stage 1 reads only ``*_mean``, which is tolerable
-  at five seeds comparing two arms. At three seeds comparing seven methods it
-  would manufacture rankings, so every ordering claim here goes through
-  ``gap > 2 x pooled seed std`` and the tables emit ``separated`` booleans
-  rather than ranks.
-
-One further rule, learned in S3.3 and applied here retroactively: a consistency
-column may not be read on its own. A flat prediction satisfies Gibbs-Duhem and
-smoothness *trivially*, which is why ``constant`` scores ~3e-14 on the first and
-is the worst method in the table on pure-component limits. The consistency
-rollup carries that as a column rather than leaving it to a footnote.
-"""
+"""Stage 2 synthesis tables: the RQ1 answer, rolled across D1, D2 and D3."""
 
 from __future__ import annotations
 
@@ -68,9 +29,6 @@ Z_90 = 1.6448536269514722
 #: The project applies this floor to every predictive distribution that passes
 #: through `models/frozen/base.py` or `baselines/xgboost_quantile.py`, so no
 #: method may claim to be more certain than the measurement precision. Reported
-#: beside the narrowest observed width so a reader can see whether it binds --
-#: the Stage 1 correction is precedent that a project-applied uncertainty
-#: choice gets stated rather than left in the source.
 MEASUREMENT_SIGMA_FLOOR = 5e-3
 
 DATASET_OF = {"d1_brouwer": "D1", "d2_thermoml": "D2", "d3_ilthermo": "D3"}
@@ -89,9 +47,6 @@ HOLDOUT_ORDER = ("pair", "component", "family")
 #: Is a method's predictive uncertainty intrinsic to its own formulation, or did
 #: this project attach one? Same question Stage 1 asked, same fail-closed
 #: treatment -- a new baseline must be classified deliberately rather than
-#: defaulting into the ranking. Six wrappers are still deferred (Mitra, TabFM,
-#: HANNA, GH-GNN, SPT-NRTL, matrix completion), so this guard has more work
-#: ahead of it than behind it.
 UNCERTAINTY_SOURCE = {
     "tabpfn": "intrinsic",    # the model's own quantile head
     "tabicl": "intrinsic",
@@ -132,11 +87,7 @@ COLLAPSE_TRIVIAL = {
 
 
 def _read(name: str) -> pd.DataFrame:
-    """Read one committed table, or say which step has not been run.
-
-    The single file seam, so the whole script is testable by patching it, and
-    so a missing input is an error rather than a quietly smaller table.
-    """
+    """Read one committed table, or say which step has not been run."""
     path = TABLE_DIR / name
     if not path.exists():
         raise FileNotFoundError(
@@ -161,7 +112,6 @@ def _dataset(frame: pd.DataFrame) -> pd.DataFrame:
 #: What each dataset is and why it is in the study. Prose, not measurement --
 #: the numbers beside it in `stage2_datasets.csv` all come from committed
 #: tables. Kept here so the description and the statistics cannot drift apart
-#: into two documents that disagree.
 DATASET_ROLE = {
     "D1": {
         "name": "Brouwer et al. (2021), curated by Winter et al. (2022)",
@@ -188,14 +138,7 @@ DATASET_ROLE = {
 
 
 def datasets() -> pd.DataFrame:
-    """One row per dataset: what it is, how big, and what it can be asked.
-
-    Assembled from the three S2.2 characterisations rather than restated, so
-    the synthesis cannot describe a dataset the committed tables disagree with.
-    `n_supports_gibbs_duhem` is the column that does the real work here: it is
-    956 for D2 and 0 for the other two, which is the whole reason the RQ1
-    diagnosis rests on one dataset.
-    """
+    """One row per dataset: what it is, how big, and what it can be asked."""
     comp = _read("s22_datasets_comparison.csv").set_index("dataset")
     d1 = _read("s22_d1_summary.csv").iloc[0]
     d2 = _read("s22_d2_summary.csv").iloc[0]
@@ -209,7 +152,6 @@ def datasets() -> pd.DataFrame:
         # Union over both components, which is how `s22_report_d1.py` and
         # `s22_report_d2.py` define their own `n_families`. Counting D3's
         # solutes alone would silently mean something different in one row of
-        # a three-row comparison.
         "D3": (float(d3["T_min_K"].min()), float(d3["T_max_K"].max()),
                float(d3["n_points"].median()),
                len(set(d3["solute_family"]) | set(d3["solvent_family"]))),
@@ -246,13 +188,7 @@ def datasets() -> pd.DataFrame:
 
 
 def accuracy_rollup() -> pd.DataFrame:
-    """Per cell: error, the predict-the-mean floor, and the skill between them.
-
-    ``skill_vs_constant = 1 - mae / mae_constant``. Positive means the method
-    beat the floor; 0 means it *is* the floor. This replaces Stage 1's arm
-    ratio, which has no Stage 2 analogue, and it is the statistic
-    `s25_failure_fingerprint.csv` already uses for D2.
-    """
+    """Per cell: error, the predict-the-mean floor, and the skill between them."""
     acc = _dataset(_read("s24_accuracy.csv"))
     floor = (
         acc[acc["method"] == CONSTANT]
@@ -272,12 +208,7 @@ def accuracy_rollup() -> pd.DataFrame:
 
 
 def accuracy_by_method(rollup: pd.DataFrame) -> pd.DataFrame:
-    """Median **over cells** of the per-cell skill, never a pooled ratio.
-
-    The per-cell ratio is formed first and only then aggregated. A ratio of
-    means is not the mean of ratios, and the one time this project pooled first
-    it inflated a published number by 80% (the `pooled` statistic in S1.7c).
-    """
+    """Median **over cells** of the per-cell skill, never a pooled ratio."""
     rows = []
     for method, g in rollup.groupby("method", sort=True):
         lost = g.loc[~g["beats_constant"]].apply(
@@ -302,14 +233,7 @@ def accuracy_by_method(rollup: pd.DataFrame) -> pd.DataFrame:
 
 
 def holdout_severity() -> pd.DataFrame:
-    """Does error rise along pair -> component -> family, as the names claim?
-
-    Re-read from `s24_holdout_difficulty.csv` rather than recomputed, with the
-    monotonicity made explicit. A method that does not rise is not necessarily
-    broken -- D2's `pair` and `component` hold-outs are nearly equally hard --
-    but the axis is then not measuring what its name says, and that belongs in
-    a column rather than in a reader's head.
-    """
+    """Does error rise along pair -> component -> family, as the names claim?"""
     diff = _read("s24_holdout_difficulty.csv")
     missing = [c for c in HOLDOUT_ORDER if c not in diff.columns]
     if missing:
@@ -330,18 +254,7 @@ def holdout_severity() -> pd.DataFrame:
 
 
 def calibration_band() -> pd.DataFrame:
-    """Coverage against gate G4, with width beside it -- never coverage alone.
-
-    Coverage on its own cannot be ranked. A method can post 0.95 by predicting
-    almost nothing with very wide intervals, which is exactly what the
-    general-prior arm did in S3.3 (0.951 at width 1.77, NLL worse than
-    `constant`'s), and what the shrinkage finding says the frozen TFMs are
-    partly doing on D2 at k = 0. So every coverage figure here is emitted with
-    `width_median`, and `misses` names each out-of-band cell *with its
-    coverage*, so the direction of the failure survives aggregation.
-
-    Medians are over the twelve (dataset, task) cells, not pooled over rows.
-    """
+    """Coverage against gate G4, with width beside it -- never coverage alone."""
     cal = _dataset(_read("s24_calibration.csv"))
     per_seed = _dataset(_read("s24_per_seed.csv"))
 
@@ -402,14 +315,7 @@ def calibration_band() -> pd.DataFrame:
 
 
 def consistency_rollup() -> pd.DataFrame:
-    """D2 only, because D1 and D3 sit at x1 = 0 where these are undefined.
-
-    Carries `oscillation_pass_rate` beside the mean, since the pass rate is the
-    statistic that separates the architectures and a mean hides it, and marks
-    per column whether a collapsed predictor would satisfy it for free. That
-    last column is why `constant` is in the table at all: it is the worked
-    example, not a competitor.
-    """
+    """D2 only, because D1 and D3 sit at x1 = 0 where these are undefined."""
     cons = _read("s24b_consistency.csv")
     rate = _read("s24b_oscillation_pass_rate.csv")
     missing = [c for c in CONSISTENCY_COLUMNS if c not in cons.columns]
@@ -441,14 +347,7 @@ def consistency_rollup() -> pd.DataFrame:
 
 
 def separation() -> pd.DataFrame:
-    """How many method pairs three seeds actually separate, per axis.
-
-    Re-read from `s25_architecture_separation.csv` so the threshold cannot
-    drift from the one S2.5 used. The unseparated pairs are named in full: with
-    15 pairs per axis and only 3 seeds, which comparisons are *not* available
-    is as much a result as which are, and it is the reason this synthesis
-    reports no ordering of the four TFMs on bias or shrinkage.
-    """
+    """How many method pairs three seeds actually separate, per axis."""
     sep = _read("s25_architecture_separation.csv")
     rows = []
     for axis, g in sep.groupby("axis", sort=True):
@@ -478,27 +377,7 @@ def separation() -> pd.DataFrame:
 
 
 def shrinkage_rollup() -> pd.DataFrame:
-    """How much of the signal each method tracks, measured three ways.
-
-    Three estimates of the same quantity, from three runs:
-
-    * ``one_minus_slope`` -- observational, from S2.4's parity fit on D2
-      ``xsys_pair_k0`` (`s24_shrinkage.csv`).
-    * ``w_context_sensitivity`` -- causal, from S2.5a's paired manipulation of
-      the context's deviation-class mix (`s25a_paired_delta.csv`). `constant`
-      is 1.000 by construction and `unifac` 0.000, which is what makes the
-      scale readable.
-    * ``s33_spread_over_truth`` -- Stage 3's controlled version of the same
-      question on the same task, where the *prior* is the only variable
-      (`s33_prediction_spread.csv`).
-
-    **They are not a paired comparison and the table says so per row.** The
-    three come from different runs, different code versions and different
-    partitions; the S3.3 rows are a 368k-parameter model trained from scratch,
-    not a frozen production TFM. What they share is a direction and a
-    mechanism: a method that tracks none of the signal emits the context mean.
-    `comparable_with_s24` marks which rows may be read against each other.
-    """
+    """How much of the signal each method tracks, measured three ways."""
     shrink = _dataset(_read("s24_shrinkage.csv"))
     d2_k0 = shrink[(shrink["dataset"] == "D2") & (shrink["task"] == "xsys_pair_k0")]
     d2_k5 = shrink[(shrink["dataset"] == "D2") & (shrink["task"] == "xsys_pair_k5")]
@@ -534,8 +413,6 @@ def shrinkage_rollup() -> pd.DataFrame:
     # One column every row can be read on, pointing the same way: 1.0 means the
     # method reproduces all of the signal, 0.0 means it emits a constant. The
     # two source statistics point in opposite directions (`one_minus_slope` is
-    # the fraction *shrunk away*), and a reader scanning the table should not
-    # have to hold that in their head.
     out["signal_tracked"] = out["slope_k0"]
 
     spread = _read("s33_prediction_spread.csv").set_index("method")
@@ -578,18 +455,7 @@ VERDICT_RULES = {
 
 
 def rq1_verdict() -> pd.DataFrame:
-    """Constraint x dataset: can RQ1 be asked here, and what did it answer?
-
-    The coverage half comes from `s25_rq1_coverage.csv` and is authoritative:
-    a constraint that is `undefined` on a dataset has **not** been passed there,
-    and no amount of downstream aggregation may turn a blank into a tick. The
-    verdict half applies one stated rule per constraint, carried in the
-    `verdict_rule` column so the CSV argues for itself.
-
-    Rows whose `measurable_reason` calls them a directional control -- D1 and
-    D3's deviation bands, which are banded on a different quantity from D2's --
-    are marked `control_only` rather than graded.
-    """
+    """Constraint x dataset: can RQ1 be asked here, and what did it answer?"""
     cover = _read("s25_rq1_coverage.csv")
     evidence = _constraint_evidence()
 
@@ -681,7 +547,6 @@ def _constraint_evidence() -> dict[tuple[str, str], dict]:
             # Not graded. There is no pre-registered accuracy threshold for a
             # frozen model on a dataset it never saw, and inventing one here
             # would be a story rather than a measurement. The skill numbers are
-            # the result; `stage2_accuracy_by_method.csv` carries them in full.
             "verdict": "reported",
         }
 

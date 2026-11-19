@@ -295,7 +295,7 @@ def test_toy_real_report_regenerates_from_the_saved_split(tmp_path) -> None:
 
     import pandas as pd
 
-    from thermotfm.reports import toy_real as report
+    from thermotfm.archive import toy_real_report as report
 
     split_dir = REPO_ROOT / "data" / "splits"
     df = pd.read_parquet(split_dir / "toy_real.parquet")
@@ -326,7 +326,7 @@ def test_noise_estimate_conditions_on_temperature() -> None:
     import pandas as pd
 
     from thermotfm import schema
-    from thermotfm.reports.toy_real import estimate_noise
+    from thermotfm.archive.toy_real_report import estimate_noise
 
     df = pd.read_parquet(REPO_ROOT / "data" / "splits" / "toy_real.parquet")
     g = df[df[schema.SYSTEM_ID] == "acetone-methanol"]

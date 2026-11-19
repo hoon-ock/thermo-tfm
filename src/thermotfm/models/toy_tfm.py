@@ -1,15 +1,4 @@
-"""The Stage 1 toy TFM: a nanoTabPFN regressor.
-
-The architecture is the vendored ``NanoTabPFNModel``, unmodified. This module
-supplies the three things that turn it into a regressor:
-
-1. a :class:`~thermotfm.models.heads.RegressionHead` interpreting the decoder's
-   ``num_outputs`` logits;
-2. target standardisation with *context* statistics, inverted at prediction
-   time (the vendored ``TargetEncoder`` embeds raw ``y``);
-3. the :class:`~thermotfm.models.base.TFMRegressor` interface, so the toy model
-   is called exactly like every baseline.
-"""
+"""The within-system study toy TFM: a nanoTabPFN regressor."""
 
 from __future__ import annotations
 
@@ -115,11 +104,7 @@ class NanoTabPFNRegressor(TFMRegressor):
     # -- TFMRegressor interface -------------------------------------------- #
 
     def fit(self, X_ctx: np.ndarray, y_ctx: np.ndarray) -> NanoTabPFNRegressor:
-        """Store the context and the standardisation it implies.
-
-        No gradient step is taken: conditioning on the context happens inside
-        the forward pass of :meth:`predict_dist`.
-        """
+        """Store the context and the standardisation it implies."""
         X_ctx, y_ctx = check_context(X_ctx, y_ctx)
         self._mu = float(np.mean(y_ctx))
         sigma = float(np.std(y_ctx))

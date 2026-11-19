@@ -60,11 +60,11 @@ import matplotlib.pyplot as plt  # noqa: E402
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
-from thermotfm.tasks.cross_system import CrossSystemTask
+from thermotfm.eval import guards, vle
 from thermotfm.reports.figures import (FIGURE_DIR, PXY_FIGURE_DIR,
                                        PXY_TABLE_DIR, _color, _style,
                                        method_label, pxy_name)
-from thermotfm.tasks.dense_grid import DEFAULT_N_GRID, DenseGridTask
+from thermotfm.tasks.dense_grid import DEFAULT_N_GRID
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -89,65 +89,16 @@ ROUND_TRIP_TOL_PCT = 0.05
 ROUND_TRIP_TOL_Y1 = 1e-4
 
 
-#: Single- and two-atom SMILES that `chemicals.CAS_from_any` reads as the
-#: **element** rather than the molecule. All four are ordinary VLE components.
-#:
-#: Two of them fail loudly enough to notice -- atomic oxygen and atomic
-#: nitrogen have no vapour-pressure correlation and return NaN, which dropped
-#: two of this step's forty systems without a word. ``CO`` is the dangerous
-#: one: it resolves to **carbon monoxide** and returns a perfectly finite
-#: 8.2e11 Pa at 330 K where methanol is 74 kPa, so a NaN check never sees it
-#: and the error lands under a model's name.
-CAS_OVERRIDES = {
-    "O": "7732-18-5",    # water, not atomic oxygen (17778-80-2)
-    "N": "7664-41-7",    # ammonia, not atomic nitrogen (17778-88-0)
-    "C": "74-82-8",      # methane, not carbon (7440-44-0)
-    "CO": "67-56-1",     # methanol, not carbon monoxide (630-08-0)
-}
-
-
-def _canonical(smiles: str) -> str | None:
-    from rdkit import Chem
-
-    m = Chem.MolFromSmiles(smiles)
-    return Chem.MolToSmiles(m) if m is not None else None
-
-
-def _cas_lookup(smiles: str, cache: dict[str, str | None]) -> str | None:
-    """SMILES -> CAS, memoised and **validated**. ``None`` if it cannot be trusted.
-
-    The lookup is checked by asking the resolved CAS for its own structure and
-    comparing canonical SMILES. That round trip catches every mis-resolution
-    found on D2 -- `O`, `N`, `C` and `CO` -- and passes every correct one, so
-    it is a general guard rather than a list of known bad cases. The list in
-    `CAS_OVERRIDES` exists only to *rescue* four common components that would
-    otherwise be refused; anything else that fails validation is refused, which
-    is the safe direction: a dropped system is visible in `n_systems`, a
-    silently wrong Psat is not.
-    """
-    if smiles in cache:
-        return cache[smiles]
-    cas = None
-    if smiles in CAS_OVERRIDES:
-        cas = CAS_OVERRIDES[smiles]
-    else:
-        try:
-            from chemicals import CAS_from_any, search_chemical
-
-            candidate = str(CAS_from_any(smiles))
-            back = getattr(search_chemical(candidate), "smiles", None)
-            if back is not None and _canonical(back) == _canonical(smiles):
-                cas = candidate
-        except Exception:
-            cas = None
-    cache[smiles] = cas
-    return cas
+#: The validated SMILES -> CAS lookup, the saturation-pressure path and the
+#: modified-Raoult relation all live in `thermotfm.eval.vle`; this step is the
+#: driver that reads saved curves and reports.
+CAS_OVERRIDES = vle.CAS_OVERRIDES
+_canonical = vle.canonical_smiles
+_cas_lookup = vle.cas_lookup
 
 
 def _psat(cas: str, T_K: np.ndarray) -> np.ndarray:
-    from thermotfm.datasets.thermoml.vle_to_gamma import psat_pa
-
-    return psat_pa(cas, T_K)
+    return vle.psat_pa(cas, T_K)
 
 
 def runs_with_curves() -> list[str]:
@@ -172,26 +123,9 @@ def shot_rows(table: pd.DataFrame, T_grid: float, k: int,
     its own inputs. Measured on the k = 5 ladder: **195 of 571 scored rows
     (34.2%)** were shots, a median of 5 of 11 per system.
     """
-    if int(k) <= 0:
-        return np.array([], dtype=int)
-    task = DenseGridTask(n_grid=DEFAULT_N_GRID, max_window_K=WINDOW_K)
-    try:
-        at_T, _ = task.select_rows(table, T_grid)
-    except Exception:
-        return np.array([], dtype=int)
-    if at_T.size == 0:
-        return np.array([], dtype=int)
-    if x_range is not None:
-        # The one-sided dense grid draws its shots from a window. Without
-        # this the reconstruction returns the spread positions and a figure
-        # marks rows at x1 = 0.97 as "given" when the run never gave them.
-        lo, hi = x_range
-        x1 = table.iloc[at_T][schema.X1].to_numpy()
-        at_T = np.asarray(at_T)[(x1 >= lo) & (x1 <= hi)]
-        if at_T.size == 0:
-            return np.array([], dtype=int)
-    picks = CrossSystemTask._spread_positions(table.iloc[at_T], int(k))
-    return np.asarray(at_T)[picks]
+    return guards.shot_row_indices(
+        table, T_grid, k, window_K=WINDOW_K, n_grid=DEFAULT_N_GRID, x_range=x_range
+    )
 
 
 def bubble_point(
@@ -267,9 +201,10 @@ def bubble_point(
         p1, p2 = _psat(cas1, T), _psat(cas2, T)
 
         # The model's curve, read at the measured compositions.
-        g1 = np.exp(np.interp(x1, g["x1"].to_numpy(), g["ln_gamma1"].to_numpy()))
-        g2 = np.exp(np.interp(x1, g["x1"].to_numpy(), g["ln_gamma2"].to_numpy()))
-        P_pred = x1 * g1 * p1 + (1.0 - x1) * g2 * p2
+        l1 = np.interp(x1, g["x1"].to_numpy(), g["ln_gamma1"].to_numpy())
+        l2 = np.interp(x1, g["x1"].to_numpy(), g["ln_gamma2"].to_numpy())
+        point = vle.vle_from_gamma(x1, l1, l2, p1, p2)
+        P_pred = point.P_Pa
         err = 100.0 * (P_pred - P_meas) / P_meas
 
         # The two companions a VLE table always reports beside the pressure.
@@ -290,11 +225,10 @@ def bubble_point(
         # and measured, and what is left is exactly the error in the
         # *difference* of the two coefficients -- which is what a pair that
         # disagrees with itself gets wrong.
-        y1_pred = x1 * g1 * p1 / P_pred
-        ln_alpha_pred = np.log(g1) - np.log(g2) + np.log(p1) - np.log(p2)
-        ln_alpha_meas = (
-            scored["ln_gamma1"].to_numpy() - scored["ln_gamma2"].to_numpy()
-            + np.log(p1) - np.log(p2)
+        y1_pred = point.y1
+        ln_alpha_pred = point.ln_alpha
+        ln_alpha_meas = vle.ln_alpha_from_gamma(
+            scored["ln_gamma1"].to_numpy(), scored["ln_gamma2"].to_numpy(), p1, p2
         )
         d_ln_alpha = ln_alpha_pred - ln_alpha_meas
         finite_alpha = np.isfinite(d_ln_alpha)
@@ -311,20 +245,21 @@ def bubble_point(
         xw = with_shots["x1"].to_numpy()
         Tw = with_shots[schema.T_K].to_numpy()
         Pw = with_shots["P_Pa"].to_numpy()
-        gw1 = np.exp(np.interp(xw, g["x1"].to_numpy(), g["ln_gamma1"].to_numpy()))
-        gw2 = np.exp(np.interp(xw, g["x1"].to_numpy(), g["ln_gamma2"].to_numpy()))
-        Pw_pred = xw * gw1 * _psat(cas1, Tw) + (1.0 - xw) * gw2 * _psat(cas2, Tw)
+        lw1 = np.interp(xw, g["x1"].to_numpy(), g["ln_gamma1"].to_numpy())
+        lw2 = np.interp(xw, g["x1"].to_numpy(), g["ln_gamma2"].to_numpy())
+        Pw_pred = vle.vle_from_gamma(
+            xw, lw1, lw2, _psat(cas1, Tw), _psat(cas2, Tw)
+        ).P_Pa
         err_with_shots = 100.0 * (Pw_pred - Pw) / Pw
 
         # The azeotrope, from the dense grid rather than the few measured rows:
         # a sign change of y1 - x1 anywhere the curve covers.
         gx = g["x1"].to_numpy()
-        gg1 = np.exp(g["ln_gamma1"].to_numpy())
-        gg2 = np.exp(g["ln_gamma2"].to_numpy())
-        p1g, p2g = _psat(cas1, np.full_like(gx, T_grid)), _psat(cas2, np.full_like(gx, T_grid))
-        P_grid = gx * gg1 * p1g + (1.0 - gx) * gg2 * p2g
-        y1_grid = gx * gg1 * p1g / P_grid
-        pred_az = bool(np.any(np.diff(np.sign(y1_grid - gx)) != 0))
+        p1g = _psat(cas1, np.full_like(gx, T_grid))
+        p2g = _psat(cas2, np.full_like(gx, T_grid))
+        pred_az = vle.has_azeotrope(
+            gx, g["ln_gamma1"].to_numpy(), g["ln_gamma2"].to_numpy(), p1g, p2g
+        )
 
         # The measurement's own answer, where the rows bracket it at all.
         meas_delta = scored["y1"].to_numpy() - x1 if "y1" in scored else np.array([])
@@ -1169,12 +1104,7 @@ def main() -> None:
             f"{' ...' if n_nan > 4 else ''}. That is a component whose Psat is "
             "missing, not a model error."
         )
-    if worst > ROUND_TRIP_TOL_PCT:
-        raise SystemExit(
-            f"the round trip does not close ({worst:.3f}% > {ROUND_TRIP_TOL_PCT}%). "
-            "That is the Psat path, not the models: fix it before reading any "
-            "pressure number below."
-        )
+    guards.require_round_trip(rt, tolerances={"P_mape_pct": ROUND_TRIP_TOL_PCT})
     # The same gate for the vapour composition, which this step now scores.
     # `y1` is a *ratio* of partial pressures, so a Psat error that cancels in
     # the sum need not cancel here -- a `y1` number may not be printed on the
@@ -1183,12 +1113,7 @@ def main() -> None:
     n_nan_y = int(rt["y1_max_abs_err"].isna().sum())
     print(f"  worst system |dy1| {worst_y:.2e}  "
           f"over {len(rt) - n_nan_y} of {len(rt)} systems")
-    if worst_y > ROUND_TRIP_TOL_Y1:
-        raise SystemExit(
-            f"the vapour-composition round trip does not close "
-            f"({worst_y:.2e} > {ROUND_TRIP_TOL_Y1:g} in mole fraction). No y1 "
-            "or relative-volatility number below is attributable to a model."
-        )
+    guards.require_round_trip(rt, tolerances={"y1_max_abs_err": ROUND_TRIP_TOL_Y1})
 
     detail.to_csv(TABLE_DIR / f"{PREFIX}_per_system.csv", index=False)
     overlap = run_overlap(detail)
@@ -1234,39 +1159,9 @@ def main() -> None:
     print(f"wrote 3 tables to {TABLE_DIR}")
 
 
-def round_trip(measured: pd.DataFrame, cas_cache: dict[str, str | None]) -> pd.DataFrame:
-    """Feed the dataset's own gamma back through the relation it came from."""
-    rows = []
-    for sid, s in measured.groupby(schema.SYSTEM_ID):
-        cas1 = _cas_lookup(str(s["comp1"].iloc[0]), cas_cache)
-        cas2 = _cas_lookup(str(s["comp2"].iloc[0]), cas_cache)
-        if cas1 is None or cas2 is None:
-            continue
-        x1 = s["x1"].to_numpy()
-        T = s[schema.T_K].to_numpy()
-        P_meas = s["P_Pa"].to_numpy()
-        partial1 = x1 * np.exp(s["ln_gamma1"].to_numpy()) * _psat(cas1, T)
-        P = partial1 + (1.0 - x1) * np.exp(s["ln_gamma2"].to_numpy()) * _psat(cas2, T)
-        # The vapour composition closes the same loop, and has to be checked
-        # separately: `P` is a sum of the two partial pressures and `y1` is
-        # one of them over that sum, so a Psat error that cancels in the first
-        # need not cancel in the second.
-        y1_err = float("nan")
-        if "y1" in s:
-            y_meas = s["y1"].to_numpy()
-            ok = np.isfinite(y_meas) & (y_meas > 0.0) & (y_meas < 1.0)
-            if ok.any():
-                y1_err = float(np.max(np.abs((partial1 / P)[ok] - y_meas[ok])))
-        rows.append(
-            {
-                "system_id": sid,
-                "n_rows": int(len(x1)),
-                "P_mape_pct": float(np.mean(np.abs(100.0 * (P - P_meas) / P_meas))),
-                "y1_max_abs_err": y1_err,
-            }
-        )
-    return pd.DataFrame(rows)
-
+#: The identity itself is `thermotfm.eval.vle.round_trip`; the gate that refuses
+#: on it is `thermotfm.eval.guards.require_round_trip`.
+round_trip = vle.round_trip
 
 
 # --------------------------------------------------------------------------- #

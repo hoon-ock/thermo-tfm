@@ -1,12 +1,4 @@
-"""Which systems to pull out of the archive, and how to recognise them.
-
-ThermoML identifies compounds by ``sStandardInChIKey`` and carries no CAS
-number, so the target list is resolved name -> InChIKey through
-:mod:`chemicals` (``search_chemical(name).InChI_key``). Matching on InChIKey
-rather than on the free-text ``sCommonName`` avoids the naming chaos in the
-archive, where the same compound appears as "ethanol", "ethyl alcohol" and
-"EtOH" across different depositors.
-"""
+"""Which systems to pull out of the archive, and how to recognise them."""
 
 from __future__ import annotations
 
@@ -16,27 +8,7 @@ from functools import lru_cache
 import chemicals
 
 #: The toy-real systems, chosen **empirically from the archive** rather than
-#: from the textbook list in docs/RESEARCH_PLAN.md.
-#:
-#: Why the plan's list could not be used. Of its nine classic systems, only
-#: four have usable data: ``hexane-heptane`` and ``acetone-chloroform`` have
-#: **zero** blocks reporting vapour composition (only density, viscosity and
-#: refractive index), and ``1-butanol-water``'s bulk is liquid-liquid
-#: equilibrium, not VLE. Those systems were measured in the 1950s-70s, before
-#: ThermoML existed in 2003, and NIST did not backfill them. The four that
-#: survived are kept here for continuity.
-#:
-#: Selection rule for the replacements, applied to all 1,495 binary VLE systems
-#: in the archive: composition span >= 0.80, at least 50 points surviving the
-#: low-pressure conversion filter, then grouped by **measured** mean ``GE/RT``
-#: rather than by reputation, and balanced three per band.
-#:
-#: One limitation this cannot fix: the archive's low-pressure binary VLE is
-#: strongly skewed to positive deviation. Across all 80 well-covered systems
-#: the most negative mean ``GE/RT`` is only -0.022, so the "negative deviation"
-#: family the plan wanted (acetone-chloroform, ``GE/RT`` well below zero) has
-#: no representative at any strength. All three weakly negative systems
-#: available are included rather than picking a favourite.
+#: from the textbook list in the project's system list.
 TARGET_SYSTEMS: tuple[tuple[str, str, str], ...] = (
     # Weakly negative deviation -- every such system the archive offers.
     ("2-methylbutan-2-ol", "2-methyl-1-propanol", "weak negative deviation"),
@@ -59,11 +31,11 @@ TARGET_SYSTEMS: tuple[tuple[str, str, str], ...] = (
 #: The plan's original list, kept so the data card can state exactly what was
 #: dropped and why. Not used for selection.
 PLAN_SYSTEMS_NOT_USED: tuple[tuple[str, str], ...] = (
-    ("hexane", "heptane"),            # no vapour-composition blocks at all
-    ("acetone", "chloroform"),        # no vapour-composition blocks at all
-    ("ethanol", "hexane"),            # 19 points
-    ("methanol", "benzene"),          # 17 points
-    ("1-butanol", "water"),           # 17 points; bulk of its data is LLE
+    ("hexane", "heptane"), # no vapour-composition blocks at all
+    ("acetone", "chloroform"), # no vapour-composition blocks at all
+    ("ethanol", "hexane"), # 19 points
+    ("methanol", "benzene"), # 17 points
+    ("1-butanol", "water"), # 17 points; bulk of its data is LLE
 )
 
 

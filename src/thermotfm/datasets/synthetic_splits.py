@@ -1,28 +1,4 @@
-"""Frozen synthetic evaluation sets.
-
-Built once, written to ``data/splits/``, and reused by every experiment. They
-are never regenerated per run (CLAUDE.md), so a result table always refers to
-the same systems.
-
-Two sets, both in Framing A:
-
-* ``synth_id`` -- NRTL and Wilson systems, the same families the thermodynamic
-  prior is drawn from: in-distribution.
-* ``synth_ood_uniquac`` -- UNIQUAC systems. UNIQUAC is excluded from the prior
-  (``configs/prior/thermo_acm.yaml``), so this is the model-form
-  out-of-distribution test of plan Section 9.
-
-Every system is stored in **both component orderings**: the swapped copy
-supplies ``ln gamma2`` for the Gibbs-Duhem metrics and the second half of the
-ordering-gap metric.
-
-Seed discipline
----------------
-Split seeds live on the ``split/*`` stream, pretraining on ``prior/*``. Those
-streams are statistically independent by construction
-(:func:`thermotfm.utils.seeding.rng_for`), which is what keeps evaluation
-systems out of pretraining.
-"""
+"""Frozen synthetic evaluation sets."""
 
 from __future__ import annotations
 
@@ -147,13 +123,7 @@ def write_splits(seed: int = 20260101, out_dir: Path | None = None) -> dict[str,
 
 
 def load_params(name: str, split_dir: Path | None = None) -> dict[str, dict]:
-    """Exact generator parameters for a split, keyed by base ``system_id``.
-
-    Use with :func:`thermotfm.generators.registry.analytic_ln_gammas` to get
-    noise-free curves on any grid. Only base systems appear; a swapped twin's
-    curves are the base curves with ``ln gamma1`` and ``ln gamma2`` exchanged
-    at ``1 - x1``.
-    """
+    """Exact generator parameters for a split, keyed by base ``system_id``."""
     path = Path(split_dir or SPLIT_DIR) / f"{name}.params.json"
     if not path.exists():
         raise FileNotFoundError(f"{path} not found; rebuild with experiments/s14_build_splits.py")
@@ -161,20 +131,12 @@ def load_params(name: str, split_dir: Path | None = None) -> dict[str, dict]:
 
 
 def load_split(name: str, split_dir: Path | None = None) -> pd.DataFrame:
-    """Load a frozen split by name, validating it against the shared schema.
-
-    Missing targets are permitted. A frozen split was already validated at
-    build time under whatever strictness its own data warrants -- D1 and D3
-    legitimately carry ``ln_gamma2`` as NaN, since at infinite dilution the
-    second component is pure or non-volatile -- so re-validating here more
-    strictly than the builder did would reject correct data. Build time is
-    where the strictness belongs.
-    """
+    """Load a frozen split by name, validating it against the shared schema."""
     path = Path(split_dir or SPLIT_DIR) / f"{name}.parquet"
     if not path.exists():
         raise FileNotFoundError(
             f"{path} not found. Build the frozen splits first:\n"
-            f"    python experiments/s14_build_splits.py"
+            f" python experiments/s14_build_splits.py"
         )
     return schema.validate_table(pd.read_parquet(path), allow_nan_targets=True)
 

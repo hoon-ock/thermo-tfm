@@ -1,18 +1,4 @@
-"""Did the thermodynamic prior specialise the model, or just improve it?
-
-A lower loss on thermodynamic tables is only evidence for a *domain* prior if
-the same model is not also better at everything else. This module evaluates
-each pretrained checkpoint on held-out batches from **both** priors and reports
-the full matrix.
-
-The expected signature of a genuine domain prior is a crossover: each model
-wins on the prior it was trained on. A thermo-prior model that also beat the
-general-prior model on random-MLP tables would mean the thermodynamic tables
-were simply a better generic curriculum -- a different and much weaker claim.
-
-This is the Stage 1 counterpart of the plan's "retained general performance"
-ablation (Section 8), which re-evaluates on TabArena at full scale.
-"""
+"""Did the thermodynamic prior specialise the model, or just improve it?"""
 
 from __future__ import annotations
 
@@ -107,10 +93,7 @@ def summarise(records: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, fl
 
 
 def crossover_holds(summary: dict[str, dict[str, dict[str, float]]]) -> bool | None:
-    """True when each arm wins on its own prior -- the specialisation signature.
-
-    Returns ``None`` if the matrix is not the expected 2x2.
-    """
+    """True when each arm wins on its own prior -- the specialisation signature."""
     arms = sorted(summary)
     if len(arms) != 2:
         return None

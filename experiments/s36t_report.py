@@ -110,7 +110,7 @@ def _task_from_config(config: str):
     from thermotfm.tasks.dense_grid import DenseGridTask
 
     spec = importlib.util.spec_from_file_location(
-        "s14_eval", REPO_ROOT / "experiments" / "s14_eval.py")
+        "run_inference", REPO_ROOT / "experiments" / "run_inference.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     cfg = mod.load_config(REPO_ROOT / config)

@@ -17,14 +17,14 @@ import pytest
 from thermotfm import schema
 from thermotfm.datasets import d1_brouwer as d1
 from thermotfm.datasets import descriptors as desc
-from thermotfm.tasks.featurize import FramingAFeaturizer, FramingBFeaturizer
+from thermotfm.tasks.featurize import WithinSystemFeaturizer, CrossSystemFeaturizer
 
 rdkit_required = pytest.mark.skipif(
     importlib.util.find_spec("rdkit") is None, reason="rdkit not installed"
 )
 split_required = pytest.mark.skipif(
     not (d1.SPLIT_DIR / f"{d1.SPLIT_NAME}.parquet").exists(),
-    reason="D1 split not built; run experiments/s22_build_d1.py",
+    reason="D1 split not built; run experiments/build_d1.py",
 )
 
 
@@ -204,7 +204,7 @@ def test_noise_sigma_is_positive_everywhere() -> None:
 
 @rdkit_required
 def test_framing_b_feature_layout() -> None:
-    f = FramingBFeaturizer()
+    f = CrossSystemFeaturizer()
     names = f.feature_names
     assert names[: len(desc.DESCRIPTOR_NAMES)] == tuple(desc.descriptor_columns("c1"))
     assert names[-2:] == (schema.T_K, schema.X1)
@@ -213,7 +213,7 @@ def test_framing_b_feature_layout() -> None:
 
 @rdkit_required
 def test_framing_b_can_drop_conditions_for_an_ablation() -> None:
-    f = FramingBFeaturizer(include_conditions=False)
+    f = CrossSystemFeaturizer(include_conditions=False)
     assert schema.T_K not in f.feature_names
     assert f.n_features == 2 * len(desc.DESCRIPTOR_NAMES)
 
@@ -221,8 +221,8 @@ def test_framing_b_can_drop_conditions_for_an_ablation() -> None:
 @split_required
 def test_framing_b_transform_produces_finite_arrays() -> None:
     t = d1.load().head(500)
-    X, y = FramingBFeaturizer().transform(t)
-    assert X.shape == (500, FramingBFeaturizer().n_features)
+    X, y = CrossSystemFeaturizer().transform(t)
+    assert X.shape == (500, CrossSystemFeaturizer().n_features)
     assert np.isfinite(X).all()
     assert np.isfinite(y).all()
 
@@ -232,7 +232,7 @@ def test_framing_a_still_works_unchanged() -> None:
     df = pd.DataFrame(
         {schema.T_K: [300.0, 310.0], schema.X1: [0.2, 0.8], schema.LN_GAMMA1: [0.1, 0.2]}
     )
-    X, y = FramingAFeaturizer().transform(df)
+    X, y = WithinSystemFeaturizer().transform(df)
     assert X.shape == (2, 2)
     assert np.allclose(y, [0.1, 0.2])
 
@@ -242,4 +242,4 @@ def test_framing_b_rejects_a_table_without_descriptors() -> None:
     """A Framing A table must not silently featurize as Framing B."""
     bare = d1.load().head(5)[list(schema.REQUIRED_COLUMNS)]
     with pytest.raises(KeyError):
-        FramingBFeaturizer().transform(bare)
+        CrossSystemFeaturizer().transform(bare)

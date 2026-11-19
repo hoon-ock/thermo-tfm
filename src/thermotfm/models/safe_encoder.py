@@ -1,25 +1,4 @@
-"""A drop-in ``FeatureEncoder`` that survives a single-row context.
-
-The vendored ``FeatureEncoder`` normalises features with context statistics::
-
-    std = torch.std(x[:, :train_test_split_index], dim=1, keepdims=True) + 1e-20
-
-With one context row ``torch.std`` has zero degrees of freedom and returns
-NaN, so every prediction becomes NaN. The S1.4 k-shot task evaluates k = 1
-explicitly, and the prior's ``min_context`` is 1, so this case has to work in
-both training and inference.
-
-Rather than edit the vendored file -- which the NOTICE and
-``tests/test_vendored_nanotabpfn.py`` promise is byte-identical to upstream --
-the encoder is subclassed and swapped in at the single point where the model is
-constructed.
-
-Behaviour is **identical to upstream whenever the standard deviation is
-finite**, which includes the constant-feature case: upstream's ``0 / 1e-20``
-already evaluates to exactly 0, and that is left alone. Only non-finite
-entries, i.e. a context of fewer than two rows, fall back to a unit scale --
-the only sensible choice when the context carries no scale information at all.
-"""
+"""A drop-in ``FeatureEncoder`` that survives a single-row context."""
 
 from __future__ import annotations
 

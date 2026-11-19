@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from thermotfm import schema
-from thermotfm.datasets import synthetic_splits_fb as fb
+from thermotfm.datasets import synthetic_splits_cross as fb
 from thermotfm.tasks.condition_extrapolate import ConditionExtrapolationTask
 from thermotfm.tasks.registry import build_task
 from thermotfm.utils.seeding import rng_for

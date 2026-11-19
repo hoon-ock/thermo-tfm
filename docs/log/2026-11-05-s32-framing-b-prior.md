@@ -27,16 +27,16 @@ and molecules that appear in more than one mixture.
 |---|---|
 | no descriptors for a fictitious molecule | `generators/synth_descriptors.py`: the four latents → the same 20 RDKit names |
 | molecules never recurred | `generators/framing_b.py`: `ComponentPool`, pairs drawn from a cast |
-| one system per table | `FramingBMixture.sample_table`, exact row count |
+| one system per table | `CrossSystemMixture.sample_table`, exact row count |
 | `swap_components` ignored descriptors | fixed at the source in `generators/base.py` |
-| no 42-feature prior loader | `FramingBThermoPrior`, `kind: thermo_b` in `build_prior` |
+| no 42-feature prior loader | `CrossSystemThermoPrior`, `kind: thermo_b` in `build_prior` |
 
 Everything thermodynamic is reused untouched: each model's `ln_gammas` and
 `sample_params`, rejection accounting, `registry.analytic_ln_gammas`, every
-consistency metric, `FramingBFeaturizer`, and S3.1's `--prior_dir` writer.
+consistency metric, `CrossSystemFeaturizer`, and S3.1's `--prior_dir` writer.
 
 > **Corrected (2026-11-06, found while analysing S3.3).** "Rejection
-> accounting" was **not** reused. `FramingBMixture.sample_table` reimplements
+> accounting" was **not** reused. `CrossSystemMixture.sample_table` reimplements
 > the retry loop instead of delegating to `base.sample_valid_table`, and in
 > doing so carried over only the reject half: it called `record_rejection` but
 > never incremented `stats.accepted`. Since
@@ -48,7 +48,7 @@ consistency metric, `FramingBFeaturizer`, and S3.1's `--prior_dir` writer.
 > `reports/tables/s32_*.csv` has a rejection column, and
 > `experiments/s32_prior_report.py` never read these counters. The accept-side
 > increment is now in `generators/framing_b.py` and pinned by
-> `tests/test_framing_b_prior.py::test_rejection_rate_has_a_denominator`, the
+> `tests/test_cross_system_prior.py::test_rejection_rate_has_a_denominator`, the
 > Framing B twin of a Framing A test that has asserted
 > `0.0 <= rejection_rate < 1.0` since S1.1. A counter consumes no RNG draw, so
 > no generated table and no checkpoint is affected. The per-*reason* counts
@@ -243,5 +243,5 @@ system — whether the control needs a matched quirk is open.
 | The other checks | `reports/tables/s32_*.csv` |
 | Figures | `reports/figures/s32_design_corrections.png`, `s32_prior_vs_d2.png` |
 | Report script | `experiments/s32_prior_report.py` |
-| Tests (13) | `tests/test_framing_b_prior.py` |
+| Tests (13) | `tests/test_cross_system_prior.py` |
 | The gate this follows | `docs/log/2026-11-05-s31-pretraining-access.md` |

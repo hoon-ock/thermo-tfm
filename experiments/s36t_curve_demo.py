@@ -41,7 +41,7 @@ from thermotfm.models.registry import build_method
 from thermotfm.tasks.cross_system import CrossSystemTask
 from thermotfm.tasks.base import InsufficientRows
 from thermotfm.tasks.dense_grid import DenseGridTask
-from thermotfm.tasks.featurize import FramingBFeaturizer
+from thermotfm.tasks.featurize import CrossSystemFeaturizer
 from thermotfm.utils.seeding import rng_for
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
@@ -65,7 +65,7 @@ def _load_config(path):
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
-        "s14_eval", REPO_ROOT / "experiments" / "s14_eval.py")
+        "run_inference", REPO_ROOT / "experiments" / "run_inference.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m.load_config(path)
@@ -138,7 +138,7 @@ def run(cfg, k: int, n_systems: int, axis: str = "T",
     grid_cfg = dict(cfg.dense_grid.to_dict()) if cfg.dense_grid else {}
     for drop in ("framing_b", "n_curve_systems", "curve_seed", "shot_x_range"):
         grid_cfg.pop(drop, None)
-    grid_cfg["featurizer"] = FramingBFeaturizer()
+    grid_cfg["featurizer"] = CrossSystemFeaturizer()
     task = DenseGridTask(**grid_cfg)
     cross = CrossSystemTask(**(cfg.to_dict().get("cross_system_context") or {}))
     methods = [Method(*build_method(dict(m))) for m in cfg.methods]

@@ -13,11 +13,11 @@ import pytest
 from thermotfm import schema
 from thermotfm.datasets import d2_thermoml as d2
 from thermotfm.datasets import descriptors as desc
-from thermotfm.tasks.featurize import FramingBFeaturizer
+from thermotfm.tasks.featurize import CrossSystemFeaturizer
 
 split_required = pytest.mark.skipif(
     not (d2.SPLIT_DIR / f"{d2.SPLIT_NAME}.parquet").exists(),
-    reason="D2 split not built; run experiments/s22_build_d2.py",
+    reason="D2 split not built; run experiments/build_d2.py",
 )
 
 
@@ -102,8 +102,8 @@ def test_descriptors_are_complete() -> None:
 @split_required
 def test_framing_b_transforms_d2_with_the_same_featurizer_as_d1() -> None:
     """One featurizer, both datasets -- the point of the shared pipeline."""
-    X, y = FramingBFeaturizer().transform(d2.load().head(300))
-    assert X.shape == (300, FramingBFeaturizer().n_features)
+    X, y = CrossSystemFeaturizer().transform(d2.load().head(300))
+    assert X.shape == (300, CrossSystemFeaturizer().n_features)
     assert np.isfinite(X).all() and np.isfinite(y).all()
 
 

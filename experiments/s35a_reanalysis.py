@@ -1,29 +1,4 @@
-"""S3.5a: what the saved predictions already answer, at no cluster cost.
-
-    python experiments/s35a_reanalysis.py
-
-Three things fall out of files that already exist:
-
-1. **Where in the condition range each model is worse.** `predictions.parquet`
-   carries per-row `x1` and `T_K`, so every past run can be stratified by
-   composition and temperature without re-running anything. This is *not* RQ3:
-   in those runs the 1,000-row context pool spanned the whole range, so this
-   measures "where is the model weak", not "can it extrapolate beyond its
-   context". It is the cheap precursor that says whether the expensive version
-   is worth running.
-
-2. **Which chemical family each past run actually held out.** `family=None`
-   draws `rng.choice(available)` per (seed, split) and the choice was recorded
-   nowhere -- not in `config.json`, not in any table, not in any log. Because
-   `_partition` is a pure function of `(df, rng)` and the runner's stream key
-   is `task/<stream_key>/<split>`, the identities are recoverable exactly. The
-   recovery is cross-checked against the system ids that actually appear in
-   each run's predictions, so this is a measurement and not a reconstruction.
-
-3. **Per-family error**, by joining the split's `c1_family`/`c2_family` back
-   onto those predictions -- most of RQ3's "unseen chemical families" question,
-   for free.
-"""
+"""What the saved predictions already answer, at no new inference cost."""
 
 from __future__ import annotations
 
@@ -79,12 +54,7 @@ def load_all() -> pd.DataFrame:
 
 
 def condition_strata(preds: pd.DataFrame) -> pd.DataFrame:
-    """MAE by composition and by temperature band, per (run, split, task, method).
-
-    Temperature is banded by *within-split* quantiles rather than absolute
-    kelvin, because D1, D2 and D3 occupy different windows and a shared
-    absolute grid would put whole datasets in one bin.
-    """
+    """MAE by composition and by temperature band, per (run, split, task, method)."""
     df = preds.copy()
     df["abs_err"] = (df["pred_mean"] - df["y_true"]).abs()
     df["x_band"] = pd.cut(df["x1"], bins=list(X_BINS), include_lowest=True)
@@ -110,14 +80,7 @@ def condition_strata(preds: pd.DataFrame) -> pd.DataFrame:
 
 
 def family_holdout_identity(preds: pd.DataFrame) -> pd.DataFrame:
-    """Replay the draw that chose each run's held-out family, and check it.
-
-    The runner seeds `rng_for(seed, f"task/{stream_key}/{split}")` and the
-    family branch of `_partition` consumes that stream for exactly one
-    `rng.choice(available)`. Replaying it reproduces the choice; comparing the
-    implied held-out system set against the ids actually present in the run's
-    predictions proves the replay is the same draw rather than a plausible one.
-    """
+    """Replay the draw that chose each run's held-out family, and check it."""
     rows = []
     family_tasks = preds[preds["task"].str.startswith("xsys_family")]
     for (run, split, task), g in family_tasks.groupby(["run", "split", "task"]):
@@ -128,9 +91,6 @@ def family_holdout_identity(preds: pd.DataFrame) -> pd.DataFrame:
         families = df.groupby(schema.SYSTEM_ID)[["c1_family", "c2_family"]].first()
 
         # Two candidate stream keys, because `stream_key` changed between runs:
-        # it used to include `k` and now does not. Which one a run used is a
-        # fact about when it ran, so try both and record which reproduces the
-        # systems that are actually in the file rather than assuming either.
         candidates = {
             "current (k dropped)": CrossSystemTask(holdout="family").stream_key,
             "legacy (k in key)": task,
@@ -140,7 +100,6 @@ def family_holdout_identity(preds: pd.DataFrame) -> pd.DataFrame:
             # Evaluate *both* candidates fully. Stopping at the first match
             # would let a large family swallow the 50 scored systems by
             # coincidence and report a key that was never used -- the same
-            # unrecorded-choice problem this table exists to remove.
             consistent = []
             drawn = {}
             for label, key in candidates.items():
@@ -218,7 +177,7 @@ def main() -> None:
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     for name, frame in frames.items():
         if frame.empty:
-            print(f"  [empty] {PREFIX}_{name}.csv not written")
+            print(f" [empty] {PREFIX}_{name}.csv not written")
             continue
         path = TABLE_DIR / f"{PREFIX}_{name}.csv"
         frame.to_csv(path, index=False)
@@ -234,7 +193,7 @@ def main() -> None:
         for (run, split), g in ident.groupby(["run", "split"]):
             fams = ", ".join(f"s{r.seed}={r.family_held_out}" for r in g.itertuples())
             keys = set(g["stream_key_that_reproduces_it"])
-            print(f"  {run:22s} {split:14s} {fams}   [{'; '.join(sorted(keys))}]")
+            print(f" {run:22s} {split:14s} {fams} [{'; '.join(sorted(keys))}]")
 
 
 if __name__ == "__main__":

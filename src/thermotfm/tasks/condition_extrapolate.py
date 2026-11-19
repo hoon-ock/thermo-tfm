@@ -1,50 +1,7 @@
-"""Framing B condition extrapolation: predict outside the context's range (RQ3).
+"""Predict outside the range the context covers, on composition or temperature.
 
-RQ3 asks whether a model can reach *"the unseen half of the composition range"*
-and *"temperatures outside the context range"*. Two tasks already in the
-registry sound like this and are not it: `extrap_x` and `extrap_T` draw their
-context and their query from the **same system**, with the 2-column Framing A
-featurizer. They answer "given part of this curve, can you finish it".
-
-The Framing B question is different and harder: the context is a thousand rows
-from *other* mixtures, and the model has never seen the target system at all.
-Restricting that pool is the whole point. Stratifying saved predictions by
-`x1` or `T_K` -- which S3.5a does, for free -- cannot answer it, because in
-those runs the pool spanned the entire range; that measures where a model is
-weak, not whether it can leave what it was shown.
-
-Two axes:
-
-* ``axis="x"`` -- pool at ``x1 <= threshold``, query above it. Defined only
-  where a split has a composition axis, which in practice means D2: D1 is
-  infinite dilution and 25 of D3's 8,881 systems have composition spread.
-* ``axis="T"`` -- pool at or below a **global** quantile of the training
-  frame's temperatures, query above. Global rather than per-system, because
-  "outside the context range" is a statement about what the model was shown,
-  not about one curve's own span.
-
-The temperature cutoff defaults to the **median**, mirroring the composition
-split's ``x1 <= 0.5``: both say "you were shown one half, predict the other".
-Framing A's ``extrap_T`` uses 0.7, but that is a per-system split where the
-upper tail is one curve's own end; a global 0.7 is a far harsher ask, and
-measured on the frozen splits it leaves only 9 eligible systems on D1 and 9 on
-D3 against 14 and 39 at the median. The median was chosen as a landmark that
-matches the other axis, not by reading which value scored best.
-
-The k shots come from *inside* the region. Handing the model shots from the
-region it is being asked to extrapolate into would quietly turn the task back
-into interpolation, and the failure would look like success.
-
-**Eligibility is deliberately independent of k.** A system qualifies on fixed
-floors -- ``min_query`` rows beyond the cutoff and ``min_shot`` rows inside it
--- and ``k`` may not exceed ``min_shot``. If eligibility moved with k, the
-candidate list would shrink at larger k and `rng.choice` would draw *different
-query systems*, so the k effect would be confounded with the sample. That is
-the same confound `CrossSystemTask.stream_key` exists to prevent, and dropping
-k from the stream key alone does not prevent it: the key fixes the partition
-and the pool, not which eligible systems get picked. Caught by
-`tests/test_condition_extrapolate.py::test_k0_and_k5_hold_out_the_same_systems`,
-which failed on the first version of this class.
+The context pool itself is cut at the cutoff, so the model has seen nothing
+beyond it -- not even from other systems.
 """
 
 from __future__ import annotations
@@ -82,9 +39,8 @@ class ConditionExtrapolationTask(CrossSystemTask):
         if axis not in AXES:
             raise ValueError(f"axis must be one of {AXES}, got {axis!r}")
         # The featurizer is not configurable here: this task only means
-        # anything in Framing B, and `build_task` passes config keys straight
+        # anything in the cross-system setting, and `build_task` passes config keys straight
         # through, so accepting one would let a YAML silently request the
-        # 2-column featurizer and get a task that cannot read descriptors.
         kwargs.pop("featurizer", None)
         super().__init__(holdout, **kwargs)
         if self.k > int(min_shot):
@@ -117,11 +73,7 @@ class ConditionExtrapolationTask(CrossSystemTask):
         return schema.X1 if self.axis == "x" else schema.T_K
 
     def _resolve_cutoff(self, train: pd.DataFrame) -> float:
-        """Fixed for composition, data-dependent for temperature.
-
-        Computed from the **training** frame, so the cutoff is a property of
-        what the context could contain rather than of the systems being asked.
-        """
+        """Fixed for composition, data-dependent for temperature."""
         if self.axis == "x":
             return self.threshold
         values = train[schema.T_K].to_numpy(dtype=float)
@@ -142,12 +94,7 @@ class ConditionExtrapolationTask(CrossSystemTask):
     # -- the three overridden hooks ---------------------------------------- #
 
     def _context_pool(self, train: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
-        """Resolve the cutoff, then draw the pool from inside the region only.
-
-        `instances` calls this before it decides eligibility, which is what
-        lets the cutoff be computed once here and reused by the other two
-        hooks.
-        """
+        """Resolve the cutoff, then draw the pool from inside the region only."""
         spread = float(np.ptp(train[self.column].to_numpy(dtype=float)))
         if spread <= 0.0:
             # D1 and most of D3 have no composition axis at all. Refusing is

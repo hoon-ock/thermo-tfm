@@ -150,7 +150,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame]:
     if not pred_path.exists():
         raise SystemExit(
             f"{pred_path} is missing. Score the arms first:\n"
-            f"    python experiments/s14_eval.py --config configs/eval/{RUN}.yaml"
+            f"    python experiments/run_inference.py --config configs/eval/{RUN}.yaml"
         )
     predictions = pd.read_parquet(pred_path)
     consistency = (

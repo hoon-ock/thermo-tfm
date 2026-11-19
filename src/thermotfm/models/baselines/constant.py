@@ -1,8 +1,4 @@
-"""Constant baseline: the context mean, with the context std as uncertainty.
-
-The sanity floor for every table. Any method that fails to beat it on the
-interpolation task has a pipeline problem, not a modelling one.
-"""
+"""Constant baseline: the context mean, with the context std as uncertainty."""
 
 from __future__ import annotations
 

@@ -1,10 +1,4 @@
-"""Gaussian-process baseline: a strong, naturally calibrated reference.
-
-Not a thermodynamic model -- it knows nothing about pure-component limits or
-Gibbs-Duhem -- but it is the right opponent for the accuracy and calibration
-columns, because it is what a careful practitioner would reach for when
-interpolating a handful of measurements.
-"""
+"""Gaussian-process baseline: a strong, naturally calibrated reference."""
 
 from __future__ import annotations
 

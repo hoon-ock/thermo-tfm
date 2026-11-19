@@ -1,10 +1,4 @@
-"""The thermodynamic simulator prior (the proposal).
-
-Draws a binary system from a :class:`~thermotfm.generators.mixture_prior.MixtureGenerator`
-of activity-coefficient models with randomly sampled parameters, featurizes it
-to Framing A, and hands it to the shared batching machinery in
-:mod:`thermotfm.train.priors`.
-"""
+"""The thermodynamic simulator prior (the proposal)."""
 
 from __future__ import annotations
 
@@ -15,9 +9,9 @@ import numpy as np
 import torch
 
 from thermotfm.generators import base
-from thermotfm.generators.framing_b import ComponentPool, FramingBMixture
+from thermotfm.generators.cross_system import ComponentPool, CrossSystemMixture
 from thermotfm.generators.mixture_prior import MixtureGenerator, mixture_from_config
-from thermotfm.tasks.featurize import DEFAULT_FEATURIZER, Featurizer, FramingBFeaturizer
+from thermotfm.tasks.featurize import DEFAULT_FEATURIZER, CrossSystemFeaturizer, Featurizer
 from thermotfm.train.priors import PriorLoader, TableSpec
 from thermotfm.utils.seeding import rng_for
 
@@ -30,7 +24,7 @@ class ThermoPrior(PriorLoader):
             overridden per batch to match the shared :class:`TableSpec`.
         table_spec: shared table shape; ``n_features`` must equal the
             featurizer's.
-        featurizer: schema table -> ``(X, y)``. Framing A by default.
+        featurizer: schema table -> ``(X, y)``. Within-system by default.
     """
 
     name = "thermo"
@@ -110,35 +104,22 @@ def build_thermo_prior(
 
 #: Molecules in the prior's cast. Large enough that a model cannot memorise the
 #: pool, small enough that each one recurs in many mixtures -- which is the
-#: whole point of Framing B. D2 has 302 molecules across 956 systems, so this
-#: is the same order; it is a structural choice, not a fit to that number.
+#: whole point of cross-system. D2 has 302 molecules across 956 systems, so this
 DEFAULT_POOL_SIZE = 512
 
-#: Conditions per system inside a Framing B table. D2's median system has 21
+#: Conditions per system inside a cross-system table. D2's median system has 21
 #: points; this is deliberately smaller so that one table holds many systems.
 DEFAULT_ROWS_PER_SYSTEM = 10
 
 
-class FramingBThermoPrior(PriorLoader):
-    """Framing B: many systems per table, descriptors as features.
-
-    The Framing A prior puts one binary system in a table and gives the model
-    ``(T_K, x1)``. That cannot pose the question Stage 2 evaluates -- predict an
-    unseen mixture from measurements on other mixtures -- because there are no
-    other mixtures in the table and no way to tell one molecule from another.
-
-    Here each table is a population of systems drawn from a fixed
-    :class:`~thermotfm.generators.framing_b.ComponentPool`, and the 42 columns
-    are the same ones `FramingBFeaturizer` builds from real data, in the same
-    order. What the model sees from the prior and what it sees at evaluation
-    differ in their content, not their shape.
-    """
+class CrossSystemThermoPrior(PriorLoader):
+    """Cross-system: many systems per table, descriptors as features."""
 
     name = "thermo_b"
 
     def __init__(
         self,
-        mixture: FramingBMixture,
+        mixture: CrossSystemMixture,
         table_spec: TableSpec,
         *,
         batch_size: int,
@@ -148,7 +129,7 @@ class FramingBThermoPrior(PriorLoader):
         rows_per_system: int = DEFAULT_ROWS_PER_SYSTEM,
         featurizer: Featurizer | None = None,
     ) -> None:
-        featurizer = featurizer or FramingBFeaturizer()
+        featurizer = featurizer or CrossSystemFeaturizer()
         if table_spec.n_features != featurizer.n_features:
             raise ValueError(
                 f"table_spec.n_features={table_spec.n_features} but "
@@ -188,7 +169,7 @@ class FramingBThermoPrior(PriorLoader):
         return out
 
 
-def build_framing_b_prior(
+def build_cross_system_prior(
     cfg: Mapping[str, Any],
     table_spec: TableSpec,
     *,
@@ -196,13 +177,8 @@ def build_framing_b_prior(
     num_steps: int,
     seed: int,
     device: torch.device | str = "cpu",
-) -> FramingBThermoPrior:
-    """Build a :class:`FramingBThermoPrior` from a ``configs/prior/*.yaml`` block.
-
-    The component pool is drawn from its own seeded stream, so the cast of
-    molecules is reproducible and independent of how many tables are later
-    drawn from it.
-    """
+) -> CrossSystemThermoPrior:
+    """Build a :class:`CrossSystemThermoPrior` from a ``configs/prior/*.yaml`` block."""
     weights = {str(k): float(v) for k, v in dict(cfg.get("weights", {})).items()}
     if not weights:
         raise KeyError("framing_b prior config needs a non-empty 'weights' block")
@@ -211,13 +187,13 @@ def build_framing_b_prior(
     )
     pool_rng = rng_for(seed, "prior/thermo_b/pool")
     pool = ComponentPool(pool_rng, int(cfg.get("pool_size", DEFAULT_POOL_SIZE)))
-    mixture = FramingBMixture(
+    mixture = CrossSystemMixture(
         pool,
         weights,
         config=generator_cfg,
         swap_prob=float(cfg.get("swap_prob", 0.5)),
     )
-    return FramingBThermoPrior(
+    return CrossSystemThermoPrior(
         mixture,
         table_spec,
         batch_size=batch_size,
@@ -229,21 +205,7 @@ def build_framing_b_prior(
 
 
 class MixedPrior(PriorLoader):
-    """A per-table blend of the thermodynamic prior and the general control.
-
-    Plan Section 8 asks for a domain-synthetic ratio ablation (0/25/50/100%),
-    and S3.4 has to pick one: continued pretraining on 100% domain data risks
-    overwriting what TabICL already knows, so the mixture is a real knob and
-    not a formality.
-
-    Every S3.3 arm is built through this class, including the pure ones at
-    ``thermo_frac`` 0 and 1. Routing them all through one code path is what
-    makes the ablation controlled -- the arms then differ only in the ratio
-    and the model weights, never in which loader they went through.
-
-    The coin flip uses the same per-table stream the draw itself uses, so a
-    run is reproducible from its seed.
-    """
+    """A per-table blend of the thermodynamic prior and the general control."""
 
     name = "mixed"
 
@@ -318,7 +280,7 @@ def build_mixed_prior(
     }
     thermo_cfg = {"kind": "thermo_b", **dict(cfg.get("thermo", {}))}
     return MixedPrior(
-        build_framing_b_prior(thermo_cfg, table_spec, **kwargs),
+        build_cross_system_prior(thermo_cfg, table_spec, **kwargs),
         build_general_prior(dict(cfg.get("general", {})), table_spec, **kwargs),
         table_spec,
         thermo_frac=float(cfg.get("thermo_frac", 1.0)),

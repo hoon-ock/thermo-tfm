@@ -1,18 +1,4 @@
-"""S1.3: pretrain the toy TFM on one prior, for every configured seed.
-
-Run both arms of the controlled comparison::
-
-    python experiments/s13_pretrain.py --config configs/pretrain/toy_thermo.yaml
-    python experiments/s13_pretrain.py --config configs/pretrain/toy_general.yaml
-
-Each (config, seed) writes ``results/pretrain/<run_name>_seed<k>/`` containing
-``model.pt``, the resolved ``config.yaml``, ``history.json`` and
-``prior_stats.json``.
-
-Before training, the script verifies that the two pretraining configs differ
-only in ``run_name`` and ``prior_config``. If anything else has drifted, the
-thermo-vs-general comparison is no longer controlled and the run is refused.
-"""
+"""Pretrain the in-house TFM on one prior, for every configured seed."""
 
 from __future__ import annotations
 
@@ -35,23 +21,10 @@ RESULTS = REPO_ROOT / "results" / "pretrain"
 
 
 def sibling_arms(config_path: Path) -> list[Path]:
-    """Every other arm this one must be controlled against.
-
-    Stage 1 paired arms by filename -- ``*_thermo.yaml`` against
-    ``*_general.yaml`` -- which worked while a comparison was exactly two
-    arms. S3.3 is a six-arm ablation, and under the old rule each of its arms
-    found no sibling and the check *silently skipped*, printing a warning and
-    running anyway. A guard that quietly turns itself off is worse than none,
-    because the run still looks checked.
-
-    Arms are now grouped by what they inherit: same directory, same ``base``,
-    same ``run_group``. That recovers the Stage 1 pairs unchanged (the two
-    ``_base.yaml`` arms are each other's only sibling) and extends to a sweep
-    of any size.
-    """
+    """Every other arm this one must be controlled against."""
     try:
         raw = yaml.safe_load(config_path.read_text()) or {}
-    except Exception:  # noqa: BLE001
+    except Exception: # noqa: BLE001
         return []
     base, group = raw.get("base"), load_config(config_path).to_dict().get("run_group")
     out = []
@@ -64,7 +37,7 @@ def sibling_arms(config_path: Path) -> list[Path]:
                 continue
             if load_config(other).to_dict().get("run_group") != group:
                 continue
-        except Exception:  # noqa: BLE001
+        except Exception: # noqa: BLE001
             continue
         out.append(other)
     return out
@@ -90,7 +63,7 @@ def assert_controlled(config_path: Path) -> None:
                 f"Differing keys: {json.dumps(diff, indent=2, default=str)}\n"
                 "Put shared settings in the base config they both inherit."
             )
-    print(f"  controlled against {len(others)} sibling arm(s): "
+    print(f" controlled against {len(others)} sibling arm(s): "
           + ", ".join(o.stem for o in others))
 
 
@@ -157,13 +130,11 @@ def run_one_seed(cfg: Config, seed: int, *, verbose: bool = True) -> Path:
     # Written last, after every artifact is on disk. `model.pt` alone no
     # longer proves completion: checkpoint_at_eval rewrites it every
     # evaluation, so a task killed by a wall-clock limit leaves one too. A
-    # resubmitted array needs to tell "finished" from "got partway", or it
-    # redoes hours of work that already succeeded.
     (out_dir / "COMPLETE").write_text(f"{cfg.run_name} seed {seed}\n")
 
     if verbose and history.eval_loss:
         print(
-            f"  done: held-out loss {history.eval_loss[0]:.4f} -> "
+            f" done: held-out loss {history.eval_loss[0]:.4f} -> "
             f"{history.eval_loss[-1]:.4f} in {history.wall_clock_s[-1]:.0f}s"
         )
     return out_dir

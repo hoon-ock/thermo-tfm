@@ -59,7 +59,7 @@ if [ "$TASK_ID" -eq 0 ]; then
     echo "SUMMARY: skipped (already complete)  $RUN"
     exit 0
   fi
-  if python experiments/s14_eval.py --config configs/eval/s35_rq3k2_d2.yaml; then
+  if python experiments/run_inference.py --config configs/eval/s35_rq3k2_d2.yaml; then
     echo "SUMMARY: ok  $RUN"
   else
     echo "SUMMARY: failed  $RUN"; exit 1
@@ -87,7 +87,7 @@ CKPT=$(ls -1 "$CKPT_DIR"/step-*.ckpt 2>/dev/null | sort -t- -k2 -n | tail -1)
 [ -n "$CKPT" ] || { echo "ERROR: no checkpoint in $CKPT_DIR"; exit 1; }
 echo "    checkpoint $CKPT"
 
-if python experiments/s14_eval.py \
+if python experiments/run_inference.py \
      --config configs/eval/s35_rq3k2_tabicl_d2.yaml \
      --run-name "$RUN" --seeds "$SEED" --model-path "$CKPT"; then
   echo "SUMMARY: ok  $RUN"

@@ -43,7 +43,7 @@ from thermotfm.datasets import deviation
 from thermotfm.datasets.descriptors import DESCRIPTOR_NAMES
 from thermotfm.eval import consistency
 from thermotfm.generators import base, registry
-from thermotfm.generators.framing_b import ComponentPool, FramingBMixture
+from thermotfm.generators.cross_system import ComponentPool, CrossSystemMixture
 from thermotfm.generators.synth_descriptors import INTEGER_DESCRIPTORS
 from thermotfm.utils.seeding import rng_for
 
@@ -68,7 +68,7 @@ schema_ln_gamma1 = "ln_gamma1"
 def _pool_and_mixture(seed: int, n_components: int = 512):
     rng = rng_for(seed, "s32/pool")
     pool = ComponentPool(rng, n_components)
-    return pool, FramingBMixture(pool, WEIGHTS)
+    return pool, CrossSystemMixture(pool, WEIGHTS)
 
 
 # -- 1. are the generated curves thermodynamically consistent? ------------ #
@@ -264,7 +264,7 @@ def design_diagnostics(n_tables: int = 10, n_systems: int = 200) -> pd.DataFrame
         )
 
     # Parameter law: per system vs per table, on the real prediction task.
-    mixture = FramingBMixture(pool_big, WEIGHTS)
+    mixture = CrossSystemMixture(pool_big, WEIGHTS)
     cols = [f"c1_{n}" for n in DESCRIPTOR_NAMES] + [f"c2_{n}" for n in DESCRIPTOR_NAMES]
     for label, shared in (("law redrawn per system", False), ("one law per table", True)):
         scores = []
@@ -355,7 +355,7 @@ def deviation_coverage(n_systems: int = 600) -> pd.DataFrame:
     ):
         rng = rng_for(0, f"s32/cov/{label}")
         pool = ComponentPool(rng_for(0, "s32/pool"), 512)
-        mixture = FramingBMixture(pool, weights)
+        mixture = CrossSystemMixture(pool, weights)
         frames = []
         for i in range(n_systems):
             try:

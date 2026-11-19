@@ -1,9 +1,4 @@
-"""Method name -> factory, so eval configs select methods by string.
-
-A factory takes the evaluation seed and returns a fresh
-:class:`~thermotfm.models.base.TFMRegressor`. The seed lets a pretrained model
-select its checkpoint while baselines simply ignore it.
-"""
+"""Method name -> factory, so eval configs select methods by string."""
 
 from __future__ import annotations
 
@@ -44,7 +39,7 @@ def _toy_tfm_factory(spec: Mapping[str, Any]) -> MethodFactory:
             if not path.exists():
                 raise FileNotFoundError(
                     f"no checkpoint at {path}. Run:\n"
-                    f"    python experiments/s13_pretrain.py "
+                    f" python experiments/s13_pretrain.py "
                     f"--config configs/pretrain/{run_name.replace('toy_', 'toy_')}.yaml"
                 )
             cache[seed] = NanoTabPFNRegressor.load(path, device=device, name=label)
@@ -54,18 +49,7 @@ def _toy_tfm_factory(spec: Mapping[str, Any]) -> MethodFactory:
 
 
 def _frozen_factory(cls: type[TFMRegressor], spec: Mapping[str, Any]) -> MethodFactory:
-    """Factory for a released TFM, caching one instance per seed.
-
-    ``runner.py`` calls ``method.factory(seed)`` once per (task, split, seed),
-    which is thousands of times across a sweep. The wrapper is cheap to build
-    but the packages load checkpoints lazily behind it, so rebuilding would
-    dominate the run. Mirrors :func:`_toy_tfm_factory`, which caches for the
-    same reason.
-
-    The instance holds no state between systems -- ``fit`` overwrites the
-    context and ``predict_dist`` builds a fresh estimator each call -- so
-    sharing it across tasks cannot leak one system's context into another's.
-    """
+    """Factory for a released TFM, caching one instance per seed."""
     kwargs = {k: v for k, v in spec.items() if k not in {"type", "name"}}
     label = str(spec.get("name", cls.name))
     cache: dict[int, TFMRegressor] = {}
@@ -74,7 +58,7 @@ def _frozen_factory(cls: type[TFMRegressor], spec: Mapping[str, Any]) -> MethodF
         if seed not in cache:
             try:
                 cache[seed] = cls(name=label, **kwargs)
-            except ImportError as exc:  # pragma: no cover - environment-dependent
+            except ImportError as exc: # pragma: no cover - environment-dependent
                 raise ImportError(
                     f"{label} needs the '{getattr(cls, 'package', label)}' package. "
                     f'Install the Tier 1 models with: pip install -e ".[frozen]"'
@@ -97,12 +81,7 @@ def _simple_factory(cls: type[TFMRegressor], spec: Mapping[str, Any]) -> MethodF
 
 
 def _target_only_factory(spec: Mapping[str, Any]) -> MethodFactory:
-    """``{type: target_only, inner: {type: nrtl_fit}}`` -- fit on the k shots only.
-
-    The inner block is a method spec like any other, so it goes back through
-    `build_method` rather than being special-cased. That is what makes
-    "k-point fit" available for every method instead of only NRTL.
-    """
+    """``{type: target_only, inner: {type: nrtl_fit}}`` -- fit on the k shots only."""
     inner_spec = spec.get("inner")
     if not isinstance(inner_spec, Mapping) or "type" not in inner_spec:
         raise KeyError(
@@ -128,8 +107,8 @@ BUILDERS: dict[str, Callable[[Mapping[str, Any]], MethodFactory]] = {
     "constant": lambda s: _simple_factory(ConstantRegressor, s),
     "unifac": lambda s: _simple_factory(UNIFACRegressor, s),
     "xgboost": lambda s: _simple_factory(XGBoostQuantileRegressor, s),
-    # Tier 1 TFMs, frozen (S2.1). Each needs its package installed; see
-    # docs/log/2026-11-01-s20-env-smoke.md for the environment.
+    # Tier 1 TFMs, frozen. Each needs its package installed; see
+    # the project notes for the environment.
     "tabpfn": lambda s: _frozen_factory(TabPFNFrozenRegressor, s),
     "tabicl": lambda s: _frozen_factory(TabICLFrozenRegressor, s),
     "causilo": lambda s: _frozen_factory(CausiloFrozenRegressor, s),

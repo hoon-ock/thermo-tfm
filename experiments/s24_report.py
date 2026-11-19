@@ -781,7 +781,7 @@ def main() -> None:
     if not frames:
         raise SystemExit(
             "no predictions found. Run:\n"
-            "    python experiments/s14_eval.py --config configs/eval/s24_d1.yaml"
+            "    python experiments/run_inference.py --config configs/eval/s24_d1.yaml"
         )
     predictions = pd.concat(frames, ignore_index=True)
 

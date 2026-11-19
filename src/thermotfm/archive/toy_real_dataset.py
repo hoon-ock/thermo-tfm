@@ -1,18 +1,4 @@
-"""Build the toy-real split from the ThermoML archive.
-
-Sweeps the extracted archive for the nine classic binary systems in
-:data:`~thermotfm.datasets.thermoml.select.TARGET_SYSTEMS`, converts their VLE
-measurements to ``ln gamma`` via modified Raoult's law, and writes the result
-in the shared schema, exactly like the synthetic splits.
-
-The output is a frozen split: built once, written to ``data/splits/``, reused
-by every experiment (CLAUDE.md). Both component orderings are stored, as in
-:mod:`~thermotfm.datasets.synthetic_splits`, so the Gibbs-Duhem metrics work
-unchanged.
-
-The one schema difference from the synthetic splits: ``P_Pa`` is populated
-here, and ``y1`` is carried through as an optional column.
-"""
+"""Build the toy-real split from the ThermoML archive."""
 
 from __future__ import annotations
 
@@ -134,7 +120,7 @@ def sweep_archive(
         }
         if verbose:
             print(
-                f"  {system.label:24s} {n_points:5d} points from "
+                f" {system.label:24s} {n_points:5d} points from "
                 f"{len(sources[system.label]):3d} publications"
             )
 

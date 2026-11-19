@@ -1,24 +1,4 @@
-"""Continued pretraining of TabICLv2 on our prior (S3.4, stage 2).
-
-    python experiments/s34_train.py --prior-dir DIR --out DIR --max-steps N
-
-A thin wrapper around ``python -m tabicl.train``. Thin on purpose: TabICL's
-loop handles gradient accumulation, AMP, micro-batch padding and OOM skips,
-and reimplementing any of that would be worse than calling it.
-
-What the wrapper is actually for:
-
-* **The architecture flags.** ``tabicl.train`` rebuilds the model from CLI
-  arguments, *not* from ``checkpoint["config"]``, and its defaults are
-  v1-flavoured -- so the released v2 weights fail a strict load unless every
-  flag is restated. That set is already pinned as ``V2_FLAGS`` in
-  ``experiments/s31_pretraining_access.py`` where it was verified to load all
-  347 tensors, and is imported from there rather than retyped.
-* **``--only_load_model True``**, which is the difference between *continued*
-  pretraining and starting over: weights load, optimizer and step counter do
-  not.
-* Resolving the released checkpoint, downloading it if the cache is cold.
-"""
+"""Continued pretraining of TabICLv2 on a synthetic prior."""
 
 from __future__ import annotations
 
@@ -37,7 +17,7 @@ CKPT_GLOB = "tabicl-regressor-v2-*.ckpt"
 
 
 def v2_flags() -> list[str]:
-    """The architecture flag set, imported from the S3.1 gate script."""
+    """The architecture flag set, imported from the pretraining-access check gate script."""
     path = REPO_ROOT / "experiments" / "s31_pretraining_access.py"
     spec = importlib.util.spec_from_file_location("s31", path)
     module = importlib.util.module_from_spec(spec)
@@ -107,14 +87,13 @@ def main() -> None:
         # Not `--seed`: the trainer takes the two separately, and probing for
         # the wrong name is how this nearly shipped unseeded. Both are offset
         # by ours so a run is reproducible and the three seeds genuinely
-        # differ in more than their prior directory.
         "--np_seed", str(1000 + args.seed),
         "--torch_seed", str(2000 + args.seed),
         "--wandb_mode", "disabled",
         *v2_flags(),
     ]
-    print("prior   :", prior, f"({len(files)} files)")
-    print("from    :", ckpt)
+    print("prior :", prior, f"({len(files)} files)")
+    print("from :", ckpt)
     print("command :", " ".join(cmd))
     if args.dry_run:
         return

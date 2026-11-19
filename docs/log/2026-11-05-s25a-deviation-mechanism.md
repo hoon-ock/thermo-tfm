@@ -7,7 +7,7 @@ unchanged. The mechanism is shrinkage toward the context mean, not a failure
 of coverage — so Stage 3's thermodynamic prior still has the job S2.5 said it
 had.
 
-Reproduce with `python experiments/s14_eval.py --config configs/eval/s25a_s{0,1,2}.yaml`
+Reproduce with `python experiments/run_inference.py --config configs/eval/s25a_s{0,1,2}.yaml`
 (~53 min per seed) then `python experiments/s25a_report.py` (~1 min).
 Tables `reports/tables/s25a_*.csv` and `s25a.md`. Figures:
 `reports/figures/s25a_relocation.png` carries the conclusion;

@@ -1,28 +1,4 @@
-"""The general-purpose prior: the control arm.
-
-Random-MLP tables, the family nanoTabPFN's own prior is drawn from: sample
-inputs, push them through a randomly initialised multi-layer perceptron with a
-random depth, width and activation, and read one output as the target.
-
-Matching the thermodynamic prior
---------------------------------
-A control is only a control if it differs in the intended way. Beyond the
-shared :class:`TableSpec` (feature count, row count, context size, noise), two
-*structural* quirks of the thermodynamic tables are reproduced here on purpose:
-
-* **Quantized features.** A Framing A table holds 1-5 discrete temperature
-  levels, so one of its two features takes very few distinct values. Without
-  this, a model pretrained on the thermodynamic prior would gain an advantage
-  simply from having seen near-degenerate columns before -- an advantage about
-  table *shape*, not about physics.
-* **Clustered inputs.** Composition grids are often dense near one end, so the
-  input distribution choices include a skewed Beta alongside uniform and
-  normal.
-
-What is deliberately *not* matched is the function class: smoothness,
-monotonicity, the pure-component limits and Gibbs-Duhem consistency are exactly
-the structure the thermodynamic prior is supposed to supply.
-"""
+"""The general-purpose prior: the control arm."""
 
 from __future__ import annotations
 
@@ -151,7 +127,7 @@ def sample_random_mlp_table(
 
 
 class GeneralPrior(PriorLoader):
-    """Random-MLP prior, the control arm of the Stage 1 comparison."""
+    """Random-MLP prior, the control arm of the within-system study comparison."""
 
     name = "general"
 

@@ -1,12 +1,4 @@
-"""NRTL generator for Framing A tables.
-
-Each module in this package exposes
-
-* a pure ``ln_gammas`` function, cross-checked against ``thermo`` in the tests;
-* ``sample_params``, which turns the (magnitude, asymmetry) pair from a
-  :class:`~thermotfm.generators.base.ParamMap` into model parameters;
-* ``generate_table(rng, config, system_id)`` returning a shared-schema table.
-"""
+"""NRTL generator for within-system tables."""
 
 from __future__ import annotations
 

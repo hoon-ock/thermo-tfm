@@ -18,13 +18,13 @@ import pytest
 
 from thermotfm.datasets.descriptors import DESCRIPTOR_NAMES
 from thermotfm.generators import base
-from thermotfm.generators.framing_b import ComponentPool, FramingBMixture
+from thermotfm.generators.cross_system import ComponentPool, CrossSystemMixture
 from thermotfm.generators.synth_descriptors import (
     INTEGER_DESCRIPTORS,
     descriptor_values,
     family_of_latents,
 )
-from thermotfm.tasks.featurize import FramingBFeaturizer
+from thermotfm.tasks.featurize import CrossSystemFeaturizer
 from thermotfm.train.build import build_prior
 from thermotfm.train.priors import TableSpec
 from thermotfm.utils.seeding import rng_for
@@ -32,8 +32,8 @@ from thermotfm.utils.seeding import rng_for
 WEIGHTS = {"nrtl": 0.5, "wilson": 0.5}
 
 
-def _mixture(seed: int = 0, n_components: int = 128) -> FramingBMixture:
-    return FramingBMixture(ComponentPool(rng_for(seed, "test/pool"), n_components), WEIGHTS)
+def _mixture(seed: int = 0, n_components: int = 128) -> CrossSystemMixture:
+    return CrossSystemMixture(ComponentPool(rng_for(seed, "test/pool"), n_components), WEIGHTS)
 
 
 # -- the three corrections -------------------------------------------------- #
@@ -72,7 +72,7 @@ def test_one_table_uses_one_parameter_law():
     ParamMap per system would make them unrelated.
     """
     pool = ComponentPool(rng_for(0, "test/pool"), 8)
-    mix = FramingBMixture(pool, {"nrtl": 1.0}, swap_prob=0.0)
+    mix = CrossSystemMixture(pool, {"nrtl": 1.0}, swap_prob=0.0)
     rng = rng_for(0, "test/one_law")
     pmap = base.sample_param_map(rng)
     c1, c2 = pool.components[0], pool.components[1]
@@ -141,7 +141,7 @@ def test_families_cover_more_than_one_class():
 def test_featurizer_consumes_the_table_unchanged():
     mix = _mixture()
     df = mix.sample_table(rng_for(0, "test/feat"), n_rows=300, rows_per_system=10)
-    X, y = FramingBFeaturizer().transform(df)
+    X, y = CrossSystemFeaturizer().transform(df)
     assert X.shape == (300, 42)
     assert y.shape == (300,)
     assert np.isfinite(X).all() and np.isfinite(y).all()
@@ -170,7 +170,7 @@ def test_rejection_rate_has_a_denominator():
     this seed is used because it rejects: a test where nothing is rejected
     passes at rate 0.0 without exercising the denominator at all.
     """
-    mix = FramingBMixture(ComponentPool(rng_for(2, "test/pool"), 128), {"uniquac": 1.0})
+    mix = CrossSystemMixture(ComponentPool(rng_for(2, "test/pool"), 128), {"uniquac": 1.0})
     rng = rng_for(2, "test/stats")
     for _ in range(8):
         mix.sample_table(rng, n_rows=200, rows_per_system=10)
@@ -213,7 +213,7 @@ def test_generated_curves_are_thermodynamically_consistent():
 
     rng = rng_for(0, "test/consistency")
     pool = ComponentPool(rng, 64)
-    mix = FramingBMixture(pool, WEIGHTS)
+    mix = CrossSystemMixture(pool, WEIGHTS)
     grid = np.linspace(0.005, 0.995, 201)
     worst_gd = 0.0
     for _ in range(40):

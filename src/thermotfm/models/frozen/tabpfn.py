@@ -1,12 +1,4 @@
-"""TabPFN (Prior Labs), used frozen.
-
-Note that ``import tabpfn`` below reaches the installed package, not this
-module: Python 3 resolves imports absolutely, so a submodule sharing a name
-with a top-level package is unambiguous. ``tests/test_frozen.py`` asserts it.
-
-TabPFN 9.x refuses to download weights without a one-time licence acceptance
-and a ``TABPFN_TOKEN``; see ``docs/log/2026-11-01-s20-env-smoke.md``.
-"""
+"""TabPFN (Prior Labs), used frozen."""
 
 from __future__ import annotations
 

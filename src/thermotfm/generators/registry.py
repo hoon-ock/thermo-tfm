@@ -36,10 +36,6 @@ def analytic_ln_gammas(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Exact, noise-free ``ln gamma`` curves from stored generator parameters.
 
-    Lets a frozen split's systems be evaluated on any composition grid after
-    the fact -- for figures, and for the thermodynamically exact reference row
-    in the consistency tables.
-
     Args:
         model_name: ``"nrtl"``, ``"wilson"`` or ``"uniquac"``.
         params: the dict produced by

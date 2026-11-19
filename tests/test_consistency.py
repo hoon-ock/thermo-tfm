@@ -165,7 +165,7 @@ def test_adequacy_recovers_a_correctly_specified_model(seed: int) -> None:
     here, which is itself the point of reporting both.
     """
     from thermotfm import schema
-    from thermotfm.eval.model_adequacy import fit_ge_model
+    from thermotfm.archive.model_adequacy import fit_ge_model
     from thermotfm.generators import nrtl as nrtl_gen
 
     table = _noisy_system(nrtl_gen, seed)
@@ -177,7 +177,7 @@ def test_adequacy_recovers_a_correctly_specified_model(seed: int) -> None:
 def test_adequacy_penalises_a_misspecified_model() -> None:
     """A measure that scores everything at ~1x would be useless."""
     from thermotfm import schema
-    from thermotfm.eval.model_adequacy import fit_ge_model
+    from thermotfm.archive.model_adequacy import fit_ge_model
     from thermotfm.generators import nrtl as nrtl_gen
 
     # Single temperature, so the 4-parameter NRTL is exactly right and the
@@ -217,7 +217,7 @@ def test_adequacy_fits_both_activity_coefficients_jointly() -> None:
     """
 
     from thermotfm import schema
-    from thermotfm.eval.model_adequacy import fit_ge_model
+    from thermotfm.archive.model_adequacy import fit_ge_model
     from thermotfm.generators import nrtl as nrtl_gen
 
     table = _noisy_system(nrtl_gen, 1, n_temps=1)

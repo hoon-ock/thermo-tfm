@@ -1,20 +1,4 @@
-"""S2.2a: does Framing B run end-to-end through the real model interface?
-
-    python experiments/s22_framing_b_smoke.py                 # all methods
-    python experiments/s22_framing_b_smoke.py --models gp     # one
-
-**A smoke test, not a benchmark.** One split type, one dataset, a subsampled
-context, no consistency metrics (undefined on D1). What it establishes is that
-`FramingBFeaturizer` feeds every wrapper without a per-model branch and that
-the predictions come back finite and calibrated enough to be worth measuring
-properly in S2.4. Do not quote these numbers as a result.
-
-It exists as a script rather than an inline snippet for one reason: the first
-version of this measurement *was* an inline snippet, its numbers were typed
-into a log, and the snippet is gone. Three separate errors in this project
-trace to exactly that (``pooled`` in S1.7c, the consistency table in S2.1, and
-this). Anything a log quotes must regenerate from a committed script.
-"""
+"""Smoke test: does a cross-system table run end to end through the model interface?"""
 
 from __future__ import annotations
 
@@ -27,24 +11,20 @@ from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import d1_brouwer as d1
 from thermotfm.models.registry import build_method
-from thermotfm.tasks.featurize import FramingBFeaturizer
+from thermotfm.tasks.featurize import CrossSystemFeaturizer
 from thermotfm.utils.seeding import rng_for
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
-PREFIX = "s22_framing_b_smoke"
+PREFIX = "cross_system_smoke"
 
 #: Methods to probe. Every one goes through the same three calls.
 METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost", "gp", "constant")
 
 #: Context rows drawn from the training systems.
-#:
-#: Capped well below the dataset size on purpose: TabPFN warns above 1,000
-#: samples on CPU, and the point here is to exercise the interface rather than
-#: to find each model's best setting. S2.4 sweeps context size properly.
 N_CONTEXT = 2000
 
 #: Systems held out as the query set -- the *unseen pair* axis, which is the
-#: question Framing B exists to answer.
+#: question cross-system exists to answer.
 N_TEST_SYSTEMS = 60
 
 SEEDS = (0, 1, 2)
@@ -55,7 +35,7 @@ LEVEL = 0.90
 
 def split_for(table: pd.DataFrame, seed: int) -> tuple[np.ndarray, ...]:
     """Unseen-pair split: whole systems move to the query side."""
-    featurizer = FramingBFeaturizer()
+    featurizer = CrossSystemFeaturizer()
     systems = np.sort(table[schema.SYSTEM_ID].unique())
     rng = rng_for(seed, "smoke/framing_b/unseen_pair")
     held_out = set(rng.choice(systems, size=N_TEST_SYSTEMS, replace=False))
@@ -103,7 +83,7 @@ def run(methods: tuple[str, ...]) -> pd.DataFrame:
                     ),
                 }
             )
-            print(f"  seed {seed}  {kind:9s} {rows[-1].get('mae', float('nan')):.4f}", flush=True)
+            print(f" seed {seed} {kind:9s} {rows[-1].get('mae', float('nan')):.4f}", flush=True)
     return pd.DataFrame(rows)
 
 
@@ -130,14 +110,14 @@ def summarise(raw: pd.DataFrame) -> pd.DataFrame:
 
 def to_markdown(summary: pd.DataFrame, raw: pd.DataFrame) -> str:
     lines = [
-        "# S2.2a — Framing B smoke test on D1",
+        "# the dataset build — cross-system smoke test on D1",
         "",
         "**Not a benchmark.** One dataset, one split type (unseen pair), a "
         f"{N_CONTEXT}-row context, {len(SEEDS)} seeds, no consistency metrics "
         "(undefined on D1). It shows the interface works end-to-end, nothing more.",
         "",
         f"Regenerate: `python experiments/{PREFIX.replace('s22_', 's22_')}.py` — see "
-        f"`experiments/s22_framing_b_smoke.py`.",
+        f"`experiments/cross_system_smoke.py`.",
         "",
         "| method | MAE | 90% coverage | mean log density | finite |",
         "|---|---|---|---|---|",
@@ -156,10 +136,10 @@ def to_markdown(summary: pd.DataFrame, raw: pd.DataFrame) -> str:
             lines.append(f"- `{r.method}` — {r.status}")
     lines += [
         "",
-        "The direction worth noting is that it **reverses Framing A**: given a real "
+        "The direction worth noting is that it **reverses within-system**: given a real "
         "context the frozen TFMs beat the GP, where on `toy_real` with 1–10 context "
-        "rows they lost to it. That is the context-size story from the S2.1 log "
-        "appearing again, and it is the reason S2.4 has to sweep context size rather "
+        "rows they lost to it. That is the context-size story from the wrapper audit log "
+        "appearing again, and it is the reason the cross-system benchmark has to sweep context size rather "
         "than fix it.",
         "",
     ]

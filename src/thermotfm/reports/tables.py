@@ -1,14 +1,4 @@
-"""Summary tables, built from the raw prediction files and nothing else.
-
-Aggregation order matters and is the same everywhere: metrics are computed
-**per seed** first (pooling over systems and query points), then summarised as
-mean +/- std **across seeds**. Pooling across seeds first would understate the
-spread, and the spread is the thing that says whether a difference between two
-priors is real (CLAUDE.md: report mean +/- std over multiple seeds).
-
-For the toy TFM a seed indexes a pretraining checkpoint as well as the task
-split, so the reported std covers both sources of variation.
-"""
+"""Summary tables, built from the raw prediction files and nothing else."""
 
 from __future__ import annotations
 
@@ -97,35 +87,7 @@ CONSISTENCY_METRICS = [
 def shrinkage_table(
     predictions: pd.DataFrame, label_map: dict[str, str] | None = None
 ) -> pd.DataFrame:
-    """Regress ``predicted = a + b * true`` per (split, task, method).
-
-    The diagnostic MAE cannot give. ``b`` is how far the prediction moves when
-    the truth moves: ``b < 1`` means the model under-reacts, and on a target
-    clustered near zero that is an excellent way to minimise MAE while
-    tracking little of the real variation. S2.4's D2 numbers are exactly that
-    case: the lowest MAE of the three datasets and the worst skill against a
-    predict-the-mean floor.
-
-    **The slope is two things at once**, which is why ``r2`` and
-    ``dispersion_ratio`` are reported beside it::
-
-        slope = corr(pred, true) * ( sd(pred) / sd(true) )
-
-    A slope below 1 can mean narrow predictions, noisy ones, or both, and the
-    two readings are not interchangeable. UNIFAC on D2 scores 0.927 with a
-    dispersion ratio of 1.003 -- its predictions span exactly the right range
-    and the deficit is pure scatter, so calling that "hedging" would be
-    false. The same method on D1 scores 0.616 at a ratio of 0.800, where the
-    compression is real. ``dispersion_ratio`` is computed directly rather
-    than as ``slope / sqrt(r2)``, which loses the sign on a negative slope.
-
-    Shared rather than per-report because two steps now draw the same figure
-    from it -- S2.4's own run and S3.6's paired k ladder -- and a parity slope
-    computed two ways is a parity slope nobody can check.
-
-    ``label_map`` renames ``split`` into the short dataset label a report
-    prefers; unmapped splits keep their own name.
-    """
+    """Regress ``predicted = a + b * true`` per (split, task, method)."""
     label_map = label_map or {}
     rows = []
     for (split, task, method), g in predictions.groupby(["split", "task", "method"]):
@@ -154,21 +116,7 @@ def shrinkage_table(
 
 
 def consistency_table(consistency: pd.DataFrame) -> pd.DataFrame:
-    """Thermodynamic-consistency scores of the predicted curves.
-
-    Reported as the **median over systems** within each seed, then mean +/- std
-    across seeds. The median is used inside a seed because these metrics are
-    ratios with heavy right tails -- a handful of near-ideal systems would
-    otherwise dominate a mean.
-
-    The ``ground_truth`` row is the generator's exact curve on the same grid.
-    It is the reference that makes the other rows readable, not a competitor.
-
-    A caveat worth carrying into the write-up: a flat prediction satisfies
-    Gibbs-Duhem and smoothness *trivially*, so the ``constant`` baseline scores
-    ~0 on those columns. Consistency columns are only meaningful read
-    alongside accuracy and ``pure_limit_max``.
-    """
+    """Thermodynamic-consistency scores of the predicted curves."""
     if consistency.empty:
         return pd.DataFrame()
     per_seed = (
@@ -180,13 +128,7 @@ def consistency_table(consistency: pd.DataFrame) -> pd.DataFrame:
 
 
 def ordering_gap_table(predictions: pd.DataFrame) -> pd.DataFrame:
-    """Does a method do equally well on both component orderings?
-
-    The Framing A stand-in for the plan's component-order symmetry metric (see
-    :mod:`thermotfm.eval.consistency`). A model that has learned an
-    ordering-dependent shortcut -- for instance treating ``x1`` as the dilute
-    component -- shows a large gap.
-    """
+    """Does a method do equally well on both component orderings?"""
     df = predictions.copy()
     df["ordering"] = np.where(
         df["system_id"].str.endswith("_swapped"), "swapped", "base"
@@ -219,10 +161,7 @@ def ordering_gap_table(predictions: pd.DataFrame) -> pd.DataFrame:
 def format_mean_std(
     table: pd.DataFrame, metric: str, *, decimals: int = 4, lower_is_better: bool = True
 ) -> pd.DataFrame:
-    """Pivot one metric into a method x task grid of ``mean +/- std`` strings.
-
-    The best value in each column is marked with ``*``.
-    """
+    """Pivot one metric into a method x task grid of ``mean +/- std`` strings."""
     mean_col, std_col = f"{metric}_mean", f"{metric}_std"
     if mean_col not in table.columns:
         raise KeyError(f"{metric!r} not in table; have {sorted(table.columns)}")
