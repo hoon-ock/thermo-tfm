@@ -4,6 +4,14 @@
 tied to the committed file it came from, so that writing the paper is a matter
 of expanding sentences rather than re-deriving results.
 
+> **Section order superseded (user, 2026-11-19).** `PAPER_SKELETON.md` is now
+> the structural document: the pretraining prior is demoted from the spine to a
+> supplementary experiment, and Gibbs–Duhem is introduced late rather than in
+> the first results section. **The evidence below is unaffected** — every claim,
+> number and artifact pointer stands. What no longer holds is the two-route
+> spine in the next heading, the claim wording in §1, and the Movement I–IV
+> order; read them as the argument this file maps, not as the paper's outline.
+
 **Framing decisions** (user, 2026-11-11/12; recorded in `RESEARCH_PLAN.md` §1):
 the core message is *"Tabular Foundation Models as a thermodynamic engine"*,
 justified by **generality** — a model built for spreadsheets, not for
