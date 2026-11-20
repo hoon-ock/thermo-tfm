@@ -31,7 +31,7 @@ from thermotfm.reports.figures import (
     balance_name,
     plain_log_ticks,
 )
-from thermotfm.tasks.cross_system import rung_from_task
+from thermotfm.tasks.cross_system import DEFAULT_N_CONTEXT, rung_from_task
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 EXPERIMENTS = pathlib.Path(__file__).resolve().parent
@@ -840,6 +840,12 @@ PRACTICE_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost")
 #: rather than collapsed into one envelope.
 PRACTICE_BASELINES = ("unifac", "nrtl_fit_target")
 
+#: Row headers, naming what each row holds fixed. The top row sweeps k with
+#: the context at `DEFAULT_N_CONTEXT`, which is what the k-ladder study ran;
+#: the bottom sweeps the context at k = `PRACTICE_K`. Neither row is a rung,
+#: so neither header is a rung.
+PRACTICE_ROWS = (f"{DEFAULT_N_CONTEXT:,} context rows", f"k = {PRACTICE_K}")
+
 
 def _median_per_system(predictions: pd.DataFrame) -> pd.DataFrame:
     """F4's statistic: per-system MAE, median over systems, mean over seeds.
@@ -917,7 +923,9 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame],
                     marker=marker, ms=5, lw=2.2, ls=ls, color=colour, zorder=4,
                     label=LABEL.get(method, method) if c == 0 else None)
         ax.set_xticks(list(xs.values())); ax.set_xticklabels([str(k) for k in ks])
-        ax.set_xlabel("k measurements on the target system")
+        ax.set_xlabel("Number of target measurements, $k$")
+        # The dataset is a column header, so it is written once on the top
+        # row rather than on both panels of the column.
         ax.set_title(DATASETS[ds][1])
         rows_k.append(g.assign(dataset=ds))
 
@@ -945,16 +953,25 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame],
         ax.set_xscale("log")
         ax.set_xticks(SIZES); ax.set_xticklabels([str(n) for n in SIZES])
         ax.minorticks_off()
-        ax.set_xlabel("rows of cross-system context (log)")
-        ax.set_title(f"{DATASETS[ds][1]} · k = {PRACTICE_K}")
+        ax.set_xlabel("Number of context rows")
         rows_n.append(cur.assign(dataset=ds))
 
-        for ax in (axes[0][c], axes[1][c]):
+        for r, ax in enumerate((axes[0][c], axes[1][c])):
             ax.set_yscale("log")
             ax.grid(alpha=0.25, lw=0.5, which="both")
             if c == 0:
-                ax.set_ylabel("median per-system\n"
-                              + r"MAE of $\ln\gamma$ (log)")
+                ax.set_ylabel("Median per-system\n"
+                              + r"MAE of $\ln\gamma$")
+                # Row headers, in the ladder's form. **Not `k = 0` / `k = 2`**:
+                # the two rows of this figure are not two rungs, they are two
+                # axes -- the top sweeps k at a fixed context and the bottom
+                # sweeps the context at a fixed k. So each header names what
+                # its row holds *fixed*, which is the thing its own x axis
+                # does not say.
+                ax.annotate(PRACTICE_ROWS[r], xy=(0.0, 0.5), xytext=(-46.0, 0.0),
+                            xycoords=ax.yaxis.label, textcoords="offset points",
+                            rotation=90, ha="center", va="center",
+                            fontsize=17.0, color=INK)
 
     handles, labels = axes[0][0].get_legend_handles_labels()
     # One row, like the ladder's: the count follows the entries so adding or
