@@ -9,6 +9,7 @@ identity. Writes the `pxy` figure family.
 from __future__ import annotations
 
 import re
+import textwrap
 
 import matplotlib
 import numpy as np
@@ -1185,18 +1186,23 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
             shots = shot_rows(sys_rows, T_grid, int(k), x_range=shot_window)
 
             x, P, y1 = _pxy_grid(g, cas1, cas2, T_grid)
+            # Named, not called "model": the panel beside it says UNIFAC,
+            # and one of the two curves being anonymous invites the reader
+            # to wonder which model it is while they are reading the other.
             ax.plot(x, P / 1e3, "-", color=_color(PXY_METHOD), lw=2.0,
-                    zorder=4, label="model, bubble")
+                    zorder=4, label=f"{method_label(PXY_METHOD)}, bubble")
             ax.plot(y1, P / 1e3, "-", color=_color(PXY_METHOD), lw=1.5,
-                    alpha=0.45, zorder=3, label="model, dew")
+                    alpha=0.45, zorder=3, label=f"{method_label(PXY_METHOD)}, dew")
             u = g_all[(g_all["method"] == PXY_REFERENCE)
                       & (g_all[schema.SYSTEM_ID] == sid)].sort_values("x1")
             if not u.empty:
                 xu, Pu, yu = _pxy_grid(u, cas1, cas2, T_grid)
                 ax.plot(xu, Pu / 1e3, ls=(0, (4, 2)), color=_color(PXY_REFERENCE),
-                        lw=1.8, zorder=2, label="UNIFAC, bubble")
+                        lw=1.8, zorder=2,
+                        label=f"{method_label(PXY_REFERENCE)}, bubble")
                 ax.plot(yu, Pu / 1e3, ls=(0, (4, 2)), color=_color(PXY_REFERENCE),
-                        lw=1.2, alpha=0.45, zorder=2, label="UNIFAC, dew")
+                        lw=1.2, alpha=0.45, zorder=2,
+                        label=f"{method_label(PXY_REFERENCE)}, dew")
                 curve_rows.append(pd.DataFrame({
                     "rank_label": label, "system_id": sid, "k": k,
                     "method": PXY_REFERENCE, "x1": xu, "P_kPa": Pu / 1e3,
@@ -1229,14 +1235,25 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
                           & (detail[schema.SYSTEM_ID] == sid)]
             mape = float(cell["P_mape_pct"].iloc[0]) if len(cell) else np.nan
             az = bool(np.any(np.diff(np.sign(y1 - x)) != 0))
-            ax.set_title(f"{label} · k = {k}")
+            # The rung is a column header, written once on the top row.
+            if r == 0:
+                ax.set_title(f"k = {k}")
             if c == 0:
                 ax.set_ylabel("P [kPa]")
-                ax.annotate(f"{name}\n{T_grid:.1f} K", xy=(0.02, 0.97),
-                            xycoords="axes fraction", va="top", fontsize=10.8,
-                            color="#555555",
-                            bbox=dict(boxstyle="round,pad=0.25", fc="white",
-                                      ec="none", alpha=0.85))
+                # The system was annotated inside the axes and covered the
+                # curves on every row -- on `worst` it ran straight through
+                # the measured points. It is a row header now: same text,
+                # outside the panel, where it cannot hide what it names.
+                head = "\n".join([
+                    *textwrap.wrap(name, 20),
+                    f"{T_grid:.1f} K",
+                    f"({label})",
+                ])
+                ax.annotate(head, xy=(0.0, 0.5), xytext=(-14.0, 0.0),
+                            xycoords=ax.yaxis.label,
+                            textcoords="offset points", ha="right",
+                            va="center", fontsize=11.5, color="#333333",
+                            linespacing=1.35)
             if r == len(picks) - 1:
                 ax.set_xlabel(r"$x_1$, $y_1$")
             if shot_window is not None and k > 0:
