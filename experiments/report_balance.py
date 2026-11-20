@@ -617,19 +617,70 @@ def trajectory_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
     return _save(fig, "trajectory", bal, ds, rule)
 
 
-def ladder_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
+#: The ladder's columns, as `(value, error, y-axis label, log scale)`.
+#:
+#: The third field is the y-axis label, not a panel title (user,
+#: 2026-11-20). All three quantities are dimensionless -- `ln gamma` is a
+#: logarithm of a ratio, and both the interval width and the coverage
+#: inherit that -- so no unit is written at all: a bracket holding nothing
+#: is one more thing on the axis for a reader to resolve.
+#:
+#: A module constant rather than a local, because `ladder_limits` computes
+#: the shared y range from the same list and the two must not drift.
+LADDER_METRICS = (
+    ("mae_mean", "mae_std", r"MAE of $\ln\gamma$", True),
+    ("interval_width_90_mean", "interval_width_90_std",
+     "Width, 90% interval", True),
+    ("coverage_90_mean", "coverage_90_std",
+     "Coverage, 90% interval", False),
+)
+
+
+def ladder_limits(bals: list[pd.DataFrame]) -> dict[str, tuple[float, float]]:
+    """One y range per column, over every dataset and rule (user, 2026-11-20).
+
+    Each ladder used to scale itself, which made the same panel on D2 and on
+    D3 two different axes -- a curve could look flatter on one only because
+    its neighbours were further away. Sharing the range makes the panels
+    directly comparable, and it costs the dynamic range of the narrowest
+    dataset. That cost is real and is named in the caption.
+
+    Computed from every sweep **on disk**, not from the ones being drawn, so
+    redrawing one dataset cannot silently move the axis under the others.
+    Only the rows the figure draws are counted: an undrawn method sets no
+    range (`constant` alone would roughly double the MAE axis).
+    """
+    out: dict[str, tuple[float, float]] = {}
+    for col, _err, _label, logy in LADDER_METRICS:
+        vals = [
+            pd.to_numeric(
+                bal[bal["method"].isin(_present(bal, (*INTRINSIC, *FLAT)))][col],
+                errors="coerce",
+            ).dropna()
+            for bal in bals
+        ]
+        v = pd.concat(vals) if vals else pd.Series(dtype=float)
+        v = v[np.isfinite(v)]
+        if v.empty:
+            continue
+        lo, hi = float(v.min()), float(v.max())
+        if logy:
+            # Multiplicative margin, because the axis is multiplicative.
+            out[col] = (lo / 1.12, hi * 1.12)
+        else:
+            # The band is drawn whether or not a point reaches it, so it is
+            # part of the range rather than something the data may clip.
+            lo, hi = min(lo, BAND[0]), max(hi, BAND[1])
+            pad = 0.04 * (hi - lo)
+            out[col] = (lo - pad, hi + pad)
+    return out
+
+
+def ladder_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE,
+                  limits: dict[str, tuple[float, float]] | None = None):
     """The three axes separately, so coverage has its own panel and its band."""
-    # The fourth field is the y-axis label, not a panel title (user,
-    # 2026-11-20). All three quantities are dimensionless -- `ln gamma` is a
-    # logarithm of a ratio, and both the interval width and the coverage
-    # inherit that -- so the unit is written `[-]` rather than invented.
-    metrics = (
-        ("mae_mean", "mae_std", r"MAE of $\ln\gamma$ [-]", True),
-        ("interval_width_90_mean", "interval_width_90_std",
-         "Width (90%) [-]", True),
-        ("coverage_90_mean", "coverage_90_std",
-         "Coverage (90%) [-]", False),
-    )
+    metrics = LADDER_METRICS
+    limits = limits or {}
     # Shared y per column, so the two rungs are read against each other
     # rather than against two different axes.
     rungs = RULES[rule][1]
@@ -659,6 +710,8 @@ def ladder_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
             _panel_axis(ax, bottom=(r == len(rungs) - 1))
             if logy:
                 ax.set_yscale("log")
+            if col in limits:
+                ax.set_ylim(*limits[col])
             ax.set_ylabel(label)
             if c == 0:
                 # The rung used to be the y-axis label; the metric now has
@@ -932,7 +985,8 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame],
 
 
 def report(ds: str, pred: pd.DataFrame | None = None,
-           rule: str = DEFAULT_RULE) -> int:
+           rule: str = DEFAULT_RULE,
+           limits: dict[str, tuple[float, float]] | None = None) -> int:
     """Tables and three figures for one dataset. Returns figures written.
 
     The sweep is checked before it is drawn. A context curve whose points
@@ -983,9 +1037,10 @@ def report(ds: str, pred: pd.DataFrame | None = None,
         ].round(4).to_string(index=False))
 
     written = 0
-    for fn in (trajectory_figure, ladder_figure):
-        print(f"wrote figure {fn(bal, ds, rule)}")
-        written += 1
+    print(f"wrote figure {trajectory_figure(bal, ds, rule)}")
+    written += 1
+    print(f"wrote figure {ladder_figure(bal, ds, rule, limits)}")
+    written += 1
     return written
 
 
@@ -1009,19 +1064,41 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = ap.parse_args(argv)
 
-    drawn, skipped = 0, []
+    # Every sweep on disk is loaded before anything is drawn, because the
+    # ladder's y range spans all of them: scaling it to the subset the
+    # arguments happen to request would make `--dataset d2` and a full run
+    # produce different axes for the same figure.
+    loaded: dict[tuple[str, str], pd.DataFrame] = {}
+    skipped: list[str] = []
+    for rule in RULES:
+        for ds in DATASETS:
+            try:
+                loaded[(ds, rule)] = load(ds, rule)
+            except FileNotFoundError as exc:
+                if args.require and rule in args.rule and ds in args.dataset:
+                    raise SystemExit(str(exc)) from exc
+                if rule in args.rule and ds in args.dataset:
+                    skipped.append(f"{ds} ({rule}): {str(exc).splitlines()[0]}")
+    limits = ladder_limits([balance(p) for p in loaded.values()])
+    BALANCE_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(
+        [{"metric": col, "y_lo": lo, "y_hi": hi,
+          "sweeps_spanned": len(loaded),
+          "datasets": ",".join(sorted({d for d, _ in loaded})),
+          "rules": ",".join(sorted({r for _, r in loaded}))}
+         for col, (lo, hi) in limits.items()]
+    ).to_csv(BALANCE_TABLE_DIR / "balance_ladder_limits.csv", index=False)
+
+    drawn = 0
     contexts: dict[str, pd.DataFrame] = {}
     for rule in args.rule:
         for ds in args.dataset:
-            try:
-                pred = load(ds, rule)
-                drawn += report(ds, pred, rule)
-                if rule == DEFAULT_RULE:
-                    contexts[ds] = pred
-            except FileNotFoundError as exc:
-                if args.require:
-                    raise SystemExit(str(exc)) from exc
-                skipped.append(f"{ds} ({rule}): {str(exc).splitlines()[0]}")
+            pred = loaded.get((ds, rule))
+            if pred is None:
+                continue
+            drawn += report(ds, pred, rule, limits)
+            if rule == DEFAULT_RULE:
+                contexts[ds] = pred
     # The two-axis figure reads the k ladder, which exists under the spread
     # rule only; pairing it with a random context row would put two rules in
     # one figure.

@@ -1,0 +1,4 @@
+metric,y_lo,y_hi,sweeps_spanned,datasets,rules
+mae_mean,0.049762193166939174,1.5213771766096749,6,"d1,d2,d3","random,spread"
+interval_width_90_mean,0.2166413259986554,6.265740645475382,6,"d1,d2,d3","random,spread"
+coverage_90_mean,0.5303521319558943,1.0050606834310434,6,"d1,d2,d3","random,spread"
