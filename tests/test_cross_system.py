@@ -348,3 +348,87 @@ def test_stratified_inherits_min_rows():
     assert task.min_rows == 15
     with pytest.raises(ValueError, match="must exceed k"):
         StratifiedCrossSystemTask("pair", k=10, min_rows=10)
+
+
+# -- the one-sided shot rule ------------------------------------------------ #
+#
+# It confines the k measurements to one end of each system's own range while
+# leaving the cross-system pool whole. That is what separates it from
+# `ConditionExtrapolationTask`, which cuts the pool at the same boundary.
+
+
+def _shot_x(task, df, system=None):
+    """``x1`` of the k shots, which are the trailing rows of the context."""
+    rng = rng_for(0, "onesided")
+    xi = task.featurizer.condition_indices()["x_index"]
+    out = {}
+    for inst in task.instances(df, rng):
+        if task.k:
+            out[inst.system_id] = inst.X_ctx[-task.k :, xi]
+    return out[system] if system else out
+
+
+def test_onesided_confines_the_shots_to_the_lower_half():
+    df = _frame(PAIRS, n_points=12)
+    xs = _shot_x(CrossSystemTask(holdout="pair", k=3, shot_rule="onesided"), df)
+    assert xs, "no instance produced shots"
+    for system, v in xs.items():
+        rows = df[df[schema.SYSTEM_ID] == system][schema.X1]
+        lo, hi = float(rows.min()), float(rows.max())
+        assert v.max() <= lo + 0.5 * (hi - lo) + 1e-9, system
+
+
+def test_spread_reaches_both_ends_where_onesided_does_not():
+    df = _frame(PAIRS, n_points=12)
+    spread = _shot_x(CrossSystemTask(holdout="pair", k=3, shot_rule="spread"), df)
+    one = _shot_x(CrossSystemTask(holdout="pair", k=3, shot_rule="onesided"), df)
+    system = next(iter(spread))
+    assert spread[system].max() > one[system].max()
+
+
+def test_onesided_leaves_the_cross_system_pool_whole():
+    """The pool is the axis the balance figures sweep; the rule must not touch it."""
+    df = _frame(PAIRS, n_points=12)
+    sizes = {}
+    for rule in ("spread", "random", "onesided"):
+        task = CrossSystemTask(holdout="pair", k=3, n_context=40, shot_rule=rule)
+        inst = next(task.instances(df, rng_for(0, "onesided")))
+        sizes[rule] = inst.X_ctx.shape[0]
+    assert len(set(sizes.values())) == 1, sizes
+
+
+def test_onesided_can_sweep_temperature_instead_of_composition():
+    """The infinite-dilution data sits at one composition; temperature is its axis."""
+    df = _frame(PAIRS, n_points=12)
+    task = CrossSystemTask(holdout="pair", k=3, shot_rule="onesided", shot_axis="T")
+    rng = rng_for(0, "onesided")
+    ti = task.featurizer.condition_indices()["t_index"]
+    for inst in task.instances(df, rng):
+        v = inst.X_ctx[-3:, ti]
+        rows = df[df[schema.SYSTEM_ID] == inst.system_id][schema.T_K]
+        lo, hi = float(rows.min()), float(rows.max())
+        assert v.max() <= lo + 0.5 * (hi - lo) + 1e-9
+
+
+def test_a_system_that_does_not_move_still_contributes_shots():
+    """Otherwise the rule would silently change which mixtures it is scored on."""
+    df = _frame(PAIRS, n_points=8)
+    df[schema.X1] = 0.25  # no composition range at all
+    task = CrossSystemTask(holdout="pair", k=3, shot_rule="onesided")
+    got = list(task.instances(df, rng_for(0, "onesided")))
+    assert got and all(i.X_ctx.shape[0] > 0 for i in got)
+
+
+def test_the_rule_is_in_the_task_name_but_not_the_stream_key():
+    """Two rules must be scored side by side, on the same systems."""
+    a = CrossSystemTask(holdout="pair", k=2, shot_rule="spread")
+    b = CrossSystemTask(holdout="pair", k=2, shot_rule="onesided")
+    assert a.name != b.name and b.name.endswith("_onesided")
+    assert a.stream_key == b.stream_key
+
+
+def test_an_unknown_axis_or_fraction_is_refused():
+    with pytest.raises(ValueError, match="shot_axis"):
+        CrossSystemTask(holdout="pair", k=2, shot_rule="onesided", shot_axis="P")
+    with pytest.raises(ValueError, match="shot_fraction"):
+        CrossSystemTask(holdout="pair", k=2, shot_fraction=0.0)

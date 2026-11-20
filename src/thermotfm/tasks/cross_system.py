@@ -20,7 +20,15 @@ HOLDOUTS = ("pair", "component", "family")
 #: How the k target measurements are chosen. "spread" is even over the
 #: system's condition range -- the best case, and the default every result
 #: before 2026-11-13 used. "random" is a uniform draw, which is what someone
-SHOT_RULES = ("spread", "random")
+SHOT_RULES = ("spread", "random", "onesided")
+
+#: Axis a one-sided rule confines its shots along, and the fraction of the
+#: system's own range it keeps. Composition is the natural axis, but only the
+#: finite-composition data has one: the infinite-dilution set sits at x1 = 0
+#: and few ionic-liquid systems span any width, so those use temperature.
+SHOT_AXES = {"x": schema.X1, "T": schema.T_K}
+DEFAULT_SHOT_AXIS = "x"
+DEFAULT_SHOT_FRACTION = 0.5
 
 #: Default cap on context rows drawn from the training systems.
 DEFAULT_N_CONTEXT = 1000
@@ -85,6 +93,8 @@ class CrossSystemTask(Task):
         family: str | None = None,
         min_rows: int | None = None,
         shot_rule: str = "spread",
+        shot_axis: str = DEFAULT_SHOT_AXIS,
+        shot_fraction: float = DEFAULT_SHOT_FRACTION,
         featurizer: Any = None,
     ) -> None:
         if holdout not in HOLDOUTS:
@@ -108,7 +118,14 @@ class CrossSystemTask(Task):
         self.min_rows = None if min_rows is None else int(min_rows)
         if shot_rule not in SHOT_RULES:
             raise ValueError(f"shot_rule must be one of {SHOT_RULES}, got {shot_rule!r}")
+        if shot_axis not in SHOT_AXES:
+            raise ValueError(f"shot_axis must be one of {sorted(SHOT_AXES)}, "
+                             f"got {shot_axis!r}")
+        if not 0.0 < float(shot_fraction) <= 1.0:
+            raise ValueError(f"shot_fraction must be in (0, 1], got {shot_fraction!r}")
         self.shot_rule = shot_rule
+        self.shot_axis = shot_axis
+        self.shot_fraction = float(shot_fraction)
         suffix = f"_{family}" if family else ""
         # The rule is in the name so two rules can be scored side by side, and
         # **not** in `stream_key`, so they are scored on the same systems.
@@ -250,10 +267,32 @@ class CrossSystemTask(Task):
         shot = self._pick_shots(table, self.k, rng)
         return shot, np.setdiff1d(np.arange(n_rows), shot)
 
+    def _onesided_candidates(self, table: pd.DataFrame) -> np.ndarray:
+        """Rows in the lower :paramref:`shot_fraction` of this system's own range.
+
+        The range is the system's, not the dataset's, because a system that
+        spans 0.2-0.6 in composition has no rows below an absolute cutoff and
+        would contribute no shots at all. Falls back to every row when the
+        system does not move along the axis -- there is no "one side" of a
+        point, and dropping the system instead would silently change which
+        mixtures the rule is scored on.
+        """
+        v = table[SHOT_AXES[self.shot_axis]].to_numpy(float)
+        lo, hi = float(np.nanmin(v)), float(np.nanmax(v))
+        if not np.isfinite(lo) or hi <= lo:
+            return np.arange(len(table))
+        keep = np.flatnonzero(v <= lo + self.shot_fraction * (hi - lo))
+        return keep if keep.size else np.arange(len(table))
+
     def _pick_shots(
         self, table: pd.DataFrame, k: int, rng: np.random.Generator | None
     ) -> np.ndarray:
         """``k`` positions under this task's :paramref:`shot_rule`."""
+        if self.shot_rule == "onesided":
+            # Confines the *shots*; the cross-system pool is untouched, which
+            # is what separates this from `ConditionExtrapolationTask`.
+            cand = self._onesided_candidates(table)
+            return np.sort(cand[self._spread_positions(table.iloc[cand], k)])
         if self.shot_rule == "spread" or rng is None:
             return self._spread_positions(table, k)
         if k >= len(table):
@@ -335,6 +374,8 @@ class CrossSystemTask(Task):
                 # `np.unique`, so two picks can collapse onto one row. A method
                 "n_target_shots": int(shot.size),
                 "shot_rule": self.shot_rule,
+                "shot_axis": self.shot_axis,
+                "shot_fraction": self.shot_fraction,
                 "n_context_from_other_systems": int(X_pool.shape[0]),
                 **self.pool_composition(),
                 "n_train_rows_available": int(n_train_rows),
