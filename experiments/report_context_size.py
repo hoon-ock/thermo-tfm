@@ -1,26 +1,9 @@
-"""S3.6n: how much cross-system context does a TFM actually need?
+"""How much cross-system context does a model actually need?
 
     python experiments/report_context_size.py
 
-**The number had never been measured.** `DEFAULT_N_CONTEXT` is 1,000 and its
-docstring claimed "S2.4 sweeps it". S2.4 does not: every eval config in the
-repository set 1,000 and every saved prediction carried it. The only reason
-on record is S2.2a's note that TabPFN warns above 1,000 samples on CPU -- a
-hardware limit that became a design constant and then described itself as a
-measured one.
-
-It bears on the claim, not just on cost. The paper says putting *other
-mixtures* in the context beats current practice. Until now it could not say
-how many other mixtures that takes.
-
-Six sizes, D2, k = 0 and k = 2, three seeds, paired: `_partition` and the
-target draw consume `rng` before the pool is sampled from a spawned stream,
-so the context size cannot move which systems are scored. `pairing()` checks
-that on the saved predictions rather than trusting the argument.
-
-UNIFAC, `nrtl_fit_target` and `constant` are the instruments. None reads a
-cross-system context, so their curves must be flat; a tilt in any of them
-would mean this sweep measures something other than context size.
+Accuracy against the number of context rows, at fixed k. Writes into the
+`parity` figure family.
 """
 
 from __future__ import annotations
@@ -33,7 +16,7 @@ import pandas as pd
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt # noqa: E402
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
@@ -74,7 +57,7 @@ def load() -> pd.DataFrame:
     if missing:
         raise SystemExit(
             f"{len(missing)} of {len(runs())} runs absent, so every table "
-            "would be written from a partial sweep:\n  " + "\n  ".join(missing)
+            "would be written from a partial sweep:\n " + "\n ".join(missing)
         )
     return pd.concat(frames, ignore_index=True)
 
@@ -154,7 +137,7 @@ def saturation(cur: pd.DataFrame) -> pd.DataFrame:
     off" has an answer instead of an impression.
 
     `crosses_unifac_at` is the smallest context size at which the method
-    beats UNIFAC at that rung. S3.6 reported the crossover against practice
+    beats UNIFAC at that rung. The k-ladder study reported the crossover against practice
     as a property of k; on D2 at k = 2 it turns out to need a few hundred
     context rows as well, and below that practice wins however many target
     measurements are supplied.
@@ -211,44 +194,13 @@ def context_figure(cur: pd.DataFrame, sat: pd.DataFrame):
                     alpha=1.0 if not flat else 0.75, label=method)
         ax.set_xscale("log"); ax.set_yscale("log")
         ax.set_xticks(SIZES); ax.set_xticklabels([str(s) for s in SIZES])
-        ax.set_xlabel("rows of cross-system context (log)", fontsize=9.5)
-        ax.set_title("no measurement of the mixture" if k == 0
-                     else f"{k} measurements of the mixture", fontsize=10.5)
+        ax.set_xlabel("rows of cross-system context (log)")
+        ax.set_title(f"k = {k}")
         ax.grid(alpha=0.25, lw=0.5, which="both")
-    axes[0].set_ylabel(r"pooled MAE of $\ln\gamma$  (log)", fontsize=9.5)
-    axes[0].legend(frameon=False, fontsize=8.5, ncol=2)
+    axes[0].set_ylabel(r"pooled MAE of $\ln\gamma$ (log)")
+    axes[0].legend(frameon=False, ncol=2)
 
-    step = sat["gain_1000_to_2000"].dropna()
-    improving, cells = int((step > 0).sum()), len(step)
-    best = sat[sat["crosses_unifac_at"].notna() & (sat["k"] == 2)]
-    cross = (f"{int(best['crosses_unifac_at'].min())}-"
-             f"{int(best['crosses_unifac_at'].max())}" if len(best) else "n/a")
-    fig.suptitle(
-        "Context size has not saturated at 1,000 rows, and the crossover "
-        "against practice needs a few hundred of them",
-        fontsize=12,
-    )
     fig.tight_layout(rect=(0, 0.17, 1, 0.94))
-    fig.text(
-        0.5, 0.015,
-        "D2 held-out pairs, three seeds, pooled MAE. The same 50 systems per "
-        "seed at every context size -- the partition is drawn before the pool "
-        "is sampled, checked in s36n_pairing.csv.\n"
-        "Dashed lines are the instruments: UNIFAC, a k-point NRTL fit and "
-        "`constant` read no cross-system context, so a tilt in any of them "
-        "would mean this sweep measures something else. They are flat to the "
-        "digit.\n"
-        f"At k = 2 the released models overtake UNIFAC only from {cross} "
-        "context rows; below that, practice wins however many target "
-        "measurements are supplied.\n"
-        f"{improving} of {cells} (method, rung) cells still improve from "
-        "1,000 to 2,000 rows -- each alone is inside its seed scatter, all "
-        "of them moving the same way is not. The default is not generous:\n"
-        "it is where TabPFN warns on CPU, which is the only reason it was "
-        "ever 1,000. Values: s36n_curve.csv, s36n_saturation.csv, "
-        "s36n_flatness.csv.",
-        ha="center", fontsize=7.6, color="#333333", linespacing=1.5,
-    )
     # Filed beside the parity grids -- same question from the other side,
     # not what the model does with what it was given but how much it needs.
     # The first token says it is not a parity grid; borrowing that prefix

@@ -877,26 +877,20 @@ def test_the_one_sided_grid_shares_k0_with_nothing_it_should_not():
         )
 
 
-def test_the_one_sided_captions_say_the_context_pool_is_cut_too():
-    """The k = 0 difference comes from the pool, not from the shots.
+def test_the_one_sided_sidecars_record_the_rule_they_were_drawn_under():
+    """Figures carry no caption, so the shot rule has to survive as data.
 
-    A reader who takes "k = 0" to mean "no context" -- the Framing A
-    reading -- cannot explain why the one-sided grid's k = 0 row differs
-    from the spread grid's at all. In Framing B the 1,000 cross-system rows
-    *are* the context at k = 0, and `ConditionExtrapolationTask` draws them
-    from inside the cutoff too. The captions have to say so.
+    Whoever writes the caption needs to be able to say that a one-sided grid
+    restricts the cross-system pool as well as the shots -- which is why its
+    k = 0 row differs from the spread grid's at all. That claim is only
+    checkable if the rule is recorded beside the figure.
     """
-    # Matched against the source with its line breaks removed: the captions
-    # are built from wrapped string literals, so a phrase that reads as one
-    # sentence is split across two lines in the file.
-    src = " ".join((REPO / "experiments" / "report_learning_curves.py").read_text().split())
-    # Short phrases only: a caption is concatenated string literals, so the
-    # quote marks between them survive the whitespace collapse and a longer
-    # phrase can straddle a boundary that is not whitespace.
-    for phrase in ("SO DOES the 1,000-row", "pool is the whole"):
-        assert src.count(phrase) >= 2, (
-            f"{phrase!r} appears in fewer than both one-sided captions"
-        )
+    import pandas as pd
+
+    for path in sorted((REPO / "reports" / "tables" / "demo").glob("*_onesided*_systems.csv")):
+        frame = pd.read_csv(path)
+        assert "shot_rule" in frame.columns, path.name
+        assert set(frame["shot_rule"]) == {"onesided"}, path.name
 
 
 def test_k0_is_shared_between_spread_and_random_on_every_dataset():
@@ -939,21 +933,26 @@ def test_each_demo_records_where_its_panels_fall_in_the_fit_distribution():
             assert float(r["fit_mae"]) >= 0
 
 
-def test_the_demo_caption_discloses_the_rank_either_way():
-    """Both branches of the disclosure must exist in the source.
+def test_the_demo_sidecars_disclose_where_the_drawn_systems_rank():
+    """The ranking rule is model-free, but a reader cannot see that from a panel.
 
-    One figure's panels include a near-worst system and the other's are all
-    in the better half. If only the flattering branch were written, the
-    figure that needed the caveat would be the one without it.
+    One demonstration's panels include a near-worst system and another's are
+    all in the better half. With no caption on the figure, the rank and the
+    pool size have to be in the sidecar so the selection stays checkable.
     """
-    src = " ".join(
-        (REPO / "experiments" / "report_consistency.py").read_text().split())
-    assert "among the worst-fitting" in src
-    assert "as favourable cases" in src
-    # Fragments only: the caption is concatenated string literals, so a
-    # phrase can straddle a quote boundary that whitespace collapse leaves.
-    assert "no model enters the" in src
+    import pandas as pd
 
+    seen = 0
+    for path in sorted((REPO / "reports" / "tables" / "demo").glob("*_systems.csv")):
+        frame = pd.read_csv(path)
+        if "fit_rank_in_pool" not in frame.columns:
+            continue
+        assert "fit_pool_size" in frame.columns, path.name
+        ranked = frame.dropna(subset=["fit_rank_in_pool"])
+        if len(ranked):
+            assert (ranked["fit_rank_in_pool"] <= ranked["fit_pool_size"]).all(), path.name
+            seen += 1
+    assert seen, "no demonstration sidecar records a rank"
 
 def test_the_demo_directory_names_and_sidecars_line_up():
     """`demo_<dataset>_<rule>`, each backed by the curves it drew."""

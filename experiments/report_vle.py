@@ -1,48 +1,9 @@
-"""S3.6c: what the Gibbs-Duhem violation costs, in pressure.
+"""The predicted coefficients as a VLE table: pressure, vapour composition, volatility.
 
     python experiments/report_vle.py
 
-Stage 2 measured the frozen TFMs' Gibbs-Duhem residual at **12,122x** the
-parametric reference (`reports/tables/stage2_rq1_verdict.csv`, verdict
-``failed``) and **5,294-47,144x** an exact analytic curve
-(`s35_c5_consistency_vs_truth.csv`). Those are ratios on a diagnostic metric.
-A chemical engineer cannot act on them, and the project's own framing -- a
-foundation model as a thermodynamic *engine* -- is a claim about a quantity
-nobody here had ever computed: **no pressure and no phase equilibrium has ever
-been produced in this repository**, only ``ln gamma``.
-
-This closes that. For every saved dense-grid curve it evaluates the bubble
-point under the same modified-Raoult relation the D2 loader used in reverse::
-
-    P = x1 * gamma1 * Psat1(T) + x2 * gamma2 * Psat2(T)
-    y1 = x1 * gamma1 * Psat1(T) / P
-
-**Why this is a closed loop rather than a new approximation.** D2's
-``ln gamma`` were *derived* from measured ``(T, P, x, y)`` by inverting exactly
-this relation, with ``Psat`` from the same `thermo.VaporPressure` correlations
-(`src/thermotfm/datasets/thermoml/vle_to_gamma.py`). So feeding the dataset's
-own gamma back through it must return the measured pressure, and it does --
-**0.000% on the first system tested**. That identity is run every time and
-written to `s36c_round_trip.csv`, and this script **refuses to print a single
-pressure number if it does not close**, because a broken Psat path would
-otherwise be reported as model error. Any error under a model's name is
-therefore attributable to that model's gamma and to nothing else: not to the
-vapour-phase assumption, not to the Psat correlation, both of which cancel.
-
-**The temperature window.** The dense grid is built at one temperature per
-system, while most ThermoML VLE is isobaric -- an exact match leaves 1 measured
-row for 5 of the 8 pilot systems. `DenseGridTask` already faces this and
-answers it with ``max_window_K = 8``; the same window is used here, Psat is
-evaluated at each row's **own** temperature, and the gamma curve is the one
-built at the grid temperature. ``median_abs_dT_K`` reports how far that
-approximation was stretched, and every statistic is also computed on the
-exact-temperature subset so the window can be shown not to change the answer.
-
-**Azeotropes, because that is what the reader looks at first.** A predicted
-curve implies an azeotrope wherever ``y1 - x1`` changes sign. S2.5 recorded the
-frozen TFMs getting the *sign* of ``ln gamma`` wrong on 39-58% of rows in the
-negative-deviation band, so a qualitatively wrong VLE diagram is the expected
-failure there, and a pressure error alone would hide it.
+Modified Raoult run forward on the saved curves, gated by the round-trip
+identity. Writes the `pxy` figure family.
 """
 
 from __future__ import annotations
@@ -55,7 +16,7 @@ import pandas as pd
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
@@ -211,15 +172,15 @@ def bubble_point(
         #
         # `y1` is read against the measurement directly. The relative
         # volatility is read against the measured gamma rather than against
-        # the measured `y1`, because `alpha = (y1/x1)/(y2/x2)` divides by a
+        # The measured `y1`, because `alpha = (y1/x1)/(y2/x2)` divides by a
         # mole fraction twice and blows up at both ends, while
         # `alpha = gamma1 Psat1 / (gamma2 Psat2)` is finite everywhere and is
-        # the same number -- D2's gamma were inverted out of the measured
+        # The same number -- D2's gamma were inverted out of the measured
         # `(T, P, x, y)` through exactly this relation.
         #
         # **Why alpha is the quantity the coupling should hurt.** The pressure
-        # is a mole-fraction-weighted *sum* of the two gamma, so an error in
-        # the dilute one is multiplied by a small weight before it reaches the
+        # Is a mole-fraction-weighted *sum* of the two gamma, so an error in
+        # The dilute one is multiplied by a small weight before it reaches the
         # answer. The volatility is their *ratio*: ln alpha = ln gamma1 -
         # ln gamma2 + ln(Psat1/Psat2), the Psat term cancels between predicted
         # and measured, and what is left is exactly the error in the
@@ -253,7 +214,7 @@ def bubble_point(
         err_with_shots = 100.0 * (Pw_pred - Pw) / Pw
 
         # The azeotrope, from the dense grid rather than the few measured rows:
-        # a sign change of y1 - x1 anywhere the curve covers.
+        # A sign change of y1 - x1 anywhere the curve covers.
         gx = g["x1"].to_numpy()
         p1g = _psat(cas1, np.full_like(gx, T_grid))
         p2g = _psat(cas2, np.full_like(gx, T_grid))
@@ -312,7 +273,7 @@ def bubble_point(
 #: `bubble_point` has to know: it excludes the handed-over rows from the
 #: score by *reconstructing* which ones they were, and the reconstruction
 #: returns the spread positions unless it is told the band. Source of truth
-#: is `configs/eval/s36bx_d2.yaml`, `cross_system.shot_x_range`.
+#: Is `configs/eval/s36bx_d2.yaml`, `cross_system.shot_x_range`.
 SHOT_WINDOW_BY_FAMILY = {"s36bx_d2": (0.0, 0.5)}
 
 
@@ -323,11 +284,11 @@ def run_shot_window(run: str) -> tuple[float, float] | None:
 def run_family(run: str) -> str:
     """``s24b_s0`` -> ``s24b``; the seed is a column, the run family is not.
 
-    S3.6b's names carry the rung too (``s36b_base_d2_k2_s1``), and `k` is
+    the consistency-against-k run's names carry the rung too (``s36b_base_d2_k2_s1``), and `k` is
     pulled out separately so the ladder reads as a column rather than as three
     unrelated families.
 
-    **The seed is optional in the same way the rung is.** S3.5's one-sided
+    **The seed is optional in the same way the rung is.** the out-of-distribution study's one-sided
     runs are named ``s36bx_d2_k2`` -- rung, no seed -- and the stricter
     pattern left the rung glued to the family, which filed `s36bx_d2_k2` and
     `s36bx_d2_k5` as two unrelated families and, worse, made
@@ -340,11 +301,12 @@ def run_family(run: str) -> str:
 def run_k(run: str) -> int:
     """The rung a run scored, from its name. 0 for runs that predate the ladder.
 
-    S2.4b, S2.6, S3.3 and S3.4 all conditioned on other mixtures alone, which
+    the dense-grid consistency run, the Gaussian-process comparison, the prior ablations
+    and the continued-pretraining run all conditioned on other mixtures alone, which
     is k = 0 -- and that is not an assumption about their names: every one of
     their configs sets `cross_system_context.k: 0`.
     """
-    # The seed suffix is optional: S3.5's one-sided runs are named
+    # The seed suffix is optional: the out-of-distribution study's one-sided runs are named
     # `s36bx_d2_k2`, with the rung and no seed, and the stricter pattern
     # returned 0 for them -- which filed a k = 2 run as zero-shot.
     m = re.search(r"_k(\d+)(?:_s\d+)?$", str(run))
@@ -356,7 +318,8 @@ def run_overlap(detail: pd.DataFrame) -> pd.DataFrame:
 
     These are **not duplicates**. The same system under two runs is the same
     system conditioned on two different cross-system context pools, which is
-    why S2.6 recorded that it is not poolable with S2.4. Measured here, the two
+    why the Gaussian-process comparison recorded that it is not poolable with the cross-
+    system benchmark. Measured here, the two
     pools move a system's bubble-point error by up to several points -- so the
     run family stays in the key rather than being averaged away, and this table
     is the evidence for that choice.
@@ -380,9 +343,9 @@ def run_overlap(detail: pd.DataFrame) -> pd.DataFrame:
 
 
 def summarise(detail: pd.DataFrame) -> pd.DataFrame:
-    """Median over systems, then mean +/- std over seeds -- S3.6's statistic.
+    """Median over systems, then mean +/- std over seeds -- the k-ladder study's statistic.
 
-    Per-system first for the reason S3.6 states: D2 systems differ by an order
+    Per-system first for the reason the k-ladder study states: D2 systems differ by an order
     of magnitude in row count, and a row-weighted mean lets the largest few
     decide the comparison.
     """
@@ -462,7 +425,8 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
 # -- figure ----------------------------------------------------------------- #
 
 
-#: S3.6b writes the two S3.4 variants under their own names; here they both
+#: The consistency-against-k run writes the two continued-pretraining variants under
+#: their own names; here they both
 #: arrive as `tabicl_s34` and the run family says which.
 VARIANT_FROM_FAMILY = {
     "s36b_s34_thermo_d2": "tabicl_thermo",
@@ -473,10 +437,10 @@ VARIANT_FROM_FAMILY = {
 LADDER_FAMILY = "s36b_base_d2"
 
 #: Left out of the two error figures (user, 2026-11-17). `constant` predicts
-#: the dataset mean, so on a pressure-error axis it sits an order of
+#: The dataset mean, so on a pressure-error axis it sits an order of
 #: magnitude above everything and sets the range the real methods are then
-#: squeezed into. The two S3.4 checkpoints are this project's own proposals
-#: and have their own figures -- F3, F5 and the S3.4 report. All three stay
+#: squeezed into. The two the continued-pretraining run checkpoints are this project's own proposals
+#: and have their own figures -- F3, F5 and the continued-pretraining run report. All three stay
 #: in `report_vle.csv` and `s36c_per_system.csv`.
 NOT_DRAWN_ERROR = ("constant", "tabicl_general", "tabicl_thermo")
 
@@ -502,7 +466,8 @@ def _save_fig(fig_, name: str):
 
 
 def _ladder_keep(frame: pd.DataFrame) -> pd.DataFrame:
-    """The S3.6b ladder: the base family, plus each S3.4 checkpoint renamed.
+    """The consistency-against-k run ladder: the base family, plus each the continued-
+    pretraining run checkpoint renamed.
 
     The two checkpoints each ride in their own run family, under whatever
     method name the config gave the tabicl-typed row, because
@@ -542,7 +507,7 @@ def _ladder_frame(summary: pd.DataFrame) -> pd.DataFrame:
 
 
 def decoupling_figure(summary: pd.DataFrame, consistency_path):
-    """The point of S3.6b and S3.6c together, on one k axis.
+    """The point of the consistency-against-k run and the bubble-point step together, on one k axis.
 
     Left: the Gibbs-Duhem residual barely moves and stays four decades above a
     parametric model. Right: the bubble-point error computed **from those very
@@ -598,7 +563,7 @@ def decoupling_figure(summary: pd.DataFrame, consistency_path):
     for ax, title in zip(
         axes,
         ("the diagnostic: Gibbs-Duhem residual",
-         "what it costs: bubble-point error  [% of P]"),
+         "what it costs: bubble-point error [% of P]"),
         strict=True,
     ):
         ax.set_yscale("log")
@@ -606,7 +571,7 @@ def decoupling_figure(summary: pd.DataFrame, consistency_path):
         ax.set_xticklabels([str(int(k)) for k in ks])
         ax.set_xlim(-0.3, len(ks) - 0.7)
         ax.set_xlabel("k measurements on the target system")
-        ax.set_title(title, fontsize=10.5)
+        ax.set_ylabel(title)
         ax.grid(alpha=0.22, which="both")
         ax.set_axisbelow(True)
         for spine in ("top", "right"):
@@ -614,27 +579,8 @@ def decoupling_figure(summary: pd.DataFrame, consistency_path):
 
     handles, labels = axes[1].get_legend_handles_labels()
     fig_.tight_layout(rect=(0, 0.30, 1, 0.91))
-    fig_.legend(handles, labels, frameon=False, fontsize=9, ncol=5,
+    fig_.legend(handles, labels, frameon=False, ncol=5,
                 loc="upper center", bbox_to_anchor=(0.5, 0.275))
-    fig_.suptitle(
-        "S3.6b/c - the same measurements barely move the coupling and improve "
-        "the pressure six-fold",
-        fontsize=12, y=0.97,
-    )
-    fig_.text(
-        0.5, 0.015,
-        "Same models, same k ladder, same 40 D2 systems, same predicted curves: "
-        "the left panel is scored on them and the right panel is computed from "
-        "them.\nUNIFAC is the control on both -- it cannot use a measurement. "
-        "Rows handed to the model as shots are excluded from the right panel "
-        "(34.2% of them at k = 5);\nthe residual movement in UNIFAC's right-hand "
-        "row, 0.09 points, is the size of that changing row set, against 2.8 "
-        "points for the learned methods. `constant` is absent on the left: its\n"
-        "Gibbs-Duhem residual is 3e-14 -- zero to the resolution of the "
-        "finite-difference grid, which is what a flat prediction earns and why "
-        "three of the five consistency metrics need a collapse guard.",
-        ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
-    )
     return _save_fig(fig_, "s36c_decoupling.png")
 
 
@@ -684,13 +630,12 @@ def _system_strip(ax, per: pd.DataFrame, order, at_label: str,
             "n_systems_over_5pct": int((v > 5.0).sum()),
         })
     ax.set_yticks(range(len(order)))
-    ax.set_yticklabels([method_label(m) for m in order], fontsize=9)
+    ax.set_yticklabels([method_label(m) for m in order])
     ax.invert_yaxis()
     ax.set_xscale("log")
-    ax.set_xlabel(f"bubble-point error at {at_label}, one dot per system   "
-                  "[% of measured P]", fontsize=9.5)
-    ax.set_title(f"the systems behind the median at {at_label}  "
-                 "(vertical bar)", fontsize=10.5)
+    ax.set_xlabel(f"bubble-point error at {at_label}, one dot per system "
+                  "[% of measured P]")
+    ax.set_title(at_label)
     ax.grid(alpha=0.25, lw=0.5, axis="x", which="both")
     return pd.DataFrame(rows)
 
@@ -751,56 +696,18 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
                         zorder=1)
     ax.set_yscale("log")
     ax.set_xticks(ks)
-    ax.set_xlabel("k measurements on the target system", fontsize=9.5)
-    ax.set_ylabel("bubble-point error   [% of measured P]", fontsize=9.5)
-    ax.set_title("median over systems, mean of three seeds", fontsize=10.5)
+    ax.set_xlabel("k measurements on the target system")
+    ax.set_ylabel("bubble-point error [% of measured P]")
+    pass
     ax.grid(alpha=0.25, lw=0.5, which="both")
-    ax.legend(frameon=False, fontsize=8.5, ncol=2)
+    ax.legend(frameon=False, ncol=2)
 
     # Right: the systems behind that median, at the last rung.
     per = _ladder_detail(detail)
     per = per[per["k"] == last]
     spread = _system_strip(axes[1], per, order, f"k = {last}",
                            extra={"k": int(last)})
-    best = lad[lad["method"] == "tabicl"].sort_values("k")
-    uni = lad[lad["method"] == "unifac"].sort_values("k")
-    fig_.suptitle(
-        "Bubble-point error against k, and the spread the median hides",
-        fontsize=12.5)
     fig_.tight_layout(rect=(0, 0.17, 1, 0.94))
-    note_tfm = spread[spread["method"].isin(("tabicl", "tabpfn", "causilo", "tabdpt"))]
-    fig_.text(
-        0.5, 0.015,
-        "D2 held-out pairs, three seeds. The error compares the pressure the "
-        "predicted activity coefficients imply, by modified Raoult at each "
-        "row's own temperature, against the measured pressure of that row: "
-        "mean |dP| / P over a system's rows, median over systems, mean over "
-        "seeds. Rows handed to the model as its k measurements are excluded.\n"
-        + (f"TabICL goes {best['P_mape_pct_mean'].iloc[0]:.2f}% to "
-           f"{best['P_mape_pct_mean'].iloc[-1]:.2f}% over the ladder while "
-           f"UNIFAC holds at {uni['P_mape_pct_mean'].iloc[0]:.2f}-"
-           f"{uni['P_mape_pct_mean'].iloc[-1]:.2f}%, which is the control: it "
-           "cannot read a measurement.\n" if len(best) and len(uni) else "")
-        + (f"Each dot in the right panel is one system, averaged over the "
-           f"{int(spread['n_seeds_min'].min())}-"
-           f"{int(spread['n_seeds_max'].max())} seeds that scored it: the "
-           "held-out partition is drawn per seed, so the three seeds score "
-           f"overlapping but different sets and the union is "
-           f"{int(spread['n_systems'].max())} systems against about 40 in "
-           "any one seed.\n" if len(spread) else "")
-        + ("The right panel is why the median is not the whole answer. At "
-           f"k = {last} the released models sit at "
-           f"{note_tfm['median_pct'].min():.2f}-{note_tfm['median_pct'].max():.2f}% "
-           f"in the median but their 90th percentile is "
-           f"{note_tfm['p90_pct'].min():.2f}-{note_tfm['p90_pct'].max():.2f}% "
-           f"and their worst system "
-           f"{note_tfm['max_pct'].min():.2f}-{note_tfm['max_pct'].max():.2f}%.\n"
-           if len(note_tfm) else "")
-        + _error_undrawn_note(summary) + "\n"
-        + "Values: report_vle.csv and s36c_per_system.csv; the right "
-        "panel's quantiles: pxy/" + pxy_name("error", SPLIT, "k")
-        + "_spread.csv.",
-        ha="center", fontsize=7.6, color="#333333", linespacing=1.5)
 
     name = pxy_name("error", SPLIT, "k")
     PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
@@ -816,7 +723,7 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
 
 
 #: The three panels of the VLE figure: the column in `report_vle.csv`,
-#: the axis label, and whether the axis is logarithmic.
+#: The axis label, and whether the axis is logarithmic.
 VLE_PANELS = (
     ("P_mape_pct_mean", "bubble-point error\n[% of measured $P$]", True),
     ("y1_aad_mean", "vapour composition\n" + r"[$|\Delta y_1|$, mole fraction]", True),
@@ -887,32 +794,12 @@ def vle_ladder_figure(summary: pd.DataFrame):
         if logy:
             ax.set_yscale("log")
         ax.set_xticks(ks)
-        ax.set_xlabel("k measurements on the target system", fontsize=9.5)
-        ax.set_ylabel(label, fontsize=9.5)
+        ax.set_xlabel("k measurements on the target system")
+        ax.set_ylabel(label)
         ax.grid(alpha=0.25, lw=0.5, which="both")
-    axes[0][0].legend(frameon=False, fontsize=8.5, ncol=2)
+    axes[0][0].legend(frameon=False, ncol=2)
 
-    seeds = sorted(set(int(v) for v in lad["n_seeds"]))
-    fig_.suptitle(
-        "Pressure, vapour composition and relative volatility over the same "
-        "ladder",
-        fontsize=12.5,
-    )
     fig_.tight_layout(rect=(0, 0.13, 1, 0.93))
-    fig_.text(
-        0.5, 0.015,
-        "D2 held-out pairs; median over systems, mean over seeds "
-        f"({'-'.join(str(s) for s in seeds)} seed"
-        f"{'s' if max(seeds) > 1 else ''} present, "
-        f"{int(lad['n_systems'].max())} systems). Rows handed to the model as "
-        "its k measurements are excluded from all three.\n"
-        r"$\ln\alpha_{12} = \ln\gamma_1 - \ln\gamma_2 + \ln(P^{sat}_1/P^{sat}_2)$, "
-        "so the saturation pressures cancel between predicted and measured and "
-        "the third panel is the error in the *difference* of the two "
-        "coefficients -- the quantity a pressure, being their weighted sum, "
-        "can hide.",
-        ha="center", va="bottom", fontsize=8.2, color="#333333", wrap=True,
-    )
     PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     PXY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     name = pxy_name("vle", SPLIT, "k")
@@ -926,7 +813,7 @@ def vle_ladder_figure(summary: pd.DataFrame):
 
 #: Runs of the context sweep with a dense grid: `s36nc_d2_n<N>_k<K>_s<seed>`,
 #: so `run_family` leaves one family per context size and `run_k` still reads
-#: the rung. S3.6n swept the context on *predictions*, which carry one
+#: The rung. The context-size sweep swept the context on *predictions*, which carry one
 #: orientation only -- `ln gamma1` and no `ln gamma2` -- so no pressure could
 #: be computed from them. This sweep re-runs the dense grid at each size,
 #: which is the only way to get both coefficients on one composition axis.
@@ -960,7 +847,8 @@ def error_context_figure(summary: pd.DataFrame, detail: pd.DataFrame):
         )
     k_fixed, last = ks[0], sizes[-1]
 
-    # The curve is void if the sizes scored different systems: S2.6 put the
+    # The curve is void if the sizes scored different systems: the Gaussian-process
+    # comparison put the
     # movement from a partition change alone at 0.045 in MAE, and the same
     # applies here. Checked rather than assumed, as `report_context_size.pairing` does.
     dfam = detail["run_family"].astype(str).str.extract(CONTEXT_FAMILY)[0]
@@ -995,48 +883,17 @@ def error_context_figure(summary: pd.DataFrame, detail: pd.DataFrame):
     ax.set_xscale("log"); ax.set_yscale("log")
     ax.set_xticks(sizes); ax.set_xticklabels([str(n) for n in sizes])
     ax.minorticks_off()
-    ax.set_xlabel("rows of cross-system context (log)", fontsize=9.5)
-    ax.set_ylabel("bubble-point error   [% of measured P]", fontsize=9.5)
-    ax.set_title(f"k = {k_fixed} measurements of the mixture, held fixed",
-                 fontsize=10.5)
+    ax.set_xlabel("rows of cross-system context (log)")
+    ax.set_ylabel("bubble-point error [% of measured P]")
+    ax.set_title(f"k = {k_fixed}")
     ax.grid(alpha=0.25, lw=0.5, which="both")
-    ax.legend(frameon=False, fontsize=8.5, ncol=2)
+    ax.legend(frameon=False, ncol=2)
 
     spread = _system_strip(axes[1], per_all[per_all["n_context"] == last],
                            order, f"{last} context rows",
                            extra={"k": int(k_fixed), "n_context": int(last)})
 
-    uni = lad[lad["method"] == "unifac"].sort_values("n_context")
-    fig_.suptitle(
-        "Bubble-point error against the context the model was given, with k "
-        "held fixed", fontsize=12.5)
     fig_.tight_layout(rect=(0, 0.17, 1, 0.94))
-    fig_.text(
-        0.5, 0.015,
-        "D2 held-out pairs, dense grid at one temperature per system, "
-        f"k = {k_fixed} throughout. Same error as the k ladder: the pressure "
-        "the predicted activity coefficients imply against the measured "
-        "pressure of each row, shots excluded.\n"
-        "S3.6n swept this axis on predictions, which carry one orientation "
-        "and therefore no second activity coefficient; a pressure needs both, "
-        "so these are their own dense-grid runs.\n"
-        + (f"UNIFAC is the instrument: it reads no context, so its "
-           f"{uni['P_mape_pct_mean'].min():.2f}-"
-           f"{uni['P_mape_pct_mean'].max():.2f}% must be flat, and a tilt in "
-           "it would mean this sweep measures something other than context "
-           "size.\n" if len(uni) else "")
-        + (f"Each dot in the right panel is one system, averaged over the "
-           f"{int(spread['n_seeds_min'].min())}-"
-           f"{int(spread['n_seeds_max'].max())} seeds that scored it; the "
-           "partition is drawn per seed, so the union is "
-           f"{int(spread['n_systems'].max())} systems against about 40 in "
-           "any one seed.\n" if len(spread) else "")
-        + _error_undrawn_note(summary) + "\n"
-        + "Every size scored the same systems, checked on the saved rows. "
-        "Values: report_vle.csv and s36c_per_system.csv; the right "
-        "panel's quantiles: pxy/" + pxy_name("error", SPLIT, "context")
-        + "_spread.csv.",
-        ha="center", fontsize=7.6, color="#333333", linespacing=1.5)
 
     name = pxy_name("error", SPLIT, "context")
     PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
@@ -1082,7 +939,7 @@ def main() -> None:
 
     # The guard, as a row rather than a test: the dataset's own gamma must
     # return the measured pressure. Scoped to the systems the curves cover --
-    # the guard is about this comparison, and `VaporPressure` is constructed
+    # The guard is about this comparison, and `VaporPressure` is constructed
     # per component.
     covered = set(detail[schema.SYSTEM_ID].astype(str))
     rt = round_trip(
@@ -1090,9 +947,9 @@ def main() -> None:
     )
     rt.to_csv(TABLE_DIR / f"{PREFIX}_round_trip.csv", index=False)
     n_nan = int(rt["P_mape_pct"].isna().sum())
-    worst = float(rt["P_mape_pct"].max())  # skips NaN, which is why n_nan is checked
+    worst = float(rt["P_mape_pct"].max()) # skips NaN, which is why n_nan is checked
     print("-- round trip: dataset gamma -> measured P")
-    print(f"  worst system MAPE {worst:.4f}%  over {len(rt) - n_nan} of {len(rt)} systems")
+    print(f" worst system MAPE {worst:.4f}% over {len(rt) - n_nan} of {len(rt)} systems")
     if n_nan:
         # A NaN here is a Psat the correlation could not produce, and `max()`
         # steps over it -- which is how two mis-resolved components passed the
@@ -1107,11 +964,11 @@ def main() -> None:
     guards.require_round_trip(rt, tolerances={"P_mape_pct": ROUND_TRIP_TOL_PCT})
     # The same gate for the vapour composition, which this step now scores.
     # `y1` is a *ratio* of partial pressures, so a Psat error that cancels in
-    # the sum need not cancel here -- a `y1` number may not be printed on the
+    # The sum need not cancel here -- a `y1` number may not be printed on the
     # strength of the pressure's gate alone.
     worst_y = float(rt["y1_max_abs_err"].max())
     n_nan_y = int(rt["y1_max_abs_err"].isna().sum())
-    print(f"  worst system |dy1| {worst_y:.2e}  "
+    print(f" worst system |dy1| {worst_y:.2e} "
           f"over {len(rt) - n_nan_y} of {len(rt)} systems")
     guards.require_round_trip(rt, tolerances={"y1_max_abs_err": ROUND_TRIP_TOL_Y1})
 
@@ -1139,11 +996,11 @@ def main() -> None:
 
     ladder = error_ladder_figure(summary, detail)
     print(f"\nwrote figure {ladder}" if ladder is not None else
-          "\n(no error ladder: the S3.6b family is absent)")
+          "\n(no error ladder: the consistency-against-k run family is absent)")
 
     vle = vle_ladder_figure(summary)
     print(f"\nwrote figure {vle}" if vle is not None else
-          "\n(no VLE ladder: the S3.6b family is absent, or no system in it "
+          "\n(no VLE ladder: the consistency-against-k run family is absent, or no system in it "
           "reports a vapour composition)")
 
     sweep = error_context_figure(summary, detail)
@@ -1261,7 +1118,8 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
     ks = sorted(frames)
 
     # Scope to the runs this figure names. Other run families also carry a
-    # k = 0 `tabicl` row -- S2.4b and S2.6 do -- and on a machine holding the
+    # k = 0 `tabicl` row -- the dense-grid consistency run and the Gaussian-process
+    # comparison do -- and on a machine holding the
     # full results they would enter the ranking alongside these, so the
     # figure would rank over a pool its own three runs did not produce.
     detail = detail[detail["run"].isin(runs.values())]
@@ -1370,28 +1228,17 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
                           & (detail["run"] == runs[k])
                           & (detail[schema.SYSTEM_ID] == sid)]
             mape = float(cell["P_mape_pct"].iloc[0]) if len(cell) else np.nan
-            all_shots = bool(len(cell)
-                             and cell["all_rows_were_shots"].astype(bool).iloc[0])
             az = bool(np.any(np.diff(np.sign(y1 - x)) != 0))
-            # A cell can be unscored because every window row was handed over
-            # as a shot. "nan%" would read as a broken calculation; it is the
-            # exclusion rule working.
-            err_txt = (f"P error {mape:.2f}%" if np.isfinite(mape)
-                       else "not scored: every row was a shot" if all_shots
-                       else "not scored")
-            ax.set_title(
-                f"{label} · k = {k} · {err_txt}"
-                + ("  · azeotrope predicted" if az else ""),
-                fontsize=9.5)
+            ax.set_title(f"{label} · k = {k}")
             if c == 0:
-                ax.set_ylabel("P  [kPa]", fontsize=9)
+                ax.set_ylabel("P [kPa]")
                 ax.annotate(f"{name}\n{T_grid:.1f} K", xy=(0.02, 0.97),
-                            xycoords="axes fraction", va="top", fontsize=8,
+                            xycoords="axes fraction", va="top", fontsize=10.8,
                             color="#555555",
                             bbox=dict(boxstyle="round,pad=0.25", fc="white",
                                       ec="none", alpha=0.85))
             if r == len(picks) - 1:
-                ax.set_xlabel(r"$x_1$,  $y_1$", fontsize=9)
+                ax.set_xlabel(r"$x_1$, $y_1$")
             if shot_window is not None and k > 0:
                 ax.axvspan(*shot_window, color="#1a1a1a", alpha=0.045, lw=0,
                            zorder=0)
@@ -1414,55 +1261,10 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
             })
 
     handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, frameon=False, fontsize=9, ncol=7,
+    fig.legend(handles, labels, frameon=False, ncol=7,
                loc="lower center", bbox_to_anchor=(0.5, 0.115))
     sysf = pd.DataFrame(system_rows)
-    base_err = sysf[sysf["k"] == ks[0]]["P_mape_pct"]
-    last_err = sysf[sysf["k"] == ks[-1]]["P_mape_pct"]
-    fig.suptitle(
-        "The pressure these curves imply, before and after measurements of "
-        "the mixture"
-        + ("" if shot_window is None else
-           f" -- all of them from $x_1 \\leq {shot_window[1]:g}$"),
-        fontsize=13)
     fig.tight_layout(rect=(0, 0.17, 1, 0.96))
-    fig.text(
-        0.5, 0.012,
-        f"D2 held-out pairs, seed 0, {PXY_METHOD} against UNIFAC, one "
-        "temperature per system. "
-        + ("" if shot_window is None else
-           "The k measurements are drawn only from the shaded band "
-           f"$x_1 \\leq {shot_window[1]:g}$, so the unshaded half of every "
-           "curve is extrapolation -- and it is the half where the pressure "
-           "is highest in two of these three systems. Only the shots are "
-           "confined; the 1,000-row cross-system context still spans the "
-           "whole range.\n")
-        + "Bubble curve is P against the liquid "
-        "composition; the fainter dew curve is the same P against the vapour "
-        "composition the model implies.\n"
-        "P follows from the predicted activity coefficients by modified "
-        "Raoult -- the relation D2's own gamma were derived from by "
-        "inversion, which is why feeding the measured gamma back returns the "
-        "measured pressure to 8.8e-15% (`s36c_round_trip.csv`). Nothing here "
-        "is fitted to pressure.\n"
-        "A P-x-y diagram is isothermal and most of ThermoML VLE is isobaric: "
-        f"of the {len(shape)} systems all three rungs scored, the median has a "
-        "relative pressure spread of "
-        f"{shape['P_rel_spread'].median():.2f} inside the temperature window, "
-        f"so its measurements would plot as a horizontal line. The {len(iso)} "
-        "drawn from are those with genuinely isothermal data "
-        f"(span <= {PXY_MAX_DT_K:.0f} K, pressure spread >= "
-        f"{PXY_MIN_P_SPREAD:.2f}, composition span >= {PXY_MIN_X1_SPAN:.1f}).\n"
-        "Rows are the best, median and worst of that pool, ranked by this "
-        "model's k = 0 error -- ranked, not chosen. Across them that error "
-        "goes "
-        f"{base_err.min():.2f}-{base_err.max():.2f}% at k = {ks[0]} to "
-        f"{last_err.min():.2f}-{last_err.max():.2f}% at k = {ks[-1]}.\n"
-        "The curve is at the grid temperature and the selected systems' rows "
-        f"lie within {PXY_MAX_DT_K:.0f} K of it; the per-panel median |dT| is "
-        "in the sidecar with every plotted point: pxy/"
-        + pxy_name("demo", SPLIT, rule) + "_{curves,points,systems}.csv.",
-        ha="center", fontsize=7.6, color="#333333", linespacing=1.5)
 
     name = pxy_name("demo", SPLIT, rule)
     PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)

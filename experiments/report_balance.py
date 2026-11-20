@@ -1,39 +1,9 @@
-"""The F6 question asked along the context axis: what does more context buy,
-and is the interval still honest after it.
+"""How much cross-system context buys what, and whether the interval stays honest.
 
     python experiments/report_balance.py
 
-F6 plots accuracy against interval width at two points, no measurement of the
-mixture and five, and its content is that **coverage ranks nothing** -- every
-method including the mean-predictor sits inside the nominal 0.80-0.95 band, so
-width is the axis that separates them. It says nothing about the other thing a
-model is given: the rows of *other mixtures* in its context.
-
-S3.6n measured that axis for accuracy alone (`s36n_curve.csv`) and found the
-curve still descending at 2,000 rows. The uncertainty half of the same runs was
-never read. It is the half F6 says matters, because a model can always buy MAE
-with a wider interval, and a context sweep is exactly where that trade would
-hide: more context, lower error, and an interval that quietly stops covering.
-
-Three figures, all from the S3.6n predictions, nothing re-run:
-
-``trajectory``  MAE against width with the six context sizes joined into one
-                path per method -- F6's own plot, with the arrow reading
-                50 -> 2,000 rows instead of 0 -> 5 measurements.
-``ladder``      MAE, width and coverage against context size, with the band
-                drawn, so the question "does coverage hold" has an answer and
-                not an impression.
-``tradeoff``    NLL, which prices accuracy and sharpness together, and
-                width-per-MAE, which says whether the interval shrank in step
-                with the error or faster than it.
-
-UNIFAC, `nrtl_fit_target` and `constant` read no cross-system context, so
-their paths must be points; they are drawn because they are the instrument. Of
-the three, only `constant` has an interval at all worth looking at and none of
-the three produced its own -- the classification is
-`stage1_calibration_band.csv`'s (`uncertainty_source`), and the same rule F6
-applies holds here: a calibration comparison is between methods whose
-uncertainty is intrinsic to their formulation.
+Accuracy, interval width and coverage against the number of context rows.
+Writes the `balance` figure family.
 """
 
 from __future__ import annotations
@@ -48,7 +18,7 @@ import pandas as pd
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt # noqa: E402
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
@@ -59,15 +29,15 @@ from thermotfm.reports.figures import (BALANCE_FIGURE_DIR, BALANCE_TABLE_DIR,
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 EXPERIMENTS = pathlib.Path(__file__).resolve().parent
 
-#: The S3.6n sweep: held-out pairs, three seeds, k = 0 and k = 2.
+#: The context-size sweep sweep: held-out pairs, three seeds, k = 0 and k = 2.
 SIZES = (50, 100, 200, 500, 1000, 2000)
 RULE = "spread"
 RUNGS = (0, 2)
 
 #: The datasets the sweep can run on, as `key -> (split, label, run prefix)`.
-#: D2 is the one S3.6n measured; D1 and D3 were added afterwards (user,
+#: D2 is the one the context-size sweep measured; D1 and D3 were added afterwards (user,
 #: 2026-11-16). Nothing here is D2-specific the way F1 is: these figures need
-#: only a prediction, an interval and a log density, all of which D1 and D3
+#: Only a prediction, an interval and a log density, all of which D1 and D3
 #: have. What they do *not* have is an instrument apiece -- see
 #: :func:`_instrument_note`.
 DATASETS = {
@@ -84,7 +54,7 @@ FROZEN = ("tabpfn", "tabicl", "causilo", "tabdpt")
 INTRINSIC = ("tabpfn", "tabicl", "causilo", "tabdpt", "fb_three", "xgboost")
 
 #: No cross-system context is read, so these are flat by construction, and
-#: their intervals were attached by this project rather than produced by the
+#: Their intervals were attached by this project rather than produced by the
 #: method (`stage1_calibration_band.csv`). Instruments, not contestants.
 FLAT = ("unifac", "nrtl_fit_target", "constant")
 
@@ -96,7 +66,8 @@ FLAT = ("unifac", "nrtl_fit_target", "constant")
 #: number is read against -- what is dropped is the line, not the row.
 #: `fb_three` joins it (user, 2026-11-17): the toy TFM under the
 #: thermodynamic prior is this project's own proposal, its behaviour has its
-#: own figures in S3.3 and S3.4, and on these axes it travels the wrong way
+#: own figures in the prior ablations and the continued-pretraining run, and on these
+#: axes it travels the wrong way
 #: and stretches the range the released models are read in. It is in every
 #: table here, and the trajectory caption still names it as measured but
 #: undrawn -- what is dropped is the line.
@@ -118,7 +89,7 @@ INK = "#333333"
 
 #: Methods drawn in the trajectory figure (user, 2026-11-15). The toy TFM
 #: and `constant` are measured and kept everywhere else; here they are the
-#: two paths that go nowhere, and both sit in the corner the released models
+#: Two paths that go nowhere, and both sit in the corner the released models
 #: travel to, so dropping them is what makes the travel readable. The ladder
 #: and trade-off figures still draw them, and the sidecar CSV carries every
 #: method with a `drawn_in_figure` column.
@@ -128,7 +99,7 @@ TRAJECTORY_FLAT = ("unifac", "nrtl_fit_target")
 #: Sizes drawn in the trajectory figure. Six points per path crowd the
 #: corner the paths converge on, so this one draws four of the six and says
 #: so in its caption; the ladder and trade-off figures, whose x axis *is*
-#: the context size, draw all of SIZES. The sidecar CSV carries every size
+#: The context size, draw all of SIZES. The sidecar CSV carries every size
 #: with a `drawn_in_figure` column, so nothing is silently dropped.
 TRAJECTORY_SIZES = (50, 200, 1000, 2000)
 
@@ -162,8 +133,8 @@ def load(ds: str) -> pd.DataFrame:
     if missing:
         raise FileNotFoundError(
             f"{len(missing)} of {len(SIZES)} sizes absent for {ds}, so every "
-            "figure would be drawn from a partial sweep:\n  "
-            + "\n  ".join(missing)
+            "figure would be drawn from a partial sweep:\n "
+            + "\n ".join(missing)
         )
     return pd.concat(frames, ignore_index=True)
 
@@ -213,7 +184,7 @@ def _present(bal: pd.DataFrame, names: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def _s36n():
-    """S3.6n's own sweep checks, imported rather than copied.
+    """The context-size sweep's own checks, imported rather than copied.
 
     `pairing` and `realised` take a DataFrame and are not D2-specific, and
     there must be exactly one definition of "this sweep is paired" -- a
@@ -296,7 +267,7 @@ def balance(predictions: pd.DataFrame) -> pd.DataFrame:
     )
     # `nll_median` is carried because the mean NLL is dominated by its worst
     # points -- `calibration.median_nll_from_log_prob` exists for exactly
-    # this reason -- and on D1 and D3 the two differ by nine orders of
+    # This reason -- and on D1 and D3 the two differ by nine orders of
     # magnitude. Reporting only the mean would call a model with a few
     # catastrophic outliers "uniformly miscalibrated", which is a different
     # and wrong diagnosis.
@@ -352,12 +323,12 @@ def movement(bal: pd.DataFrame) -> pd.DataFrame:
 def crossover(bal: pd.DataFrame) -> pd.DataFrame:
     """The smallest context at which a method beats current practice.
 
-    S3.6 reported the crossover against practice as a property of ``k``.
-    S3.6n showed on D2 that it is also a property of how much cross-system
+    the k-ladder study reported the crossover against practice as a property of ``k``.
+    the context-size sweep showed on D2 that it is also a property of how much cross-system
     context the model was given, and this is that table for any dataset.
 
     Practice is `min(unifac, nrtl_fit_target)` at each rung, the same
-    definition S3.6 used, so the baseline keeps its strongest form. Neither
+    definition the k-ladder study used, so the baseline keeps its strongest form. Neither
     reads a cross-system context, so the reference is one number per rung --
     and where neither can answer at all, as UNIFAC cannot on D3's ionic
     liquids at k = 0, the cell is recorded with `practice_method` empty
@@ -420,7 +391,7 @@ def _panel_axis(ax, sizes=SIZES, *, bottom: bool = True) -> None:
     ax.set_xticklabels([str(s) for s in sizes])
     ax.minorticks_off()
     if bottom:
-        ax.set_xlabel("rows of cross-system context (log)", fontsize=9)
+        ax.set_xlabel("rows of cross-system context (log)")
     ax.grid(alpha=0.25, lw=0.5)
 
 
@@ -444,7 +415,7 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
             # Every method has its own marker shape, so "hollow" and "filled"
             # cannot be demonstrated in a legend drawn with one shape. The
             # context size is encoded in marker *size* instead, which reads
-            # the same whatever the shape, and the size ramp is spelled out
+            # The same whatever the shape, and the size ramp is spelled out
             # in its own legend.
             for i, (xx, yy) in enumerate(zip(x, y, strict=True)):
                 first, last = i == 0, i == len(x) - 1
@@ -481,18 +452,17 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
             yy = float(g["interval_width_90_mean"].mean())
             ax.plot(xx, yy, "x", ms=9, mew=2.0, color="#9aa0a6", ls="none",
                     zorder=3)
-            ax.annotate(LABEL.get(method, method), (xx, yy), fontsize=8,
+            ax.annotate(LABEL.get(method, method), (xx, yy), fontsize=10.8,
                         color="#777777", xytext=(9, 0),
                         textcoords="offset points", va="center")
         ax.set_xscale("log"); ax.set_yscale("log")
         xlo, xhi = ax.get_xlim(); ax.set_xlim(xlo * 0.9, xhi * 1.45)
         ylo, yhi = ax.get_ylim(); ax.set_ylim(ylo * 0.85, yhi * 1.2)
-        ax.set_title("no measurement of the mixture" if k == 0
-                     else f"{k} measurements of the mixture", fontsize=11)
-        ax.set_xlabel(r"MAE of $\ln\gamma$   (log, lower is better)", fontsize=9)
+        ax.set_title(f"k = {k}")
+        ax.set_xlabel(r"MAE of $\ln\gamma$ (log, lower is better)")
         ax.grid(alpha=0.25, lw=0.5, which="both")
     axes[0][0].set_ylabel(
-        "width of the 90% interval   (log, lower is sharper)", fontsize=9
+        "width of the 90% interval (log, lower is sharper)"
     )
     size_handles = [
         plt.Line2D([], [], marker="o", mfc="white" if i == 0 else "#555555",
@@ -505,9 +475,9 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
         for i, n in enumerate(TRAJECTORY_SIZES)
     ]
     first = axes[0][0].legend(
-        handles=size_handles, loc="upper left", frameon=False, fontsize=8.0,
+        handles=size_handles, loc="upper left", frameon=False,
         labelspacing=0.75, handletextpad=1.0, borderpad=0.2,
-        title="one point per context size", title_fontsize=8.5,
+        title="one point per context size",
     )
     first._legend_box.align = "left"
     axes[0][0].add_artist(first)
@@ -517,12 +487,11 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
         plt.Line2D([], [], marker="o", mfc="none", mec="#8e8e8e", mew=1.2,
                    ls="none", ms=11, label="coverage above 0.95"),
     ]
-    axes[0][1].legend(handles=mark_handles, loc="lower right", frameon=False,
-                      fontsize=8.0)
+    axes[0][1].legend(handles=mark_handles, loc="lower right", frameon=False)
     # One legend for the methods, in the marker and colour each path is drawn
     # in, so a reader identifies a path without hunting for a label on it.
     # The three instruments are in it too, marked as the single points they
-    # are -- `nrtl_fit_target` exists only at k = 2, which a legend harvested
+    # Are -- `nrtl_fit_target` exists only at k = 2, which a legend harvested
     # from a panel would silently drop.
     method_handles = [
         plt.Line2D([], [], marker=_style(m)[1], color=_color(m), lw=1.6,
@@ -531,14 +500,14 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
     ] + ([] if not _present(bal, TRAJECTORY_FLAT) else [
         # One entry for both instruments: two identical grey crosses would
         # read as two different things. They are named on the plot, where
-        # each is a single point.
+        # Each is a single point.
         plt.Line2D([], [], marker="x", color="#9aa0a6", mew=2.0, ls="none",
                    ms=9,
                    label=", ".join(LABEL.get(m, m)
                                    for m in _present(bal, TRAJECTORY_FLAT))
                    + " -- read no context, one point each, named on the plot"),
     ])
-    fig.legend(handles=method_handles, frameon=False, fontsize=8.5, ncol=4,
+    fig.legend(handles=method_handles, frameon=False, ncol=4,
                loc="lower center", bbox_to_anchor=(0.5, 0.165))
 
     # Counted over what is on the page. A caption that counts cells the
@@ -556,13 +525,6 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
     mae_gain = frozen["mae_gain"].median()
     width_gain = frozen["width_gain"].median()
     even = abs(mae_gain - width_gain) <= 0.05
-    fig.suptitle(
-        ("Context buys accuracy and sharpness in equal measure -- "
-         if even else "Context buys accuracy and sharpness -- ")
-        + f"{mae_gain:.0%} off the error and {width_gain:.0%} off the "
-        "interval, for the released models only",
-        fontsize=12.5,
-    )
     # As parts, because several of these sentences are readings and a
     # dataset where nothing leaves the band would be described wrongly by
     # D2's wording.
@@ -632,8 +594,6 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
         + f"_data.csv, end-to-end movement in balance_movement_{ds}.csv."
     )
     fig.tight_layout(rect=(0, 0.26, 1, 0.94))
-    fig.text(0.5, 0.015, "\n".join(parts), ha="center", fontsize=7.6,
-             color=INK, linespacing=1.5)
     return _save(fig, "trajectory", bal, ds)
 
 
@@ -674,25 +634,18 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
             if logy:
                 ax.set_yscale("log")
             if c == 0:
-                ax.set_ylabel(label, fontsize=9)
+                ax.set_ylabel(f"k = {k}")
             if r == 0:
-                ax.set_title(label, fontsize=10.5)
-        axes[r][0].annotate(
-            "no measurement of the mixture" if k == 0
-            else f"{k} measurements of the mixture",
-            xy=(0, 0.5), xycoords="axes fraction", xytext=(-78, 0),
-            textcoords="offset points", rotation=90, va="center", ha="center",
-            fontsize=10.5, color=INK,
-        )
+                ax.set_title(label)
     # Built by hand rather than from one panel: `nrtl_fit_target` exists
-    # only at k = 2, so a legend harvested from the top row would omit it.
+    # Only at k = 2, so a legend harvested from the top row would omit it.
     handles = [
         plt.Line2D([], [], color=_color(m), lw=2.0 if m in INTRINSIC else 1.3,
                    ls="-" if m in INTRINSIC else (0, (4, 2)),
                    marker=_style(m)[1], ms=4.5, label=LABEL.get(m, m))
         for m in _present(bal, (*INTRINSIC, *FLAT))
     ]
-    fig.legend(handles=handles, frameon=False, fontsize=8.5, ncol=9,
+    fig.legend(handles=handles, frameon=False, ncol=9,
                loc="lower center", bbox_to_anchor=(0.5, 0.175))
 
     own = _drawn(bal)
@@ -702,19 +655,7 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
     small = under[under["n_requested"] <= 200]
     # Written as parts rather than one expression: half of what this caption
     # says is a reading of the numbers, and on a dataset where no cell leaves
-    # the band the D2 sentences would be false.
-    mv = movement(bal)
-    frozen_here = mv[mv["method"].isin(_present(bal, FROZEN))]
-    halves = (frozen_here["mae_gain"].median(), frozen_here["width_gain"].median())
-    fig.suptitle(
-        f"Error and width both fall with context -- {halves[0]:.0%} and "
-        f"{halves[1]:.0%} for the released models -- "
-        + ("and coverage stays in band at every size measured"
-           if under.empty and over.empty else
-           "and coverage " + ("holds except at the smallest contexts"
-                              if len(small) else "misses the band in places")),
-        fontsize=12.5,
-    )
+    # The band the D2 sentences would be false.
     parts = [
         f"{DATASETS[ds][1]} held-out pairs, three seeds. Dashed lines are "
         "the instruments. " + _instrument_note(bal).replace("{ds}", ds),
@@ -761,14 +702,12 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
         "The left column is `s36n_curve.csv` redrawn; the other two are the "
         "half of those runs that was never read."
         if ds == "d2" else
-        "S3.6n measured this axis on D2 only; this dataset was swept "
+        "the context-size sweep measured this axis on D2 only; this dataset was swept "
         "afterwards, so all three columns are new."
     )
     parts.append("Every value: balance/"
                  + balance_name("ladder", DATASETS[ds][0], RULE) + "_data.csv.")
     fig.tight_layout(rect=(0, 0.23, 1, 0.94))
-    fig.text(0.5, 0.012, "\n".join(parts), ha="center", fontsize=7.6,
-             color=INK, linespacing=1.5)
     return _save(fig, "ladder", bal, ds)
 
 
@@ -783,8 +722,8 @@ def tradeoff_figure(bal: pd.DataFrame, ds: str):
     the encoding existed to answer.
     """
     panels = (
-        ("nll_mean", "negative log-likelihood", 
-         "accuracy and sharpness priced together  (lower is better)"),
+        ("nll_mean", "negative log-likelihood",
+         "accuracy and sharpness priced together (lower is better)"),
         ("width_per_mae", "width of the 90% interval, in MAEs",
          "how many of its own errors wide the interval is"),
     )
@@ -813,29 +752,22 @@ def tradeoff_figure(bal: pd.DataFrame, ds: str):
                     ax.annotate(f"Gaussian: {GAUSSIAN_WIDTH_PER_MAE:.2f}",
                                 xy=(SIZES[-1], GAUSSIAN_WIDTH_PER_MAE),
                                 xytext=(-6, 5), textcoords="offset points",
-                                ha="right", fontsize=7.5, color="#777777")
+                                ha="right", fontsize=10.1, color="#777777")
             else:
                 # One cell is NLL 20.5 on D2 and 1e10 on D1, and the rest
                 # live inside a couple of units. A linear axis renders that
                 # as flat lines and one spike; symlog keeps the outlier on
-                # the page and the body legible, and NLL goes negative so a
+                # The page and the body legible, and NLL goes negative so a
                 # plain log axis is not available.
                 ax.set_yscale("symlog", linthresh=1.0)
                 ax.axhline(0.0, color="#cccccc", lw=0.8, zorder=1)
             _panel_axis(ax, bottom=(r == len(RUNGS) - 1))
             if c == 0:
-                ax.set_ylabel(ylabel, fontsize=9)
+                ax.set_ylabel(f"k = {k}")
             else:
-                ax.set_ylabel(ylabel, fontsize=9)
+                ax.set_ylabel(ylabel)
             if r == 0:
-                ax.set_title(title, fontsize=10.5)
-        axes[r][0].annotate(
-            "no measurement of the mixture" if k == 0
-            else f"{k} measurements of the mixture",
-            xy=(0, 0.5), xycoords="axes fraction", xytext=(-84, 0),
-            textcoords="offset points", rotation=90, va="center", ha="center",
-            fontsize=10.5, color=INK,
-        )
+                ax.set_title(title)
 
     handles = [
         plt.Line2D([], [], color=_color(m), lw=2.0 if m in INTRINSIC else 1.3,
@@ -843,59 +775,14 @@ def tradeoff_figure(bal: pd.DataFrame, ds: str):
                    marker=_style(m)[1], ms=4.5, label=LABEL.get(m, m))
         for m in _present(bal, (*INTRINSIC, *FLAT))
     ]
-    fig.legend(handles=handles, frameon=False, fontsize=8.5, ncol=8,
+    fig.legend(handles=handles, frameon=False, ncol=8,
                loc="lower center", bbox_to_anchor=(0.5, 0.185))
 
     own = _drawn(bal)
     own = own[own["uncertainty_source"] == "intrinsic"]
-    worst = own.sort_values("nll_mean").iloc[-1]
-    ratio = own["width_per_mae"]
     mv = movement(bal)
     mv = mv[mv["uncertainty_source"] == "intrinsic"]
-    frozen = mv[mv["method"].isin(FROZEN)]
-    nll_lo, nll_hi = float(own["nll_mean"].min()), float(own["nll_mean"].max())
-    fig.suptitle(
-        "NLL sees what coverage cannot: the worst cell of the sweep is "
-        + ("inside the band and still wrong in the tails by orders of "
-           "magnitude" if bool(worst.in_band) else
-           "both outside the band and far worse in NLL than coverage shows"),
-        fontsize=12.5,
-    )
-    parts = [
-        f"{DATASETS[ds][1]} held-out pairs, three seeds. One row per rung: "
-        "the upper panels have no measurement of the target mixture, the "
-        f"lower have {RUNGS[1]}. "
-        + (f"The {len(_present(bal, FLAT))} instruments, which read no "
-           "context, are the thin dashed lines in both rows. "
-           if _present(bal, FLAT) else
-           "This dataset has no no-context method to draw as an instrument. ")
-        + "The left axis is symlog, linear inside +/-1: the cells span "
-        f"{nll_lo:.3g} to {nll_hi:.3g}.",
-        "Left: NLL cannot be bought with width -- a model that widens to "
-        "cover pays for it here. The worst cell is "
-        f"{LABEL.get(worst.method, worst.method)} at {int(worst.n_requested)} "
-        f"rows and k = {int(worst.k)}: NLL {worst.nll_mean:.3g} while its 90% "
-        f"interval covers {worst.coverage_90_mean:.3f}, which is "
-        + ("inside" if bool(worst.in_band) else "outside")
-        + " the band. Coverage counts how often it is wrong, NLL counts how "
-          "badly, and only the second notices a confident outlier.",
-        "Right: width divided by the method's own MAE. It stays between "
-        f"{ratio.min():.1f} and {ratio.max():.1f} across a "
-        f"{SIZES[-1] // SIZES[0]}x change in context -- the interval tracks "
-        "the error rather than racing ahead of it. Over the sweep the "
-        f"released models shed {frozen['mae_gain'].median():.1%} of their "
-        f"error and {frozen['width_gain'].median():.1%} of their width. The "
-        f"grey reference is {GAUSSIAN_WIDTH_PER_MAE:.2f}, the ratio a "
-        "Gaussian gives: its 90% interval spans 3.29 sigma and its MAE is "
-        "0.80 sigma.",
-        _undrawn_note(bal, ds),
-        "Every value: balance/"
-        + balance_name("tradeoff", DATASETS[ds][0], RULE)
-        + f"_data.csv; end-to-end movement: balance_movement_{ds}.csv.",
-    ]
     fig.tight_layout(rect=(0, 0.25, 1, 0.94))
-    fig.text(0.5, 0.013, "\n".join(parts), ha="center", fontsize=7.6,
-             color=INK, linespacing=1.5)
     return _save(fig, "tradeoff", bal, ds)
 
 
@@ -923,20 +810,20 @@ def _save(fig, kind: str, bal: pd.DataFrame, ds: str):
     return path
 
 
-#: The k axis, as S3.6 measured it, read from its committed tables rather
+#: The k axis, as the k-ladder study measured it, read from its committed tables rather
 #: than recomputed: `s36_learning_curve.csv` is the curve F4 draws and
 #: `s36_vs_practice.csv` carries the envelope it is drawn against.
 S36_CURVE = REPO_ROOT / "reports" / "tables" / "s36_learning_curve.csv"
 S36_PRACTICE = REPO_ROOT / "reports" / "tables" / "s36_vs_practice.csv"
 
-#: The rung the context panel holds fixed. k = 2 is where S3.6 puts D2's
+#: The rung the context panel holds fixed. k = 2 is where the k-ladder study puts D2's
 #: crossover, so it is the rung at which "how much context does this need"
-#: is a live question rather than a hypothetical.
+#: Is a live question rather than a hypothetical.
 PRACTICE_K = 2
 
 #: Drawn on both axes, in F4's order. `tabicl_general` and `tabicl_thermo`
-#: are **absent from the lower row**: the S3.6n configs carry no
-#: `--model-path`, so the two S3.4 checkpoints were never run on this axis.
+#: Are **absent from the lower row**: the context-size sweep configs carry no
+#: `--model-path`, so the two the continued-pretraining run checkpoints were never run on this axis.
 #: The caption says so rather than letting two lines disappear between rows.
 PRACTICE_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost")
 
@@ -970,9 +857,9 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
     could not be read.
 
     **The two rows are not paired and must not be read as one experiment.**
-    The upper row is S3.6's ladder -- its own runs, its own held-out
+    The upper row is the k-ladder study's ladder -- its own runs, its own held-out
     partition, 50 query systems per seed at a fixed 1,000-row context. The
-    lower row is S3.6n's sweep, a different partition and a different
+    lower row is the context-size sweep's sweep, a different partition and a different
     eligibility floor. What carries across is the statistic (median
     per-system MAE, mean over seeds) and the practice baseline's definition,
     not the sample.
@@ -989,11 +876,11 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
                              squeeze=False)
     rows_k, rows_n = [], []
     for c, ds in enumerate(order):
-        # -- upper: the k axis, S3.6's own numbers ------------------------- #
+        # -- upper: the k axis, the k-ladder study's own numbers ------------------------- #
         ax = axes[0][c]
         g = lc[lc["dataset"] == ds]
         ks = sorted(g["k"].unique())
-        xs = {k: i for i, k in enumerate(ks)}   # evenly spaced, as F4 draws it
+        xs = {k: i for i, k in enumerate(ks)} # evenly spaced, as F4 draws it
         for method in _present_names(g["method"], PRACTICE_METHODS):
             m = g[g["method"] == method].sort_values("k")
             if m.empty:
@@ -1009,8 +896,8 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
                 color="#1a1a1a", lw=2.4, zorder=4,
                 label="practice = min(UNIFAC, k-point NRTL)" if c == 0 else None)
         ax.set_xticks(list(xs.values())); ax.set_xticklabels([str(k) for k in ks])
-        ax.set_xlabel("k measurements on the target system", fontsize=9)
-        ax.set_title(f"{DATASETS[ds][1]} - what a measurement buys", fontsize=10.5)
+        ax.set_xlabel("k measurements on the target system")
+        ax.set_title(DATASETS[ds][1])
         rows_k.append(g.assign(dataset=ds))
 
         # -- lower: the context axis, this file's sweep --------------------- #
@@ -1035,57 +922,26 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
         ax.set_xscale("log")
         ax.set_xticks(SIZES); ax.set_xticklabels([str(n) for n in SIZES])
         ax.minorticks_off()
-        ax.set_xlabel("rows of cross-system context (log)", fontsize=9)
-        ax.set_title(f"{DATASETS[ds][1]} - what another mixture buys "
-                     f"(k = {PRACTICE_K})", fontsize=10.5)
+        ax.set_xlabel("rows of cross-system context (log)")
+        ax.set_title(f"{DATASETS[ds][1]} · k = {PRACTICE_K}")
         rows_n.append(cur.assign(dataset=ds))
 
         for ax in (axes[0][c], axes[1][c]):
             ax.set_yscale("log")
             ax.grid(alpha=0.25, lw=0.5, which="both")
             if c == 0:
-                ax.set_ylabel(r"median per-system MAE of $\ln\gamma$  (log)",
-                              fontsize=9)
+                ax.set_ylabel(r"median per-system MAE of $\ln\gamma$ (log)")
 
     handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, frameon=False, fontsize=8.2, ncol=6,
+    fig.legend(handles, labels, frameon=False, ncol=6,
                loc="lower center", bbox_to_anchor=(0.5, 0.115))
-    fig.suptitle(
-        "The two things a practitioner can supply: measurements of the "
-        "mixture, and measurements of other mixtures", fontsize=12.5)
     fig.tight_layout(rect=(0, 0.2, 1, 0.95))
     k_frame = pd.concat(rows_k, ignore_index=True)
     n_frame = pd.concat(rows_n, ignore_index=True)
     # In the table, not on the page. `s36_learning_curve.csv` carries this
     # project's own three proposals as well as the released models; this
     # figure is about what a practitioner can buy with measurements, and the
-    # proposals have their own figures in S3.4 and S3.6.
-    undrawn = sorted(set(k_frame["method"]) - set(PRACTICE_METHODS)
-                     - {"unifac", "nrtl_fit_target"})
-    fig.text(
-        0.5, 0.015,
-        "Upper row: S3.6's ladder, redrawn from `s36_learning_curve.csv` "
-        "against the envelope in `s36_vs_practice.csv`. Lower row: S3.6n's "
-        f"context sweep at k = {PRACTICE_K}, from this file's runs. Both use "
-        "the same statistic -- per-system MAE, median over systems, mean over "
-        "seeds -- so the two axes can be read against each other.\n"
-        "They are not one experiment. The rows come from different runs "
-        "with different held-out partitions and different eligibility floors, "
-        "and the upper row holds the context at 1,000 rows while the lower "
-        "holds k fixed. What transfers is the statistic and the baseline's "
-        "definition, not the sample.\n"
-        + (", ".join(LABEL.get(m, m) for m in undrawn)
-           + (" is" if len(undrawn) == 1 else " are")
-           + " in `s36_learning_curve.csv` and not drawn here: this panel "
-             "carries the released models against the practice they have to "
-             "beat. The `constant` floor and this project's own proposals "
-             "have their own figures.\n" if undrawn else "")
-        + "The black line is practice at each rung, `min(UNIFAC, k-point "
-        "NRTL)`; in the lower row it is flat by construction, because "
-        "neither half of practice reads a cross-system context. Values: "
-        "balance/" + balance_name("practice", "d123", "kcontext")
-        + "_{k,context}.csv.",
-        ha="center", fontsize=7.6, color=INK, linespacing=1.5)
+    # proposals have their own figures in the continued-pretraining run and the k-ladder study.
 
     name = balance_name("practice", "d123", "kcontext")
     BALANCE_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
@@ -1104,7 +960,8 @@ def report(ds: str, pred: pd.DataFrame | None = None) -> int:
     """Tables and three figures for one dataset. Returns figures written.
 
     The sweep is checked before it is drawn. A context curve whose points
-    are different *systems* measures its own sampling noise -- S2.6 put that
+    are different *systems* measures its own sampling noise -- the Gaussian-process
+    comparison put that
     at 0.045 in MAE, larger than most of what this figure reads -- so an
     unpaired sweep is refused rather than captioned.
     """
@@ -1131,7 +988,7 @@ def report(ds: str, pred: pd.DataFrame | None = None) -> int:
     print(f"\n== {DATASETS[ds][1]} ==")
     print("-- the instruments on the uncertainty axes (must be flat)")
     print(flat.round(5).to_string(index=False) if len(flat)
-          else f"   none: {DATASETS[ds][1]} has no method that reads no context")
+          else f" none: {DATASETS[ds][1]} has no method that reads no context")
 
     cross = crossover(bal)
     cross.to_csv(BALANCE_TABLE_DIR / f"balance_crossover_{ds}.csv", index=False)
@@ -1186,7 +1043,7 @@ def main(argv: list[str] | None = None) -> None:
         drawn += 1
     elif contexts:
         print("\n(no two-axis figure: s36_learning_curve.csv is absent -- "
-              "run experiments/report_learning_curves.py where S3.6's results are)")
+              "run experiments/report_learning_curves.py where the k-ladder study's results are)")
 
     for line in skipped:
         print(f"\nskipped {line}")

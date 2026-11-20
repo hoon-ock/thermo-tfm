@@ -1,36 +1,9 @@
-"""S3.6b: does putting measurements in the context repair the coupling?
+"""Do measurements in the context repair the coupling between the two coefficients?
 
     python experiments/report_consistency.py
 
-Every consistency number this project has is from k = 0. S2.4b, S2.5, S2.6 and
-S3.4 all condition on other mixtures alone, while S3.6's win happens at k >= 2
-and S2.5 showed five target measurements erasing the negative-deviation
-accuracy bias outright -- and said, in the same log, that **no consistency
-metric was re-measured at k = 5**. So the cure is established on accuracy and
-unknown on physics.
-
-Two readings are live and the ladder separates them. Target points could
-**anchor** the curve: the model is handed the system's own level and shape, and
-the two activity coefficients should then agree with each other better. Or
-they could **bend** it locally: a few points pulled toward is a few points the
-derivative has to swerve for, and Gibbs-Duhem is a statement about derivatives.
-
-What the tables must establish before any of that is read:
-
-**The ladder is paired.** `stream_key` drops k, and `min_rows: 10` fixes
-eligibility independently of k, so every rung scores the same systems. Checked
-per (seed, k) rather than assumed, the way S3.6 checks its own.
-
-**Nothing collapsed.** Three of the five consistency metrics -- Gibbs-Duhem,
-roughness and the integral mismatch -- are satisfied *exactly* by a flat
-prediction. S3.3 hit precisely that trap: its two collapsed arms held the best
-Gibbs-Duhem residual in the table. `constant` rides along as the instrument,
-and a method whose curve range collapses toward it is reported as collapsed
-rather than as consistent.
-
-The reference line is UNIFAC, which cannot read a context at all -- S3.5
-measured its k = 0 to k = 5 delta at exactly +0.000 -- so any movement in its
-row is noise in the measurement rather than a response to k.
+Consistency metrics along the k ladder, with one mixture's curve drawn rung by
+rung. Writes the `demo` figure family.
 """
 
 from __future__ import annotations
@@ -45,7 +18,7 @@ import pandas as pd
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
@@ -64,7 +37,7 @@ KS = (0, 2, 5)
 SEEDS = (0, 1, 2)
 PASSES = ("base", "s34_thermo", "s34_general")
 
-#: Written by both S3.4 variants; the run name says which one.
+#: Written by both the continued-pretraining run variants; the run name says which one.
 VARIANT_METHOD = "tabicl_s34"
 
 #: `smoothness()`'s hard ceiling: over ~8,900 random analytic NRTL/Wilson/
@@ -73,7 +46,7 @@ VARIANT_METHOD = "tabicl_s34"
 OSCILLATION_CEILING = 2.66
 
 #: Metrics a flat prediction satisfies exactly, so they mean nothing without
-#: the collapse check beside them.
+#: The collapse check beside them.
 TRIVIAL_IF_COLLAPSED = (
     "gd_residual_norm",
     "gd_integral_mismatch_norm",
@@ -84,7 +57,7 @@ TRIVIAL_IF_COLLAPSED = (
 SPLIT = "d2_thermoml"
 
 #: A predicted curve spanning less than this fraction of the data's own range
-#: is reported as collapsed rather than as consistent.
+#: Is reported as collapsed rather than as consistent.
 COLLAPSE_FRACTION = 0.1
 
 METRICS = (
@@ -139,18 +112,20 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
         configs.append(cfg)
 
     if not cons:
-        raise SystemExit("no S3.6b results found; rsync results/eval/ back first.")
+        raise SystemExit(
+            "no consistency results found; rsync results/eval/ back first."
+        )
     if missing:
         # Refuse, do not warn. The aggregate tables are committed artifacts
         # built from all 27 cells; writing them from a subset silently
         # replaces a three-seed mean with a one-seed value that looks the
-        # same. That happened once, locally, with 1 of 27 cells present.
+        # Same. That happened once, locally, with 1 of 27 cells present.
         raise SystemExit(
             f"{len(missing)} of {len(runs())} cells are absent, so the tables "
             "would describe a subset while claiming the full ladder. rsync "
             "results/eval/ back first, or use --mechanism-only, which needs "
             f"one run ({MECHANISM_RUN}) and writes only its own files.\n"
-            f"  missing: {', '.join(missing[:4])}{' ...' if len(missing) > 4 else ''}"
+            f" missing: {', '.join(missing[:4])}{' ...' if len(missing) > 4 else ''}"
         )
     return (
         pd.concat(cons, ignore_index=True),
@@ -210,7 +185,7 @@ def collapse(curves: pd.DataFrame, reference_span: float | None = None) -> pd.Da
 
     A method whose predicted curve has no range is not consistent; it has
     stopped predicting, and three of the five metrics reward exactly that --
-    the trap S3.3 fell into when its two collapsed arms took the best
+    the trap the prior ablations fell into when its two collapsed arms took the best
     Gibbs-Duhem residual in the table. `constant` rides along as the visible
     floor, but the *criterion* is the measured spread, because the floor is
     zero and nothing is below ten times zero.
@@ -266,7 +241,7 @@ def ladder(cons: pd.DataFrame) -> pd.DataFrame:
 def response(curve: pd.DataFrame) -> pd.DataFrame:
     """k = 0 to k = max, per method: does the coupling move, and past the noise?
 
-    The honesty column is `clears_seed_scatter`, the rule S3.6 used: a change
+    The honesty column is `clears_seed_scatter`, the rule the k-ladder study used: a change
     smaller than the larger of the two seed stds is not a change. UNIFAC is the
     control -- it cannot read a context, so whatever its row shows is the
     measurement's own noise.
@@ -295,16 +270,16 @@ def response(curve: pd.DataFrame) -> pd.DataFrame:
 
 
 #: Panels, in reading order: the two Gibbs-Duhem views, then the two axes that
-#: a flat prediction cannot fake.
+#: A flat prediction cannot fake.
 PANELS = (
     ("gd_residual_norm", "Gibbs-Duhem residual (normalised)", "log"),
-    ("gd_integral_mismatch", r"Gibbs-Duhem integral mismatch  [$\ln\gamma$]", "log"),
+    ("gd_integral_mismatch", r"Gibbs-Duhem integral mismatch [$\ln\gamma$]", "log"),
     ("inside_ceiling", "fraction inside the 2.66 oscillation ceiling", "linear"),
-    ("pure_limit_max", r"pure-component limit violation  [$\ln\gamma$]", "log"),
+    ("pure_limit_max", r"pure-component limit violation [$\ln\gamma$]", "log"),
 )
 
 #: Drawn in every panel; `constant` is omitted because three of these metrics
-#: are exactly zero for it and a log axis cannot show that.
+#: Are exactly zero for it and a log axis cannot show that.
 DRAWN = (
     "tabicl", "tabpfn", "causilo", "tabdpt",
     "tabicl_general", "tabicl_thermo", "xgboost", "unifac",
@@ -340,7 +315,7 @@ def ladder_figure(curve: pd.DataFrame):
     UNIFAC is the control line -- it cannot read a context, so a flat row is
     what a non-response looks like, and it also sets the scale: on the
     Gibbs-Duhem panels it sits four decades below everything else, which is the
-    gap S3.6c then prices in pressure.
+    gap the bubble-point step then prices in pressure.
     """
     if curve.empty:
         return None
@@ -373,7 +348,7 @@ def ladder_figure(curve: pd.DataFrame):
         ax.set_xticklabels([str(int(k)) for k in ks])
         ax.set_xlim(-0.3, len(ks) - 0.7)
         ax.set_xlabel("k measurements on the target system")
-        ax.set_title(label, fontsize=9.5)
+        ax.set_title(label)
         ax.grid(alpha=0.22, which="both")
         ax.set_axisbelow(True)
         for spine in ("top", "right"):
@@ -381,27 +356,8 @@ def ladder_figure(curve: pd.DataFrame):
 
     handles, labels = axes[0].get_legend_handles_labels()
     fig_.tight_layout(rect=(0, 0.30, 1, 0.92))
-    fig_.legend(handles, labels, frameon=False, fontsize=9, ncol=8,
+    fig_.legend(handles, labels, frameon=False, ncol=8,
                 loc="upper center", bbox_to_anchor=(0.5, 0.275))
-    fig_.suptitle(
-        "S3.6b - measurements in the context move the coupling a little; "
-        "TabDPT's curves come apart instead",
-        fontsize=11.5, y=0.975,
-    )
-    fig_.text(
-        0.5, 0.015,
-        "D2, 40 held-out systems (38 at seed 2), mean +/- 1 std over three seeds. "
-        "Rungs evenly spaced: k = 0 has no place on a log axis.\n"
-        "UNIFAC is the control -- it cannot read a context and its row is flat to "
-        "the digit, so movement elsewhere is a response to k. It also sets the "
-        "scale: four decades below\nevery learned method on both Gibbs-Duhem "
-        "panels. `constant` is omitted: a flat prediction scores 0.00 roughness, "
-        "0.000 oscillation and 3e-14 on Gibbs-Duhem -- zero to the grid's "
-        "resolution -- which is\nthe trap the collapse table guards and the "
-        "reason it is checked against the data's own range rather than against "
-        "this floor.",
-        ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
-    )
     return _save_fig(fig_, "s36b_consistency_ladder.png")
 
 
@@ -501,7 +457,7 @@ def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
 
         stored = float(metric.loc[sid])
         recomputed = float(np.sqrt(np.mean((implied - (g2_inside - g2_inside[0])) ** 2)))
-        ax.set_title(f"{label}  ·  mismatch {stored:.3f}", fontsize=10)
+        ax.set_title(label)
         ax.set_xlabel(r"$x_1$")
         ax.set_xlim(0, 1)
         ax.grid(alpha=0.2)
@@ -523,30 +479,8 @@ def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
     axes[0].set_ylabel(r"$\ln\gamma$")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.tight_layout(rect=(0, 0.36, 1, 0.90))
-    fig.legend(handles, labels, frameon=False, fontsize=9.5, ncol=4,
+    fig.legend(handles, labels, frameon=False, ncol=4,
                loc="upper center", bbox_to_anchor=(0.5, 0.335))
-    fig.suptitle(
-        "One activity coefficient should determine the other; integrating "
-        r"$\ln\gamma_1$ does not reproduce the model's own $\ln\gamma_2$",
-        fontsize=11.5, y=0.965,
-    )
-    fig.text(
-        0.5, 0.02,
-        f"{method} on D2 at k = 0, one panel each for the best, median and worst "
-        "of 40 held-out mixtures ranked by the mismatch — ranked, not chosen.\n"
-        "Dashed red integrates the model's own ln gamma1 through Gibbs-Duhem; "
-        "where the law holds it would lie on the black curve, and the shaded "
-        "area is the disagreement whose RMS is the quoted mismatch.\n"
-        "The agreement at the left edge is the integration's anchor, not a "
-        "result: the integral starts from the model's own ln gamma2 there. "
-        "What the figure shows is how fast the two part company.\n"
-        "Each curve does respect its own pure-component limit (red to 0 at "
-        "x1 = 1, black to 0 at x1 = 0); that constraint passes, and this one "
-        "does not. Curves stop at x1 = 0.9, where the\nintegrand diverges. "
-        "Every plotted point is in paper/F1_gibbs_duhem_curves.csv; the RMS "
-        "recomputed from them equals the stored metric exactly.",
-        ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
-    )
 
     pd.DataFrame(summary).to_csv(
         PAPER_TABLE_DIR / "F1_gibbs_duhem_panels.csv", index=False
@@ -567,7 +501,7 @@ def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
 #: The two rungs F7 contrasts, and the model drawn against the parametric
 #: reference. Seed 0 of the base pass: the dense-grid ladder is paired by
 #: construction (`s36b_pairing.csv`, `ladder_identical` on every seed), so the
-#: same systems appear at both rungs and the contrast is within-system.
+#: Same systems appear at both rungs and the contrast is within-system.
 DEMO_RUNS = {0: "s36b_base_d2_k0_s0", 2: "s36b_base_d2_k2_s0"}
 
 #: The one-sided twin: the k shots come only from x1 <= 0.5, so the right
@@ -578,7 +512,7 @@ DEMO_RUNS = {0: "s36b_base_d2_k0_s0", 2: "s36b_base_d2_k2_s0"}
 #: `cond_extrap_*` also restricts the 1,000-row cross-system pool to one
 #: side; here only the target's own shots are restricted, and the pool still
 #: spans the whole range. The caption says so, because "one-sided" naming
-#: the two would otherwise invite reading one as the other.
+#: The two would otherwise invite reading one as the other.
 DEMO_RUNS_ONESIDED = {0: "s36b_base_d2_k0_s0", 2: "s36bx_d2_k2"}
 
 #: The window `s36bx_d2` drew its shots from, mirrored into the ring
@@ -765,8 +699,8 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
     plotted, labels = [], []
     # `sharey="row"` is not cosmetic: the figure is a left-right contrast,
     # and without it the near-ideal row drew a 0.30 axis on the left against
-    # a 0.10 axis on the right -- which makes the curve look like it moved
-    # when only the axis did.
+    # A 0.10 axis on the right -- which makes the curve look like it moved
+    # When only the axis did.
     fig, axes = plt.subplots(
         len(order), len(ks), figsize=(5.6 * len(ks), 3.5 * len(order)),
         squeeze=False, sharey="row", sharex=True,
@@ -784,8 +718,11 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
             # own row selector rather than an exact-temperature filter: it
             # widens the window when too few rows sit at T, and a filter that
             # did not would show one point where the model saw eleven.
-            picked, window = s36c.DenseGridTask(
-                n_grid=s36c.DEFAULT_N_GRID, max_window_K=s36c.WINDOW_K
+            # The task comes from the library, not from a sibling script.
+            from thermotfm.tasks.dense_grid import DEFAULT_N_GRID, DenseGridTask
+
+            picked, window = DenseGridTask(
+                n_grid=DEFAULT_N_GRID, max_window_K=s36c.WINDOW_K
             ).select_rows(pts.reset_index(drop=True), T)
             at_T = pts.reset_index(drop=True).iloc[picked].sort_values("x1")
 
@@ -852,68 +789,20 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
 
             if not (sub["method"] == DEMO_REFERENCE).any():
                 ax.text(0.5, 0.06, "UNIFAC declines this system",
-                        transform=ax.transAxes, ha="center", fontsize=8.5,
+                        transform=ax.transAxes, ha="center", fontsize=11.5,
                         color=_color(DEMO_REFERENCE), style="italic")
             ax.axhline(0.0, color="#cccccc", lw=0.8, zorder=0)
-            head = "no measurements" if k == 0 else f"{k} measurements (rings)"
-            ax.set_title(f"{band} - {head}", fontsize=10)
+            # Columns are the measurement count, rows are the band: identity
+            # on both axes, so neither has to be read off the markers.
+            if row == 0:
+                ax.set_title(f"k = {k}")
             if col == 0:
-                ax.set_ylabel(r"$\ln\gamma$")
+                ax.set_ylabel(f"{band}\n" + r"$\ln\gamma$")
             if row == len(order) - 1:
                 ax.set_xlabel(r"$x_1$")
-            ax.text(0.5, 0.97, f"{name}  |  {T:.1f} K", transform=ax.transAxes,
-                    ha="center", va="top", fontsize=8, color="#666666")
+            ax.text(0.5, 0.97, f"{name} | {T:.1f} K", transform=ax.transAxes,
+                    ha="center", va="top", fontsize=10.8, color="#666666")
             ax.grid(alpha=0.25, lw=0.5)
-
-    # The shots are spread over the whole isotherm, so the curve between them
-    # is interpolation. A companion run confines them to one half; the figure
-    # says what that costs rather than leaving the reader to assume it costs
-    # nothing.
-    onesided_note = ""
-    half = PAPER_TABLE_DIR / "T3_curve_by_half.csv"
-    # Skipped on the one-sided figure: this one *is* that case, and
-    # describing it as a hypothetical would read as a third experiment.
-    if rule != "onesided" and half.exists() and len(ks) > 1:
-        t3 = pd.read_csv(half)
-        sel = t3[(t3["k"] == ks[-1]) & (t3["method"] == DEMO_METHOD)]
-        one = sel[sel["shots"] == "one-sided"]
-        spr = sel[sel["shots"] == "spread"]
-        zero = t3[(t3["k"] == 0) & (t3["method"] == DEMO_METHOD)]
-        if len(one) and len(spr) and len(zero):
-            onesided_note = (
-                f"The shots are spread across composition, so the curve "
-                f"between them is interpolation. Given the same {ks[-1]} "
-                "measurements from x1 <= 0.5 only, TabICL's error in the "
-                "half it never saw\nis "
-                f"{float(one['mae_unseen_half'].iloc[0]):.4f} against "
-                f"{float(spr['mae_unseen_half'].iloc[0]):.4f} here and "
-                f"{float(zero['mae_unseen_half'].iloc[0]):.4f} with no "
-                "measurement at all -- so the curve still reaches, at "
-                f"{float(one['mae_unseen_half'].iloc[0]) / float(spr['mae_unseen_half'].iloc[0]):.2f}x "
-                "the error of the spread version (paper/T3_curve_by_half.csv).\n"
-            )
-
-    # Where the drawn systems land in the fit distribution of the pool they
-    # came from. The ranking rule is model-free, but a reader cannot see
-    # that from the panels -- and on one of these two figures the rule
-    # happened to land on three of the best-fitting systems, which would
-    # read as a flattering choice if the figure did not say so.
-    ranked = [l for l in labels if l["k"] == ks[-1] and l.get("fit_rank_in_pool")]
-    rank_note = ""
-    if ranked:
-        pool = ranked[0]["fit_pool_size"]
-        parts = ", ".join(f"{l['band']} {l['fit_rank_in_pool']}"
-                          for l in ranked)
-        worst = max(l["fit_rank_in_pool"] for l in ranked)
-        rank_note = (
-            f"By fit, these three rank {parts} of {pool} systems in the pool "
-            "(1 = best). "
-            + ("One of them is among the worst-fitting in the pool.\n"
-               if worst > 0.75 * pool else
-               "All three sit in the better-fitting half, which the "
-               "non-ideality ranking happened to select -- read the curves "
-               "as favourable cases.\n")
-        )
 
     handles = [
         plt.Line2D([], [], color=_color(DEMO_METHOD), lw=1.9, label="TabICL"),
@@ -927,45 +816,7 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
                    ls="none", label="given to the model"),
     ]
     fig.legend(handles=handles, loc="lower center", ncol=5, frameon=False,
-               bbox_to_anchor=(0.5, -0.035), fontsize=9)
-    word = {1: "one measurement", 2: "two measurements",
-            5: "five measurements"}.get(ks[-1], f"{ks[-1]} measurements")
-    title = (
-        f"Activity-coefficient diagrams, before and after {word}"
-        if len(ks) > 1 else
-        "Activity-coefficient diagrams with no measurement of the mixture"
-    )
-    fig.suptitle(title, fontsize=13, y=0.995)
-    rule_note = (
-        "The k shots come only from x1 <= 0.5, so the right half of every "
-        "curve is extrapolation. ONLY THE SHOTS are restricted: the "
-        "1,000-row cross-system pool still spans\nthe whole range, unlike "
-        "the one-sided parity grids where `cond_extrap_*` cuts the pool too. "
-        "The two are not the same experiment.\n"
-        if rule == "onesided" else ""
-    )
-    columns_note = (
-        "UNIFAC reads no context, so its two columns are identical by "
-        f"construction and are the control; rings mark the {ks[-1]} rows handed "
-        "over,\nreconstructed by the same function that excludes them from "
-        "the S3.6c score.\n"
-        if len(ks) > 1 else
-        "Only the no-measurement rung is drawn here. "
-    )
-    fig.text(
-        0.5, -0.085,
-        "D2 held-out pairs, seed 0, one temperature per system, the model's own "
-        "201-point grid. The solid-coloured curve in each panel is ln gamma1 "
-        "and the fainter one ln gamma2.\nThe three systems are the two ends and the "
-        "middle of the measured non-ideality range (largest |ln gamma| in the "
-        "system), ranked rather than chosen -- no model enters the "
-        "choice.\n" + rank_note + rule_note + columns_note +
-        "A system UNIFAC declines is labelled as such rather than left blank.\n"
-        f"{onesided_note}"
-        f"Every plotted point: demo/{stem}_curves.csv; the panels, their "
-        f"ranking and their temperature window: demo/{stem}_systems.csv.",
-        ha="center", va="top", fontsize=8.5, color="#555555",
-    )
+               bbox_to_anchor=(0.5, -0.035))
     fig.tight_layout(rect=(0, 0.01, 1, 0.98))
 
     DEMO_TABLE_DIR.mkdir(parents=True, exist_ok=True)
@@ -1033,7 +884,7 @@ def main(argv: list[str] | None = None) -> None:
             f"collapsed below {COLLAPSE_FRACTION:.0%})"
         )
         print(
-            f"  {len(flat)} of {len(col) - (col['method'] == 'constant').sum()} "
+            f" {len(flat)} of {len(col) - (col['method'] == 'constant').sum()} "
             "(method, k) cells collapsed"
         )
         if len(flat):

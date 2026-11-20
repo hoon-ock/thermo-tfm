@@ -1,22 +1,8 @@
-"""What the measurements actually look like, before any model touches them.
+"""What the measurements look like, before any model touches them.
 
     python experiments/data_overview.py
 
-Every other figure in this project draws a model. This one draws none. It is
-the measured data on the axis each dataset actually has, which is the thing a
-reader has to see before any curve drawn through it means anything.
-
-**The three datasets do not share an axis, and that is the result.** D2 is
-finite-composition VLE: its curve is ln gamma against x1, both coefficients
-are present, and a Gibbs-Duhem pair exists. D1 is infinite dilution -- x1 is
-0 in every one of its 20,870 rows -- so temperature is its only axis. D3 is
-nearly the same: its systems barely move in composition. This is why the
-composition demonstrations and every consistency figure in the project live
-on D2 alone, and why D1 and D3 get a single temperature curve instead.
-
-Three panels per dataset: every measurement at once, a few systems drawn on
-their own, and how much a single system actually gives you. The third is the
-one that explains the first two.
+Coverage and non-ideality per dataset. Writes the `data` figure family.
 """
 
 from __future__ import annotations
@@ -109,7 +95,6 @@ def overview(label: str, split: str, axis: str):
 
     fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.9))
     xlabel = "T (K)" if is_T else r"$x_1$"
-    span_word = f"{floor:.0f} K" if is_T else f"{floor:g} in $x_1$"
     has_g2 = int(np.isfinite(df["ln_gamma2"]).sum())
     rep = _replicates(df, axis)
 
@@ -121,13 +106,13 @@ def overview(label: str, split: str, axis: str):
         g2 = df[np.isfinite(df["ln_gamma2"])]
         ax.plot(g2[axis], g2["ln_gamma2"], ".", ms=1.6, alpha=0.18,
                 color="#2c6fbb", mec="none", label=r"$\ln\gamma_2$")
-        leg = ax.legend(frameon=False, fontsize=8.5, markerscale=6,
+        leg = ax.legend(frameon=False, markerscale=6,
                         loc="upper right")
         for h in leg.legend_handles:
             h.set_alpha(1.0)
     ax.axhline(0.0, color="#999999", lw=0.8, zorder=0)
-    ax.set_title(f"(a) all {len(df):,} measurements", fontsize=10)
-    ax.set_ylabel(r"$\ln\gamma$", fontsize=10)
+    ax.set_title("(a)")
+    ax.set_ylabel(r"$\ln\gamma$")
 
     # (b) a few systems on their own.
     ax = axes[1]
@@ -138,7 +123,7 @@ def overview(label: str, split: str, axis: str):
             # One isotherm per system. A D2 system carries the same
             # composition range at several temperatures, so drawing all its
             # rows against x1 overlays a different curve per temperature and
-            # the band that produces reads as scatter -- the same mistake,
+            # The band that produces reads as scatter -- the same mistake,
             # on the other axis, as drawing a temperature trace through a
             # system that moves in composition.
             level = float(m[schema.T_K].value_counts().idxmax())
@@ -150,12 +135,12 @@ def overview(label: str, split: str, axis: str):
         # Numbered at the right-hand end rather than keyed to a legend: the
         # components here are SMILES, so a legend is both unreadable and
         # large enough to sit on top of the curves it names. The numbering
-        # is resolved in data_overview.csv.
+        # Is resolved in data_overview.csv.
         tail = m[m[axis] == m[axis].max()]
         ax.annotate(str(i), xy=(float(tail[axis].iloc[0]),
                                 float(tail["ln_gamma1"].median())),
                     xytext=(5, 0), textcoords="offset points",
-                    fontsize=8.5, color=colour, va="center",
+                    fontsize=11.5, color=colour, va="center",
                     fontweight="bold")
         med1 = m.groupby(axis)["ln_gamma1"].median()
         ax.plot(med1.index, med1.to_numpy(), "-", lw=1.0, color=colour,
@@ -167,11 +152,11 @@ def overview(label: str, split: str, axis: str):
             ax.plot(med2.index, med2.to_numpy(), "--", lw=1.0, color=colour,
                     alpha=0.55)
     ax.axhline(0.0, color="#999999", lw=0.8, zorder=0)
-    ax.set_title(f"(b) {len(traces)} systems, drawn on their own", fontsize=10)
+    ax.set_title("(b)")
     ax.margins(x=0.09)
 
     for a in axes[:2]:
-        a.set_xlabel(xlabel, fontsize=9.5)
+        a.set_xlabel(xlabel)
         a.grid(alpha=0.25, lw=0.5)
 
     # (c) how much one system gives you.
@@ -184,20 +169,14 @@ def overview(label: str, split: str, axis: str):
     ax.annotate(f"median {med:.0f} points\nper system",
                 xy=(med, ax.get_ylim()[1] * 0.55),
                 xytext=(0.58, 0.86), textcoords="axes fraction",
-                fontsize=8.5, color="#c0392b",
+                fontsize=11.5, color="#c0392b",
                 arrowprops=dict(arrowstyle="-", color="#c0392b", lw=0.9))
     ax.set_xscale("log")
-    ax.set_xlabel("points in one system", fontsize=9.5)
-    ax.set_ylabel("systems", fontsize=9.5)
-    ax.set_title(f"(c) {len(stat):,} systems; "
-                 f"{len(movers):,} span {span_word}", fontsize=10)
+    ax.set_xlabel("points in one system")
+    ax.set_ylabel("systems")
+    ax.set_title("(c)")
     ax.grid(alpha=0.25, lw=0.5, axis="y")
 
-    fig.suptitle(
-        f"{label} ({split}): measured data, no model — "
-        f"{len(df):,} rows in {len(stat):,} binary systems",
-        fontsize=12,
-    )
     axis_word = "temperature" if is_T else "composition"
     g2_line = (
         f"Both coefficients are measured ({has_g2:,} rows carry a finite "
@@ -228,12 +207,10 @@ def overview(label: str, split: str, axis: str):
            f"percentile -- joining raw rows in order would draw an "
            f"oscillation that is scatter. "
            if rep["replicate_range_p90"] >= 0.01 else "")
-        + f"{g2_line}  Values: data_overview.csv."
+        + f"{g2_line} Values: data_overview.csv."
     )
     fig.tight_layout(rect=(0, 0.05 + 0.046 * (caption.count("\n") + 1),
                            1, 0.95))
-    fig.text(0.5, 0.018, caption, ha="center", fontsize=7.8,
-             color="#333333", linespacing=1.55)
     DATA_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = DATA_FIGURE_DIR / f"data_{split.split('_')[0]}_measured.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")

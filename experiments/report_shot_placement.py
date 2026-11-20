@@ -1,18 +1,9 @@
-"""Curve demonstrations for D1 and D3, on the axis each of them has.
+"""Where the k measurements are taken, and what that is worth.
 
     python experiments/report_shot_placement.py
 
-`demo_d2_*` draws `ln gamma1` and `ln gamma2` against x1 and reads the pair
-as a Gibbs-Duhem check. Neither is available here. D1 sits at x1 = 0 in all
-20,870 of its rows and D3's systems barely move in composition, and no row of
-either carries a finite `ln gamma2` -- so this is **one curve against
-temperature**, and the question it answers is narrower: does the drawn curve
-go through the measurements, and what do two measurements of the system
-change?
-
-Reads `results/eval/s36t_*/curves.parquet`, written by
-`experiments/archive/s36t_curve_demo.py`. Writes to `reports/figures/demo/` with a
-sidecar of every plotted value, as the composition demonstrations do.
+Curve demonstrations on the axis each dataset has. Writes the `demo` figure
+family.
 """
 
 from __future__ import annotations
@@ -33,8 +24,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from thermotfm import schema  # noqa: E402
 from thermotfm.config import REPO_ROOT  # noqa: E402
 from thermotfm.datasets.synthetic_splits import load_split  # noqa: E402
-from thermotfm.reports.figures import (DEMO_FIGURE_DIR, DEMO_TABLE_DIR,  # noqa: E402
-                                       _color, demo_name)
+from thermotfm.reports.figures import DEMO_FIGURE_DIR, DEMO_TABLE_DIR, _color, demo_name  # noqa: E402
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 
@@ -65,7 +55,7 @@ DEMOS = (
 )
 
 #: The fraction of each system's own swept range the one-sided runs drew
-#: their shots from; mirrored here so the rings mark what the run did.
+#: Their shots from; mirrored here so the rings mark what the run did.
 ONE_SIDED_FRACTION = 0.5
 
 #: The column each axis sweeps, and the one held fixed while it does.
@@ -212,7 +202,7 @@ def shot_response(frames: dict, drawn: dict, ringed: dict, axis: str,
                 "figure": label, "axis": axis, "method": method, "k": k,
                 "n_systems": len(on_curve),
                 # Scored at the k = 2 shot locations in both rungs, so the
-                # two are comparable: at k = 0 those rows were not given.
+                # Two are comparable: at k = 0 those rows were not given.
                 "mae_at_shot_conditions": float(np.median(at_shots)) if at_shots else None,
                 "mae_on_drawn_rows": float(np.median(on_curve)),
             })
@@ -243,7 +233,7 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
         return None, pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
     # Resolved once per system, through the task's own selectors: which rows
-    # a panel draws, and which of them the model was handed.
+    # A panel draws, and which of them the model was handed.
     ks = sorted(frames)
     raw, drawn, ringed, windows = {}, {}, {}, {}
     for sid in shared:
@@ -303,7 +293,7 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
                         mec="#111111", mew=1.6, ls="none", zorder=5)
             # Which measured rows were handed to the model, in the file
             # rather than only in the drawing: a claim about what the curve
-            # does at a point it was given has to be checkable.
+            # Does at a point it was given has to be checkable.
             shot_mask = np.isin(np.arange(len(pts)), [
                 pts.index.get_loc(i) for i in given.index if i in pts.index])
             plotted.append(pd.DataFrame({
@@ -315,7 +305,7 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
 
             if not (sub["method"] == DEMO_REFERENCE).any():
                 ax.text(0.5, 0.06, "UNIFAC declines this system",
-                        transform=ax.transAxes, ha="center", fontsize=8.5,
+                        transform=ax.transAxes, ha="center", fontsize=11.5,
                         color=_color(DEMO_REFERENCE), style="italic")
             fr = fit_rank.get(sid)
             shot_axis = given[col].to_numpy(dtype=float)
@@ -357,13 +347,19 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
             hi = float(max(pts["ln_gamma1"].max(), sub["ln_gamma1"].max()))
             if lo - 0.15 * (hi - lo) <= 0.0 <= hi + 0.15 * (hi - lo):
                 ax.axhline(0.0, color="#cccccc", lw=0.8, zorder=0)
-            head = "no measurements" if k == 0 else f"{k} measurements (rings)"
-            short = name if len(name) <= 46 else name[:45] + "…"
+            short = name if len(name) <= 34 else name[:33] + "…"
             held_txt = (f"$x_1$ = {fixed:.3f}" if axis == "T"
                         else f"T = {fixed:.1f} K")
-            ax.set_title(f"{band} — {head}\n{short}   {held_txt}", fontsize=9)
+            # Columns are the measurement count, rows the band; the mixture and
+            # the held condition sit inside the panel they belong to.
+            if row == 0:
+                ax.set_title(f"k = {k}")
+            # Smaller than the axis type on purpose: a SMILES string is long,
+            # and this names the panel rather than labelling an axis.
+            ax.text(0.5, 0.97, f"{short} | {held_txt}", transform=ax.transAxes,
+                    ha="center", va="top", fontsize=9.5, color="#666666")
             if ci == 0:
-                ax.set_ylabel(r"$\ln\gamma_1$")
+                ax.set_ylabel(f"{band}\n" + r"$\ln\gamma_1$")
             ax.set_xlabel(AXIS_LABEL[axis])
             ax.grid(alpha=0.25, lw=0.5)
 
@@ -408,13 +404,6 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
                       f"{moves}.{shot_txt}\n")
 
     unit = " K" if axis == "T" else ""
-    fig.suptitle(
-        f"{label}: $\\ln\\gamma_1$ against {AXIS_WORD[axis]}, before and "
-        f"after {ks[-1]} measurements"
-        + (f" from the lower {ONE_SIDED_FRACTION:.0%} only" if frac else "")
-        + f" — {DEMO_METHOD}"
-        + ("" if no_unifac else f" against {DEMO_REFERENCE} (dashed)"),
-        fontsize=12.5)
     caption = (
         f"One curve, not two: no row of {label} carries a finite ln gamma2, "
         f"so there is no Gibbs-Duhem pair to draw"
@@ -447,14 +436,12 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
         f"drawn -- a property of the data and of no model. Where they land "
         f"in the fit distribution of the "
         f"{int(ranks['fit_pool_size'].iloc[0])} systems they were drawn "
-        f"from: {rank_note}.  "
+        f"from: {rank_note}. "
         f"Values: {stem_for(split, axis, rule)}_curves.csv, "
         f"_systems.csv, _response.csv."
     )
     fig.tight_layout(rect=(0, 0.020 + 0.019 * (caption.count("\n") + 1),
                            1, 0.955))
-    fig.text(0.5, 0.012, caption, ha="center", fontsize=7.8, color="#333333",
-             linespacing=1.55)
 
     DEMO_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = DEMO_FIGURE_DIR / f"{stem_for(split, axis, rule)}.png"

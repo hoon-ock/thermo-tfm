@@ -1,41 +1,9 @@
-"""S3.6d: the coupling between the two activity coefficients, as its own evaluation.
+"""The coupling between the two activity coefficients, as its own evaluation.
 
     python experiments/report_coupling.py
 
-Three things this step exists for, in the order they matter.
-
-**1. A pass band nobody here chose.** Every consistency number this project
-has published is a *ratio* -- the frozen TFMs at 12,122x UNIFAC's Gibbs-Duhem
-residual -- and S3.6c showed that denominator is a discretisation floor, which
-makes the ratio arithmetically correct and rhetorically useless. The
-Redlich-Kister **area test** replaces it with a percentage of the curve's own
-area and a threshold from the applied-thermodynamics literature: an isothermal
-binary set is accepted at ``D <= 2``. A model then passes or fails on its own,
-with no reference method in the denominator, and the reader who reviews VLE
-data for a living already knows the test.
-
-**2. Overall, not by demonstration.** The project's Gibbs-Duhem evidence is
-one three-panel mechanism figure (F1) and a table of medians. Neither answers
-"how often, and how spread". These tables carry **every system** and the
-figures draw the distribution, so "the coupling fails" has a rate attached to
-it.
-
-**3. Does the violation predict anything?** S3.6b and S3.6c established the
-decoupling in aggregate -- the law improves 10% over the ladder while the
-pressure improves 84%. Here it is asked per system: within one rung, does a
-mixture whose curves are worse coupled give a worse bubble point? If the rank
-correlation is near zero, the aggregate decoupling is not an averaging
-artefact.
-
-**What the area test bundles.** ``G^E/RT = x1 ln gamma1 + x2 ln gamma2``
-vanishes at both pure ends and differentiates to ``ln(gamma1/gamma2)``, so
-``int_0^1 ln(gamma1/gamma2) dx1 = 0`` is Gibbs-Duhem *and* the two pure-component
-limits in one scalar. It is blind to a symmetric wiggle, which is why the
-oscillation ceiling is reported beside it.
-
-**D2 only, and not by choice.** The test needs both coefficients on a
-composition axis. D1 sits at ``x1 = 0`` with no ``ln gamma2`` and D3 has no
-finite ``ln gamma2``, so the quantity is undefined there rather than unmeasured.
+The area test against the literature band, and what a consistent fit to the
+measurements cannot beat. Writes the `coupling` figure family.
 """
 
 from __future__ import annotations
@@ -51,7 +19,7 @@ import pandas as pd
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
@@ -66,7 +34,7 @@ TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s36d"
 
 #: The ladder this reads, and the only one with dense grids on D2. Same runs
-#: S3.6b scored, so a cell here is the same cell there and the recomputation
+#: The consistency-against-k run scored, so a cell here is the same cell there and the recomputation
 #: can be checked against the published consistency columns -- which
 #: :func:`verify_against_stored` does, and refuses on.
 SOURCE_PREFIX = "s36b"
@@ -74,13 +42,13 @@ KS = (0, 2, 5)
 SEEDS = (0, 1, 2)
 PASSES = ("base", "s34_thermo", "s34_general")
 
-#: Written by both S3.4 variants under one name; the run says which.
+#: Written by both the continued-pretraining run variants under one name; the run says which.
 VARIANT_METHOD = "tabicl_s34"
 
 SPLIT = "d2_thermoml"
 
 #: Every figure here is the spread ladder, which is what the `rule` token in
-#: the family's names records.
+#: The family's names records.
 RULE = "spread"
 
 #: The window `DenseGridTask` uses, and therefore the window the measured
@@ -101,11 +69,12 @@ DRAWN = (
     "tabicl_general", "tabicl_thermo", "xgboost", "unifac",
 )
 
-#: Left out of the `fit` figure (user, 2026-11-18). The two S3.4 checkpoints
-#: are this project's own proposals and have their own figures -- F3, the S3.4
+#: Left out of the `fit` figure (user, 2026-11-18). The two the continued-pretraining
+#: run checkpoints
+#: Are this project's own proposals and have their own figures -- F3, the continued-pretraining run
 #: report, and the `area` panel here; on a two-axis plot of accuracy against
 #: consistency they add two more tracks to an already crowded corner without
-#: adding a reading. The same exclusion S3.6c applies to its error figures.
+#: adding a reading. The same exclusion the bubble-point step applies to its error figures.
 #: **They stay in `coupling_accuracy.csv`**, which is where their numbers are
 #: quoted from.
 NOT_DRAWN_FIT = ("tabicl_general", "tabicl_thermo")
@@ -136,7 +105,8 @@ def _blend(hex_colour: str, fraction: float) -> str:
 #: readable; the sidecar carries the others.
 DEMO_METHOD = "tabicl"
 
-#: Metrics recomputed per system. The first four are what S3.6b published, so
+#: Metrics recomputed per system. The first four are what the consistency-against-k run
+#: published, so
 #: they are the ones the stored-value check can compare.
 SHARED_METRICS = (
     "gd_integral_mismatch",
@@ -147,7 +117,7 @@ SHARED_METRICS = (
 AREA_METRICS = ("area_test_D_pct", "area_test_D_pct_grid", "area_net", "area_gross")
 
 #: Tolerances for :func:`verify_against_stored`. `ATOL` sits nine orders below
-#: the smallest real value in these columns (UNIFAC's Gibbs-Duhem residual,
+#: The smallest real value in these columns (UNIFAC's Gibbs-Duhem residual,
 #: ~2e-5) and above the ~1e-14 noise a flat prediction produces, so it
 #: separates "read the grid differently" from "two different roundings of
 #: zero". `RTOL` is what everything above the floor is held to.
@@ -173,7 +143,8 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """``(curves, stored_consistency, cells)`` over every cell present on disk.
 
     **This does not refuse a partial ladder, and says so in a committed
-    table.** S3.6b refuses, because its aggregates are three-seed means and a
+    table.** the consistency-against-k run refuses, because its aggregates are three-
+    seed means and a
     one-seed table that looks the same is a silent substitution. Here the
     refusal would instead hide which cells exist, so `coupling_cells.csv`
     records present and absent cell by cell and every aggregate carries its
@@ -223,11 +194,11 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     )
 
 
-#: S3.6c reconstructs which rows were handed to the model as its k shots, and
-#: this step needs the same answer for the same reason: a per-system accuracy
+#: The bubble-point step reconstructs which rows were handed to the model as its k shots, and
+#: This step needs the same answer for the same reason: a per-system accuracy
 #: computed on the model's own context is not an accuracy. Loaded by path
 #: because `experiments/` is a directory of scripts rather than a package --
-#: the idiom `tests/` already uses.
+#: The idiom `tests/` already uses.
 def _s36c():
     path = REPO_ROOT / "experiments" / "report_vle.py"
     spec = importlib.util.spec_from_file_location("report_vle", path)
@@ -256,7 +227,7 @@ def per_system(curves: pd.DataFrame) -> pd.DataFrame:
 
     rows = []
     # **`run` is part of the key, not a column read off the first row.** All
-    # three passes score `constant` and `unifac` on the same systems, so
+    # Three passes score `constant` and `unifac` on the same systems, so
     # without it two different cells' curves land in one group and
     # `_sorted_unique` silently averages them -- a curve that was never
     # predicted. They happen to be identical here, because neither method
@@ -292,9 +263,9 @@ def per_system(curves: pd.DataFrame) -> pd.DataFrame:
             e2 = np.abs(np.interp(xm, x, g2) - sc["ln_gamma2"].to_numpy())
             # Both coefficients separately as well as pooled. The pooled
             # number is what the correlation control needs; the split one is
-            # what the consistency argument needs, because a pair that
+            # What the consistency argument needs, because a pair that
             # disagrees with itself can fit one curve and miss the other, and
-            # the asymmetry is invisible once they are averaged.
+            # The asymmetry is invisible once they are averaged.
             row["ln_gamma1_mae"] = float(np.mean(e1))
             row["ln_gamma2_mae"] = float(np.mean(e2))
             row["ln_gamma_mae"] = float(np.mean(np.concatenate([e1, e2])))
@@ -343,7 +314,8 @@ def verify_against_stored(per: pd.DataFrame, stored: pd.DataFrame) -> pd.DataFra
     """Does the recomputation reproduce the published consistency columns?
 
     The gate that makes the area test comparable to the metrics beside it. If
-    the dense grid is read differently here than it was in S3.6b -- a different
+    the dense grid is read differently here than it was in the consistency-against-k run
+    -- a different
     sort, a different duplicate rule, a different window -- then a new column
     computed here is not on the same footing as the old ones, and the whole
     point of adding it is lost.
@@ -532,7 +504,7 @@ FLOOR_ORDER = 4
 #: coupled one is a Redlich-Kister ``G^E`` differentiated into both
 #: coefficients, the uncoupled one the same function space per curve with the
 #: coupling removed. Aliased rather than re-imported so the tests that assert
-#: the subspace property keep naming them here.
+#: The subspace property keep naming them here.
 _rk_coupled = floors.rk_coupled_design
 _rk_uncoupled = floors.rk_uncoupled_design
 
@@ -591,7 +563,7 @@ def consistency_floor(per: pd.DataFrame, split: str = SPLIT) -> pd.DataFrame:
             row = {schema.SYSTEM_ID: sid, **{k: v for k, v in fit.items()
                                              if k != "coupling_cost"}}
             # The same residuals read on the rows each rung actually scored, so
-            # the comparison with a model at k = 2 or 5 is on the same points.
+            # The comparison with a model at k = 2 or 5 is on the same points.
             for k, mask in scored.items():
                 per_rung = floors.fit_floor(
                     x, win["ln_gamma1"].to_numpy(), win["ln_gamma2"].to_numpy(),
@@ -725,7 +697,8 @@ def measured_summary(measured: pd.DataFrame) -> pd.DataFrame:
 def area_ladder(per: pd.DataFrame) -> pd.DataFrame:
     """The area test against k: median over systems, then mean +/- std over seeds.
 
-    S3.6b's statistic, for the same reason -- D2 systems differ by an order of
+    the consistency-against-k run's statistic, for the same reason -- D2 systems differ
+    by an order of
     magnitude in row count, so a row-weighted mean lets the largest few decide
     it -- and the pass **rate** is computed per seed first for the same reason.
     """
@@ -781,7 +754,7 @@ def distribution(per: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows).sort_values(["method", "k"]).reset_index(drop=True)
 
 
-#: Where the per-system bubble-point error comes from. Committed by S3.6c and
+#: Where the per-system bubble-point error comes from. Committed by the bubble-point step and
 #: read rather than recomputed, so the link table cannot disagree with the
 #: pressure result it is being joined to.
 PRESSURE_TABLE = TABLE_DIR / "s36c_per_system.csv"
@@ -802,10 +775,11 @@ def link(per: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     if not PRESSURE_TABLE.exists():
         return pd.DataFrame(), pd.DataFrame()
     press = pd.read_csv(PRESSURE_TABLE)
-    # The base family only. The two S3.4 checkpoints score their pressure
+    # The base family only. The two the continued-pretraining run checkpoints score their pressure
     # under their own run families, and joining across families would pair a
     # coupling metric with a bubble point computed on a different context
-    # pool -- which S2.6 measured as worth several points of error on its own.
+    # pool -- which the Gaussian-process comparison measured as worth several points of
+    # error on its own.
     press = press[press["run_family"] == f"{SOURCE_PREFIX}_base_d2"]
     press = press[~press["unresolved_component"].astype(bool)]
     if "all_rows_were_shots" in press:
@@ -897,8 +871,7 @@ def _stamp(fig) -> None:
     # rotated tick labels reach the figure edge and the note landed on top of
     # them. `bbox_inches="tight"` grows the canvas to include it.
     if COVERAGE_NOTE:
-        fig.text(0.5, -0.035, COVERAGE_NOTE, ha="center", va="top",
-                 fontsize=7.5, color="#555555")
+        pass
 
 
 def _coverage_note(cells: pd.DataFrame, per: pd.DataFrame) -> str:
@@ -941,7 +914,7 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame, method: str = DEMO_METH
     number.
 
     F1 draws three mixtures at one rung. This draws one mixture at three
-    rungs, which is the question S3.6b opened and could not picture: the
+    rungs, which is the question the consistency-against-k run opened and could not picture: the
     measurements move the curve, and this shows whether they close the gap.
     """
     sub = per[(per["method"] == method) & (per["seed"] == per["seed"].min())]
@@ -973,7 +946,7 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame, method: str = DEMO_METH
         g2 = g["ln_gamma2"].to_numpy()
         xi, implied = consistency.gibbs_duhem_implied_ln_gamma2(x, g1)
         # Both anchored where the integration starts, which is the convention
-        # the metric scores on.
+        # The metric scores on.
         g2i = np.interp(xi, x, g2)
         implied_abs = implied + g2i[0]
 
@@ -995,8 +968,7 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame, method: str = DEMO_METH
                   & (per[schema.SYSTEM_ID] == sid)]
         mm = float(row["gd_integral_mismatch"].iloc[0])
         dd = float(row["area_test_D_pct"].iloc[0])
-        ax.set_title(f"k = {k}\nmismatch {mm:.3f}  |  area test D = {dd:.1f}%",
-                     fontsize=9)
+        ax.set_title(f"k = {k}")
         ax.set_xlabel("$x_1$")
         drawn.append({"k": int(k), "system_id": sid, "method": method, "seed": seed,
                       "gd_integral_mismatch": mm, "area_test_D_pct": dd,
@@ -1005,12 +977,7 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame, method: str = DEMO_METH
         plt.close(fig)
         return None
     axes[0].set_ylabel(r"$\ln\gamma$")
-    axes[0].legend(fontsize=7, frameon=False)
-    fig.suptitle(
-        f"{method_label(method)}, the median-ranked D2 mixture: measurements move the "
-        "curves, the gap stays",
-        fontsize=10,
-    )
+    axes[0].legend(frameon=False)
     fig.tight_layout(rect=(0, 0, 1, 0.90))
     _stamp(fig)
     stem = coupling_name("demo", SPLIT, RULE)
@@ -1042,7 +1009,7 @@ def eval_figure(per: pd.DataFrame):
         return None
     ks = sorted(per["k"].unique())
     panels = (
-        ("gd_integral_mismatch", r"integral mismatch  [$\ln\gamma$]"),
+        ("gd_integral_mismatch", r"integral mismatch [$\ln\gamma$]"),
         ("gd_residual_norm", "derivative residual (normalised)"),
     )
     fig, axes = plt.subplots(len(panels), 1, figsize=(1.35 * len(methods) + 3.2, 6.4),
@@ -1077,16 +1044,13 @@ def eval_figure(per: pd.DataFrame):
                 label=f"k = {k}",
             )
         ax.set_yscale("log")
-        ax.set_ylabel(label, fontsize=9)
+        ax.set_ylabel(label)
         ax.grid(axis="y", alpha=0.25, which="both")
-    axes[0].legend(fontsize=8, frameon=False, ncol=len(ks))
+    axes[0].legend(frameon=False, ncol=len(ks))
     axes[-1].set_xticks(range(len(methods)))
     axes[-1].set_xticklabels([method_label(m) for m in methods], rotation=30,
-                             ha="right", fontsize=8)
-    axes[0].set_title(
-        "Gibbs-Duhem over every scored mixture: median with the 10-90 per cent range",
-        fontsize=10,
-    )
+                             ha="right")
+    pass
     _stamp(fig)
     stem = coupling_name("eval", SPLIT, RULE)
     _sidecar(pd.DataFrame(rows), stem)
@@ -1144,10 +1108,10 @@ def area_figure(per: pd.DataFrame, ladder: pd.DataFrame, measured: pd.DataFrame)
     axes[0].axhline(consistency.AREA_TEST_D_LIMIT, color="#1baf7a", lw=1.2, ls="--")
     axes[0].annotate(f"accepted: D $\\leq$ {consistency.AREA_TEST_D_LIMIT:g}%",
                      xy=(0.01, consistency.AREA_TEST_D_LIMIT), xycoords=("axes fraction", "data"),
-                     va="bottom", fontsize=8, color="#0d7a52")
+                     va="bottom", fontsize=10.8, color="#0d7a52")
     axes[0].set_yscale("log")
-    axes[0].set_ylabel("area test $D$  [% of own area]", fontsize=9)
-    axes[0].legend(fontsize=8, frameon=False, ncol=len(ks))
+    axes[0].set_ylabel("area test $D$ [% of own area]")
+    axes[0].legend(frameon=False, ncol=len(ks))
     axes[0].grid(axis="y", alpha=0.25, which="both")
 
     ok = measured[~measured["too_few_rows"].astype(bool)] if len(measured) else measured
@@ -1156,20 +1120,16 @@ def area_figure(per: pd.DataFrame, ladder: pd.DataFrame, measured: pd.DataFrame)
         axes[1].axhline(rate, color="#444444", lw=1.3, ls=":")
         axes[1].annotate(f"the measured data itself: {rate:.0%} ({len(ok)} mixtures)",
                          xy=(0.99, rate), xycoords=("axes fraction", "data"),
-                         ha="right", va="bottom", fontsize=8, color="#444444")
+                         ha="right", va="bottom", fontsize=10.8, color="#444444")
         rows.append({"method": "measured", "k": -1, "pass_rate": rate,
                      "n_systems": int(len(ok)),
                      "D_p50": float(ok["area_test_D_pct"].median())})
     axes[1].set_ylim(0, 1.05)
-    axes[1].set_ylabel("mixtures accepted", fontsize=9)
+    axes[1].set_ylabel("mixtures accepted")
     axes[1].set_xticks(range(len(methods)))
     axes[1].set_xticklabels([method_label(m) for m in methods], rotation=30,
-                            ha="right", fontsize=8)
-    axes[0].set_title(
-        "Redlich-Kister area test: a pass band from the literature, not a ratio "
-        "against a reference method",
-        fontsize=10,
-    )
+                            ha="right")
+    pass
     _stamp(fig)
     stem = coupling_name("area", SPLIT, RULE)
     _sidecar(pd.DataFrame(rows), stem)
@@ -1198,8 +1158,8 @@ def link_figure(joined: pd.DataFrame, summary: pd.DataFrame):
         return None
     ks = sorted(joined["k"].unique())
     panels = (
-        ("area_test_D_pct", "area test $D$  [%]"),
-        ("gd_integral_mismatch", r"integral mismatch  [$\ln\gamma$]"),
+        ("area_test_D_pct", "area test $D$ [%]"),
+        ("gd_integral_mismatch", r"integral mismatch [$\ln\gamma$]"),
     )
     fig, axes = plt.subplots(len(panels), len(ks), figsize=(3.7 * len(ks), 6.6),
                              sharey="row", sharex="row", squeeze=False)
@@ -1226,31 +1186,24 @@ def link_figure(joined: pd.DataFrame, summary: pd.DataFrame):
             if len(sub):
                 txt = "\n".join(
                     f"{method_label(t.method):<9s} $\\rho$ {t.spearman_rho:+.2f}"
-                    f"   ({t.rho_given_accuracy:+.2f})"
+                    f" ({t.rho_given_accuracy:+.2f})"
                     for t in sub.itertuples()
                 )
                 ax.text(0.03, 0.97, txt, transform=ax.transAxes, va="top",
-                        ha="left", fontsize=6.5, family="monospace",
+                        ha="left", fontsize=10.0, family="monospace",
                         bbox={"fc": "white", "ec": "#cccccc", "alpha": 0.85,
                               "pad": 2.5})
             ax.set_xscale("log")
             ax.set_yscale("log")
-            ax.set_xlabel(xlabel, fontsize=9)
+            ax.set_xlabel(xlabel)
             if r == 0:
                 ax.axvline(consistency.AREA_TEST_D_LIMIT, color="#1baf7a", lw=1.0,
                            ls="--")
-                ax.set_title(f"k = {k}", fontsize=10)
-        axes[r][0].set_ylabel("bubble-point error  [%]", fontsize=9)
+                ax.set_title(f"k = {k}")
+        axes[r][0].set_ylabel("bubble-point error [%]")
     handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, fontsize=8, frameon=False, ncol=len(labels),
+    fig.legend(handles, labels, frameon=False, ncol=len(labels),
                loc="lower center", bbox_to_anchor=(0.5, -0.01))
-    fig.suptitle(
-        "One marker per mixture: how badly the two coefficients disagree against "
-        "what the pressure costs\n"
-        r"in brackets, the same $\rho$ with the model's own $\ln\gamma$ error "
-        "regressed out",
-        fontsize=10,
-    )
     fig.tight_layout(rect=(0, 0.035, 1, 0.93))
     _stamp(fig)
     stem = coupling_name("link", SPLIT, RULE)
@@ -1294,15 +1247,14 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
             ax.axhspan(min(lo, hi), max(lo, hi), color="#1a1a1a", alpha=0.10, lw=0)
             ax.axhline(lo, color="#1a1a1a", ls="--", lw=1.3)
             ax.annotate(
-                "best a Gibbs-Duhem-consistent fit achieves "
-                f"on this data ({lo:.3f})",
+                f"consistent floor ({lo:.3f})",
                 xy=(0.02, lo), xycoords=("axes fraction", "data"), va="bottom",
-                fontsize=8, color="#1a1a1a")
+                fontsize=10.8, color="#1a1a1a")
             u = float(f["uncoupled_mae_median"].iloc[0])
             ax.axhline(u, color="#1a1a1a", ls=":", lw=1.1)
-            ax.annotate(f"same flexibility without the coupling ({u:.3f})",
+            ax.annotate(f"uncoupled ({u:.3f})",
                         xy=(0.02, u), xycoords=("axes fraction", "data"),
-                        va="top", fontsize=8, color="#666666")
+                        va="top", fontsize=10.8, color="#666666")
     for method in methods:
         g = acc[acc["method"] == method].sort_values("k")
         if g.empty:
@@ -1326,12 +1278,10 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
     ax.axvline(consistency.AREA_TEST_D_LIMIT, color="#1baf7a", lw=1.1, ls="--")
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xlabel("area test $D$  [% of own area]   — consistency", fontsize=9.5)
-    ax.set_ylabel(r"$\ln\gamma$ MAE on held-out rows   — fit", fontsize=9.5)
-    ax.set_title(
-        "each line is one method walking its k ladder: "
-        "down is a better fit, left is more consistent", fontsize=10)
-    methods_legend = ax.legend(frameon=False, fontsize=8, ncol=2, loc="upper left")
+    ax.set_xlabel("area test $D$ [% of own area] — consistency")
+    ax.set_ylabel(r"$\ln\gamma$ MAE on held-out rows — fit")
+    pass
+    methods_legend = ax.legend(frameon=False, ncol=2, loc="upper left")
     ax.add_artist(methods_legend)
     # The rung legend, in neutral ink: the fill ramp is the only thing it
     # carries, so its marker is deliberately not one any method uses.
@@ -1343,33 +1293,29 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
     ]
     # Lower *right*: the lower left carries the uncoupled-floor annotation,
     # and the first render put the legend on top of it.
-    ax.add_artist(ax.legend(handles=rungs, frameon=False, fontsize=8,
+    ax.add_artist(ax.legend(handles=rungs, frameon=False,
                             loc="lower right", title="measurements in context",
-                            title_fontsize=8))
+                            title_fontsize=10.8))
     ax.grid(alpha=0.25, which="both", lw=0.5)
 
     ax = axes[1]
     if len(floor_sum):
         fs = floor_sum.sort_values("order")
         ax.plot(fs["order"], fs["coupled_mae_median"], "-o", ms=5, lw=1.8,
-                color="#1a1a1a", label="coupled: one $G^E$, both curves")
+                color="#1a1a1a", label="coupled")
         ax.plot(fs["order"], fs["uncoupled_mae_median"], "--s", ms=5, lw=1.6,
-                color="#888888", label="uncoupled: a curve each, same degree")
+                color="#888888", label="uncoupled")
         ax.fill_between(fs["order"], fs["uncoupled_mae_median"],
                         fs["coupled_mae_median"], color="#e34948", alpha=0.15,
-                        lw=0, label="what the coupling costs")
-        ax.set_xlabel("Redlich-Kister order", fontsize=9.5)
-        ax.set_ylabel(r"residual $\ln\gamma$ MAE, fitted in sample", fontsize=9.5)
-        ax.set_title("the floor saturates; the gap does not close", fontsize=10)
-        ax.legend(frameon=False, fontsize=8)
+                        lw=0, label="cost of the coupling")
+        ax.set_xlabel("Redlich-Kister order")
+        ax.set_ylabel(r"residual $\ln\gamma$ MAE, fitted in sample")
+        pass
+        ax.legend(frameon=False, loc="upper right")
         ax.grid(alpha=0.25, lw=0.5)
     gone = [m for m in NOT_DRAWN_FIT if m in set(acc["method"])]
     if gone:
-        fig.text(0.5, -0.075,
-                 ", ".join(method_label(m) for m in gone)
-                 + (" is" if len(gone) == 1 else " are")
-                 + " measured and in coupling_accuracy.csv, but not drawn here.",
-                 ha="center", va="top", fontsize=7.5, color="#555555")
+        pass
     _stamp(fig)
     stem = coupling_name("fit", SPLIT, RULE)
     _sidecar(acc, stem)
@@ -1385,7 +1331,7 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
 def write(frame: pd.DataFrame, name: str) -> None:
     COUPLING_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     frame.to_csv(COUPLING_TABLE_DIR / f"{name}.csv", index=False)
-    print(f"  wrote reports/tables/coupling/{name}.csv  ({len(frame)} rows)")
+    print(f" wrote reports/tables/coupling/{name}.csv ({len(frame)} rows)")
 
 
 def main() -> None:
@@ -1396,17 +1342,17 @@ def main() -> None:
 
     curves, stored, cells = load()
     present = int(cells["present"].sum())
-    print(f"S3.6d: {present} of {len(cells)} dense-grid cells present")
+    print(f"the coupling evaluation: {present} of {len(cells)} dense-grid cells present")
     if present < len(cells):
         absent = cells[~cells["present"]]["run"].tolist()
-        print(f"  ABSENT ({len(absent)}): {', '.join(absent[:6])}"
+        print(f" ABSENT ({len(absent)}): {', '.join(absent[:6])}"
               f"{' ...' if len(absent) > 6 else ''}")
-        print("  every table below carries its own n_seeds; rsync and re-run to fill.")
+        print(" every table below carries its own n_seeds; rsync and re-run to fill.")
 
     per_all = per_system(curves)
     check = verify_against_stored(per_all, stored)
     # One row per cell for the aggregates: `unifac` and `constant` appear in
-    # every pass and are the same prediction in each.
+    # Every pass and are the same prediction in each.
     per = dedupe_passes(per_all)
     global COVERAGE_NOTE
     COVERAGE_NOTE = _coverage_note(cells, per)
@@ -1442,7 +1388,7 @@ def main() -> None:
         fit_figure(acc, floor_sum),
     ):
         if path is not None:
-            print(f"  wrote {path.relative_to(REPO_ROOT)}")
+            print(f" wrote {path.relative_to(REPO_ROOT)}")
 
 
 if __name__ == "__main__":

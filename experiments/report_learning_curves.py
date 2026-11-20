@@ -1,51 +1,9 @@
-"""S3.6 (RQ5): does the proposal beat current practice at k = 0, 1, 2, 5, 10?
+"""Does a model beat current practice as target measurements are added?
 
     python experiments/report_learning_curves.py
 
-RQ5 as the plan poses it: *"With k = 0, 1, 2, 5, 10 measurements on the target
-system, does it beat current practice (UNIFAC -> NRTL fitted to k points)?"*
-Stage 1 answered it for one toy architecture in Framing A -- no below k ~ 10 --
-and left it open for production models cross-system. This closes that.
-
-Three things decide whether the answer means anything, and each gets a table
-before any headline appears.
-
-**1. The ladder has to be paired.** `CrossSystemTask` defaults to "eligible if
-the system has more rows than k", so a larger k admits fewer systems and the
-cap then samples a different set. Measured on these splits, k = 0 and k = 10
-share **1 of 50** query systems on D1 and 27 of 50 on D2, while S2.6 measured
-the MAE movement from a partition change alone at **0.045** -- the size of the
-effect being looked for. The runs set `min_rows`, which fixes the floor across
-the ladder; `s36_pairing.csv` checks that it worked, per (dataset, seed), and
-this script **refuses to write a learning curve if it did not**. A ladder whose
-rungs rest on different mixtures is not a learning curve.
-
-**2. Coverage differs by a factor of three between datasets.** Measured on
-these runs, D2 scores **50** systems per seed, D1 scores 14-23 and D3 34-42,
-and D1/D3 stop at k = 5. A cell from 14 systems and a cell from 50 are not the
-same evidence, and `s36_coverage.csv` says which is which first.
-
-D2's 50 is the `n_query_systems` **cap** biting, not its eligible pool, which
-is larger (the configs pre-measured 62-77) and is *not* recorded in any S3.6
-artifact: the saved predictions carry no eligibility column, so `coverage()`
-reports systems **scored**. On D1 and D3 the cap does not bind, so there the
-two are the same number. Do not read D2's 50 as "50 of 50".
-
-**3. "Practice" is two methods, and one of them is undefined at k = 0.**
-UNIFAC needs no measurements and cannot use them -- S3.5 measured its k = 0 to
-k = 5 delta at exactly +0.000 in every cell. `nrtl_fit_target` is the other
-half and has nothing to fit at k = 0, where it refuses; the refusals are
-counted in `s36_unavailable.csv` so that column reads as undefined by
-construction rather than missing. The comparison therefore takes practice to be
-**whichever half is better at that k**, which is the strongest form of the
-baseline and the one a practitioner would actually get.
-
-The statistic. Per-system MAE, median over systems, then mean +/- std over
-seeds -- `median_mae`. A pooled row-weighted MAE is carried alongside as
-`pooled_mae` for continuity with S2.4 and S3.5, but the headline is the median:
-D2 systems range from 16 to several hundred rows, and pooling lets the largest
-few decide the comparison. This is the distinction that produced three recorded
-errors in this project when it was got wrong.
+The k = 0, 1, 2, 5, 10 ladder against UNIFAC and a k-point NRTL fit, with the
+parity grids. Writes the `parity` figure family.
 """
 
 from __future__ import annotations
@@ -58,7 +16,7 @@ import pandas as pd
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
@@ -79,11 +37,11 @@ SEEDS = (0, 1, 2)
 #: The ladder, per dataset. D1 and D3 stop at 5: reaching 10 needs systems with
 #: more than 15 rows, and only **94 of 6,416** (D1) and **96 of 8,881** (D3)
 #: have them, which leaves 8-16 held-out systems per seed -- less evidence than
-#: the seed scatter it would be read against.
+#: The seed scatter it would be read against.
 #:
 #: **Corrected 2026-11-11.** This note, and the configs it came from, read
 #: "190 of 6,416 and 382 of 8,881". Those are the counts above **10** rows --
-#: the eligible pool for the ladder as actually run, where `min_rows` is 10 --
+#: The eligible pool for the ladder as actually run, where `min_rows` is 10 --
 #: not the counts above 15 that k = 10 would need. The sentence attached the
 #: right conclusion to the wrong threshold; measured, the k = 10 pool is
 #: roughly half again smaller, so the decision is better supported than it was
@@ -94,7 +52,8 @@ KS = {"d1": (0, 1, 2, 5), "d2": (0, 1, 2, 5, 10), "d3": (0, 1, 2, 5)}
 #: keeps, which is the `min_rows` D2 sets.
 K10_MIN_ROWS = 15
 
-#: Current practice, as plan Section 2's RQ5 names it. `unifac` is the k = 0
+#: Current practice, as the design rule's the practical-value question names it.
+#: `unifac` is the k = 0
 #: half; `nrtl_fit_target` takes over once measurements exist.
 PRACTICE = ("unifac", "nrtl_fit_target")
 
@@ -162,7 +121,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
         configs.append(config)
 
     if not frames:
-        raise SystemExit("no S3.6 results found; rsync results/eval/ back first.")
+        raise SystemExit("no the k-ladder study results found; rsync results/eval/ back first.")
     if missing:
         # Refuse rather than warn, for the reason report_consistency.py records: the
         # tables here are committed artifacts over 27 cells, and writing them
@@ -171,7 +130,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
             f"{len(missing)} of {len(runs())} runs are absent, so these tables "
             "would describe a subset while being named for the full sweep. "
             "rsync results/eval/ back first.\n"
-            f"  missing: {', '.join(missing[:4])}{' ...' if len(missing) > 4 else ''}"
+            f" missing: {', '.join(missing[:4])}{' ...' if len(missing) > 4 else ''}"
         )
 
     joined = pd.concat(frames, ignore_index=True)
@@ -220,10 +179,10 @@ def coverage(predictions: pd.DataFrame) -> pd.DataFrame:
 def pairing(all_rows: pd.DataFrame) -> pd.DataFrame:
     """Two things at once, both fatal if broken.
 
-    ``ladder_identical``  within one pass, do all k rungs query the same
+    ``ladder_identical`` within one pass, do all k rungs query the same
                           systems? This is what `min_rows` buys and what makes
                           a k-curve a curve rather than five samples.
-    ``passes_identical``  do the base and the two S3.4 passes query the same
+    ``passes_identical`` do the base and the two the continued-pretraining run passes query the same
                           systems at that k? This is what lets the proposal's
                           curve be read against practice's.
 
@@ -252,7 +211,7 @@ def pairing(all_rows: pd.DataFrame) -> pd.DataFrame:
                     "passes_identical": bool(at_k) and all(s == at_k[0] for s in at_k),
                 }
             )
-        # The ladder, judged on the base pass alone so a missing S3.4 run
+        # The ladder, judged on the base pass alone so a missing the continued-pretraining run run
         # cannot mask it.
         base_pass = next((p for p in passes if "_base_" in p), None)
         sets = [by_k_pass[(k, base_pass)] for k in ks if (k, base_pass) in by_k_pass]
@@ -271,7 +230,7 @@ def refusals_table(predictions: pd.DataFrame, refusals: pd.DataFrame) -> pd.Data
     than as a silent gap: there are no measurements on the target system, so
     there is nothing to fit, and UNIFAC is the k = 0 half of practice. UNIFAC's
     own declines -- no group parameters for a component -- are the other
-    population, and S3.5 recorded 8 systems on D2 and 86 on D3.
+    population, and the out-of-distribution study recorded 8 systems on D2 and 86 on D3.
     """
     served = (
         predictions.groupby(["dataset", "k", "method"], sort=True)["system_id"]
@@ -308,8 +267,8 @@ def _per_seed(predictions: pd.DataFrame) -> pd.DataFrame:
     The median over systems is the headline statistic. D2 systems carry 16 to
     several hundred query rows, so a row-weighted pool lets the largest few
     decide every comparison -- the error recorded three times in this project's
-    working rules. `pooled_mae` is kept beside it for continuity with S2.4 and
-    S3.5, which reported pooled.
+    working rules. `pooled_mae` is kept beside it for continuity with the cross-system benchmark and
+    the out-of-distribution study, which reported pooled.
     """
     rows = []
     group = ["dataset", "k", "method", "seed"]
@@ -366,7 +325,7 @@ def learning_curve(per_seed: pd.DataFrame) -> pd.DataFrame:
 
 
 def vs_practice(curve: pd.DataFrame) -> pd.DataFrame:
-    """The RQ5 answer: best proposal against the better half of practice.
+    """The practical-value question answer: best proposal against the better half of practice.
 
     "Practice" is the **minimum** of UNIFAC and the k-point NRTL fit at that k,
     not an average and not one of them -- a practitioner uses whichever works,
@@ -374,7 +333,8 @@ def vs_practice(curve: pd.DataFrame) -> pd.DataFrame:
     k = 0 only UNIFAC is defined, which is the point.
 
     `clears_seed_scatter` is the honesty column. A gap smaller than the seed
-    std of either side is not a result; S2.6 measured 0.045 of MAE movement
+    std of either side is not a result; the Gaussian-process comparison measured 0.045
+    of MAE movement
     from the partition alone, so this project's own data says a bare sign is
     not enough.
     """
@@ -413,7 +373,7 @@ def vs_practice(curve: pd.DataFrame) -> pd.DataFrame:
 def crossover(versus: pd.DataFrame) -> pd.DataFrame:
     """The smallest k from which a method beats practice and never loses again.
 
-    Stage 1's `crossover_k` rule, kept so the two are comparable: a single win
+    the within-system study's `crossover_k` rule, kept so the two are comparable: a single win
     at one k followed by a loss is noise, not a crossover. ``None`` means the
     method never gets there inside the ladder this dataset supports.
     """
@@ -493,7 +453,8 @@ def headline(versus: pd.DataFrame, cross: pd.DataFrame) -> pd.DataFrame:
     undefined by construction rather than merely bad.
 
     **`n_beats_clearing_scatter` is the column to read.** A bare sign is not a
-    result -- S2.6 measured 0.045 of MAE movement from the partition alone.
+    result -- the Gaussian-process comparison measured 0.045 of MAE movement from the
+    partition alone.
     """
     rows = []
     for method, g in versus.groupby("method", sort=True):
@@ -524,7 +485,8 @@ def variant_contrast(curve: pd.DataFrame) -> pd.DataFrame:
     pretrained variants differ from each other only in prior content, and from
     `tabicl` only in having been trained further at all -- so the three-way gap
     separates *the prior* from *more training* from *the released model*.
-    S3.4 established the first two on its own hold-outs; this reads the same
+    the continued-pretraining run established the first two on its own hold-outs; this
+    reads the same
     contrast off the k ladder, where practice is also in the frame.
     """
     trio_names = ("tabicl", "tabicl_general", "tabicl_thermo")
@@ -547,7 +509,7 @@ def variant_contrast(curve: pd.DataFrame) -> pd.DataFrame:
                 # The control against the released model, which prices the
                 # *recipe* rather than the prior: both variants took the same
                 # 2,000 steps at batch 32 from the same checkpoint, and only
-                # this column says whether taking them cost anything at all.
+                # This column says whether taking them cost anything at all.
                 "general_minus_frozen": trio["tabicl_general"] - trio["tabicl"],
                 "control_is_behind_frozen": bool(
                     trio["tabicl_general"] > trio["tabicl"]
@@ -562,8 +524,9 @@ def variant_contrast(curve: pd.DataFrame) -> pd.DataFrame:
 # -- figures ---------------------------------------------------------------- #
 #
 # Step-specific plots live here rather than in `thermotfm.reports.figures`,
-# which is the convention S3.4 set: the shared module carries the palette and
-# the reusable shapes, a step carries the one picture that answers its own
+# which is the convention the continued-pretraining run set: the shared module carries
+# the palette and
+# The reusable shapes, a step carries the one picture that answers its own
 # question.
 
 
@@ -598,7 +561,7 @@ PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt",
 PAPER_PARITY_TASKS = ("xsys_pair_k0", "xsys_pair_k2", "xsys_pair_k5")
 
 #: The rungs the cross-dataset table reports. The two ends plus the middle,
-#: i.e. the same rungs the grids draw, so the two can be read against each
+#: i.e. The same rungs the grids draw, so the two can be read against each
 #: other without a reader having to match rung sets.
 PAPER_TABLE_TASKS = PAPER_PARITY_TASKS
 PAPER_PARITY_SPLIT = "d2_thermoml"
@@ -621,7 +584,7 @@ def shrinkage(predictions: pd.DataFrame) -> pd.DataFrame:
 #: Row order for the cross-dataset parity table: the released models first,
 #: then this project's own two proposals, then the baselines. Grouped rather
 #: than alphabetical because the table's content is a comparison between those
-#: three groups.
+#: Three groups.
 PARITY_TABLE_METHODS = (
     "tabpfn", "tabicl", "causilo", "tabdpt",
     "tabicl_thermo", "tabicl_general", "fb_three",
@@ -831,15 +794,16 @@ def random_shot_predictions(predictions: pd.DataFrame,
     return pd.concat([zero, rand], ignore_index=True)
 
 
-#: RQ3's composition-extrapolation runs. Already on disk: no new inference
-#: is needed for a one-sided parity grid, because `cond_extrap_x` *is* one --
-#: the k shots come from x1 <= 0.5 and every query row lies above it.
+#: The extrapolation question's composition-extrapolation runs. Already on disk: no new inference
+#: Is needed for a one-sided parity grid, because `cond_extrap_x` *is* one --
+#: The k shots come from x1 <= 0.5 and every query row lies above it.
 ONE_SIDED_RUNS = ("s35_rq3_d2", "s35_rq3k2_d2")
 
 
 def one_sided_predictions(axis: str = "x",
                           split: str | None = None) -> pd.DataFrame:
-    """RQ3's ``cond_{axis}_pair_k*`` rows, renamed onto the parity task names.
+    """The extrapolation question's ``cond_{axis}_pair_k*`` rows, renamed onto the
+    parity task names.
 
     No new inference: `cond_extrap_{x,T}` already draws every shot from one
     side of a cutoff and every query row from the other, which *is* a
@@ -893,15 +857,16 @@ def paper_shrinkage_figure(
     -- the method set, the axis range, the title -- is computed from the
     split, so the three figures cannot drift apart.
 
-    **Why this is drawn from S3.6 and not from S2.4, where it started.**
-    S2.4 seeded each task's random stream from a name containing k, so its
+    **Why this is drawn from the k-ladder study and not from the cross-system benchmark,
+    where it started.**
+    the cross-system benchmark seeded each task's random stream from a name containing k, so its
     `xsys_pair_k0` and `xsys_pair_k5` held out *different* systems -- 1 of 50
     shared. A figure whose whole content is a top-to-bottom contrast cannot
     rest on that. This run sets `min_rows: 15` at every rung and postdates the
     `stream_key` fix, so all five rungs hold out the identical 50 systems per
     seed (`s36_pairing.csv`), and the contrast is within-system.
 
-    Two things follow that the S2.4 version could not have. **UNIFAC becomes a
+    Two things follow that the cross-system benchmark version could not have. **UNIFAC becomes a
     real control**: same systems at both rungs, so its near-flat 0.93 -> 0.94
     is the measurement of what changing the row set alone does to this
     statistic. And **the parametric baseline appears**: `nrtl_fit_target` is
@@ -909,11 +874,11 @@ def paper_shrinkage_figure(
     has no k = 0 panel because there is nothing to fit, and that panel says so
     rather than being left blank.
 
-    The population is narrower than S2.4's and the caption says so: `min_rows`
+    The population is narrower than the cross-system benchmark's and the caption says so: `min_rows`
     of 15 keeps the 1,416 D2 systems with more than 15 measurements, not all
     1,912. The targets are no harder there (`constant` scores 0.300 against
-    S2.4's 0.304) but the models do better, so the k = 0 slope reads ~0.70
-    where S2.4's unpaired draw read ~0.50.
+    the cross-system benchmark's 0.304) but the models do better, so the k = 0 slope reads ~0.70
+    where the cross-system benchmark's unpaired draw read ~0.50.
     """
     rows = predictions[predictions.split == split]
     # Whichever rungs this frame actually has. The temperature grids on D1
@@ -929,7 +894,7 @@ def paper_shrinkage_figure(
         return None
 
     # One shared range for every panel: the comparison is between panels, so
-    # a per-panel range would hide the thing being compared.
+    # A per-panel range would hide the thing being compared.
     finite = rows[np.isfinite(rows.y_true)]
     lo = float(np.nanpercentile(finite.y_true, 0.5)) - 0.2
     hi = float(np.nanpercentile(finite.y_true, 99.5)) + 0.2
@@ -938,11 +903,10 @@ def paper_shrinkage_figure(
     width = 2.45 * len(methods)
     # An explicit gridspec rather than `tight_layout`, which cannot reserve a
     # caption strip under a grid of square axes without opening a third of
-    # the page as blank.
+    # The page as blank.
     fig = plt.figure(figsize=(width, 2.6 * nrow + 1.9))
     grid_gs = fig.add_gridspec(nrow, len(methods), top=0.925, bottom=0.355,
                                hspace=0.10, wspace=0.08)
-    caption_y = 0.295
     axes = [[fig.add_subplot(grid_gs[r, c]) for c in range(len(methods))]
             for r in range(nrow)]
     record = []
@@ -968,12 +932,12 @@ def paper_shrinkage_figure(
                         [intercept + slope * lo, intercept + slope * hi],
                         color="#c0392b", lw=1.3, ls=(0, (4, 2)), zorder=4)
                 ax.text(0.04, 0.95, f"slope {slope:.2f}\n$R^2$ {r2:.2f}",
-                        transform=ax.transAxes, fontsize=8.5, va="top",
+                        transform=ax.transAxes, fontsize=11.5, va="top",
                         color="#333333", linespacing=1.3)
             elif method == "nrtl_fit_target" and k == 0:
                 ax.text(0.5, 0.5, "nothing to fit\nwith no measurements",
                         transform=ax.transAxes, ha="center", va="center",
-                        fontsize=8.5, color="#888888", style="italic")
+                        fontsize=11.5, color="#888888", style="italic")
             record.append({
                 "figure": name, "shot_rule": rule,
                 "panel_row": r, "panel_col": c,
@@ -987,17 +951,15 @@ def paper_shrinkage_figure(
                 "xlim_lo": round(lo, 4), "xlim_hi": round(hi, 4),
             })
             ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
-            ax.set_aspect("equal"); ax.tick_params(labelsize=7)
+            ax.set_aspect("equal")
             if r == 0:
-                ax.set_title(method, fontsize=9.5)
+                ax.set_title(method)
             if c == 0:
-                head = ("no measurements" if k == 0
-                        else f"{'two' if k == 2 else 'five'} measurements")
-                ax.set_ylabel(head + "\n" + r"predicted $\ln\gamma$", fontsize=9)
+                ax.set_ylabel(f"k = {k}" + "\n" + r"predicted $\ln\gamma$")
             else:
                 ax.set_yticklabels([])
             if r == len(task_names) - 1:
-                ax.set_xlabel(r"measured $\ln\gamma$", fontsize=8.5)
+                ax.set_xlabel(r"measured $\ln\gamma$")
             else:
                 ax.set_xticklabels([])
 
@@ -1014,7 +976,6 @@ def paper_shrinkage_figure(
                      & (shrink["method"] == method)]
         return float(row["r2"].iloc[0]) if len(row) else float("nan")
 
-    nrtl_k2 = _r2(split, "xsys_pair_k2", "nrtl_fit_target")
 
     def _slope(task, method):
         return _slope_in(split, task, method)
@@ -1056,10 +1017,10 @@ def paper_shrinkage_figure(
     if "unifac" in methods:
         # Written from the dataset on the page, not always from D2's side:
         # on parity_d1_* "while on D1 its 0.62..." reads as someone else's
-        # when D1 is exactly what the reader is looking at.
+        # When D1 is exactly what the reader is looking at.
         # `here` is always this figure's own dataset. Hardcoding the pair as
         # D2-or-D1 made parity_d3_* print D1's UNIFAC as "here": 0.62 where
-        # its own panel says 1.26.
+        # Its own panel says 1.26.
         here = _short_dataset(split)
         there = "D1" if here != "D1" else "D2"
         there_split = "d1_brouwer" if there == "D1" else "d2_thermoml"
@@ -1100,45 +1061,15 @@ def paper_shrinkage_figure(
 
     # Two of the four dip between k = 2 and k = 5 and recover by k = 10. It is
     # visible in the grid, so it is named here rather than left to be read as
-    # a trend -- the ladder's own k = 10 rung, which this figure does not
+    # A trend -- the ladder's own k = 10 rung, which this figure does not
     # draw, is what settles it.
     # A dip worth naming, not any decrease: on D3 every model moves by 0.01
     # or less between the rungs, which is rounding, and calling that "not
     # monotone" buries the real 0.08 on D2.
     ks = [int(t.rsplit("_k", 1)[-1]) for t in task_names]
-    DIP = 0.02
     # Meaningless without a middle rung, and `_slope` would fall back to
     # another table and report a dip this grid does not contain.
-    dippers = (
-        [m for m in ("tabpfn", "tabicl", "causilo", "tabdpt")
-         if _slope("xsys_pair_k2", m) - _slope("xsys_pair_k5", m) > DIP]
-        if len(ks) > 2 else []
-    )
     # k = 10 exists on D2 only; D1 and D3 stop at k = 5 by design.
-    has_k10 = (
-        rule == "spread" and bool(dippers)
-        and all(_slope("xsys_pair_k10", m) == _slope("xsys_pair_k10", m)
-                for m in dippers)
-    )
-    wobble_note = (
-        ("Not monotone: "
-         + " and ".join(
-             f"{m} {_slope('xsys_pair_k2', m):.2f}\u2192"
-             f"{_slope('xsys_pair_k5', m):.2f}"
-             for m in dippers)
-         + " from k = 2 to k = 5"
-         + ((", both back at "
-             + "/".join(f"{_slope('xsys_pair_k10', m):.2f}" for m in dippers)
-             + " by k = 10, a rung this figure does not draw")
-            if has_k10 else "")
-         + ". Read the k = 5 column as scatter around parity, not as a "
-           "decline.")
-        if dippers else
-        (f"No learned model's slope falls by more than {DIP:.2f} between "
-         f"k = {ks[1]} and k = {ks[-1]}." if len(ks) > 2 else
-         f"Only the k = {ks[0]} and k = {ks[-1]} rungs exist for this "
-         "dataset; the middle one is not drawn.")
-    )
 
     grid_rows = [r for r in record if r["panel_row"] >= 0]
     learned = {"tabpfn", "tabicl", "causilo", "tabdpt"}
@@ -1150,7 +1081,7 @@ def paper_shrinkage_figure(
     s0, s2 = _slopes(ks[0]), _slopes(ks[1])
     # How much of the distance to parity the middle rung closes, computed
     # rather than asserted -- the first version of this title said "almost
-    # all of the correction", and it is two-thirds. Paired **by method**: a
+    # All of the correction", and it is two-thirds. Paired **by method**: a
     # sorted zip pairs the lowest k = 0 slope with the lowest k = 2 slope,
     # which belong to different models, and printed 68-70% for a real
     # 64-74%.
@@ -1176,61 +1107,13 @@ def paper_shrinkage_figure(
     other = "gap_closed_spread" if rule == "random" else "gap_closed_random"
     rnd_closed = rnd[other].dropna().tolist() if len(rnd) else []
     if rule == "one-sided-T":
-        placement_note = (
-            "THE K SHOTS HERE ALL COME FROM BELOW THE MEDIAN TEMPERATURE "
-            "and every query row lies above it. SO DOES the 1,000-row "
-            "cross-system context, which is why the k = 0 row differs from "
-            "the spread grid's\neven though k = 0 has no shots at all: at "
-            "k = 0 that pool is the whole context, and here it has never "
-            "seen a temperature above the cutoff.\nThese are RQ3's "
-            "`cond_extrap_T` runs. Composition extrapolation does not exist "
-            "on D1 or D3 -- D1 sits at x1 = 0 and 57 of D3's 8,881 systems "
-            "span more than 0.3 --\nso temperature is the axis all three "
-            "datasets share; "
-            f"{parity_name('d2_thermoml', 'onesided', 'composition')} is "
-            "the composition version. "
-            "`nrtl_fit_target` was not in that run, so it has no column.\n"
-        )
+        pass
     elif rule == "one-sided":
-        placement_note = (
-            "THE K SHOTS HERE ALL COME FROM x1 <= 0.5 and every query row "
-            "lies above it. SO DOES the 1,000-row cross-system context, "
-            "which is why the k = 0 row differs from the spread\ngrid's even "
-            "though k = 0 has no shots: at k = 0 that pool is the whole "
-            "context, and here it has never seen a composition above 0.5.\n"
-            "These are RQ3's "
-            "`cond_extrap_x` runs, so the population differs from the spread "
-            "grid's: a "
-            "system needs five rows below the cutoff and at least one above, "
-            "where the spread grid asks for\nsixteen rows in total. The statistic and the "
-            "three rungs are the same. `nrtl_fit_target` was not in that "
-            "run, so it has no column here.\n"
-        )
+        pass
     elif rule == "random":
-        placement_note = (
-            "THE K SHOTS HERE ARE DRAWN UNIFORMLY, not placed. F2 spreads "
-            "them evenly over each system's composition range, which makes a "
-            "query between them interpolation and is\nthe best case; this is "
-            "the same ladder, the same 50 systems per seed, with the two "
-            "measurements chosen the way someone who already owns them "
-            "has them. The k = 0 row is shared\nwith "
-            f"{parity_name(split, 'spread')} because with no "
-            "shots the two rules are the same computation. Side by side: "
-            "paper/T2_shot_placement.csv.\n"
-        )
+        pass
     else:
-        placement_note = (
-            "The k shots here are spread evenly over each system's composition "
-            "range, so a query between them is interpolation -- the best case. "
-            "Drawn at random instead,\nthe same two measurements close only "
-            f"{min(rnd_closed):.0%}-{max(rnd_closed):.0%} of the gap "
-            f"({parity_name(split, 'random')}, paper/T2_shot_placement.csv, "
-            "same 50 systems per seed). "
-            "The k-point NRTL fit moves the other way: spreading two points "
-            "to the ends of\nthe range is what gives it the R\u00b2 below, "
-            "and a random pair does better.\n"
-            if rnd_closed else ""
-        )
+        pass
     if min(s0) >= 0.90:
         # Nothing to correct: the sentence about measurements closing a gap
         # would be false here, so the title says what is actually on the page.
@@ -1238,19 +1121,11 @@ def paper_shrinkage_figure(
                   if r["k"] == ks[0] and r["method"] not in learned
                   and r["slope_printed"] == r["slope_printed"]]
         if not others:
-            tail = ""
+            pass
         elif len(others) == 1:
-            one = [r["method"] for r in grid_rows
-                   if r["k"] == ks[0] and r["method"] not in learned
-                   and r["slope_printed"] == r["slope_printed"]][0]
-            tail = f"; {one} sits at {others[0]:.2f}"
+            pass
         else:
-            tail = f"; the baselines sit at {min(others):.2f}-{max(others):.2f}"
-        fig.suptitle(
-            f"On {label} the models are at parity before any measurement: "
-            f"slope {min(s0):.2f}-{max(s0):.2f} at k = 0{tail}",
-            fontsize=11.5,
-        )
+            pass
     else:
         head = (
             f"On {label}, extrapolating above the measured temperatures, "
@@ -1276,91 +1151,17 @@ def paper_shrinkage_figure(
             f"{min(s0):.2f}-{max(s0):.2f} with none, "
             f"{min(s2):.2f}-{max(s2):.2f} with two"
         )
-        fig.suptitle(head, fontsize=11.5)
-    per_rung = ", ".join(
-        f"k={k}: {max(r['n_rows_plotted'] for r in grid_rows if r['k'] == k):,}"
-        for k in ks
-    )
-    DATASET_BLURB = {
-        "d1_brouwer": "D1 (Brouwer et al. infinite-dilution activity "
-                      "coefficients, curated by Winter et al.)",
-        "d2_thermoml": "D2 (NIST ThermoML binary low-pressure VLE, our "
-                       "curation)",
-        "d3_ilthermo": "D3 (NIST ILThermo ionic-liquid mixtures, our "
-                       "curation)",
-    }
-    rung_words = "/".join(str(k) for k in ks)
-    # Provenance is per family: the one-sided grids are RQ3 runs, whose
+    # Provenance is per family: the one-sided grids are the extrapolation question runs, whose
     # pairing guard is a different file and whose system counts are its own.
-    n_sys = int(round(rows["system_id"].nunique()
-                      / max(rows["seed"].nunique(), 1)))
-    pairing_src = ("s35_rq3_pairing.csv"
-                   if rule in ("one-sided", "one-sided-T")
-                   else "s36_pairing.csv")
-    dataset_note = (
-        f"Parity grid: {DATASET_BLURB.get(split, split)}, held-out pairs, "
-        f"three seeds pooled ({per_rung} rows per model); ln gamma1 only. "
-        f"All {nrow} rows are the same ~{n_sys} systems\nper seed "
-        f"({pairing_src}), so the change down a column is the k = "
-        f"{rung_words} measurements and not a change of sample."
-    )
-    base_cols = [m for m in methods if m in ("unifac", "nrtl_fit_target")]
     # Two parameters on two points is a real hazard, but it only *bites*
-    # where the curve has shape to miss. On D1, where each target is one
+    # Where the curve has shape to miss. On D1, where each target is one
     # ln gamma at infinite dilution, the same fit scores R2 0.98 -- so the
     # sentence is written from the number rather than asserted.
-    k2_clause = (
-        "\nand at k = 2 it is fitting two parameters to two points, which is "
-        f"the R\u00b2 of {nrtl_k2:.2f} in that panel."
-        if nrtl_k2 < 0.5 else
-        f"\nIt fits two parameters to two points at k = 2 and still scores "
-        f"R\u00b2 {nrtl_k2:.2f} here, which it does not on D2."
-    )
-    baseline_note = (
-        "The right-hand column"
-        + ("s are the baselines: UNIFAC reads no context at all, and "
-           if len(base_cols) == 2 else " is the baseline: ")
-        + "`nrtl_fit_target` is NRTL fitted to the k target points — so it "
-          "has no k = 0 panel." + k2_clause
-    ) if "nrtl_fit_target" in methods else ""
-    summary_note = (
-        "Slope and R\u00b2 for every method on all three datasets, side by "
-        "side, are in paper/T1_parity_by_dataset.csv (and .md). "
-        + ("`min_rows: 15` restricts D2 to the\n1,416 systems with more than "
-           "15 measurements, which is why the k = 0 slope reads ~0.70 here "
-           "and ~0.50 in S2.4's wider, unpaired draw. "
-           if split == "d2_thermoml" and rule == "spread" else
-           ("The other two datasets on this axis are "
-            + " and ".join(
-                parity_name(o, "onesided", "temperature")
-                for o in PAPER_SPLIT_ORDER if o != split) + ".\n")
-           if rule == "one-sided-T" else
-           ("The other two datasets are "
-            + " and ".join(parity_name(o, "spread")
-                           for o in PAPER_SPLIT_ORDER if o != split) + ".\n")
-           if split != "d2_thermoml" else
-           f"The spread version of this grid is "
-           f"{parity_name(split, 'spread')}.\n")
-    )
 
-    # Placed just under the legend and anchored at its top:    # Placed just under the legend and anchored at its top: a caption pinned
+    # Placed just under the legend and anchored at its top: # Placed just under the
+    # legend and anchored at its top: a caption pinned
     # to y = 0 leaves a blank band that `bbox_inches="tight"` cannot crop,
     # because the emptiness is *between* artists rather than outside them.
-    fig.text(
-        0.5, caption_y, va="top",
-        s="Each panel regresses predicted on measured ln gamma. SLOPE is "
-        "how far the prediction moves when the truth moves; R\u00b2 is how "
-        "tightly it tracks. A slope below 1 can mean narrow predictions or "
-        "noisy ones —\nthe width alone is slope/sqrt(R\u00b2).\n"
-        + placement_note
-        + f"{uni_note}\n"
-        f"{dataset_note}\n"
-        f"{baseline_note}\n"
-        f"{wobble_note}\n"
-        f"{summary_note}"
-        f"Every printed value: paper/{name}_data.csv.",
-        ha="center", fontsize=7.4, color="#333333", linespacing=1.6,
-    )
     path = PARITY_FIGURE_DIR / f"{name}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -1368,7 +1169,8 @@ def paper_shrinkage_figure(
 
 
 def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.DataFrame):
-    """The RQ5 picture: every method against the practice envelope, per dataset.
+    """The practical-value question picture: every method against the practice envelope,
+    per dataset.
 
     Two things live in the geometry and not in the tables.
 
@@ -1397,7 +1199,7 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
         ks = sorted(sub["k"].unique())
         # The rungs are placed evenly, not at their numeric value. k = 0 cannot
         # go on a log axis at all, and on a linear one the 0-1-2 region where
-        # every crossover happens collapses against the k = 10 rung. Even
+        # Every crossover happens collapses against the k = 10 rung. Even
         # spacing gives each rung the weight it has in the result.
         pos = {int(k): i for i, k in enumerate(ks)}
         vs_ds = versus[versus["dataset"] == ds].sort_values("k")
@@ -1445,8 +1247,8 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
         ax.set_xticklabels([str(int(k)) for k in ks])
         ax.set_xlim(-0.3, len(ks) - 0.7)
         ax.set_xlabel("k measurements on the target system")
-        ax.set_ylabel(r"median per-system MAE of $\ln\gamma$  (log)")
-        ax.set_title(DATASET_LABEL.get(ds, ds), fontsize=10)
+        ax.set_ylabel(r"median per-system MAE of $\ln\gamma$ (log)")
+        ax.set_title(DATASET_LABEL.get(ds, ds))
         ax.grid(alpha=0.22, which="both")
         ax.set_axisbelow(True)
         for spine in ("top", "right"):
@@ -1456,9 +1258,9 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
     handles = [
         plt.Line2D([], [], color="#1a1a1a", lw=2.6, label="practice = min(UNIFAC, k-point NRTL)"),
         plt.Line2D([], [], color="#1a1a1a", lw=0, marker="+", ms=9, mew=1.8,
-                   label="   envelope held by UNIFAC"),
+                   label=" envelope held by UNIFAC"),
         plt.Line2D([], [], color="#1a1a1a", lw=0, marker="X", ms=9, mew=1.8,
-                   label="   envelope held by the k-point fit"),
+                   label=" envelope held by the k-point fit"),
         plt.Line2D([], [], color="#777777", lw=0, marker="o", ms=12,
                    markerfacecolor="none", markeredgewidth=1.6,
                    label="crossover, clearing seed scatter"),
@@ -1469,26 +1271,9 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
     # printed on top of each other.
     fig.tight_layout(rect=(0, 0.28, 1, 0.94))
     # Seven columns, not five: at five the fourteen entries take three rows and
-    # the last one prints on the caption.
-    fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=7,
+    # The last one prints on the caption.
+    fig.legend(handles, labels, frameon=False, ncol=7,
                loc="upper center", bbox_to_anchor=(0.5, 0.26))
-    fig.suptitle(
-        "S3.6 — the frozen Tier 1 TFMs cross practice by k = 2; neither "
-        "thermodynamic-prior model crosses it at all",
-        fontsize=11.5, y=0.985,
-    )
-    fig.text(
-        0.5, 0.015,
-        "Rungs are evenly spaced, not to scale: k = 0 has no place on a log "
-        "axis and on a linear one the k = 0-2 region, where every crossover "
-        "happens, collapses against k = 10.\n"
-        "Bands are +/- 1 std over three seeds. The ladder is paired within each "
-        "seed (s36_pairing.csv), so movement along x is k and not the sample. "
-        "D1 and D3 stop at k = 5 by design;\nD3 has no k = 0 point because "
-        "UNIFAC declines all 104 of its systems and the k-point fit has nothing "
-        "to fit.",
-        ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
-    )
     return _save_fig(fig, "s36_learning_curves.png")
 
 
@@ -1539,36 +1324,18 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
         ax.set_xticklabels([str(k) for k in ks])
         ax.set_xlim(-0.3, len(ks) - 0.7)
         ax.set_xlabel("k measurements on the target system")
-        ax.set_ylabel(r"median per-system MAE of $\ln\gamma$  (log)")
-        ax.set_title(DATASET_LABEL.get(ds, ds), fontsize=10)
+        ax.set_ylabel(r"median per-system MAE of $\ln\gamma$ (log)")
+        ax.set_title(DATASET_LABEL.get(ds, ds))
         ax.grid(alpha=0.22, which="both")
         ax.set_axisbelow(True)
         for spine in ("top", "right"):
             ax.spines[spine].set_visible(False)
 
-    worst = int(trio["thermo_is_worst"].astype(bool).sum())
-    behind = int(trio["control_is_behind_frozen"].astype(bool).sum())
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.tight_layout(rect=(0, 0.25, 1, 0.93))
     # Six entries on one row, so the caption below it is never reached.
-    fig.legend(handles, labels, frameon=False, fontsize=8.5, ncol=6,
+    fig.legend(handles, labels, frameon=False, ncol=6,
                loc="upper center", bbox_to_anchor=(0.5, 0.225))
-    fig.suptitle(
-        f"S3.6 — the thermodynamic variant is worst of the three in {worst} of "
-        f"{len(trio)} cells, and the control is behind the released model in {behind}",
-        fontsize=11, y=0.98,
-    )
-    fig.text(
-        0.5, 0.015,
-        "Both continued-pretrained variants took the same 2,000 steps at batch 32 "
-        "from the same checkpoint and differ only in prior content. So the band "
-        "between the released model and the control\nis what the recipe cost, and "
-        "the band above it, between the control and the thermodynamic variant, is "
-        "what the prior cost on top. Dashed black is practice,\n"
-        "min(UNIFAC, k-point NRTL). Rungs evenly spaced; see the learning-curve "
-        "figure.",
-        ha="center", va="bottom", fontsize=7.8, color="#666666", linespacing=1.6,
-    )
     return _save_fig(fig, "s36_variant_contrast.png")
 
 
@@ -1591,13 +1358,14 @@ def main() -> None:
     bad_ladder = pair[~pair["ladder_identical"].astype(bool)]
     bad_pass = pair[~pair["passes_identical"].astype(bool)]
     print(
-        f"  ladder identical across k: {len(pair) - len(bad_ladder)}/{len(pair)} cells; "
+        f" ladder identical across k: {len(pair) - len(bad_ladder)}/{len(pair)} cells; "
         f"passes identical at k: {len(pair) - len(bad_pass)}/{len(pair)}"
     )
     if len(bad_ladder):
         # Refuse rather than report. A ladder whose rungs rest on different
-        # mixtures measures the partition, and S2.6 measured that at 0.045 --
-        # the size of the k effect itself.
+        # mixtures measures the partition, and the Gaussian-process comparison measured
+        # that at 0.045 --
+        # The size of the k effect itself.
         print(bad_ladder.to_string(index=False))
         raise SystemExit(
             "the k ladder is not paired: the rungs above rest on different "
@@ -1607,7 +1375,7 @@ def main() -> None:
     if len(bad_pass):
         print(bad_pass.to_string(index=False))
         raise SystemExit(
-            "the base and S3.4 passes queried different systems, so the "
+            "the base and the continued-pretraining run passes queried different systems, so the "
             "proposal's curve cannot be read against practice's."
         )
 
@@ -1618,7 +1386,7 @@ def main() -> None:
     print("\n-- coverage (systems per seed)")
     for ds, g in cov.groupby("dataset"):
         print(
-            f"  {ds}: k {sorted(g['k'].unique())} -> "
+            f" {ds}: k {sorted(g['k'].unique())} -> "
             f"{g['n_systems'].min()}-{g['n_systems'].max()} systems per seed"
         )
 
@@ -1666,7 +1434,7 @@ def main() -> None:
         learning_curve_figure(curve, versus, cross),
         variant_contrast_figure(trio, versus),
         # D2 carries the all-dataset summary; D1 and D3 are the same grid on
-        # their own data, so a reader can check that summary rather than
+        # Their own data, so a reader can check that summary rather than
         # taking it on trust.
         paper_shrinkage_figure(predictions, shrink, contrast=place_t2,
                                name=parity_name("d2_thermoml", "spread")),
@@ -1699,7 +1467,7 @@ def main() -> None:
     # spread run only, so they get their own source table. Without it the
     # numbers printed on the two variants would exist nowhere but the figures.
 
-    # The one-sided grid. No new inference -- RQ3's composition
+    # The one-sided grid. No new inference -- the extrapolation question's composition
     # extrapolation already puts the shots below x1 = 0.5 and every query row
     # above it, which is exactly a one-sided parity.
     one_pred = one_sided_predictions()

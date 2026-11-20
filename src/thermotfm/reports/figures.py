@@ -16,6 +16,23 @@ from thermotfm.config import REPO_ROOT
 
 FIGURE_DIR = REPO_ROOT / "reports" / "figures"
 
+#: One place to set type size for every figure in the repository. Figures carry
+#: no title and no caption -- the text that describes a figure belongs beside
+#: it, not inside it -- so the axis labels and the legend are what a reader
+#: reads, and they are sized for a printed page rather than for a screen.
+FONT_SIZES = {
+    "font.size": 13.0,
+    "axes.labelsize": 15.0,
+    "axes.titlesize": 14.0,
+    "xtick.labelsize": 13.0,
+    "ytick.labelsize": 13.0,
+    "legend.fontsize": 14.0,
+    "legend.title_fontsize": 14.0,
+    "figure.titlesize": 15.0,
+}
+
+matplotlib.rcParams.update(FONT_SIZES)
+
 #: Stable colour per method, so a method looks the same in every figure.
 METHOD_COLORS = {
     # The controlled pair. Blue against orange is the strongest contrast in the
