@@ -414,7 +414,7 @@ def _panel_axis(ax, sizes=SIZES, *, bottom: bool = True) -> None:
     ax.set_xticklabels([str(s) for s in sizes])
     ax.minorticks_off()
     if bottom:
-        ax.set_xlabel("rows of cross-system context (log)")
+        ax.set_xlabel("Number of context rows")
     ax.grid(alpha=0.25, lw=0.5)
 
 
@@ -619,12 +619,16 @@ def trajectory_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
 
 def ladder_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
     """The three axes separately, so coverage has its own panel and its band."""
+    # The fourth field is the y-axis label, not a panel title (user,
+    # 2026-11-20). All three quantities are dimensionless -- `ln gamma` is a
+    # logarithm of a ratio, and both the interval width and the coverage
+    # inherit that -- so the unit is written `[-]` rather than invented.
     metrics = (
-        ("mae_mean", "mae_std", r"MAE of $\ln\gamma$", True),
+        ("mae_mean", "mae_std", r"MAE of $\ln\gamma$ [-]", True),
         ("interval_width_90_mean", "interval_width_90_std",
-         "width of the 90% interval", True),
+         "Width (90%) [-]", True),
         ("coverage_90_mean", "coverage_90_std",
-         "coverage of the 90% interval", False),
+         "Coverage (90%) [-]", False),
     )
     # Shared y per column, so the two rungs are read against each other
     # rather than against two different axes.
@@ -655,10 +659,16 @@ def ladder_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
             _panel_axis(ax, bottom=(r == len(rungs) - 1))
             if logy:
                 ax.set_yscale("log")
+            ax.set_ylabel(label)
             if c == 0:
-                ax.set_ylabel(f"k = {k}")
-            if r == 0:
-                ax.set_title(label)
+                # The rung used to be the y-axis label; the metric now has
+                # that slot, so k becomes a row header outside it. Anchored
+                # to the y-axis label rather than to the axes, so it sits
+                # clear of tick labels whatever width they take.
+                ax.annotate(f"k = {k}", xy=(0.0, 0.5), xytext=(-38.0, 0.0),
+                            xycoords=ax.yaxis.label, textcoords="offset points",
+                            rotation=90, ha="center", va="center",
+                            fontsize=17.0, color=INK)
     # Built by hand rather than from one panel: `nrtl_fit_target` exists
     # Only at k = 2, so a legend harvested from the top row would omit it.
     handles = [
