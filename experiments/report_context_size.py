@@ -8,22 +8,26 @@ Accuracy against the number of context rows, at fixed k. Writes into the
 
 from __future__ import annotations
 
-import re
-
 import matplotlib
 import numpy as np
 import pandas as pd
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt # noqa: E402
+import matplotlib.pyplot as plt  # noqa: E402
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
-from thermotfm.reports.figures import (PARITY_FIGURE_DIR,
-                                       PARITY_TABLE_DIR, _color,
-                                       _style, family_name, method_label,
-                                       plain_log_ticks)
+from thermotfm.reports.figures import (
+    PARITY_FIGURE_DIR,
+    PARITY_TABLE_DIR,
+    _color,
+    _style,
+    family_name,
+    method_label,
+    plain_log_ticks,
+)
+from thermotfm.tasks.cross_system import rung_from_task
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -104,7 +108,7 @@ def load() -> pd.DataFrame:
 
 def rungs(predictions: pd.DataFrame) -> tuple[int, ...]:
     """The rungs actually on disk, in ladder order."""
-    present = {int(t.rsplit("_k", 1)[-1]) for t in predictions["task"].unique()}
+    present = {rung_from_task(t) for t in predictions["task"].unique()}
     return tuple(k for k in (*BASE_RUNGS, *EXTRA_RUNGS) if k in present)
 
 
@@ -133,7 +137,7 @@ def realised(predictions: pd.DataFrame) -> pd.DataFrame:
     """
     rows = []
     for (n, task), g in predictions.groupby(["n_requested", "task"], sort=True):
-        k = int(task.rsplit("_k", 1)[-1])
+        k = rung_from_task(task)
         rows.append({
             "n_requested": int(n), "task": task, "k": k,
             "n_context_median": float(g["n_context"].median()),
@@ -150,7 +154,7 @@ def curve(predictions: pd.DataFrame) -> pd.DataFrame:
         a["n_requested"] = int(n)
         out.append(a)
     a = pd.concat(out, ignore_index=True)
-    a["k"] = [int(t.rsplit("_k", 1)[-1]) for t in a["task"]]
+    a["k"] = [rung_from_task(t) for t in a["task"]]
     return a.sort_values(["k", "method", "n_requested"]).reset_index(drop=True)
 
 

@@ -1,0 +1,7 @@
+n_requested,task,k,n_context_median,excess_over_request
+50,xsys_pair_k2_random,2,52.0,2.0
+100,xsys_pair_k2_random,2,102.0,2.0
+200,xsys_pair_k2_random,2,202.0,2.0
+500,xsys_pair_k2_random,2,502.0,2.0
+1000,xsys_pair_k2_random,2,1002.0,2.0
+2000,xsys_pair_k2_random,2,2002.0,2.0

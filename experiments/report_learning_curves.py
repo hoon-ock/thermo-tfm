@@ -16,16 +16,22 @@ import pandas as pd
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt # noqa: E402
+import matplotlib.pyplot as plt  # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.reports import tables
-from thermotfm.reports.figures import (FIGURE_DIR, PAPER_FIGURE_DIR,
-                                       PAPER_TABLE_DIR, PARITY_FIGURE_DIR,
-                                       PARITY_TABLE_DIR, _color, _style,
-                                       parity_name)
+from thermotfm.reports.figures import (
+    FIGURE_DIR,
+    PAPER_TABLE_DIR,
+    PARITY_FIGURE_DIR,
+    PARITY_TABLE_DIR,
+    _color,
+    _style,
+    parity_name,
+)
+from thermotfm.tasks.cross_system import rung_from_task
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -630,7 +636,7 @@ def parity_table(shrink: pd.DataFrame) -> pd.DataFrame:
                     "split": split,
                     "group": PARITY_TABLE_GROUP.get(method, ""),
                     "method": method,
-                    "k": int(task.rsplit("_k", 1)[-1]),
+                    "k": rung_from_task(task),
                     "slope": float(r["slope"].iloc[0]),
                     "r2": float(r["r2"].iloc[0]),
                     "dispersion_ratio": float(r["dispersion_ratio"].iloc[0]),
@@ -911,7 +917,7 @@ def paper_shrinkage_figure(
             for r in range(nrow)]
     record = []
     for r, task in enumerate(task_names):
-        k = int(task.rsplit("_k", 1)[-1])
+        k = rung_from_task(task)
         for c, method in enumerate(methods):
             ax = axes[r][c]
             g = rows[(rows.task == task) & (rows.method == method)
@@ -1066,7 +1072,7 @@ def paper_shrinkage_figure(
     # A dip worth naming, not any decrease: on D3 every model moves by 0.01
     # or less between the rungs, which is rounding, and calling that "not
     # monotone" buries the real 0.08 on D2.
-    ks = [int(t.rsplit("_k", 1)[-1]) for t in task_names]
+    ks = [rung_from_task(t) for t in task_names]
     # Meaningless without a middle rung, and `_slope` would fall back to
     # another table and report a dip this grid does not contain.
     # k = 10 exists on D2 only; D1 and D3 stop at k = 5 by design.

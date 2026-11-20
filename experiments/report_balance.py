@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import pathlib
-import re
 
 import matplotlib
 import numpy as np
@@ -19,13 +18,20 @@ import pandas as pd
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt # noqa: E402
+import matplotlib.pyplot as plt  # noqa: E402
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
-from thermotfm.reports.figures import (BALANCE_FIGURE_DIR, BALANCE_TABLE_DIR,
-                                       METHOD_LABELS, _color, _style,
-                                       balance_name, plain_log_ticks)
+from thermotfm.reports.figures import (
+    BALANCE_FIGURE_DIR,
+    BALANCE_TABLE_DIR,
+    METHOD_LABELS,
+    _color,
+    _style,
+    balance_name,
+    plain_log_ticks,
+)
+from thermotfm.tasks.cross_system import rung_from_task
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 EXPERIMENTS = pathlib.Path(__file__).resolve().parent
@@ -125,18 +131,6 @@ TRAJECTORY_SIZES = (50, 200, 1000, 2000)
 _MARKER_SIZES = (6.5, 8.5, 11.0, 13.5)
 
 
-def _task_k(task: str) -> int:
-    """``xsys_pair_k2`` and ``xsys_pair_k2_random`` both mean k = 2.
-
-    A trailing shot rule sits after the rung, so splitting on the last ``_k``
-    returns ``"2_random"``; the digits have to be matched rather than sliced.
-    """
-    m = re.search(r"_k(\d+)", task)
-    if m is None:
-        raise ValueError(f"no rung in task name {task!r}")
-    return int(m.group(1))
-
-
 def run_name(ds: str, n: int, rule: str = DEFAULT_RULE) -> str:
     return f"{RULES[rule][0]}_{ds}_n{n}"
 
@@ -190,7 +184,7 @@ def _undrawn_note(bal: pd.DataFrame, ds: str) -> str:
         return ""
     return (", ".join(LABEL.get(m, m) for m in gone)
             + (" is" if len(gone) == 1 else " are")
-            + f" measured and in balance_cells_{ds}.csv, but not drawn: "
+            + f" measured and in balance_cells_{ds}_*.csv, but not drawn: "
               "each sets the axis range rather than the comparison.")
 
 
@@ -250,7 +244,7 @@ def _instrument_note(bal: pd.DataFrame) -> str:
                  + (" reads" if len(undrawn) == 1 else " read")
                  + " no context either and "
                  + ("is" if len(undrawn) == 1 else "are")
-                 + " in `balance_cells_{ds}.csv`, but "
+                 + " in `balance_cells_{ds}_*.csv`, but "
                  + ("is" if len(undrawn) == 1 else "are") + " not drawn")
     if absent:
         tail += ("; " + " and ".join(LABEL.get(m, m) for m in absent)
@@ -265,7 +259,7 @@ def _instrument_note(bal: pd.DataFrame) -> str:
             + " no cross-system context, so a tilt in "
             + ("it" if len(present) == 1 else "any of them")
             + " would mean this sweep measures something other than context "
-              "size (`balance_flatness_{ds}.csv`)" + tail + ".")
+              "size (`balance_flatness_{ds}_*.csv`)" + tail + ".")
 
 
 def balance(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -284,7 +278,7 @@ def balance(predictions: pd.DataFrame) -> pd.DataFrame:
         m["n_requested"] = int(n)
         out.append(m)
     m = pd.concat(out, ignore_index=True)
-    m["k"] = [_task_k(t) for t in m["task"]]
+    m["k"] = [rung_from_task(t) for t in m["task"]]
     m["width_per_mae"] = m["interval_width_90_mean"] / m["mae_mean"]
     m["in_band"] = (m["coverage_90_mean"] >= BAND[0]) & (
         m["coverage_90_mean"] <= BAND[1]
@@ -362,7 +356,9 @@ def crossover(bal: pd.DataFrame) -> pd.DataFrame:
     rather than silently dropped.
     """
     rows = []
-    for k in RUNGS:
+    # The rungs this table was built from, not the rule's nominal list: one
+    # function, any sweep.
+    for k in sorted(bal["k"].unique()):
         g = bal[bal["k"] == k]
         prac = g[g["method"].isin(FLAT) & (g["method"] != "constant")]
         ref, ref_method = np.inf, ""
@@ -422,14 +418,16 @@ def _panel_axis(ax, sizes=SIZES, *, bottom: bool = True) -> None:
     ax.grid(alpha=0.25, lw=0.5)
 
 
-def trajectory_figure(bal: pd.DataFrame, ds: str):
+def trajectory_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
     """F6's plot with the context axis: MAE against width, 50 -> 2,000 rows."""
-    fig, axes = plt.subplots(1, len(RUNGS), figsize=(13.0, 6.6), squeeze=False)
+    rungs = RULES[rule][1]
+    fig, axes = plt.subplots(1, len(rungs), figsize=(6.5 * len(rungs), 6.6),
+                             squeeze=False)
     drawn = bal[
         bal["n_requested"].isin(TRAJECTORY_SIZES)
         & bal["method"].isin((*TRAJECTORY_INTRINSIC, *TRAJECTORY_FLAT))
     ]
-    for ax, k in zip(axes[0], RUNGS, strict=True):
+    for ax, k in zip(axes[0], rungs, strict=True):
         sub = drawn[drawn["k"] == k]
         for method in _present(bal, TRAJECTORY_INTRINSIC):
             g = sub[sub["method"] == method].sort_values("n_requested")
@@ -512,7 +510,9 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
         plt.Line2D([], [], marker="o", mfc="none", mec="#8e8e8e", mew=1.2,
                    ls="none", ms=11, label="coverage above 0.95"),
     ]
-    axes[0][1].legend(handles=mark_handles, loc="lower right", frameon=False)
+    # The last panel, not the second: a sweep with one rung has only one.
+    axes[0][-1].legend(handles=mark_handles, loc="lower right",
+                       frameon=False)
     # One legend for the methods, in the marker and colour each path is drawn
     # in, so a reader identifies a path without hunting for a label on it.
     # The instrument is in it too -- `nrtl_fit_target` exists only at k = 2,
@@ -610,14 +610,14 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
          "No method drawn here reads zero cross-system context, so the "
          "panels have no fixed point to read the paths against.")
         + " Every value: balance/"
-        + balance_name("trajectory", DATASETS[ds][0], RULE)
-        + f"_data.csv, end-to-end movement in balance_movement_{ds}.csv."
+        + balance_name("trajectory", DATASETS[ds][0], rule)
+        + f"_data.csv, end-to-end movement in balance_movement_{ds}_{rule}.csv."
     )
     fig.tight_layout(rect=(0, 0.26, 1, 0.94))
-    return _save(fig, "trajectory", bal, ds)
+    return _save(fig, "trajectory", bal, ds, rule)
 
 
-def ladder_figure(bal: pd.DataFrame, ds: str):
+def ladder_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
     """The three axes separately, so coverage has its own panel and its band."""
     metrics = (
         ("mae_mean", "mae_std", r"MAE of $\ln\gamma$", True),
@@ -628,9 +628,11 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
     )
     # Shared y per column, so the two rungs are read against each other
     # rather than against two different axes.
-    fig, axes = plt.subplots(len(RUNGS), len(metrics), figsize=(14.0, 8.2),
+    rungs = RULES[rule][1]
+    fig, axes = plt.subplots(len(rungs), len(metrics),
+                             figsize=(14.0, 4.3 * len(rungs) + 1.6),
                              squeeze=False, sharey="col", sharex=True)
-    for r, k in enumerate(RUNGS):
+    for r, k in enumerate(rungs):
         sub = bal[bal["k"] == k]
         for c, (col, err, label, logy) in enumerate(metrics):
             ax = axes[r][c]
@@ -650,7 +652,7 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
                         alpha=1.0 if not flat else 0.7,
                         label=LABEL.get(method, method)
                         if (r == 0 and c == 0) else None, zorder=3)
-            _panel_axis(ax, bottom=(r == len(RUNGS) - 1))
+            _panel_axis(ax, bottom=(r == len(rungs) - 1))
             if logy:
                 ax.set_yscale("log")
             if c == 0:
@@ -726,19 +728,20 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
         "afterwards, so all three columns are new."
     )
     parts.append("Every value: balance/"
-                 + balance_name("ladder", DATASETS[ds][0], RULE) + "_data.csv.")
+                 + balance_name("ladder", DATASETS[ds][0], rule) + "_data.csv.")
     fig.tight_layout(rect=(0, 0.23, 1, 0.94))
-    return _save(fig, "ladder", bal, ds)
+    return _save(fig, "ladder", bal, ds, rule)
 
 
-def _save(fig, kind: str, bal: pd.DataFrame, ds: str):
+def _save(fig, kind: str, bal: pd.DataFrame, ds: str,
+          rule: str = DEFAULT_RULE):
     """Write the figure and the sidecar of exactly what it was drawn from.
 
     The sidecar keeps every measured size whatever the figure draws, with
     `drawn_in_figure` saying which ones reached the page. A figure that
     shows four of six sizes without saying so reads as a sweep of four.
     """
-    name = balance_name(kind, DATASETS[ds][0], RULE)
+    name = balance_name(kind, DATASETS[ds][0], rule)
     BALANCE_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     BALANCE_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     shown = (
@@ -790,11 +793,12 @@ def _median_per_system(predictions: pd.DataFrame) -> pd.DataFrame:
     out = (per_seed.groupby(["method", "n_requested", "task"], as_index=False)
            .agg(median_mae_mean=("ae", "mean"), median_mae_std=("ae", "std"),
                 n_seeds=("seed", "nunique")))
-    out["k"] = [_task_k(t) for t in out["task"]]
+    out["k"] = [rung_from_task(t) for t in out["task"]]
     return out
 
 
-def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
+def practice_two_axes_figure(contexts: dict[str, pd.DataFrame],
+                             rule: str = DEFAULT_RULE):
     """F4's learning curves beside the same curves against context size.
 
     F4 asks what a measurement of the target mixture buys. The sweep in this
@@ -904,7 +908,7 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
 
     # The shot rule belongs in the name, as it is for every other figure
     # here: what k measurements are worth depends on where they are taken.
-    name = balance_name("practice", "d123", f"kcontext_{RULE}")
+    name = balance_name("practice", "d123", f"kcontext_{rule}")
     BALANCE_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     BALANCE_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     k_frame.assign(figure=name).to_csv(
@@ -917,7 +921,8 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
     return path
 
 
-def report(ds: str, pred: pd.DataFrame | None = None) -> int:
+def report(ds: str, pred: pd.DataFrame | None = None,
+           rule: str = DEFAULT_RULE) -> int:
     """Tables and three figures for one dataset. Returns figures written.
 
     The sweep is checked before it is drawn. A context curve whose points
@@ -926,39 +931,39 @@ def report(ds: str, pred: pd.DataFrame | None = None) -> int:
     at 0.045 in MAE, larger than most of what this figure reads -- so an
     unpaired sweep is refused rather than captioned.
     """
-    pred = load(ds) if pred is None else pred
+    pred = load(ds, rule) if pred is None else pred
     BALANCE_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     s36n = _s36n()
 
     pair = s36n.pairing(pred)
-    pair.to_csv(BALANCE_TABLE_DIR / f"balance_pairing_{ds}.csv", index=False)
+    pair.to_csv(BALANCE_TABLE_DIR / f"balance_pairing_{ds}_{rule}.csv", index=False)
     if not bool(pair["identical"].all()):
         raise SystemExit(
             f"{ds}: the sweep is not paired -- the context sizes scored "
             "different systems, so the curve would be sampling noise. See "
-            f"balance_pairing_{ds}.csv"
+            f"balance_pairing_{ds}_{rule}.csv"
         )
     real = s36n.realised(pred)
-    real.to_csv(BALANCE_TABLE_DIR / f"balance_realised_{ds}.csv", index=False)
+    real.to_csv(BALANCE_TABLE_DIR / f"balance_realised_{ds}_{rule}.csv", index=False)
 
     bal = balance(pred)
-    bal.to_csv(BALANCE_TABLE_DIR / f"balance_cells_{ds}.csv", index=False)
+    bal.to_csv(BALANCE_TABLE_DIR / f"balance_cells_{ds}_{rule}.csv", index=False)
 
     flat = _flat_check(bal)
-    flat.to_csv(BALANCE_TABLE_DIR / f"balance_flatness_{ds}.csv", index=False)
+    flat.to_csv(BALANCE_TABLE_DIR / f"balance_flatness_{ds}_{rule}.csv", index=False)
     print(f"\n== {DATASETS[ds][1]} ==")
     print("-- the instruments on the uncertainty axes (must be flat)")
     print(flat.round(5).to_string(index=False) if len(flat)
           else f" none: {DATASETS[ds][1]} has no method that reads no context")
 
     cross = crossover(bal)
-    cross.to_csv(BALANCE_TABLE_DIR / f"balance_crossover_{ds}.csv", index=False)
+    cross.to_csv(BALANCE_TABLE_DIR / f"balance_crossover_{ds}_{rule}.csv", index=False)
     print("\n-- smallest context that beats current practice")
     print(cross.round(4).to_string(index=False))
 
     mv = movement(bal)
-    mv.to_csv(BALANCE_TABLE_DIR / f"balance_movement_{ds}.csv", index=False)
-    for k in RUNGS:
+    mv.to_csv(BALANCE_TABLE_DIR / f"balance_movement_{ds}_{rule}.csv", index=False)
+    for k in RULES[rule][1]:
         print(f"\n-- k = {k}: what {SIZES[0]} -> {SIZES[-1]} context rows bought")
         print(mv[mv["k"] == k][
             ["method", "mae_at_min", "mae_at_max", "mae_gain",
@@ -969,7 +974,7 @@ def report(ds: str, pred: pd.DataFrame | None = None) -> int:
 
     written = 0
     for fn in (trajectory_figure, ladder_figure):
-        print(f"wrote figure {fn(bal, ds)}")
+        print(f"wrote figure {fn(bal, ds, rule)}")
         written += 1
     return written
 
@@ -986,18 +991,30 @@ def main(argv: list[str] | None = None) -> None:
              "skipping it. Use this once D1 and D3 have been run, so a "
              "missing directory is an error rather than a quiet omission.",
     )
+    ap.add_argument(
+        "--rule", nargs="+", default=[DEFAULT_RULE], choices=list(RULES),
+        help="shot rule(s) to draw. `spread` places the k measurements evenly "
+             "across the target system's range, `random` draws them. The "
+             "random sweep has no k = 0 rung and is not given one.",
+    )
     args = ap.parse_args(argv)
 
     drawn, skipped = 0, []
     contexts: dict[str, pd.DataFrame] = {}
-    for ds in args.dataset:
-        try:
-            contexts[ds] = load(ds)
-            drawn += report(ds, contexts[ds])
-        except FileNotFoundError as exc:
-            if args.require:
-                raise SystemExit(str(exc)) from exc
-            skipped.append(f"{ds}: {str(exc).splitlines()[0]}")
+    for rule in args.rule:
+        for ds in args.dataset:
+            try:
+                pred = load(ds, rule)
+                drawn += report(ds, pred, rule)
+                if rule == DEFAULT_RULE:
+                    contexts[ds] = pred
+            except FileNotFoundError as exc:
+                if args.require:
+                    raise SystemExit(str(exc)) from exc
+                skipped.append(f"{ds} ({rule}): {str(exc).splitlines()[0]}")
+    # The two-axis figure reads the k ladder, which exists under the spread
+    # rule only; pairing it with a random context row would put two rules in
+    # one figure.
     two = practice_two_axes_figure(contexts) if contexts else None
     if two is not None:
         print(f"\nwrote figure {two}")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -29,6 +30,18 @@ DEFAULT_N_QUERY_SYSTEMS = 50
 
 #: Default fraction withheld, **per axis**, because the axes do not scale alike.
 DEFAULT_HOLDOUT_FRAC = {"pair": 0.1, "component": 0.3, "family": 0.0}
+
+
+def rung_from_task(task: str) -> int:
+    """``xsys_pair_k2`` and ``xsys_pair_k2_random`` both mean ``k = 2``.
+
+    A shot rule other than the default is appended after the rung, so slicing
+    on the last ``_k`` returns ``"2_random"``. The digits have to be matched.
+    """
+    m = re.search(r"_k(\d+)", task)
+    if m is None:
+        raise ValueError(f"no rung in task name {task!r}")
+    return int(m.group(1))
 
 
 class CrossSystemTask(Task):
