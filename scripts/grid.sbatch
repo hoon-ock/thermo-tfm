@@ -11,8 +11,20 @@
 # k = 0 is run under the spread rule only: with no shots no rule can act, and
 # the other two would reproduce those numbers under another name. The grid
 # loader attaches that rung to every rule with `rule_applies` False.
+# GPU, because four of the nine methods are transformers reading a context of
+# up to 2,000 rows. Measured on CPU at that size, one seed of 50 systems cost
+# TabPFN 388 s, TabICL 272 s, TabDPT 224 s and Causilo 209 s, against 19.5 s
+# for the trees and 1.2 s for UNIFAC -- so nearly all the wall clock is
+# attention over a long context, which is what an accelerator is for.
+#
+# `THERMO_DEVICE` sets it, so the same configs run on a laptop with
+# `THERMO_DEVICE=cpu`. **CUDA has not been checked against CPU in this
+# project**: every published number so far is CPU, and a device that changes
+# an answer is a finding rather than a detail. Score one cell both ways and
+# compare before mixing devices inside one grid.
 #SBATCH --job-name=tfm_grid
 #SBATCH --partition=ock
+#SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
 #SBATCH --time=12:00:00
 #SBATCH --mem=48G
@@ -47,9 +59,18 @@ if [ -f "$DONE" ]; then
   exit 0
 fi
 
+DEVICE="${THERMO_DEVICE:-cuda}"
+if [ "$DEVICE" = "cuda" ]; then
+  if ! python -c 'import sys, torch; sys.exit(0 if torch.cuda.is_available() else 1)'; then
+    echo "SUMMARY: failed  $RUN (asked for cuda, torch sees no GPU on this node)"
+    exit 1
+  fi
+  python -c 'import torch; print("  GPU:", torch.cuda.get_device_name(0))'
+fi
+
 if python experiments/run_inference.py \
      --config "configs/eval/grid_${DS}_${RULE}.yaml" \
-     --run-name "$RUN" --n-context "$N"; then
+     --run-name "$RUN" --n-context "$N" --device "$DEVICE"; then
   echo "SUMMARY: ok  $RUN"
 else
   echo "SUMMARY: failed  $RUN"; exit 1

@@ -119,6 +119,38 @@ def run_prior_difficulty(cfg) -> list[dict]:
 MODEL_PATH_TYPES = ("tabicl",)
 
 
+def _with_device(cfg, device: str):
+    """Move every method that takes a device onto `device`.
+
+    One config then serves a laptop and a GPU node, and the choice lands in the
+    resolved config rather than in a shell variable nobody saved. Methods with
+    no device -- UNIFAC, the NRTL fit, XGBoost, the constant -- are untouched:
+    they are arithmetic, and silently handing them a `device` key would make
+    the resolved config claim something that was not true of the run.
+
+    **A device is a reproducibility claim, not only a speed one.** Published
+    numbers in this project come from CPU because Apple Metal falls back
+    silently for unsupported ops; CUDA has not been checked against CPU here.
+    Compare a cell both ways before mixing devices within one grid.
+    """
+    data = cfg.to_dict()
+    methods = [dict(m) for m in data.get("methods", [])]
+    moved = 0
+    for spec in methods:
+        if "device" in spec:
+            spec["device"] = device
+            moved += 1
+    if not moved:
+        raise SystemExit(
+            f"--device {device} was given but no method in "
+            f"{cfg.get('run_name', '?')} takes one, so it would have been "
+            "ignored."
+        )
+    data["methods"] = methods
+    print(f"--device applied to {moved} method(s): {device}")
+    return Config(data)
+
+
 def _with_model_path(cfg, model_path: str):
     """Point the config's `tabicl` methods at a specific checkpoint."""
     path = Path(model_path)
@@ -154,6 +186,12 @@ def main() -> None:
         help="checkpoint for the `tabicl` methods in the config. the continued-pretraining run produces one "
              "set of weights per (arm, seed) on the cluster, so the path cannot be "
              "static in a config file.",
+    )
+    parser.add_argument(
+        "--device", default=None,
+        help="move every method that takes one onto this device, e.g. `cuda` "
+             "on a GPU node. Overrides what the config says; the resolved "
+             "config records what was used.",
     )
     parser.add_argument(
         "--splits",
@@ -222,6 +260,8 @@ def main() -> None:
             )
     if args.model_path is not None:
         cfg = _with_model_path(cfg, args.model_path)
+    if args.device is not None:
+        cfg = _with_device(cfg, args.device)
     run_name = args.run_name if args.run_name is not None else cfg.run_name
     split_override = args.splits if args.splits else None
     seeds = args.seeds if args.seeds is not None else list(cfg.seeds)
