@@ -182,7 +182,7 @@ BALANCE_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "balance"
 #: What the second token may be.
 #: `practice` is the one cross-dataset member, and takes the dataset
 #: token `d123` because it draws all three in one grid.
-BALANCE_KINDS = ("trajectory", "ladder", "tradeoff", "practice")
+BALANCE_KINDS = ("trajectory", "ladder", "practice")
 
 
 def balance_name(kind: str, split: str, rule: str) -> str:

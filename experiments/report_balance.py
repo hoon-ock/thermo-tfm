@@ -76,12 +76,6 @@ NOT_DRAWN = ("constant", "fb_three")
 #: The nominal band, as everywhere else in this project.
 BAND = (0.80, 0.95)
 
-#: What `width_per_mae` would be for a Gaussian predictive distribution
-#: whose error is exactly its own sigma: the 90% interval spans 2*1.645
-#: sigma and the MAE of a Gaussian is sqrt(2/pi) sigma. A reference line,
-#: not a target -- ln gamma errors are not Gaussian.
-GAUSSIAN_WIDTH_PER_MAE = 2 * 1.6449 / np.sqrt(2 / np.pi)
-
 #: Display names live in `thermotfm.reports.figures` so that this file and
 #: `report_vle.py` cannot disagree about what a method is called.
 LABEL = METHOD_LABELS
@@ -600,7 +594,7 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
 def ladder_figure(bal: pd.DataFrame, ds: str):
     """The three axes separately, so coverage has its own panel and its band."""
     metrics = (
-        ("mae_mean", "mae_std", r"pooled MAE of $\ln\gamma$", True),
+        ("mae_mean", "mae_std", r"MAE of $\ln\gamma$", True),
         ("interval_width_90_mean", "interval_width_90_std",
          "width of the 90% interval", True),
         ("coverage_90_mean", "coverage_90_std",
@@ -711,81 +705,6 @@ def ladder_figure(bal: pd.DataFrame, ds: str):
     return _save(fig, "ladder", bal, ds)
 
 
-def tradeoff_figure(bal: pd.DataFrame, ds: str):
-    """Is the sharpening earned? NLL prices it; width-per-MAE times it.
-
-    **One rung per row, as the ladder figure does.** The first version drew
-    both rungs in one panel and separated them by line style, which put two
-    lines of the same colour on every method and made the instruments --
-    already thin -- indistinguishable from a k = 2 line. A reader could not
-    answer "which of these is k = 0" by looking, which is the only question
-    the encoding existed to answer.
-    """
-    panels = (
-        ("nll_mean", "negative log-likelihood",
-         "accuracy and sharpness priced together (lower is better)"),
-        ("width_per_mae", "width of the 90% interval, in MAEs",
-         "how many of its own errors wide the interval is"),
-    )
-    fig, axes = plt.subplots(len(RUNGS), len(panels), figsize=(13.0, 8.4),
-                             squeeze=False, sharex=True, sharey="col")
-    for r, k in enumerate(RUNGS):
-        sub = bal[bal["k"] == k]
-        for c, (col, ylabel, title) in enumerate(panels):
-            ax = axes[r][c]
-            for method in _present(bal, (*INTRINSIC, *FLAT)):
-                g = sub[sub["method"] == method].sort_values("n_requested")
-                if g.empty:
-                    continue
-                flat = method in FLAT
-                colour, (ls, marker) = _color(method), _style(method)
-                ax.plot(g["n_requested"], g[col], marker=marker, ms=4.5,
-                        color=colour, lw=2.0 if not flat else 1.3,
-                        ls="-" if not flat else (0, (4, 2)),
-                        alpha=1.0 if not flat else 0.7, zorder=3,
-                        label=LABEL.get(method, method)
-                        if (r == 0 and c == 0) else None)
-            if col == "width_per_mae":
-                ax.axhline(GAUSSIAN_WIDTH_PER_MAE, color="#9aa0a6", lw=1.0,
-                           ls=(0, (3, 3)), zorder=1)
-                if r == 0:
-                    ax.annotate(f"Gaussian: {GAUSSIAN_WIDTH_PER_MAE:.2f}",
-                                xy=(SIZES[-1], GAUSSIAN_WIDTH_PER_MAE),
-                                xytext=(-6, 5), textcoords="offset points",
-                                ha="right", fontsize=10.1, color="#777777")
-            else:
-                # One cell is NLL 20.5 on D2 and 1e10 on D1, and the rest
-                # live inside a couple of units. A linear axis renders that
-                # as flat lines and one spike; symlog keeps the outlier on
-                # The page and the body legible, and NLL goes negative so a
-                # plain log axis is not available.
-                ax.set_yscale("symlog", linthresh=1.0)
-                ax.axhline(0.0, color="#cccccc", lw=0.8, zorder=1)
-            _panel_axis(ax, bottom=(r == len(RUNGS) - 1))
-            if c == 0:
-                ax.set_ylabel(f"k = {k}")
-            else:
-                ax.set_ylabel(ylabel)
-            if r == 0:
-                ax.set_title(title)
-
-    handles = [
-        plt.Line2D([], [], color=_color(m), lw=2.0 if m in INTRINSIC else 1.3,
-                   ls="-" if m in INTRINSIC else (0, (4, 2)),
-                   marker=_style(m)[1], ms=4.5, label=LABEL.get(m, m))
-        for m in _present(bal, (*INTRINSIC, *FLAT))
-    ]
-    fig.legend(handles=handles, frameon=False, ncol=8,
-               loc="lower center", bbox_to_anchor=(0.5, 0.185))
-
-    own = _drawn(bal)
-    own = own[own["uncertainty_source"] == "intrinsic"]
-    mv = movement(bal)
-    mv = mv[mv["uncertainty_source"] == "intrinsic"]
-    fig.tight_layout(rect=(0, 0.25, 1, 0.94))
-    return _save(fig, "tradeoff", bal, ds)
-
-
 def _save(fig, kind: str, bal: pd.DataFrame, ds: str):
     """Write the figure and the sidecar of exactly what it was drawn from.
 
@@ -814,7 +733,6 @@ def _save(fig, kind: str, bal: pd.DataFrame, ds: str):
 #: than recomputed: `s36_learning_curve.csv` is the curve F4 draws and
 #: `s36_vs_practice.csv` carries the envelope it is drawn against.
 S36_CURVE = REPO_ROOT / "reports" / "tables" / "s36_learning_curve.csv"
-S36_PRACTICE = REPO_ROOT / "reports" / "tables" / "s36_vs_practice.csv"
 
 #: The rung the context panel holds fixed. k = 2 is where the k-ladder study puts D2's
 #: crossover, so it is the rung at which "how much context does this need"
@@ -826,6 +744,10 @@ PRACTICE_K = 2
 #: `--model-path`, so the two the continued-pretraining run checkpoints were never run on this axis.
 #: The caption says so rather than letting two lines disappear between rows.
 PRACTICE_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost")
+
+#: The two halves of current practice, drawn individually beside the models
+#: rather than collapsed into one envelope.
+PRACTICE_BASELINES = ("unifac", "nrtl_fit_target")
 
 
 def _median_per_system(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -864,10 +786,9 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
     per-system MAE, mean over seeds) and the practice baseline's definition,
     not the sample.
     """
-    if not S36_CURVE.exists() or not S36_PRACTICE.exists():
+    if not S36_CURVE.exists():
         return None
     lc = pd.read_csv(S36_CURVE)
-    vp = pd.read_csv(S36_PRACTICE)
     order = [ds for ds in ("d1", "d2", "d3") if ds in contexts]
     if not order:
         return None
@@ -890,11 +811,19 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
             ax.plot(x, m["median_mae_mean"], marker=marker, ms=5, lw=1.9,
                     ls=ls, color=colour, zorder=3,
                     label=LABEL.get(method, method) if c == 0 else None)
-        prac = (vp[vp["dataset"] == ds]
-                .groupby("k", as_index=False)["practice_median_mae"].min())
-        ax.plot([xs[k] for k in prac["k"]], prac["practice_median_mae"], "-",
-                color="#1a1a1a", lw=2.4, zorder=4,
-                label="practice = min(UNIFAC, k-point NRTL)" if c == 0 else None)
+        # Practice is the better of the two at each rung; drawn apart rather
+        # than as one envelope, so which of them is binding stays visible.
+        # UNIFAC is absent on the ionic liquids -- it declines every system --
+        # and the k-point fit has nothing to fit at k = 0.
+        for method in _present_names(g["method"], PRACTICE_BASELINES,
+                                     excluded=NOT_DRAWN):
+            m = g[g["method"] == method].sort_values("k")
+            if m.empty:
+                continue
+            colour, (ls, marker) = _color(method), _style(method)
+            ax.plot([xs[k] for k in m["k"]], m["median_mae_mean"],
+                    marker=marker, ms=5, lw=2.2, ls=ls, color=colour, zorder=4,
+                    label=LABEL.get(method, method) if c == 0 else None)
         ax.set_xticks(list(xs.values())); ax.set_xticklabels([str(k) for k in ks])
         ax.set_xlabel("k measurements on the target system")
         ax.set_title(DATASETS[ds][1])
@@ -912,13 +841,15 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
             colour, (ls, marker) = _color(method), _style(method)
             ax.plot(m["n_requested"], m["median_mae_mean"], marker=marker,
                     ms=5, lw=1.9, ls=ls, color=colour, zorder=3)
-        # Practice reads no context, so its line here is flat by construction.
-        prac_n = cur[cur["method"].isin(("unifac", "nrtl_fit_target"))]
-        if len(prac_n):
-            best = (prac_n.groupby("n_requested", as_index=False)
-                    ["median_mae_mean"].min())
-            ax.plot(best["n_requested"], best["median_mae_mean"], "-",
-                    color="#1a1a1a", lw=2.4, zorder=4)
+        # Both read no cross-system context, so both are flat by construction.
+        for method in _present_names(cur["method"], PRACTICE_BASELINES,
+                                     excluded=NOT_DRAWN):
+            m = cur[cur["method"] == method].sort_values("n_requested")
+            if m.empty:
+                continue
+            colour, (ls, marker) = _color(method), _style(method)
+            ax.plot(m["n_requested"], m["median_mae_mean"], marker=marker,
+                    ms=5, lw=2.2, ls=ls, color=colour, zorder=4)
         ax.set_xscale("log")
         ax.set_xticks(SIZES); ax.set_xticklabels([str(n) for n in SIZES])
         ax.minorticks_off()
@@ -930,10 +861,13 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
             ax.set_yscale("log")
             ax.grid(alpha=0.25, lw=0.5, which="both")
             if c == 0:
-                ax.set_ylabel(r"median per-system MAE of $\ln\gamma$ (log)")
+                ax.set_ylabel("median per-system\n"
+                              + r"MAE of $\ln\gamma$ (log)")
 
     handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, frameon=False, ncol=6,
+    # One row, like the ladder's: the count follows the entries so adding or
+    # dropping a method cannot silently wrap it.
+    fig.legend(handles, labels, frameon=False, ncol=len(labels),
                loc="lower center", bbox_to_anchor=(0.5, 0.115))
     fig.tight_layout(rect=(0, 0.2, 1, 0.95))
     k_frame = pd.concat(rows_k, ignore_index=True)
@@ -943,7 +877,9 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame]):
     # figure is about what a practitioner can buy with measurements, and the
     # proposals have their own figures in the continued-pretraining run and the k-ladder study.
 
-    name = balance_name("practice", "d123", "kcontext")
+    # The shot rule belongs in the name, as it is for every other figure
+    # here: what k measurements are worth depends on where they are taken.
+    name = balance_name("practice", "d123", f"kcontext_{RULE}")
     BALANCE_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     BALANCE_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     k_frame.assign(figure=name).to_csv(
@@ -1007,7 +943,7 @@ def report(ds: str, pred: pd.DataFrame | None = None) -> int:
         ].round(4).to_string(index=False))
 
     written = 0
-    for fn in (trajectory_figure, ladder_figure, tradeoff_figure):
+    for fn in (trajectory_figure, ladder_figure):
         print(f"wrote figure {fn(bal, ds)}")
         written += 1
     return written

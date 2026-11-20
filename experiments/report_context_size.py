@@ -197,7 +197,7 @@ def context_figure(cur: pd.DataFrame, sat: pd.DataFrame):
         ax.set_xlabel("rows of cross-system context (log)")
         ax.set_title(f"k = {k}")
         ax.grid(alpha=0.25, lw=0.5, which="both")
-    axes[0].set_ylabel(r"pooled MAE of $\ln\gamma$ (log)")
+    axes[0].set_ylabel(r"MAE of $\ln\gamma$ (log)")
     axes[0].legend(frameon=False, ncol=2)
 
     fig.tight_layout(rect=(0, 0.17, 1, 0.94))
@@ -234,7 +234,7 @@ def main() -> None:
     cur = curve(pred)
     cur.to_csv(TABLE_DIR / f"{PREFIX}_curve.csv", index=False)
     for k in RUNGS:
-        print(f"\n-- pooled MAE against context size, k = {k}")
+        print(f"\n-- MAE against context size, k = {k}")
         print(cur[cur["k"] == k]
               .pivot_table(index="method", columns="n_requested", values="mae_mean")
               .reindex([*LEARNED, *FLAT]).dropna(how="all").round(4).to_string())
