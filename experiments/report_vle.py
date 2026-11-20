@@ -26,6 +26,7 @@ from thermotfm.eval import guards, vle
 from thermotfm.reports.figures import (FIGURE_DIR, PXY_FIGURE_DIR,
                                        PXY_TABLE_DIR, _color, _style,
                                        method_label, pxy_name)
+from thermotfm.tasks.cross_system import DEFAULT_N_CONTEXT
 from thermotfm.tasks.dense_grid import DEFAULT_N_GRID
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
@@ -634,9 +635,8 @@ def _system_strip(ax, per: pd.DataFrame, order, at_label: str,
     ax.set_yticklabels([method_label(m) for m in order])
     ax.invert_yaxis()
     ax.set_xscale("log")
-    ax.set_xlabel(f"bubble-point error at {at_label}, one dot per system "
-                  "[% of measured P]")
-    ax.set_title(at_label)
+    ax.set_xlabel("Bubble-point error [% of measured $P$]")
+    ax.set_title(f"One dot per system, {at_label}")
     ax.grid(alpha=0.25, lw=0.5, axis="x", which="both")
     return pd.DataFrame(rows)
 
@@ -655,22 +655,15 @@ def _error_undrawn_note(summary: pd.DataFrame) -> str:
               "their own figures.")
 
 
-def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
-    """What the bubble point costs, as a figure rather than a table.
+def _k_ladder_panel(ax, summary: pd.DataFrame):
+    """The k ladder into `ax`. Returns `(frame, order, last_rung)` or None.
 
-    F5's right panel carries this number beside the Gibbs-Duhem residual, to
-    make one argument: the diagnostic barely moves while the pressure falls
-    six-fold. **That figure cannot show the spread behind its own median**,
-    and a reader asking "how wrong would my pressure be" needs it: the
-    medians are tenths of a percent at k = 5 while individual systems are
-    still several percent out.
+    The median over systems against k, with the seed band. The strip beside
+    it carries the distribution the median summarises -- see
+    :func:`error_figure`.
 
-    Left: the median over systems against k, with the seed band.
-    Right: every system at the last rung, one dot each, so the median has its
-    distribution behind it and the tail is visible rather than summarised.
-
-    Both panels read the same two tables this script writes, so the figure
-    cannot disagree with `report_vle.csv`.
+    Reads the same table this script writes, so the figure cannot disagree
+    with `report_vle.csv`.
     """
     lad = _ladder_frame(summary)
     lad = lad[lad["method"].isin(DRAWN) & ~lad["method"].isin(NOT_DRAWN_ERROR)]
@@ -678,10 +671,6 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
         return None
     ks = sorted(lad["k"].unique())
     last = ks[-1]
-
-    fig_, axes = plt.subplots(1, 2, figsize=(13.4, 6.0),
-                              gridspec_kw={"width_ratios": [1.0, 1.25]})
-    ax = axes[0]
     order = (lad[lad["k"] == last].sort_values("P_mape_pct_mean")["method"].tolist()
              or sorted(lad["method"].unique()))
     for method in order:
@@ -697,39 +686,21 @@ def error_ladder_figure(summary: pd.DataFrame, detail: pd.DataFrame):
                         zorder=1)
     ax.set_yscale("log")
     ax.set_xticks(ks)
-    ax.set_xlabel("k measurements on the target system")
-    ax.set_ylabel("bubble-point error [% of measured P]")
-    pass
+    ax.set_xlabel("Number of target measurements, $k$")
+    ax.set_ylabel("Bubble-point error [% of measured $P$]")
+    ax.set_title("Median over systems")
     ax.grid(alpha=0.25, lw=0.5, which="both")
-    ax.legend(frameon=False, ncol=2)
-
-    # Right: the systems behind that median, at the last rung.
-    per = _ladder_detail(detail)
-    per = per[per["k"] == last]
-    spread = _system_strip(axes[1], per, order, f"k = {last}",
-                           extra={"k": int(last)})
-    fig_.tight_layout(rect=(0, 0.17, 1, 0.94))
-
-    name = pxy_name("error", SPLIT, "k")
-    PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    PXY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    spread.assign(figure=name).to_csv(
-        PXY_TABLE_DIR / f"{name}_spread.csv", index=False)
-    lad.assign(figure=name).to_csv(
-        PXY_TABLE_DIR / f"{name}_ladder.csv", index=False)
-    path = PXY_FIGURE_DIR / f"{name}.png"
-    fig_.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close(fig_)
-    return path
+    return lad, order, int(last)
 
 
 #: The three panels of the VLE figure: the column in `report_vle.csv`,
 #: The axis label, and whether the axis is logarithmic.
 VLE_PANELS = (
-    ("P_mape_pct_mean", "bubble-point error\n[% of measured $P$]", True),
-    ("y1_aad_mean", "vapour composition\n" + r"[$|\Delta y_1|$, mole fraction]", True),
+    ("P_mape_pct_mean", "Bubble-point error\n[% of measured $P$]", True),
+    ("y1_aad_mean",
+     "Vapour composition\n" + r"[$|\Delta y_1|$, mol/mol]", True),
     ("ln_alpha_mae_mean",
-     "relative volatility\n" + r"[$|\Delta \ln \alpha_{12}|$]", True),
+     "Relative volatility\n" + r"[$|\Delta \ln \alpha_{12}|$]", True),
 )
 
 
@@ -755,8 +726,8 @@ def vle_ladder_figure(summary: pd.DataFrame):
     the sum -- and it is here because no VLE paper reports a pressure without
     it.
 
-    Same methods and the same seed band as `pxy_error_d2_k`, so the three
-    panels can be read against that figure directly.
+    Same methods and the same seed band as `pxy_error_d2_kcontext`'s top
+    row, so the three panels can be read against that figure directly.
     """
     lad = _ladder_frame(summary)
     lad = lad[lad["method"].isin(DRAWN) & ~lad["method"].isin(NOT_DRAWN_ERROR)]
@@ -795,12 +766,16 @@ def vle_ladder_figure(summary: pd.DataFrame):
         if logy:
             ax.set_yscale("log")
         ax.set_xticks(ks)
-        ax.set_xlabel("k measurements on the target system")
+        ax.set_xlabel("Number of target measurements, $k$")
         ax.set_ylabel(label)
         ax.grid(alpha=0.25, lw=0.5, which="both")
-    axes[0][0].legend(frameon=False, ncol=2)
+    # Below the panels rather than inside the first one, where it sat on
+    # top of the curves it was naming.
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig_.legend(handles, labels, frameon=False, ncol=len(labels),
+                loc="lower center", bbox_to_anchor=(0.5, 0.0))
 
-    fig_.tight_layout(rect=(0, 0.13, 1, 0.93))
+    fig_.tight_layout(rect=(0, 0.1, 1, 1.0))
     PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     PXY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     name = pxy_name("vle", SPLIT, "k")
@@ -821,15 +796,15 @@ def vle_ladder_figure(summary: pd.DataFrame):
 CONTEXT_FAMILY = re.compile(r"^s36nc_d2_n(\d+)$")
 
 
-def error_context_figure(summary: pd.DataFrame, detail: pd.DataFrame):
-    """Bubble-point error against how much cross-system context was supplied.
+def _context_panel(ax, summary: pd.DataFrame, detail: pd.DataFrame):
+    """The context sweep into `ax`. `(frame, per-system frame, k, sizes)` or None.
 
     The k ladder answers "how many measurements of *this* mixture". This
     answers the other axis: how many rows of *other* mixtures the model needs
     before its pressure is worth anything, with k held fixed.
 
-    Returns ``None`` until the sweep exists, so the step's other figures are
-    unaffected by its absence.
+    Returns ``None`` until the sweep exists, so the figure degrades to the
+    k row rather than failing.
     """
     fam = summary["run_family"].astype(str).str.extract(CONTEXT_FAMILY)[0]
     lad = summary[fam.notna()].copy()
@@ -864,9 +839,6 @@ def error_context_figure(summary: pd.DataFrame, detail: pd.DataFrame):
             + ", ".join(f"n={n}: {len(v)}" for n, v in sorted(sets.items()))
         )
 
-    fig_, axes = plt.subplots(1, 2, figsize=(13.4, 6.0),
-                              gridspec_kw={"width_ratios": [1.0, 1.25]})
-    ax = axes[0]
     order = (lad[lad["n_context"] == last]
              .sort_values("P_mape_pct_mean")["method"].tolist()
              or sorted(lad["method"].unique()))
@@ -884,29 +856,112 @@ def error_context_figure(summary: pd.DataFrame, detail: pd.DataFrame):
     ax.set_xscale("log"); ax.set_yscale("log")
     ax.set_xticks(sizes); ax.set_xticklabels([str(n) for n in sizes])
     ax.minorticks_off()
-    ax.set_xlabel("rows of cross-system context (log)")
-    ax.set_ylabel("bubble-point error [% of measured P]")
-    ax.set_title(f"k = {k_fixed}")
+    ax.set_xlabel("Number of context rows")
+    ax.set_ylabel("Bubble-point error [% of measured $P$]")
     ax.grid(alpha=0.25, lw=0.5, which="both")
-    ax.legend(frameon=False, ncol=2)
+    return lad, per_all, order, int(k_fixed), int(last)
 
-    spread = _system_strip(axes[1], per_all[per_all["n_context"] == last],
-                           order, f"{last} context rows",
-                           extra={"k": int(k_fixed), "n_context": int(last)})
 
-    fig_.tight_layout(rect=(0, 0.17, 1, 0.94))
+def error_figure(summary: pd.DataFrame, detail: pd.DataFrame):
+    """What the bubble point costs, on both axes at once.
 
-    name = pxy_name("error", SPLIT, "context")
+    One figure where there were two (user, 2026-11-20). They had the same
+    shape -- a median curve beside the per-system spread at its last point --
+    and differed only in what the curve was swept over, which is exactly the
+    comparison a reader wants side by side: k measurements of *this* mixture
+    against rows of *other* mixtures.
+
+    Rows are what each one holds fixed, as in the balance practice figure:
+    the k ladder runs at `DEFAULT_N_CONTEXT` rows of context, and the context
+    sweep runs at one rung of k. Neither row is a rung of the other, so
+    neither header pretends to be.
+
+    The right column is every system at the last point of its own row, one
+    dot each, so the median has its distribution behind it and the tail is
+    visible rather than summarised: the medians are tenths of a percent at
+    k = 5 while individual systems are still several percent out.
+
+    Degrades to the k row alone when the context sweep is absent, rather
+    than failing -- `scripts/s36nc_context.sbatch` may not have run.
+    """
+    # Each panel is drawn twice: once into a figure nobody sees, to learn
+    # whether it has anything to draw, then into the real grid whose height
+    # depends on that answer. Cheaper than threading a "would this draw"
+    # predicate through two functions that already decide it.
+    if _probe(_k_ladder_panel, summary) is None:
+        return None
+    has_context = _probe(_context_panel, summary, detail) is not None
+    nrow = 2 if has_context else 1
+
+    fig_, axes = plt.subplots(nrow, 2, figsize=(13.4, 6.0 * nrow),
+                              squeeze=False,
+                              gridspec_kw={"width_ratios": [1.0, 1.25]})
+    heads, frames = [], {}
+
+    lad, order, last = _k_ladder_panel(axes[0][0], summary)
+    per = _ladder_detail(detail)
+    spread = _system_strip(axes[0][1], per[per["k"] == last], order,
+                           f"$k$ = {last}", extra={"k": last})
+    frames["k_ladder"] = lad
+    frames["k_spread"] = spread
+    heads.append(f"{DEFAULT_N_CONTEXT:,} context rows")
+
+    if has_context:
+        clad, per_all, corder, k_fixed, csize = _context_panel(
+            axes[1][0], summary, detail)
+        cspread = _system_strip(
+            axes[1][1], per_all[per_all["n_context"] == csize], corder,
+            f"{csize:,} context rows",
+            extra={"k": k_fixed, "n_context": csize})
+        frames["context_curve"] = clad
+        frames["context_spread"] = cspread
+        heads.append(f"$k$ = {k_fixed}")
+
+    # Both rows measure one quantity on one dataset, and the reason to put
+    # them in one figure is to read them against each other -- so they share
+    # a range, by the same argument as the balance ladder's (user,
+    # 2026-11-20). The curves share the error axis; the strips share theirs.
+    if nrow > 1:
+        for col, setter in ((0, "set_ylim"), (1, "set_xlim")):
+            getter = "get_ylim" if col == 0 else "get_xlim"
+            lo = min(getattr(axes[r][col], getter)()[0] for r in range(nrow))
+            hi = max(getattr(axes[r][col], getter)()[1] for r in range(nrow))
+            for r in range(nrow):
+                getattr(axes[r][col], setter)(lo, hi)
+
+    # Row headers, outside the y-axis label, as everywhere else in this set.
+    for r, head in enumerate(heads):
+        axes[r][0].annotate(head, xy=(0.0, 0.5), xytext=(-46.0, 0.0),
+                            xycoords=axes[r][0].yaxis.label,
+                            textcoords="offset points", rotation=90,
+                            ha="center", va="center", fontsize=17.0,
+                            color="#333333")
+    # Only the top-left panel carries labels, and both rows draw the same
+    # methods in the same colours, so one legend serves the figure.
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig_.legend(handles, labels, frameon=False, ncol=len(labels),
+                loc="lower center", bbox_to_anchor=(0.5, 0.0))
+    fig_.tight_layout(rect=(0, 0.06 / nrow, 1, 1.0))
+
+    name = pxy_name("error", SPLIT, "kcontext")
     PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     PXY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    spread.assign(figure=name).to_csv(
-        PXY_TABLE_DIR / f"{name}_spread.csv", index=False)
-    lad.assign(figure=name).to_csv(
-        PXY_TABLE_DIR / f"{name}_curve.csv", index=False)
+    for suffix, frame in frames.items():
+        frame.assign(figure=name).to_csv(
+            PXY_TABLE_DIR / f"{name}_{suffix}.csv", index=False)
     path = PXY_FIGURE_DIR / f"{name}.png"
     fig_.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig_)
     return path
+
+
+def _probe(panel, *args):
+    """Run `panel` against a figure nobody sees, to learn whether it draws."""
+    fig_ = plt.figure()
+    try:
+        return panel(fig_.add_subplot(111), *args)
+    finally:
+        plt.close(fig_)
 
 
 def main() -> None:
@@ -995,19 +1050,14 @@ def main() -> None:
         print(f"\nwrote figure {pxy}" if pxy is not None else
               f"\n(no {rule} P-x-y demo: a rung's dense-grid curves are absent)")
 
-    ladder = error_ladder_figure(summary, detail)
-    print(f"\nwrote figure {ladder}" if ladder is not None else
-          "\n(no error ladder: the consistency-against-k run family is absent)")
+    err = error_figure(summary, detail)
+    print(f"\nwrote figure {err}" if err is not None else
+          "\n(no error figure: the consistency-against-k run family is absent)")
 
     vle = vle_ladder_figure(summary)
     print(f"\nwrote figure {vle}" if vle is not None else
           "\n(no VLE ladder: the consistency-against-k run family is absent, or no system in it "
           "reports a vapour composition)")
-
-    sweep = error_context_figure(summary, detail)
-    print(f"\nwrote figure {sweep}" if sweep is not None else
-          "\n(no context sweep figure: scripts/s36nc_context.sbatch has not "
-          "run, or only one size is present)")
 
     path = decoupling_figure(summary, TABLE_DIR / "s36b_ladder.csv")
     if path is not None:
