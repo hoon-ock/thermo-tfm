@@ -19,6 +19,8 @@ import pandas as pd
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt # noqa: E402
+from matplotlib.ticker import (FuncFormatter, LogLocator,  # noqa: E402
+                               NullFormatter)
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
@@ -176,6 +178,32 @@ def _drawn(bal: pd.DataFrame) -> pd.DataFrame:
     looking for a line.
     """
     return bal[~bal["method"].isin(NOT_DRAWN)]
+
+
+def _plain_log_ticks(ax, axis: str = "both") -> None:
+    """Decimal tick labels on a log axis, at 1/2/5 per decade.
+
+    Matplotlib labels every minor tick of a log axis in scientific form, and
+    over a range narrower than a decade -- which is where these panels live --
+    the labels collide: ``2 x 10^-1 3 x 10^-1 4 x 10^-1`` runs together as one
+    string. Three ticks per decade written as plain decimals fit.
+    """
+    def fmt(v, _pos):
+        if v <= 0:
+            return ""
+        if v >= 100:
+            return f"{v:.0f}"
+        if v >= 1:
+            return f"{v:g}"
+        digits = max(0, int(np.ceil(-np.log10(v))) + 1)
+        return f"{v:.{digits}f}".rstrip("0").rstrip(".")
+
+    for name in (("x", "y") if axis == "both" else (axis,)):
+        a = getattr(ax, f"{name}axis")
+        a.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0),
+                                       numticks=15))
+        a.set_major_formatter(FuncFormatter(fmt))
+        a.set_minor_formatter(NullFormatter())
 
 
 def _present(bal: pd.DataFrame, names: tuple[str, ...]) -> tuple[str, ...]:
@@ -458,6 +486,7 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
         ax.set_xscale("log"); ax.set_yscale("log")
         xlo, xhi = ax.get_xlim(); ax.set_xlim(xlo * 0.9, xhi * 1.45)
         ylo, yhi = ax.get_ylim(); ax.set_ylim(ylo * 0.85, yhi * 1.2)
+        _plain_log_ticks(ax)
         ax.set_title(f"k = {k}")
         ax.set_xlabel(r"MAE of $\ln\gamma$ (log, lower is better)")
         ax.grid(alpha=0.25, lw=0.5, which="both")
