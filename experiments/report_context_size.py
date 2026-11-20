@@ -2,31 +2,23 @@
 
     python experiments/report_context_size.py
 
-Accuracy against the number of context rows, at fixed k. Writes into the
-`parity` figure family.
+Accuracy against the number of context rows, at fixed k. **Tables only.**
+
+This step used to draw its own curve into the `parity` family. It no longer
+does (user, 2026-11-20): the balance ladder's left column is that same curve
+from those same runs -- `report_balance.py` says as much in its own caption --
+and two figures of one measurement are one too many. What stays here is the
+sweep's arithmetic and its checks, which `report_balance.py` imports
+(`pairing`, `realised`) and reads (`s36n_curve.csv`).
 """
 
 from __future__ import annotations
 
-import matplotlib
 import numpy as np
 import pandas as pd
 
-matplotlib.use("Agg")
-
-import matplotlib.pyplot as plt  # noqa: E402
-
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
-from thermotfm.reports.figures import (
-    PARITY_FIGURE_DIR,
-    PARITY_TABLE_DIR,
-    _color,
-    _style,
-    family_name,
-    method_label,
-    plain_log_ticks,
-)
 from thermotfm.tasks.cross_system import rung_from_task
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
@@ -44,7 +36,7 @@ BASE_RUNGS = (0, 2)
 #: `configs/eval/s36n_d2.yaml` would mean re-running k = 0 and k = 2 as well,
 #: and overwriting two rungs already published to add a third is the one way
 #: this sweep could stop being the thing it was checked to be. The family is
-#: optional -- absent, the figure draws the two rungs it always drew.
+#: optional -- absent, the tables carry the two rungs they always carried.
 EXTRA_RUNGS = (5,)
 EXTRA_PREFIX = "s36n5"
 
@@ -54,15 +46,6 @@ LEARNED = ("tabpfn", "tabicl", "causilo", "tabdpt")
 #: Methods that cannot read a cross-system context. Their curves are the
 #: instrument: flat means the sweep measures what it says it measures.
 FLAT = ("unifac", "nrtl_fit_target", "constant")
-
-#: Measured and tabulated, but not drawn (user, 2026-11-20), on the same
-#: grounds the balance figures drop it: `constant` predicts the dataset mean,
-#: so on a log error axis it sits an order of magnitude above every real
-#: method and sets the scale they are then squeezed into. It stays in
-#: `s36n_curve.csv`, in the flatness check and in the figure's own sidecar,
-#: where it is still the floor every other number is read against -- what is
-#: dropped is the line, not the row.
-NOT_DRAWN = ("constant",)
 
 
 def runs() -> list[tuple[int, str]]:
@@ -228,81 +211,6 @@ def saturation(cur: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _drawn(cur: pd.DataFrame, k: int) -> tuple[str, ...]:
-    """Methods with a curve at this rung, in drawing and legend order."""
-    have = set(cur[cur["k"] == k]["method"])
-    return tuple(m for m in (*LEARNED, *FLAT)
-                 if m in have and m not in NOT_DRAWN)
-
-
-def context_figure(cur: pd.DataFrame, sat: pd.DataFrame):
-    ks = tuple(sorted(set(cur["k"]) & set((*BASE_RUNGS, *EXTRA_RUNGS))))
-    fig, axes = plt.subplots(1, len(ks), figsize=(5.5 * len(ks), 5.2),
-                             sharey=True, squeeze=False)
-    axes = axes[0]
-    for ax, k in zip(axes, ks, strict=True):
-        g = cur[cur["k"] == k]
-        for method in _drawn(cur, k):
-            m = g[g["method"] == method].sort_values("n_requested")
-            if m.empty:
-                continue
-            colour, (ls, marker) = _color(method), _style(method)
-            flat = method in FLAT
-            ax.plot(m["n_requested"], m["mae_mean"], marker=marker, ms=5,
-                    color=colour, lw=2.2 if not flat else 1.4,
-                    ls="-" if not flat else (0, (4, 2)),
-                    alpha=1.0 if not flat else 0.75, label=method)
-        ax.set_xscale("log"); ax.set_yscale("log")
-        # Five mantissas rather than the usual three: this panel spans less
-        # than a decade, and 1/2/5 alone leaves two labels on the whole axis.
-        plain_log_ticks(ax, axis="y", subs=(1.0, 2.0, 3.0, 5.0, 7.0))
-        ax.set_xticks(SIZES); ax.set_xticklabels([str(s) for s in SIZES])
-        # The same axis the balance ladder draws, so the same name.
-        ax.set_xlabel("Number of context rows")
-        ax.set_title(f"k = {k}")
-        ax.grid(alpha=0.25, lw=0.5, which="both")
-    axes[0].set_ylabel(r"MAE of $\ln\gamma$")
-
-    # One legend for the whole figure, below it, in the balance ladder's
-    # form: the method's own colour, marker and line style, under the name a
-    # reader knows it by. Built by hand rather than harvested from a panel
-    # because `nrtl_fit_target` exists only from k = 2 -- a legend taken from
-    # the k = 0 axes would silently drop the one baseline the right-hand
-    # panels are read against.
-    drawn: list[str] = []
-    for k in ks:
-        drawn += [m for m in _drawn(cur, k) if m not in drawn]
-    handles = [
-        plt.Line2D([], [], color=_color(m),
-                   lw=2.2 if m not in FLAT else 1.4,
-                   ls="-" if m not in FLAT else (0, (4, 2)),
-                   marker=_style(m)[1], ms=5, label=method_label(m))
-        for m in drawn
-    ]
-    fig.legend(handles=handles, frameon=False, ncol=len(handles),
-               loc="lower center", bbox_to_anchor=(0.5, 0.0))
-
-    fig.tight_layout(rect=(0, 0.10, 1, 1.0))
-    # Filed beside the parity grids -- same question from the other side,
-    # not what the model does with what it was given but how much it needs.
-    # The first token says it is not a parity grid; borrowing that prefix
-    # for a curve would be the one thing this naming scheme exists to stop.
-    name = family_name("contextsize", SPLIT, "spread")
-    PARITY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    PARITY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    # Every method stays in the sidecar, drawn or not, with a column saying
-    # which: a figure that quietly omits a row is the failure this family's
-    # naming and sidecar rules exist to prevent.
-    cur.assign(
-        figure=name,
-        drawn_in_figure=~cur["method"].isin(NOT_DRAWN),
-    ).to_csv(PARITY_TABLE_DIR / f"{name}_data.csv", index=False)
-    path = PARITY_FIGURE_DIR / f"{name}.png"
-    fig.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    return path
-
-
 def main() -> None:
     pred = load()
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
@@ -343,8 +251,7 @@ def main() -> None:
     print("\n-- saturation and the crossover against UNIFAC")
     print(sat.round(4).to_string(index=False))
 
-    print(f"\nwrote figure {context_figure(cur, sat)}")
-    print(f"wrote 5 tables to {TABLE_DIR}")
+    print(f"\nwrote 5 tables to {TABLE_DIR}")
 
 
 if __name__ == "__main__":

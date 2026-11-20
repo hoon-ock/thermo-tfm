@@ -184,8 +184,11 @@ PAPER_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "paper"
 PARITY_FIGURE_DIR = FIGURE_DIR / "parity"
 PARITY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "parity"
 
-#: What the first token may be.
-FIGURE_KINDS = ("parity", "contextsize")
+#: What the first token may be. `contextsize` was the second kind until
+#: 2026-11-20, when its figure was dropped as a duplicate of the balance
+#: ladder's left column (user). One kind rather than none: the guard is
+#: what stops a curve from being filed under the grids' prefix.
+FIGURE_KINDS = ("parity",)
 
 #: Everything drawn in pressure rather than in `ln gamma` -- the quantity a
 #: flash calculation consumes, computed from the same predicted curves the

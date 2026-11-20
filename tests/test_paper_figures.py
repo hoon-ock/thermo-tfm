@@ -59,13 +59,11 @@ PARITY_GRIDS = (
 )
 
 
-#: Figures in the directory that are not parity grids. The context sweep
-#: has no panel grid and no per-rung rows, so its first token says
-#: `contextsize` rather than borrowing `parity`.
-PARITY_EXTRAS = ("contextsize_d2_spread",)
-
-#: What a first token may be, mirroring `FIGURE_KINDS`.
-FIGURE_KINDS = ("parity", "contextsize")
+#: What a first token may be, mirroring `FIGURE_KINDS`. There is one kind
+#: now: the context sweep's own curve was dropped on 2026-11-20 as a
+#: duplicate of the balance ladder's left column (user), so the directory
+#: holds parity grids and nothing else.
+FIGURE_KINDS = ("parity",)
 
 
 def test_the_parity_directory_holds_only_parity_named_files_with_sidecars():
@@ -74,9 +72,9 @@ def test_the_parity_directory_holds_only_parity_named_files_with_sidecars():
     The directory is browsed, not indexed: a file that does not announce
     what it is, which dataset it used and which shot rule, or that prints
     numbers nothing else records, is the failure this layout was chosen to
-    prevent. The first token is load-bearing -- `contextsize_d2_spread` is
-    a curve and `parity_d2_spread` is a grid, and they must not be
-    confusable by name.
+    prevent. The first token is load-bearing: it is what would stop a curve
+    from being filed under the grids' prefix if this family gains a second
+    kind again.
     """
     if not PARITY_FIGURES.exists():
         pytest.skip("parity tree not built")
@@ -90,39 +88,36 @@ def test_the_parity_directory_holds_only_parity_named_files_with_sidecars():
         )
         assert parts[1] in ("d1", "d2", "d3"), stem
         assert parts[2] in ("spread", "random", "onesided"), stem
-        # A curve must not call itself a parity grid.
-        assert (parts[0] == "parity") == (stem not in PARITY_EXTRAS), stem
-        assert stem in known or stem in PARITY_EXTRAS, (
-            f"{stem} is in the parity tree but in neither PARITY_GRIDS nor "
-            "PARITY_EXTRAS; a test has to know what it is"
+        assert stem in known, (
+            f"{stem} is in the parity tree but not in PARITY_GRIDS; "
+            "a test has to know what it is"
         )
         assert (PARITY_TABLES / f"{stem}_data.csv").exists(), (
             f"{stem} has no sidecar"
         )
 
 
-def test_the_context_sweep_sidecar_covers_every_rung_and_every_size():
-    """The sweep's own figure prints a curve; its sidecar has to be the curve.
+def test_the_context_sweep_table_covers_every_rung_and_every_size():
+    """The sweep's curve is a table now, and it still has to be the curve.
 
-    The rungs are not fixed here. k = 0 and k = 2 were run together and
-    k = 5 lives in its own run family, so which rungs exist is a property of
-    what is on disk -- but a rung that exists must be complete, because a
-    curve missing two of its six points still looks like a curve.
+    It guarded `contextsize_d2_spread_data.csv` until that figure was
+    dropped (user, 2026-11-20). The figure is gone; the completeness it
+    checked is not, because `s36n_curve.csv` is what the balance ladder's
+    caption quotes and what a reader checks a published number against.
+
+    The rungs are not fixed. k = 0 and k = 2 were run together and k = 5
+    lives in its own run family, so which rungs exist is a property of what
+    is on disk -- but a rung that exists must be complete, because a curve
+    missing two of its six points still looks like a curve.
     """
-    rows = _rows("contextsize_d2_spread_data.csv", parity=True)
-    assert rows, "sidecar is empty"
+    rows = _rows("s36n_curve.csv", step=True)
+    assert rows, "s36n_curve.csv is empty"
     ks = sorted({int(r["k"]) for r in rows})
     assert ks and set(ks) <= {0, 2, 5}, ks
-    assert 0 in ks and 2 in ks, f"the two published rungs must be drawn: {ks}"
+    assert 0 in ks and 2 in ks, f"the two published rungs must be present: {ks}"
     for k in ks:
         sizes = sorted({int(r["n_requested"]) for r in rows if int(r["k"]) == k})
         assert sizes == [50, 100, 200, 500, 1000, 2000], (k, sizes)
-    src = {(r["method"], int(r["k"]), int(r["n_requested"])): float(r["mae_mean"])
-           for r in _rows("s36n_curve.csv", step=True)}
-    for r in rows:
-        key = (r["method"], int(r["k"]), int(r["n_requested"]))
-        assert key in src
-        assert float(r["mae_mean"]) == pytest.approx(src[key], rel=1e-12)
 
 
 def test_every_parity_filename_describes_its_own_contents():
