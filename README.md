@@ -37,14 +37,31 @@ Each build writes a manifest beside its split and a card under
 
 ## 2. Infer
 
-One driver, every method behind one wrapper. The config fixes the dataset, the
-methods, the tasks, the context size and the seeds.
+**This is the boundary of the pipeline.** Everything above it costs compute;
+everything below it reads what was saved. Inference runs once and writes its
+predictions to disk, so a figure can be redrawn, a metric added or a statistic
+changed without asking a model for anything again.
+
+One driver, every method behind one wrapper:
 
 ```bash
 python experiments/run_inference.py --config configs/eval/<config>.yaml
 ```
 
-Per run, `results/eval/<run>/` gets:
+A config fixes four things, and they are the axes worth varying:
+
+| axis | what it is |
+|---|---|
+| **dataset** | which measurements the held-out mixtures come from |
+| **k** | measurements of the *target* mixture placed in the context — 0, 2, 5 |
+| **context size** | rows from *other* mixtures in the context — 50 to 2,000 |
+| **shot rule** | where those k measurements are taken: `spread` evenly across the mixture's own range, `random` drawn, `onesided` confined to one half so the rest is extrapolation |
+
+The grid over all four is run once. `scripts/grid.sbatch` covers
+dataset × rule × context size as array tasks, with every `k` rung inside each
+run, and writes to `results/eval/grid_{dataset}_{rule}_n{n}/`.
+
+Each run directory holds:
 
 | file | contents |
 |---|---|
@@ -57,10 +74,30 @@ Methods available: the released tabular foundation models (`models/frozen/`),
 and UNIFAC, a k-point NRTL fit, a Gaussian process, gradient-boosted trees and
 a constant predictor (`models/baselines/`).
 
+**Read the grid, not a run directory.** `thermotfm.reports.grid` assembles it
+into one tidy frame, with the four axes as columns:
+
+```python
+from thermotfm.reports.grid import available, load_grid
+
+available()                       # which of the grid cells are on disk
+grid = load_grid()                # dataset, rule, k, n_context, seed, method, ...
+```
+
+A missing cell stops the read rather than thinning a curve nobody measured.
+`k = 0` is run once, under `spread`, because no shot rule can act where there
+are no shots; the loader attaches it to every rule with `rule_applies` set
+False, so a shared rung reads as shared rather than as three measurements.
+
+The analysis scripts below predate the grid and still open run directories by
+name. Repointing them at this loader, and retiring the run families it
+replaces, is in progress — the loader is where new analysis should start.
+
 ## 3. Analyse
 
-One script per figure family. Each reads only saved results — none of them calls
-a model, so every table and figure regenerates without inference.
+One script per figure family. Each reads only saved predictions — none of them
+calls a model, so every table and figure regenerates in seconds and a change of
+statistic, metric or layout costs no compute.
 
 ```bash
 python experiments/report_learning_curves.py    # -> reports/{figures,tables}/parity/
@@ -70,6 +107,13 @@ python experiments/report_consistency.py        #    demo/
 python experiments/report_shot_placement.py     #    demo/
 python experiments/report_vle.py                #    pxy/
 python experiments/report_coupling.py           #    coupling/
+```
+
+Where a figure exists per shot rule, the rule is an argument and appears in the
+file name, so two rules never overwrite each other:
+
+```bash
+python experiments/report_balance.py --rule spread random
 ```
 
 | family | what it carries |
@@ -86,16 +130,7 @@ sharing its name and holding the values it plots plus how its systems were
 chosen. (`data` is the exception: its three figures share one row apiece in
 `data_overview.csv`.)
 
-**Figures carry no title and no caption.** The text describing a figure belongs
-next to it — in a paper, a slide, a message — not inside the image, where it
-cannot be edited and is rendered at whatever size the figure happens to use.
-What stays on the page is what identifies a panel: the dataset, the method, or
-`k`, the number of measurements. Anything a caption would have said is in the
-sidecar instead, so it can still be checked and quoted.
 
-Type sizes come from `FONT_SIZES` in `src/thermotfm/reports/figures.py` — applied
-to every figure, sized for a printed page. Change it there rather than per
-script.
 
 ## Datasets
 
