@@ -97,6 +97,25 @@ NOT_DRAWN = ("constant", "fb_three")
 #: The nominal band, as everywhere else in this project.
 BAND = (0.80, 0.95)
 
+#: The ladder's columns, as `(value, error, y-axis label, log scale)`.
+#:
+#: The third field is the y-axis label, not a panel title (user,
+#: 2026-11-20). All three quantities are dimensionless -- `ln gamma` is a
+#: logarithm of a ratio, and both the interval width and the coverage
+#: inherit that -- so no unit is written at all: a bracket holding nothing
+#: is one more thing on the axis for a reader to resolve.
+#:
+#: A module constant rather than a local, because `ladder_limits` computes
+#: the shared y range from the same list and the two must not drift.
+LADDER_METRICS = (
+    ("mae_mean", "mae_std", r"MAE of $\ln\gamma$", True),
+    ("interval_width_90_mean", "interval_width_90_std",
+     "Width, 90% interval", True),
+    ("coverage_90_mean", "coverage_90_std",
+     "Coverage, 90% interval", False),
+)
+
+
 #: Display names live in `thermotfm.reports.figures` so that this file and
 #: `report_vle.py` cannot disagree about what a method is called.
 LABEL = METHOD_LABELS
@@ -485,11 +504,14 @@ def trajectory_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
         ylo, yhi = ax.get_ylim(); ax.set_ylim(ylo * 0.85, yhi * 1.2)
         plain_log_ticks(ax)
         ax.set_title(f"k = {k}")
-        ax.set_xlabel(r"MAE of $\ln\gamma$ (log, lower is better)")
+        # The same two quantities the ladder draws, so the same two names:
+        # a reader moving between the figures should not have to work out
+        # that "width of the 90% interval" and "Width, 90% interval" are
+        # one thing. The "(log, lower is better)" hints go with them --
+        # direction belongs in the text, not stapled to an axis.
+        ax.set_xlabel(LADDER_METRICS[0][2])
         ax.grid(alpha=0.25, lw=0.5, which="both")
-    axes[0][0].set_ylabel(
-        "width of the 90% interval\n(log, lower is sharper)"
-    )
+    axes[0][0].set_ylabel(LADDER_METRICS[1][2])
     size_handles = [
         plt.Line2D([], [], marker="o", mfc="white" if i == 0 else "#555555",
                    mec="#555555", mew=1.7 if i == 0 else 1.0, ls="none",
@@ -615,25 +637,6 @@ def trajectory_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
     )
     fig.tight_layout(rect=(0, 0.26, 1, 0.94))
     return _save(fig, "trajectory", bal, ds, rule)
-
-
-#: The ladder's columns, as `(value, error, y-axis label, log scale)`.
-#:
-#: The third field is the y-axis label, not a panel title (user,
-#: 2026-11-20). All three quantities are dimensionless -- `ln gamma` is a
-#: logarithm of a ratio, and both the interval width and the coverage
-#: inherit that -- so no unit is written at all: a bracket holding nothing
-#: is one more thing on the axis for a reader to resolve.
-#:
-#: A module constant rather than a local, because `ladder_limits` computes
-#: the shared y range from the same list and the two must not drift.
-LADDER_METRICS = (
-    ("mae_mean", "mae_std", r"MAE of $\ln\gamma$", True),
-    ("interval_width_90_mean", "interval_width_90_std",
-     "Width, 90% interval", True),
-    ("coverage_90_mean", "coverage_90_std",
-     "Coverage, 90% interval", False),
-)
 
 
 def ladder_limits(bals: list[pd.DataFrame]) -> dict[str, tuple[float, float]]:
