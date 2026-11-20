@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import pathlib
+import re
 
 import matplotlib
 import numpy as np
@@ -19,22 +20,34 @@ import pandas as pd
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt # noqa: E402
-from matplotlib.ticker import (FuncFormatter, LogLocator,  # noqa: E402
-                               NullFormatter)
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
 from thermotfm.reports.figures import (BALANCE_FIGURE_DIR, BALANCE_TABLE_DIR,
                                        METHOD_LABELS, _color, _style,
-                                       balance_name)
+                                       balance_name, plain_log_ticks)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 EXPERIMENTS = pathlib.Path(__file__).resolve().parent
 
 #: The context-size sweep sweep: held-out pairs, three seeds, k = 0 and k = 2.
 SIZES = (50, 100, 200, 500, 1000, 2000)
-RULE = "spread"
-RUNGS = (0, 2)
+#: Shot rule -> (run-name prefix, the rungs that rule was run at).
+#:
+#: ``spread`` places the k measurements evenly across the target system's
+#: composition range, which is the best case: a query between two shots is
+#: interpolation. ``random`` draws them, which is what a practitioner handed
+#: measurements they did not choose has.
+#:
+#: **The random sweep has no k = 0 rung and is not given one.** With no shots
+#: the rule cannot act, so that rung would be the spread sweep's own numbers
+#: under another name. Drawing only what was measured is the alternative to
+#: borrowing a row and hoping the reader notices.
+RULES = {
+    "spread": ("s36n", (0, 2)),
+    "random": ("s36nr", (2,)),
+}
+DEFAULT_RULE = "spread"
 
 #: The datasets the sweep can run on, as `key -> (split, label, run prefix)`.
 #: D2 is the one the context-size sweep measured; D1 and D3 were added afterwards (user,
@@ -112,11 +125,23 @@ TRAJECTORY_SIZES = (50, 200, 1000, 2000)
 _MARKER_SIZES = (6.5, 8.5, 11.0, 13.5)
 
 
-def run_name(ds: str, n: int) -> str:
-    return f"s36n_{ds}_n{n}"
+def _task_k(task: str) -> int:
+    """``xsys_pair_k2`` and ``xsys_pair_k2_random`` both mean k = 2.
+
+    A trailing shot rule sits after the rung, so splitting on the last ``_k``
+    returns ``"2_random"``; the digits have to be matched rather than sliced.
+    """
+    m = re.search(r"_k(\d+)", task)
+    if m is None:
+        raise ValueError(f"no rung in task name {task!r}")
+    return int(m.group(1))
 
 
-def load(ds: str) -> pd.DataFrame:
+def run_name(ds: str, n: int, rule: str = DEFAULT_RULE) -> str:
+    return f"{RULES[rule][0]}_{ds}_n{n}"
+
+
+def load(ds: str, rule: str = DEFAULT_RULE) -> pd.DataFrame:
     """Every size of one dataset's sweep, or none of it.
 
     A partial sweep is refused rather than drawn: a path missing its middle
@@ -125,7 +150,7 @@ def load(ds: str) -> pd.DataFrame:
     """
     frames, missing = [], []
     for n in SIZES:
-        path = EVAL_DIR / run_name(ds, n) / "predictions.parquet"
+        path = EVAL_DIR / run_name(ds, n, rule) / "predictions.parquet"
         if not path.exists():
             missing.append(path.parent.name)
             continue
@@ -178,32 +203,6 @@ def _drawn(bal: pd.DataFrame) -> pd.DataFrame:
     looking for a line.
     """
     return bal[~bal["method"].isin(NOT_DRAWN)]
-
-
-def _plain_log_ticks(ax, axis: str = "both") -> None:
-    """Decimal tick labels on a log axis, at 1/2/5 per decade.
-
-    Matplotlib labels every minor tick of a log axis in scientific form, and
-    over a range narrower than a decade -- which is where these panels live --
-    the labels collide: ``2 x 10^-1 3 x 10^-1 4 x 10^-1`` runs together as one
-    string. Three ticks per decade written as plain decimals fit.
-    """
-    def fmt(v, _pos):
-        if v <= 0:
-            return ""
-        if v >= 100:
-            return f"{v:.0f}"
-        if v >= 1:
-            return f"{v:g}"
-        digits = max(0, int(np.ceil(-np.log10(v))) + 1)
-        return f"{v:.{digits}f}".rstrip("0").rstrip(".")
-
-    for name in (("x", "y") if axis == "both" else (axis,)):
-        a = getattr(ax, f"{name}axis")
-        a.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0),
-                                       numticks=15))
-        a.set_major_formatter(FuncFormatter(fmt))
-        a.set_minor_formatter(NullFormatter())
 
 
 def _present(bal: pd.DataFrame, names: tuple[str, ...]) -> tuple[str, ...]:
@@ -285,7 +284,7 @@ def balance(predictions: pd.DataFrame) -> pd.DataFrame:
         m["n_requested"] = int(n)
         out.append(m)
     m = pd.concat(out, ignore_index=True)
-    m["k"] = [int(t.rsplit("_k", 1)[-1]) for t in m["task"]]
+    m["k"] = [_task_k(t) for t in m["task"]]
     m["width_per_mae"] = m["interval_width_90_mean"] / m["mae_mean"]
     m["in_band"] = (m["coverage_90_mean"] >= BAND[0]) & (
         m["coverage_90_mean"] <= BAND[1]
@@ -486,7 +485,7 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
         ax.set_xscale("log"); ax.set_yscale("log")
         xlo, xhi = ax.get_xlim(); ax.set_xlim(xlo * 0.9, xhi * 1.45)
         ylo, yhi = ax.get_ylim(); ax.set_ylim(ylo * 0.85, yhi * 1.2)
-        _plain_log_ticks(ax)
+        plain_log_ticks(ax)
         ax.set_title(f"k = {k}")
         ax.set_xlabel(r"MAE of $\ln\gamma$ (log, lower is better)")
         ax.grid(alpha=0.25, lw=0.5, which="both")
@@ -791,7 +790,7 @@ def _median_per_system(predictions: pd.DataFrame) -> pd.DataFrame:
     out = (per_seed.groupby(["method", "n_requested", "task"], as_index=False)
            .agg(median_mae_mean=("ae", "mean"), median_mae_std=("ae", "std"),
                 n_seeds=("seed", "nunique")))
-    out["k"] = [int(t.rsplit("_k", 1)[-1]) for t in out["task"]]
+    out["k"] = [_task_k(t) for t in out["task"]]
     return out
 
 

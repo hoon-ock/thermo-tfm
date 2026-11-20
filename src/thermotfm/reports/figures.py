@@ -11,6 +11,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
 from thermotfm.config import REPO_ROOT
 
@@ -127,6 +128,37 @@ METHOD_STYLES = {
 
 #: Baselines are hatched in bar charts, the same solid/dashed split as the lines.
 _HATCHED = {m for m, (ls, _) in METHOD_STYLES.items() if ls != "-"}
+
+
+def plain_log_ticks(ax, axis: str = "both",
+                    subs: tuple[float, ...] = (1.0, 2.0, 5.0)) -> None:
+    """Decimal tick labels on a log axis, at 1/2/5 per decade.
+
+    Matplotlib labels every minor tick of a log axis in scientific form, and
+    over a range narrower than a decade -- which is where these panels live --
+    the labels collide: ``2 x 10^-1 3 x 10^-1 4 x 10^-1`` runs together as one
+    string. Three ticks per decade written as plain decimals fit, and `subs`
+    takes more of them where a panel spans less than a decade and three would
+    leave only one or two labels on the axis.
+
+    Lives here rather than in one report script because more than one figure
+    family needs it, and two copies would be two things to keep true.
+    """
+    def fmt(v, _pos):
+        if v <= 0:
+            return ""
+        if v >= 100:
+            return f"{v:.0f}"
+        if v >= 1:
+            return f"{v:g}"
+        digits = max(0, int(np.ceil(-np.log10(v))) + 1)
+        return f"{v:.{digits}f}".rstrip("0").rstrip(".")
+
+    for name in (("x", "y") if axis == "both" else (axis,)):
+        a = getattr(ax, f"{name}axis")
+        a.set_major_locator(LogLocator(base=10.0, subs=subs, numticks=20))
+        a.set_major_formatter(FuncFormatter(fmt))
+        a.set_minor_formatter(NullFormatter())
 
 
 def _color(method: str) -> str:
