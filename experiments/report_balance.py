@@ -88,7 +88,13 @@ INK = "#333333"
 #: and trade-off figures still draw them, and the sidecar CSV carries every
 #: method with a `drawn_in_figure` column.
 TRAJECTORY_INTRINSIC = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost")
-TRAJECTORY_FLAT = ("unifac", "nrtl_fit_target")
+#: UNIFAC is **not drawn here** (user, 2026-11-20). The y axis is interval
+#: width, and UNIFAC has no interval of its own: its 0.658 is
+#: `2 * 1.645 * DEFAULT_SIGMA` with sigma a constant typed into
+#: `models/baselines/unifac.py`, so a point at that height invites a
+#: comparison with the models' measured widths that means nothing. The row
+#: stays in the sidecar with `drawn_in_figure` False.
+TRAJECTORY_FLAT = ("nrtl_fit_target",)
 
 #: Sizes drawn in the trajectory figure. Six points per path crowd the
 #: corner the paths converge on, so this one draws four of the six and says
@@ -456,16 +462,13 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
         ax.set_xlabel(r"MAE of $\ln\gamma$ (log, lower is better)")
         ax.grid(alpha=0.25, lw=0.5, which="both")
     axes[0][0].set_ylabel(
-        "width of the 90% interval (log, lower is sharper)"
+        "width of the 90% interval\n(log, lower is sharper)"
     )
     size_handles = [
         plt.Line2D([], [], marker="o", mfc="white" if i == 0 else "#555555",
                    mec="#555555", mew=1.7 if i == 0 else 1.0, ls="none",
                    ms=_MARKER_SIZES[i],
-                   label=f"{n} rows" + (
-                       " (start)" if i == 0
-                       else " (end of arrow)"
-                       if i == len(TRAJECTORY_SIZES) - 1 else ""))
+                   label=f"{n} rows")
         for i, n in enumerate(TRAJECTORY_SIZES)
     ]
     first = axes[0][0].legend(
@@ -484,24 +487,19 @@ def trajectory_figure(bal: pd.DataFrame, ds: str):
     axes[0][1].legend(handles=mark_handles, loc="lower right", frameon=False)
     # One legend for the methods, in the marker and colour each path is drawn
     # in, so a reader identifies a path without hunting for a label on it.
-    # The three instruments are in it too, marked as the single points they
-    # Are -- `nrtl_fit_target` exists only at k = 2, which a legend harvested
-    # from a panel would silently drop.
+    # The instrument is in it too -- `nrtl_fit_target` exists only at k = 2,
+    # which a legend harvested from a panel would silently drop.
     method_handles = [
         plt.Line2D([], [], marker=_style(m)[1], color=_color(m), lw=1.6,
                    ms=8, label=LABEL.get(m, m))
         for m in _present(bal, TRAJECTORY_INTRINSIC)
     ] + ([] if not _present(bal, TRAJECTORY_FLAT) else [
-        # One entry for both instruments: two identical grey crosses would
-        # read as two different things. They are named on the plot, where
-        # Each is a single point.
         plt.Line2D([], [], marker="x", color="#9aa0a6", mew=2.0, ls="none",
                    ms=9,
                    label=", ".join(LABEL.get(m, m)
-                                   for m in _present(bal, TRAJECTORY_FLAT))
-                   + " -- read no context, one point each, named on the plot"),
+                                   for m in _present(bal, TRAJECTORY_FLAT))),
     ])
-    fig.legend(handles=method_handles, frameon=False, ncol=4,
+    fig.legend(handles=method_handles, frameon=False, ncol=len(method_handles),
                loc="lower center", bbox_to_anchor=(0.5, 0.165))
 
     # Counted over what is on the page. A caption that counts cells the
@@ -729,9 +727,8 @@ def _save(fig, kind: str, bal: pd.DataFrame, ds: str):
     return path
 
 
-#: The k axis, as the k-ladder study measured it, read from its committed tables rather
-#: than recomputed: `s36_learning_curve.csv` is the curve F4 draws and
-#: `s36_vs_practice.csv` carries the envelope it is drawn against.
+#: The k axis as the k-ladder study measured it, read from its committed
+#: table rather than recomputed.
 S36_CURVE = REPO_ROOT / "reports" / "tables" / "s36_learning_curve.csv"
 
 #: The rung the context panel holds fixed. k = 2 is where the k-ladder study puts D2's
