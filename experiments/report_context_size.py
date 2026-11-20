@@ -257,10 +257,11 @@ def context_figure(cur: pd.DataFrame, sat: pd.DataFrame):
         # than a decade, and 1/2/5 alone leaves two labels on the whole axis.
         plain_log_ticks(ax, axis="y", subs=(1.0, 2.0, 3.0, 5.0, 7.0))
         ax.set_xticks(SIZES); ax.set_xticklabels([str(s) for s in SIZES])
-        ax.set_xlabel("rows of cross-system context (log)")
+        # The same axis the balance ladder draws, so the same name.
+        ax.set_xlabel("Number of context rows")
         ax.set_title(f"k = {k}")
         ax.grid(alpha=0.25, lw=0.5, which="both")
-    axes[0].set_ylabel(r"MAE of $\ln\gamma$ (log)")
+    axes[0].set_ylabel(r"MAE of $\ln\gamma$")
 
     # One legend for the whole figure, below it, in the balance ladder's
     # form: the method's own colour, marker and line style, under the name a

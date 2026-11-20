@@ -29,6 +29,7 @@ from thermotfm.reports.figures import (
     PARITY_TABLE_DIR,
     _color,
     _style,
+    method_label,
     parity_name,
 )
 from thermotfm.tasks.cross_system import rung_from_task
@@ -959,13 +960,25 @@ def paper_shrinkage_figure(
             ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
             ax.set_aspect("equal")
             if r == 0:
-                ax.set_title(method)
+                # The name a reader knows the model by, from the one table
+                # the balance figures read too -- a column headed `tabpfn`
+                # beside a legend saying `TabPFN` is two names for one thing.
+                ax.set_title(method_label(method))
             if c == 0:
-                ax.set_ylabel(f"k = {k}" + "\n" + r"predicted $\ln\gamma$")
+                ax.set_ylabel(r"Predicted $\ln\gamma$")
+                # The rung had the y-axis label; the quantity has it now, so
+                # k becomes a row header outside it, as in the balance
+                # ladder. Anchored to the label rather than to the axes, so
+                # it clears the tick labels whatever width they take.
+                ax.annotate(f"k = {k}", xy=(0.0, 0.5), xytext=(-42.0, 0.0),
+                            xycoords=ax.yaxis.label,
+                            textcoords="offset points", rotation=90,
+                            ha="center", va="center", fontsize=17.0,
+                            color="#333333")
             else:
                 ax.set_yticklabels([])
             if r == len(task_names) - 1:
-                ax.set_xlabel(r"measured $\ln\gamma$")
+                ax.set_xlabel(r"Measured $\ln\gamma$")
             else:
                 ax.set_xticklabels([])
 
