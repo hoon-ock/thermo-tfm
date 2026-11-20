@@ -81,6 +81,22 @@ python experiments/report_coupling.py           #    coupling/
 | `coupling` | Gibbs–Duhem, the area test, and what a consistent fit cannot beat |
 | `data` | the datasets themselves, before any model (phase 1) |
 
+Each figure writes a sidecar table beside it under `reports/tables/<family>/`,
+sharing its name and holding the values it plots plus how its systems were
+chosen. (`data` is the exception: its three figures share one row apiece in
+`data_overview.csv`.)
+
+**Figures carry no title and no caption.** The text describing a figure belongs
+next to it — in a paper, a slide, a message — not inside the image, where it
+cannot be edited and is rendered at whatever size the figure happens to use.
+What stays on the page is what identifies a panel: the dataset, the method, or
+`k`, the number of measurements. Anything a caption would have said is in the
+sidecar instead, so it can still be checked and quoted.
+
+Type sizes come from `FONT_SIZES` in `src/thermotfm/reports/figures.py` — applied
+to every figure, sized for a printed page. Change it there rather than per
+script.
+
 ## Datasets
 
 Three, all open, each with a card in [`docs/data_cards/`](docs/data_cards):
