@@ -101,13 +101,22 @@ def test_the_parity_directory_holds_only_parity_named_files_with_sidecars():
         )
 
 
-def test_the_context_sweep_sidecar_covers_both_rungs_and_every_size():
-    """The sweep's own figure prints a curve; its sidecar has to be the curve."""
+def test_the_context_sweep_sidecar_covers_every_rung_and_every_size():
+    """The sweep's own figure prints a curve; its sidecar has to be the curve.
+
+    The rungs are not fixed here. k = 0 and k = 2 were run together and
+    k = 5 lives in its own run family, so which rungs exist is a property of
+    what is on disk -- but a rung that exists must be complete, because a
+    curve missing two of its six points still looks like a curve.
+    """
     rows = _rows("contextsize_d2_spread_data.csv", parity=True)
     assert rows, "sidecar is empty"
-    sizes = sorted({int(r["n_requested"]) for r in rows})
-    assert sizes == [50, 100, 200, 500, 1000, 2000], sizes
-    assert {int(r["k"]) for r in rows} == {0, 2}
+    ks = sorted({int(r["k"]) for r in rows})
+    assert ks and set(ks) <= {0, 2, 5}, ks
+    assert 0 in ks and 2 in ks, f"the two published rungs must be drawn: {ks}"
+    for k in ks:
+        sizes = sorted({int(r["n_requested"]) for r in rows if int(r["k"]) == k})
+        assert sizes == [50, 100, 200, 500, 1000, 2000], (k, sizes)
     src = {(r["method"], int(r["k"]), int(r["n_requested"])): float(r["mae_mean"])
            for r in _rows("s36n_curve.csv", step=True)}
     for r in rows:

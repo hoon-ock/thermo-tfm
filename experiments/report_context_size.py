@@ -22,7 +22,8 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
 from thermotfm.reports.figures import (PARITY_FIGURE_DIR,
                                        PARITY_TABLE_DIR, _color,
-                                       _style, family_name)
+                                       _style, family_name, method_label,
+                                       plain_log_ticks)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -30,7 +31,18 @@ PREFIX = "s36n"
 
 SIZES = (50, 100, 200, 500, 1000, 2000)
 SPLIT = "d2_thermoml"
-RUNGS = (0, 2)
+
+#: Rungs the base sweep carries, in its own run family.
+BASE_RUNGS = (0, 2)
+
+#: k = 5 came later and lives in its own run family, because `--context-k`
+#: reaches `cross_system_context` and not `tasks`: a third rung in
+#: `configs/eval/s36n_d2.yaml` would mean re-running k = 0 and k = 2 as well,
+#: and overwriting two rungs already published to add a third is the one way
+#: this sweep could stop being the thing it was checked to be. The family is
+#: optional -- absent, the figure draws the two rungs it always drew.
+EXTRA_RUNGS = (5,)
+EXTRA_PREFIX = "s36n5"
 
 #: In-context learners, whose curves are the result.
 LEARNED = ("tabpfn", "tabicl", "causilo", "tabdpt")
@@ -39,14 +51,27 @@ LEARNED = ("tabpfn", "tabicl", "causilo", "tabdpt")
 #: instrument: flat means the sweep measures what it says it measures.
 FLAT = ("unifac", "nrtl_fit_target", "constant")
 
+#: Measured and tabulated, but not drawn (user, 2026-11-20), on the same
+#: grounds the balance figures drop it: `constant` predicts the dataset mean,
+#: so on a log error axis it sits an order of magnitude above every real
+#: method and sets the scale they are then squeezed into. It stays in
+#: `s36n_curve.csv`, in the flatness check and in the figure's own sidecar,
+#: where it is still the floor every other number is read against -- what is
+#: dropped is the line, not the row.
+NOT_DRAWN = ("constant",)
+
 
 def runs() -> list[tuple[int, str]]:
     return [(n, f"{PREFIX}_d2_n{n}") for n in SIZES]
 
 
-def load() -> pd.DataFrame:
+def extra_runs() -> list[tuple[int, str]]:
+    return [(n, f"{EXTRA_PREFIX}_d2_n{n}") for n in SIZES]
+
+
+def _read(pairs: list[tuple[int, str]]) -> tuple[list[pd.DataFrame], list[str]]:
     frames, missing = [], []
-    for n, run in runs():
+    for n, run in pairs:
         path = EVAL_DIR / run / "predictions.parquet"
         if not path.exists():
             missing.append(run)
@@ -54,12 +79,33 @@ def load() -> pd.DataFrame:
         d = pd.read_parquet(path)
         d["n_requested"] = n
         frames.append(d)
+    return frames, missing
+
+
+def load() -> pd.DataFrame:
+    frames, missing = _read(runs())
     if missing:
         raise SystemExit(
             f"{len(missing)} of {len(runs())} runs absent, so every table "
             "would be written from a partial sweep:\n " + "\n ".join(missing)
         )
-    return pd.concat(frames, ignore_index=True)
+    extra, extra_missing = _read(extra_runs())
+    # All six sizes or none of them: a rung measured at three of the six
+    # context sizes still draws as a curve, and the saturation reading would
+    # be of something nobody ran.
+    if extra and extra_missing:
+        raise SystemExit(
+            f"the k = {EXTRA_RUNGS[0]} family is partial -- "
+            f"{len(extra_missing)} of {len(extra_runs())} runs absent:\n "
+            + "\n ".join(extra_missing)
+        )
+    return pd.concat(frames + extra, ignore_index=True)
+
+
+def rungs(predictions: pd.DataFrame) -> tuple[int, ...]:
+    """The rungs actually on disk, in ladder order."""
+    present = {int(t.rsplit("_k", 1)[-1]) for t in predictions["task"].unique()}
+    return tuple(k for k in (*BASE_RUNGS, *EXTRA_RUNGS) if k in present)
 
 
 def pairing(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -178,11 +224,21 @@ def saturation(cur: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _drawn(cur: pd.DataFrame, k: int) -> tuple[str, ...]:
+    """Methods with a curve at this rung, in drawing and legend order."""
+    have = set(cur[cur["k"] == k]["method"])
+    return tuple(m for m in (*LEARNED, *FLAT)
+                 if m in have and m not in NOT_DRAWN)
+
+
 def context_figure(cur: pd.DataFrame, sat: pd.DataFrame):
-    fig, axes = plt.subplots(1, len(RUNGS), figsize=(11.0, 5.2), sharey=True)
-    for ax, k in zip(axes, RUNGS, strict=True):
+    ks = tuple(sorted(set(cur["k"]) & set((*BASE_RUNGS, *EXTRA_RUNGS))))
+    fig, axes = plt.subplots(1, len(ks), figsize=(5.5 * len(ks), 5.2),
+                             sharey=True, squeeze=False)
+    axes = axes[0]
+    for ax, k in zip(axes, ks, strict=True):
         g = cur[cur["k"] == k]
-        for method in (*LEARNED, *FLAT):
+        for method in _drawn(cur, k):
             m = g[g["method"] == method].sort_values("n_requested")
             if m.empty:
                 continue
@@ -193,14 +249,35 @@ def context_figure(cur: pd.DataFrame, sat: pd.DataFrame):
                     ls="-" if not flat else (0, (4, 2)),
                     alpha=1.0 if not flat else 0.75, label=method)
         ax.set_xscale("log"); ax.set_yscale("log")
+        # Five mantissas rather than the usual three: this panel spans less
+        # than a decade, and 1/2/5 alone leaves two labels on the whole axis.
+        plain_log_ticks(ax, axis="y", subs=(1.0, 2.0, 3.0, 5.0, 7.0))
         ax.set_xticks(SIZES); ax.set_xticklabels([str(s) for s in SIZES])
         ax.set_xlabel("rows of cross-system context (log)")
         ax.set_title(f"k = {k}")
         ax.grid(alpha=0.25, lw=0.5, which="both")
     axes[0].set_ylabel(r"MAE of $\ln\gamma$ (log)")
-    axes[0].legend(frameon=False, ncol=2)
 
-    fig.tight_layout(rect=(0, 0.17, 1, 0.94))
+    # One legend for the whole figure, below it, in the balance ladder's
+    # form: the method's own colour, marker and line style, under the name a
+    # reader knows it by. Built by hand rather than harvested from a panel
+    # because `nrtl_fit_target` exists only from k = 2 -- a legend taken from
+    # the k = 0 axes would silently drop the one baseline the right-hand
+    # panels are read against.
+    drawn: list[str] = []
+    for k in ks:
+        drawn += [m for m in _drawn(cur, k) if m not in drawn]
+    handles = [
+        plt.Line2D([], [], color=_color(m),
+                   lw=2.2 if m not in FLAT else 1.4,
+                   ls="-" if m not in FLAT else (0, (4, 2)),
+                   marker=_style(m)[1], ms=5, label=method_label(m))
+        for m in drawn
+    ]
+    fig.legend(handles=handles, frameon=False, ncol=len(handles),
+               loc="lower center", bbox_to_anchor=(0.5, 0.0))
+
+    fig.tight_layout(rect=(0, 0.10, 1, 1.0))
     # Filed beside the parity grids -- same question from the other side,
     # not what the model does with what it was given but how much it needs.
     # The first token says it is not a parity grid; borrowing that prefix
@@ -208,9 +285,13 @@ def context_figure(cur: pd.DataFrame, sat: pd.DataFrame):
     name = family_name("contextsize", SPLIT, "spread")
     PARITY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     PARITY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    cur.assign(figure=name).to_csv(
-        PARITY_TABLE_DIR / f"{name}_data.csv", index=False
-    )
+    # Every method stays in the sidecar, drawn or not, with a column saying
+    # which: a figure that quietly omits a row is the failure this family's
+    # naming and sidecar rules exist to prevent.
+    cur.assign(
+        figure=name,
+        drawn_in_figure=~cur["method"].isin(NOT_DRAWN),
+    ).to_csv(PARITY_TABLE_DIR / f"{name}_data.csv", index=False)
     path = PARITY_FIGURE_DIR / f"{name}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -233,7 +314,7 @@ def main() -> None:
 
     cur = curve(pred)
     cur.to_csv(TABLE_DIR / f"{PREFIX}_curve.csv", index=False)
-    for k in RUNGS:
+    for k in rungs(pred):
         print(f"\n-- MAE against context size, k = {k}")
         print(cur[cur["k"] == k]
               .pivot_table(index="method", columns="n_requested", values="mae_mean")
