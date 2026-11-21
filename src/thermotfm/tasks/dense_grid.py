@@ -359,8 +359,14 @@ def paired_dense_grid(
     context: tuple[np.ndarray, np.ndarray] | None = None,
     k: int = 0,
     shot_x_range: tuple[float, float] | None = None,
+    shot_fraction: float | None = None,
 ) -> PairedDenseGrid:
-    """Build the aligned dense-grid pair needed by the Gibbs-Duhem metrics."""
+    """Build the aligned dense-grid pair needed by the Gibbs-Duhem metrics.
+
+    ``shot_fraction`` needs no mirroring, unlike ``shot_x_range``: it is a
+    fraction of each half's own range on the swept axis, and the swapped half's
+    own range is already the mirrored one.
+    """
     T = task.pick_temperature(base_table)
     grid = composition_grid(task.n_grid)
     # The swapped half's x1 is 1 - x1, so the *same physical measurements*
@@ -370,11 +376,12 @@ def paired_dense_grid(
     )
     base = task.build(
         system_id, base_table, rng, temperature=T, grid=grid, context=context,
-        k=k, shot_x_range=shot_x_range,
+        k=k, shot_x_range=shot_x_range, shot_fraction=shot_fraction,
     )
     swapped = task.build(
         f"{system_id}_swapped", swapped_table, rng, temperature=T, grid=grid,
         mirror_grid=True, context=context, k=k, shot_x_range=mirrored,
+        shot_fraction=shot_fraction,
     )
     return PairedDenseGrid(
         system_id=system_id,

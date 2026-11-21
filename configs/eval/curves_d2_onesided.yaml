@@ -1,0 +1,75 @@
+# Curves on a dense composition grid, shot rule `onesided`.
+#
+# Driven by `experiments/run_curves.py`, not by the prediction driver: this
+# asks the model about compositions where nothing was measured, which is the
+# only way to reach a derivative (Gibbs-Duhem), an integral (the area test) or
+# a bubble point. The curve carries no target column; the consistency metrics
+# ask whether the model's own two coefficients agree with each other.
+#
+# **D2 only, and not by choice.** A dense composition grid needs both
+# activity coefficients on a composition axis. D1 sits at x1 = 0 with no
+# ln gamma2, and D3 has no finite ln gamma2 either.
+#
+# All three rungs in one run: `cross_system_context.k` is a list and `k`
+# becomes a column in the output, so nothing downstream parses a directory
+# name to learn the rung.
+#
+# `onesided` confines them to the lower half of the composition range, so
+# the upper half of every curve is extrapolation. The cross-system pool is
+# untouched -- only the shots are confined.
+
+base: s16_toy_real.yaml
+run_name: curves_d2_onesided
+
+seeds: [0, 1, 2]
+splits: [d2_thermoml]
+
+max_systems: null
+# Kept at S2.4b's 40 rather than raised. Each system costs two conditionings x
+# 201 grid points x every method, and this run multiplies that by three k
+# rungs; the full 956 would be days. The user declined a 96-system re-run on
+# 2026-11-04 and that decision is not reopened here. The sample is the same
+# `scored[:40]` cluster S2.4b used, which is a bias against *cross-method*
+# claims -- but this run's comparison is **within a method, across k**, and the
+# ladder is paired, so the same 40 systems appear at every rung.
+max_systems_consistency: 40
+
+methods:
+  - {type: tabpfn,  name: tabpfn,  device: cpu}
+  - {type: tabicl,  name: tabicl,  device: cpu}
+  - {type: causilo, name: causilo, device: cpu}
+  - {type: tabdpt,  name: tabdpt,  device: cpu}
+  - {type: xgboost, name: xgboost}
+  # UNIFAC cannot read a context at all -- S3.5 measured its k = 0 to k = 5
+  # delta at exactly +0.000 -- so it is the line the others move against.
+  - {type: unifac,  name: unifac}
+  # The collapse detector. Three of the five consistency metrics are satisfied
+  # exactly by a flat prediction, so a method that stops predicting would top
+  # the table; `constant` shows what that looks like.
+  - {type: constant, name: constant}
+
+# No accuracy tasks: S3.6 already measured accuracy on this ladder. This run
+# exists for the curves.
+tasks: []
+
+dense_grid:
+  framing_b: true
+  n_context: 10          # ignored when a cross-system context is supplied
+  n_grid: 201
+  max_window_K: 8.0
+  # S2.4b kept curves for 8 of its 40 systems, which left S3.6c reading a
+  # bubble point off 8. Retention is free -- the curves are computed for every
+  # scored system either way -- so keep all of them.
+  n_curve_systems: 40
+
+cross_system_context:
+  holdout: pair
+  k: [0, 2, 5]
+  n_context: 1000
+  min_rows: 10
+  shot_rule: onesided
+  shot_axis: x
+
+
+cross_prior: null
+prior_difficulty: null

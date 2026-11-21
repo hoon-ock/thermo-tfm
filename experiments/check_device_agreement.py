@@ -89,6 +89,9 @@ def compare(run_a: str, run_b: str) -> pd.DataFrame:
                              "comparison would match a row against another row")
     merged = a[KEY + COLUMNS].merge(b[KEY + COLUMNS], on=KEY,
                                     suffixes=("_a", "_b"), how="inner")
+    # How much of each side the comparison actually covers. A statistic read
+    # off a partial overlap is not a comparison of the two runs.
+    coverage = (len(merged) / len(a), len(merged) / len(b))
     if merged.empty:
         raise SystemExit(
             f"{run_a} and {run_b} share no rows, so they are not the same cell"
@@ -100,8 +103,20 @@ def compare(run_a: str, run_b: str) -> pd.DataFrame:
         ok = np.isfinite(x) & np.isfinite(y)
         rowwise = np.abs(x[ok] - y[ok])
 
-        # The statistic, per method and seed, on each side.
-        sa, sb = per_seed(a, col), per_seed(b, col)
+        # The statistic, per method and seed, **on the rows both sides
+        # scored**. Summarising each run whole would compare different
+        # populations the moment the two differ in task list or filter --
+        # which is exactly what a run of the same cell under a wider config
+        # does.
+        def side(suffix: str, col: str = col) -> pd.DataFrame:
+            # `y_true` is itself one of the compared columns, so asking for it
+            # twice would build a frame with two columns of one name.
+            want = {f"{col}{suffix}": col}
+            if col != "y_true":
+                want[f"y_true{suffix}"] = "y_true"
+            return merged[KEY + list(want)].rename(columns=want)
+
+        sa, sb = per_seed(side("_a"), col), per_seed(side("_b"), col)
         both = sa.merge(sb, on=["method", "seed"], suffixes=("_a", "_b"))
         for method, g in both.groupby("method"):
             shift = float(np.mean(np.abs(g["stat_a"] - g["stat_b"])))
@@ -115,6 +130,8 @@ def compare(run_a: str, run_b: str) -> pd.DataFrame:
                 "method": method,
                 "n_seeds": int(len(g)),
                 "n_rows": int(sel.sum()),
+                "covers_a": coverage[0],
+                "covers_b": coverage[1],
                 "stat_a": float(g["stat_a"].mean()),
                 "stat_b": float(g["stat_b"].mean()),
                 "device_shift": shift,
@@ -176,10 +193,9 @@ def main(argv: list[str] | None = None) -> None:
               "yardstick is not agreement.")
     material = table[table["material"]]
     if len(material):
-        worst = (material[material["column"] == "pred_mean"]
-                 .sort_values("shift_over_scatter", ascending=False))
-        names = ", ".join(f"{r.method} ({r.shift_over_scatter:.1f}x)"
-                          for r in worst.itertuples()) or "see the table"
+        worst = material.sort_values("shift_over_scatter", ascending=False)
+        names = ", ".join(f"{r.column}/{r.method} ({r.shift_over_scatter:.1f}x)"
+                          for r in worst.head(6).itertuples())
         print(f"\nMATERIAL: {names}. The device moves the statistic by at "
               "least the seed scatter, which is the noise every conclusion "
               "here is already read against.")

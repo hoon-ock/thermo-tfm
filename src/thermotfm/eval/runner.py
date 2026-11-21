@@ -178,6 +178,7 @@ def run_consistency(
     max_systems: int | None = None,
     n_curve_systems: int = 8,
     shot_x_range: tuple[float, float] | None = None,
+    shot_fraction: float | None = None,
     curve_seed: int | None = None,
     cross_system: CrossSystemTask | None = None,
     verbose: bool = True,
@@ -185,6 +186,12 @@ def run_consistency(
     """Score the thermodynamic consistency of each method's predicted curves.
 
     Args:
+        shot_fraction: restrict the k target measurements to the lower
+            fraction of each system's **own** range on the swept axis. The
+            axis-independent form of ``shot_x_range``, and the one that means
+            the same thing as ``CrossSystemTask``'s one-sided rule: a system
+            spanning 0.2-0.6 has no row below an absolute 0.5 cutoff that is
+            also in its own lower half.
         shot_x_range: restrict the k target measurements to this composition
             window, leaving the rest of the drawn curve as extrapolation.
             ``None`` spreads them over the whole isotherm, which makes the
@@ -277,6 +284,7 @@ def run_consistency(
                             # the cross-system pool alone at every rung, and
                             k=(cross_system.k if cross_system is not None else 0),
                             shot_x_range=shot_x_range,
+                            shot_fraction=shot_fraction,
                         )
                     )
                 except InsufficientRows:
