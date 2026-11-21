@@ -1516,6 +1516,128 @@ def onesided_demo(curves: pd.DataFrame, systems=None):
                        shot_window=(0.0, ONE_SIDED_CUTOFF))
 
 
+def floor_figure(per: pd.DataFrame, split: str = SPLIT):
+    """Why a model's error is not read against zero: the floor, drawn.
+
+    The `fit` figure plots two numbers as horizontal lines -- the best a
+    Gibbs-Duhem consistent description of the measurements can do, and the
+    best the same function space can do once the coupling is removed -- and
+    a reader has to take on trust what the gap between them is. This is that
+    gap as a picture.
+
+    **No model appears here.** Both curves are fitted to the measured pair
+    itself, so what the figure shows is a property of the data. Left: one
+    Redlich-Kister ``G^E`` with both coefficients differentiated out of it,
+    which satisfies Gibbs-Duhem exactly and therefore cannot reach every
+    point. Right: the same polynomial space with the two curves set free,
+    which can. The grey sticks are the residual at each measurement, and the
+    difference between the two panels' medians is what consistency costs on
+    this data.
+
+    **Ranked, not chosen**: the three mixtures are the smallest, median and
+    largest gap at `FLOOR_ORDER`, so the row that looks worst is the worst
+    rather than the one that made the point best.
+    """
+    data = load_split(split)
+    data = data[~data[schema.SYSTEM_ID].astype(str).str.endswith("_swapped")]
+    wanted = per[[schema.SYSTEM_ID, "T_K"]].drop_duplicates()
+
+    fits = {}
+    for sid, T_grid in wanted.itertuples(index=False):
+        sub = data[data[schema.SYSTEM_ID] == sid].reset_index(drop=True)
+        win = sub[(sub[schema.T_K] - T_grid).abs() <= WINDOW_K].sort_values("x1")
+        if len(win) < MIN_FLOOR_ROWS:
+            continue
+        got = floors.fit_floor_curves(
+            win["x1"].to_numpy(), win["ln_gamma1"].to_numpy(),
+            win["ln_gamma2"].to_numpy(), FLOOR_ORDER,
+            # Only where there are measurements. The coupled form can run
+            # off the panel just past the last point, which stretches the
+            # axis and hides the residuals that are the figure's subject --
+            # and a curve drawn where nothing was measured is not evidence.
+            x_lo=float(win["x1"].min()), x_hi=float(win["x1"].max()),
+        )
+        if got is None:
+            continue
+        fits[str(sid)] = (win, float(T_grid), got)
+    if len(fits) < 3:
+        return None
+
+    gap = pd.Series({sid: v[2]["coupled_mae"] - v[2]["uncoupled_mae"]
+                     for sid, v in fits.items()})
+    picks = _rank_pick(gap)
+    chosen = [(picks[lbl], lbl) for lbl in ("best", "median", "worst")]
+
+    panels = (("coupled", "Consistent: one $G^E$, both curves out of it"),
+              ("uncoupled", "Uncoupled: the two curves set free"))
+    fig_, axes = plt.subplots(len(chosen), len(panels), squeeze=False,
+                              figsize=(5.4 * len(panels), 3.4 * len(chosen)),
+                              sharey="row", sharex=True)
+    rows, curves, headers = [], [], []
+    for r, (sid, rank_label) in enumerate(chosen):
+        win, T_grid, got = fits[sid]
+        name = (f"{win['comp1_name'].iloc[0]} + {win['comp2_name'].iloc[0]}"
+                if "comp1_name" in win else sid.split("::")[-1])
+        x = win["x1"].to_numpy()
+        obs = {1: win["ln_gamma1"].to_numpy(), 2: win["ln_gamma2"].to_numpy()}
+        for c, (fit, title) in enumerate(panels):
+            ax = axes[r][c]
+            first = (r == 0 and c == 0)
+            for comp, colour in ((1, _color(DEMO_METHOD)), (2, "#1baf7a")):
+                at = got[f"{fit}_at{comp}"]
+                # The residual as a stick from the measurement to the fit --
+                # the thing the number is the mean of.
+                for xx, yo, yf in zip(x, obs[comp], at, strict=True):
+                    ax.plot([xx, xx], [yo, yf], "-", color="#8a8a8a", lw=1.0,
+                            alpha=0.85, zorder=2,
+                            label="residual" if (first and xx == x[0]
+                                                 and comp == 1) else None)
+                ax.plot(got["x_grid"], got[f"{fit}_fit{comp}"], "-",
+                        color=colour, lw=1.9, zorder=3,
+                        label=(rf"fitted $\ln\gamma_{comp}$" if first else None))
+                marker = "o" if comp == 1 else "s"
+                ax.plot(x, obs[comp], marker, ms=4.5, mfc="white",
+                        mec="#333333", mew=1.1, ls="none", zorder=4,
+                        label=(rf"measured $\ln\gamma_{comp}$"
+                               if first else None))
+                curves.append(pd.DataFrame({
+                    "rank_label": rank_label, "system_id": sid, "fit": fit,
+                    "series": f"ln_gamma{comp}", "x1": got["x_grid"],
+                    "value": got[f"{fit}_fit{comp}"]}))
+            mae = got[f"{fit}_mae"]
+            ax.annotate(f"MAE {mae:.4f}", xy=(0.03, 0.95),
+                        xycoords="axes fraction", va="top", fontsize=12.5,
+                        color="#333333")
+            if r == 0:
+                ax.set_title(title, fontsize=DEMO_TYPE["title"] - 2.0)
+            if r == len(chosen) - 1:
+                ax.set_xlabel("$x_1$", fontsize=DEMO_TYPE["axis"])
+            if c == 0:
+                ax.set_ylabel(r"$\ln\gamma$", fontsize=DEMO_TYPE["axis"])
+            ax.grid(alpha=0.2)
+            ax.set_axisbelow(True)
+            rows.append({"rank_label": rank_label, "system_id": sid,
+                         "system": name, "fit": fit, "order": FLOOR_ORDER,
+                         "mae": mae, "n_rows": int(len(win)),
+                         "T_grid_K": T_grid})
+        headers.append((axes[r][0], rank_label.capitalize(),
+                        f"{name}\n{T_grid:.1f} K\n"
+                        f"gap {gap[sid]:.4f}"))
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig_.legend(handles, labels, frameon=False, ncol=len(labels),
+                loc="lower center", bbox_to_anchor=(0.5, 0.0))
+    fig_.tight_layout(rect=(0, 0.05, 1, 1.0))
+    row_headers(fig_, headers, subtitle_size=DEMO_TYPE["subtitle"])
+    _stamp(fig_)
+
+    stem = gibbs_duhem_name("floor", SPLIT, RULE)
+    _sidecar(pd.DataFrame(rows), stem)
+    pd.concat(curves, ignore_index=True).assign(figure=stem).to_csv(
+        GIBBS_DUHEM_TABLE_DIR / f"{stem}_curves.csv", index=False)
+    return _save(fig_, stem)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--figures-only", action="store_true",
@@ -1578,6 +1700,7 @@ def main() -> None:
         area_figure(per, area_ladder(per), measured),
         link_figure(joined, summary),
         fit_figure(acc, floor_sum),
+        floor_figure(per),
     ):
         if path is not None:
             print(f" wrote {path.relative_to(REPO_ROOT)}")

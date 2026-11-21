@@ -325,7 +325,7 @@ GIBBS_DUHEM_FIGURE_DIR = FIGURE_DIR / "gibbs_duhem"
 GIBBS_DUHEM_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "gibbs_duhem"
 
 #: What the second token may be.
-GIBBS_DUHEM_KINDS = ("demo", "eval", "area", "link", "fit")
+GIBBS_DUHEM_KINDS = ("demo", "eval", "area", "link", "fit", "floor")
 
 
 def gibbs_duhem_name(kind: str, split: str, rule: str) -> str:

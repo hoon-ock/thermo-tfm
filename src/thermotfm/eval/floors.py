@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-__all__ = ["FLOOR_ORDERS", "rk_coupled_design", "rk_uncoupled_design", "fit_floor"]
+__all__ = ["FLOOR_ORDERS", "rk_coupled_design", "rk_uncoupled_design",
+           "fit_floor", "fit_floor_curves"]
 
 #: Polynomial orders the floor is fitted at. The point is not to pick one: the
 #: quantity the argument rests on is the **gap** between the coupled and
@@ -70,4 +71,48 @@ def fit_floor(
             if mask.any():
                 out[f"{name}_mae_masked"] = float(resid[mask].mean())
     out["gibbs_duhem_cost"] = out["coupled_mae"] - out["uncoupled_mae"]
+    return out
+
+
+def fit_floor_curves(
+    x1: np.ndarray,
+    ln_gamma1: np.ndarray,
+    ln_gamma2: np.ndarray,
+    order: int,
+    *,
+    n_grid: int = 201,
+    x_lo: float = 0.0,
+    x_hi: float = 1.0,
+) -> dict[str, np.ndarray | float] | None:
+    """Both fits as drawable curves, plus their residual at each measurement.
+
+    :func:`fit_floor` returns the two residuals as numbers; this returns the
+    two fits themselves so they can be drawn. Same design matrices, same
+    least squares, so a picture made from this cannot disagree with a number
+    made from that -- which is the only reason it lives here rather than in
+    the report script.
+
+    `x_lo`/`x_hi` bound the drawing grid, not the fit: the fit is always on
+    every row given. A caller that draws only over the measured span is
+    saying that a curve where there is no measurement is not evidence --
+    which matters here, because the coupled form can leave the panel
+    entirely just past the last point.
+    """
+    x = np.asarray(x1, float)
+    y = np.concatenate([np.asarray(ln_gamma1, float), np.asarray(ln_gamma2, float)])
+    grid = np.linspace(float(x_lo), float(x_hi), n_grid)
+    out: dict[str, np.ndarray | float] = {"x_grid": grid, "order": int(order)}
+    for name, design in (("coupled", rk_coupled_design),
+                         ("uncoupled", rk_uncoupled_design)):
+        m = design(x, order)
+        if m.shape[1] > y.size - 2:
+            return None
+        coef, *_ = np.linalg.lstsq(m, y, rcond=None)
+        at_data = m @ coef
+        on_grid = design(grid, order) @ coef
+        out[f"{name}_fit1"] = on_grid[:n_grid]
+        out[f"{name}_fit2"] = on_grid[n_grid:]
+        out[f"{name}_at1"] = at_data[: x.size]
+        out[f"{name}_at2"] = at_data[x.size:]
+        out[f"{name}_mae"] = float(np.abs(at_data - y).mean())
     return out
