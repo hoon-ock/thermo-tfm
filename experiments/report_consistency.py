@@ -25,7 +25,7 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.reports.figures import (DEMO_FIGURE_DIR, DEMO_TABLE_DIR,
                                        FIGURE_DIR, PAPER_FIGURE_DIR,
                                        PAPER_TABLE_DIR, _color, _style,
-                                       demo_name, row_header)
+                                       demo_name, row_headers)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -705,6 +705,7 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
         len(order), len(ks), figsize=(5.6 * len(ks), 3.5 * len(order)),
         squeeze=False, sharey="row", sharex=True,
     )
+    headers: list[tuple[object, str, str]] = []
     for row, (rank, band) in enumerate(order):
         sid = picks[rank]
         pts = measured[measured[schema.SYSTEM_ID] == sid]
@@ -799,10 +800,13 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
                 ax.set_title(f"k = {k}")
             if col == 0:
                 ax.set_ylabel(r"$\ln\gamma$")
-                # Band and mixture together, outside the axes. The mixture
+                # Band and mixture together, outside the axes -- the mixture
                 # was annotated inside, in grey, over the curves, and
                 # repeated identically in both columns of its own row.
-                row_header(ax, band.capitalize(), f"{name}\n{T:.1f} K")
+                # Collected rather than drawn here: the rows have to line up
+                # with each other, which needs all of them at once and the
+                # layout already settled.
+                headers.append((ax, band.capitalize(), f"{name}\n{T:.1f} K"))
             if row == len(order) - 1:
                 ax.set_xlabel(r"$x_1$")
             ax.grid(alpha=0.25, lw=0.5)
@@ -821,6 +825,7 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
     fig.legend(handles=handles, loc="lower center", ncol=5, frameon=False,
                bbox_to_anchor=(0.5, -0.035))
     fig.tight_layout(rect=(0, 0.01, 1, 0.98))
+    row_headers(fig, headers)
 
     DEMO_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     pd.concat(plotted, ignore_index=True).assign(shot_rule=rule).to_csv(
