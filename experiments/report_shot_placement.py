@@ -358,7 +358,13 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
                 # here instead, so the string is whole. Collected, not drawn:
                 # the rows have to line up with each other.
                 headers.append((ax, band.capitalize(), f"{name}\n{held_txt}"))
-            ax.set_xlabel(AXIS_LABEL[axis], fontsize=DEMO_TYPE["axis"])
+            # Bottom row only (user, 2026-11-21). The axis is the same
+            # quantity in every row, so naming it three times says nothing
+            # the once does not. The tick *labels* stay on all of them --
+            # `sharex="row"` means each row has its own range, and a row
+            # whose numbers were hidden would be read against another row's.
+            if row == len(BANDS) - 1:
+                ax.set_xlabel(AXIS_LABEL[axis], fontsize=DEMO_TYPE["axis"])
             ax.grid(alpha=0.25, lw=0.5)
 
     lab = pd.DataFrame(labels)
