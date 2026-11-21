@@ -1332,10 +1332,10 @@ def onesided_figures(curves: pd.DataFrame, systems=None) -> list:
     rows -- so `consistency_floor` is called with the same window the shots
     came from.
 
-    **The floor figure is not repeated**, and that is a statement rather than
-    an omission: both of its curves are fitted to the measured pair itself.
-    No model, no context, no shots -- so the shot rule cannot move it, and a
-    second copy would be the same picture under a name claiming otherwise.
+    **The floor figure** is repeated with the fit itself restricted to the
+    window, which is the only thing about it the shot rule can touch: drawn
+    the spread way it has no model, no context and no shots in it, so a
+    second copy would be the same picture. See :func:`floor_figure`.
     """
     one = onesided_curves(curves)
     if one is None:
@@ -1344,6 +1344,7 @@ def onesided_figures(curves: pd.DataFrame, systems=None) -> list:
     per_one = per_system(one)
     out = [demo_figure(one, per_one, systems=systems, rule="onesided",
                        shot_window=window)]
+    out.append(floor_figure(per_one, rule="onesided", shot_window=window))
     floor_one = consistency_floor(per_one, x_range=window)
     if len(floor_one):
         out.append(fit_figure(accuracy_against_consistency(per_one, floor_one),
@@ -1351,7 +1352,8 @@ def onesided_figures(curves: pd.DataFrame, systems=None) -> list:
     return out
 
 
-def floor_figure(per: pd.DataFrame, split: str = SPLIT):
+def floor_figure(per: pd.DataFrame, split: str = SPLIT,
+                 rule: str = RULE, shot_window=None):
     """Why a model's error is not read against zero: the floor, drawn.
 
     The `fit` figure plots two numbers as horizontal lines -- the best a
@@ -1371,7 +1373,20 @@ def floor_figure(per: pd.DataFrame, split: str = SPLIT):
 
     **Ranked, not chosen**: the three mixtures are the smallest, median and
     largest gap at `FLOOR_ORDER`, so the row that looks worst is the worst
-    rather than the one that made the point best.
+    rather than the one that made the point best. The ranking is always on
+    the whole-range fit, so the two variants rank on the same number -- but
+    not necessarily over the same pool: a mixture with too few rows inside
+    the window cannot be fitted on it and leaves the one-sided pool, which
+    can move the median. The sidecar carries `n_rows_fitted` per row.
+
+    **`shot_window` makes the one-sided twin** (user, 2026-11-21). Drawn
+    exactly as described above, the figure cannot depend on the shot rule at
+    all -- no model, no context, no shots -- so a second copy under another
+    name would be the same picture. What the rule *can* change is what the
+    fit is allowed to see: given the window the shots came from, both fits
+    use only the rows inside it, and the residual is reported separately on
+    the half fitted and the half held back. That is the floor asked the
+    question the one-sided ladder asks a model.
     """
     data = load_split(split)
     data = data[~data[schema.SYSTEM_ID].astype(str).str.endswith("_swapped")]
@@ -1383,9 +1398,22 @@ def floor_figure(per: pd.DataFrame, split: str = SPLIT):
         win = sub[(sub[schema.T_K] - T_grid).abs() <= WINDOW_K].sort_values("x1")
         if len(win) < MIN_FLOOR_ROWS:
             continue
+        x_win = win["x1"].to_numpy()
+        mask = ((x_win >= shot_window[0]) & (x_win <= shot_window[1])
+                if shot_window is not None else None)
+        if mask is not None and int(mask.sum()) < MIN_FLOOR_ROWS:
+            continue
+        # The ranking is on the whole-range fit in both variants, so the two
+        # figures draw the same mixtures and can be read as a pair.
+        rank_fit = floors.fit_floor_curves(
+            x_win, win["ln_gamma1"].to_numpy(), win["ln_gamma2"].to_numpy(),
+            FLOOR_ORDER,
+        )
+        if rank_fit is None:
+            continue
         got = floors.fit_floor_curves(
             win["x1"].to_numpy(), win["ln_gamma1"].to_numpy(),
-            win["ln_gamma2"].to_numpy(), FLOOR_ORDER,
+            win["ln_gamma2"].to_numpy(), FLOOR_ORDER, fit_mask=mask,
             # Only where there are measurements. The coupled form can run
             # off the panel just past the last point, which stretches the
             # axis and hides the residuals that are the figure's subject --
@@ -1394,11 +1422,12 @@ def floor_figure(per: pd.DataFrame, split: str = SPLIT):
         )
         if got is None:
             continue
-        fits[str(sid)] = (win, float(T_grid), got)
+        fits[str(sid)] = (win, float(T_grid), got, rank_fit,
+                          int(mask.sum()) if mask is not None else len(win))
     if len(fits) < 3:
         return None
 
-    gap = pd.Series({sid: v[2]["coupled_mae"] - v[2]["uncoupled_mae"]
+    gap = pd.Series({sid: v[3]["coupled_mae"] - v[3]["uncoupled_mae"]
                      for sid, v in fits.items()})
     picks = _rank_pick(gap)
     chosen = [(picks[lbl], lbl) for lbl in ("best", "median", "worst")]
@@ -1410,7 +1439,7 @@ def floor_figure(per: pd.DataFrame, split: str = SPLIT):
                               sharey="row", sharex=True)
     rows, curves, headers = [], [], []
     for r, (sid, rank_label) in enumerate(chosen):
-        win, T_grid, got = fits[sid]
+        win, T_grid, got, _rank, n_fitted = fits[sid]
         name = (f"{win['comp1_name'].iloc[0]} + {win['comp2_name'].iloc[0]}"
                 if "comp1_name" in win else sid.split("::")[-1])
         x = win["x1"].to_numpy()
@@ -1440,9 +1469,20 @@ def floor_figure(per: pd.DataFrame, split: str = SPLIT):
                     "series": f"ln_gamma{comp}", "x1": got["x_grid"],
                     "value": got[f"{fit}_fit{comp}"]}))
             mae = got[f"{fit}_mae"]
-            ax.annotate(f"MAE {mae:.4f}", xy=(0.03, 0.95),
-                        xycoords="axes fraction", va="top", fontsize=12.5,
-                        color="#333333")
+            if shot_window is None:
+                note = f"MAE {mae:.4f}"
+            else:
+                # Two numbers, because the point of the variant is the
+                # difference between them.
+                note = (f"MAE  shown {got[f'{fit}_mae_fit']:.4f}\n"
+                        f"     unseen {got[f'{fit}_mae_held']:.4f}")
+                ax.axvspan(*shot_window, color="#1a1a1a", alpha=0.045, lw=0,
+                           zorder=0)
+            ax.annotate(note, xy=(0.03, 0.95), xycoords="axes fraction",
+                        va="top", fontsize=12.0, color="#333333",
+                        linespacing=1.3,
+                        bbox={"fc": "white", "ec": "none", "alpha": 0.8,
+                              "pad": 2.0})
             if r == 0:
                 ax.set_title(title, fontsize=DEMO_TYPE["title"] - 2.0)
             if r == len(chosen) - 1:
@@ -1453,8 +1493,22 @@ def floor_figure(per: pd.DataFrame, split: str = SPLIT):
             ax.set_axisbelow(True)
             rows.append({"rank_label": rank_label, "system_id": sid,
                          "system": name, "fit": fit, "order": FLOOR_ORDER,
-                         "mae": mae, "n_rows": int(len(win)),
+                         "shot_rule": rule, "mae": mae,
+                         "mae_fitted_half": got.get(f"{fit}_mae_fit"),
+                         "mae_held_half": got.get(f"{fit}_mae_held"),
+                         "n_rows": int(len(win)),
+                         "n_rows_fitted": n_fitted,
                          "T_grid_K": T_grid})
+        # The axis is set by the **measurements**, not by the fits. A fit
+        # asked to extrapolate past its window can reach ln gamma = -56, and
+        # on an axis that holds it the measurements are a flat line at zero.
+        # The curve and its residual stick then leave the panel, which is
+        # the honest drawing of an error that large -- and the annotation
+        # says how large.
+        obs_all = np.concatenate([obs[1], obs[2]])
+        lo, hi = float(np.nanmin(obs_all)), float(np.nanmax(obs_all))
+        pad = 0.15 * (hi - lo or 1.0)
+        axes[r][0].set_ylim(lo - pad, hi + pad)
         headers.append((axes[r][0], rank_label.capitalize(),
                         f"{name}\n{T_grid:.1f} K\n"
                         f"gap {gap[sid]:.4f}"))
@@ -1466,7 +1520,7 @@ def floor_figure(per: pd.DataFrame, split: str = SPLIT):
     row_headers(fig_, headers, subtitle_size=DEMO_TYPE["subtitle"])
     _stamp(fig_)
 
-    stem = gibbs_duhem_name("floor", SPLIT, RULE)
+    stem = gibbs_duhem_name("floor", SPLIT, rule)
     _sidecar(pd.DataFrame(rows), stem)
     pd.concat(curves, ignore_index=True).assign(figure=stem).to_csv(
         GIBBS_DUHEM_TABLE_DIR / f"{stem}_curves.csv", index=False)

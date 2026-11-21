@@ -83,6 +83,7 @@ def fit_floor_curves(
     n_grid: int = 201,
     x_lo: float = 0.0,
     x_hi: float = 1.0,
+    fit_mask: np.ndarray | None = None,
 ) -> dict[str, np.ndarray | float] | None:
     """Both fits as drawable curves, plus their residual at each measurement.
 
@@ -92,11 +93,16 @@ def fit_floor_curves(
     made from that -- which is the only reason it lives here rather than in
     the report script.
 
-    `x_lo`/`x_hi` bound the drawing grid, not the fit: the fit is always on
-    every row given. A caller that draws only over the measured span is
-    saying that a curve where there is no measurement is not evidence --
-    which matters here, because the coupled form can leave the panel
-    entirely just past the last point.
+    `x_lo`/`x_hi` bound the drawing grid, not the fit. A caller that draws
+    only over the measured span is saying that a curve where there is no
+    measurement is not evidence -- which matters here, because the coupled
+    form can leave the panel entirely just past the last point.
+
+    `fit_mask` restricts which rows the fit *sees*, while the residuals come
+    back for every row. That is what makes a one-sided floor possible: fit
+    on the half the shots came from, and read the error on the half nobody
+    was shown. `<name>_mae` then covers every row, `<name>_mae_fit` the rows
+    fitted and `<name>_mae_held` the rest.
     """
     x = np.asarray(x1, float)
     y = np.concatenate([np.asarray(ln_gamma1, float), np.asarray(ln_gamma2, float)])
@@ -105,14 +111,21 @@ def fit_floor_curves(
     for name, design in (("coupled", rk_coupled_design),
                          ("uncoupled", rk_uncoupled_design)):
         m = design(x, order)
-        if m.shape[1] > y.size - 2:
+        rows = (np.concatenate([np.asarray(fit_mask, bool)] * 2)
+                if fit_mask is not None else np.ones(y.size, bool))
+        if m.shape[1] > int(rows.sum()) - 2:
             return None
-        coef, *_ = np.linalg.lstsq(m, y, rcond=None)
+        coef, *_ = np.linalg.lstsq(m[rows], y[rows], rcond=None)
         at_data = m @ coef
         on_grid = design(grid, order) @ coef
+        resid = np.abs(at_data - y)
         out[f"{name}_fit1"] = on_grid[:n_grid]
         out[f"{name}_fit2"] = on_grid[n_grid:]
         out[f"{name}_at1"] = at_data[: x.size]
         out[f"{name}_at2"] = at_data[x.size:]
-        out[f"{name}_mae"] = float(np.abs(at_data - y).mean())
+        out[f"{name}_mae"] = float(resid.mean())
+        if fit_mask is not None:
+            out[f"{name}_mae_fit"] = float(resid[rows].mean())
+            out[f"{name}_mae_held"] = (float(resid[~rows].mean())
+                                       if (~rows).any() else float("nan"))
     return out

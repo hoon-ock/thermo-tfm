@@ -1,7 +1,7 @@
-rank_label,system_id,system,fit,order,mae,n_rows,T_grid_K,figure
-best,thermoml_2020_09_30::BZLVMXJERCGZMT-UHFFFAOYSA-N|LFQSCWFLJHTTHZ-UHFFFAOYSA-N,tert-butyl methyl ether + ethanol,coupled,4,0.007407453507670048,35,324.74,gibbs_duhem_floor_d2_spread
-best,thermoml_2020_09_30::BZLVMXJERCGZMT-UHFFFAOYSA-N|LFQSCWFLJHTTHZ-UHFFFAOYSA-N,tert-butyl methyl ether + ethanol,uncoupled,4,0.006692620744760154,35,324.74,gibbs_duhem_floor_d2_spread
-median,thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|NMJJFJNHVMGPGM-UHFFFAOYSA-N,tert-butanol + butyl formate,coupled,4,0.01105132220625181,28,363.12,gibbs_duhem_floor_d2_spread
-median,thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|NMJJFJNHVMGPGM-UHFFFAOYSA-N,tert-butanol + butyl formate,uncoupled,4,0.0013889430802384128,28,363.12,gibbs_duhem_floor_d2_spread
-worst,thermoml_2020_09_30::ARXJGSRGQADJSQ-UHFFFAOYSA-N|SECXISVLQFMRJM-UHFFFAOYSA-N,1-methoxy-2-propanol + 1-methyl-2-pyrrolidinone,coupled,4,0.3599782721259488,12,363.15,gibbs_duhem_floor_d2_spread
-worst,thermoml_2020_09_30::ARXJGSRGQADJSQ-UHFFFAOYSA-N|SECXISVLQFMRJM-UHFFFAOYSA-N,1-methoxy-2-propanol + 1-methyl-2-pyrrolidinone,uncoupled,4,0.01936987649327609,12,363.15,gibbs_duhem_floor_d2_spread
+rank_label,system_id,system,fit,order,shot_rule,mae,mae_fitted_half,mae_held_half,n_rows,n_rows_fitted,T_grid_K,figure
+best,thermoml_2020_09_30::BZLVMXJERCGZMT-UHFFFAOYSA-N|LFQSCWFLJHTTHZ-UHFFFAOYSA-N,tert-butyl methyl ether + ethanol,coupled,4,spread,0.007407453507670048,,,35,35,324.74,gibbs_duhem_floor_d2_spread
+best,thermoml_2020_09_30::BZLVMXJERCGZMT-UHFFFAOYSA-N|LFQSCWFLJHTTHZ-UHFFFAOYSA-N,tert-butyl methyl ether + ethanol,uncoupled,4,spread,0.006692620744760154,,,35,35,324.74,gibbs_duhem_floor_d2_spread
+median,thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|NMJJFJNHVMGPGM-UHFFFAOYSA-N,tert-butanol + butyl formate,coupled,4,spread,0.01105132220625181,,,28,28,363.12,gibbs_duhem_floor_d2_spread
+median,thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|NMJJFJNHVMGPGM-UHFFFAOYSA-N,tert-butanol + butyl formate,uncoupled,4,spread,0.0013889430802384128,,,28,28,363.12,gibbs_duhem_floor_d2_spread
+worst,thermoml_2020_09_30::ARXJGSRGQADJSQ-UHFFFAOYSA-N|SECXISVLQFMRJM-UHFFFAOYSA-N,1-methoxy-2-propanol + 1-methyl-2-pyrrolidinone,coupled,4,spread,0.3599782721259488,,,12,12,363.15,gibbs_duhem_floor_d2_spread
+worst,thermoml_2020_09_30::ARXJGSRGQADJSQ-UHFFFAOYSA-N|SECXISVLQFMRJM-UHFFFAOYSA-N,1-methoxy-2-propanol + 1-methyl-2-pyrrolidinone,uncoupled,4,spread,0.01936987649327609,,,12,12,363.15,gibbs_duhem_floor_d2_spread
