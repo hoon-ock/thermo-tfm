@@ -1445,9 +1445,21 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
     ax.set_yscale("log")
     ax.set_xlabel("area test $D$ [% of own area] — consistency")
     ax.set_ylabel(r"$\ln\gamma$ MAE on held-out rows — fit")
-    pass
-    methods_legend = ax.legend(frameon=False, ncol=2, loc="upper left")
-    ax.add_artist(methods_legend)
+    # UNIFAC is labelled where it sits (user asked where it was, 2026-11-21).
+    # Every other method travels a visible three-rung path in the right-hand
+    # quarter of the axis; UNIFAC is pinned three decades to the left at
+    # D = 0.0007% and its three rungs coincide there -- its area test does
+    # not move at all with k and its MAE moves 0.060 -> 0.058 -- so it draws
+    # as one stray marker on the edge, and it was under the legend besides.
+    uni = acc[acc["method"] == "unifac"]
+    if len(uni) and "unifac" in methods:
+        row = uni.sort_values("k").iloc[0]
+        ax.annotate(
+            method_label("unifac"),
+            xy=(row["area_test_D_pct_median"], row["ln_gamma_mae_median"]),
+            xytext=(8, 10), textcoords="offset points",
+            fontsize=12.0, color=_color("unifac"),
+        )
     # The rung legend, in neutral ink: the fill ramp is the only thing it
     # carries, so its marker is deliberately not one any method uses.
     rungs = [
@@ -1458,10 +1470,22 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
     ]
     # Lower *right*: the lower left carries the uncoupled-floor annotation,
     # and the first render put the legend on top of it.
-    ax.add_artist(ax.legend(handles=rungs, frameon=False,
-                            loc="lower right", title="measurements in context",
-                            title_fontsize=10.8))
+    # Lower right: the lower left carries the uncoupled-floor annotation and
+    # the upper left is UNIFAC's own corner, labelled in place above.
+    ax.legend(handles=rungs, frameon=False, loc="lower right",
+              title="measurements in context", title_fontsize=10.8)
     ax.grid(alpha=0.25, which="both", lw=0.5)
+    # The method legend goes under the figure, as everywhere else in this
+    # set: inside the axes it sat in the upper-left corner, which is where
+    # UNIFAC's own marker is.
+    handles, labels = [], []
+    for method in methods:
+        ls, marker = _style(method)
+        handles.append(plt.Line2D([], [], ls=ls, marker=marker, ms=7,
+                                  color=_color(method), lw=1.2))
+        labels.append(method_label(method))
+    fig.legend(handles, labels, frameon=False, ncol=len(labels),
+               loc="lower center", bbox_to_anchor=(0.5, 0.0))
 
     ax = axes[1]
     if len(floor_sum):
@@ -1478,6 +1502,7 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
         pass
         ax.legend(frameon=False, loc="upper right")
         ax.grid(alpha=0.25, lw=0.5)
+    fig.tight_layout(rect=(0, 0.07, 1, 1.0))
     gone = [m for m in NOT_DRAWN_FIT if m in set(acc["method"])]
     if gone:
         pass
