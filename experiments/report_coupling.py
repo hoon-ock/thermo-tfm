@@ -26,8 +26,9 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.eval import calibrate, consistency, floors, guards
 from thermotfm.reports.figures import (COUPLING_FIGURE_DIR, COUPLING_TABLE_DIR,
-                                       _color, _style, coupling_name,
-                                       method_label)
+                                       DEMO_TYPE, _color, _style,
+                                       coupling_name, method_label,
+                                       row_headers)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -903,8 +904,40 @@ def _rank_pick(values: pd.Series) -> dict[str, str]:
     }
 
 
-def demo_figure(curves: pd.DataFrame, per: pd.DataFrame, method: str = DEMO_METHOD):
-    """One mixture's coupling, rung by rung: the gap that *is* the violation.
+def resolve_systems(wanted, available) -> list[str]:
+    """Turn what a user typed into system ids, or say why it cannot be done.
+
+    A D2 system id is `thermoml_2020_09_30::<InChIKey>|<InChIKey>`, which
+    nobody is going to type. So a request matches if it *is* an id or if it
+    appears anywhere inside one -- an InChIKey, half of one, a pair joined by
+    `|`. Ambiguity is an error rather than a silent first-match: two
+    mixtures sharing a component is the normal case, not the exception.
+    """
+    ids = [str(a) for a in available]
+    out: list[str] = []
+    for token in wanted:
+        token = str(token).strip()
+        if token in ids:
+            out.append(token)
+            continue
+        hits = sorted({i for i in ids if token in i})
+        if not hits:
+            raise SystemExit(
+                f"no scored mixture matches {token!r}. The ids look like\n  "
+                + "\n  ".join(ids[:3]) + f"\n({len(ids)} available)"
+            )
+        if len(hits) > 1:
+            raise SystemExit(
+                f"{token!r} matches {len(hits)} mixtures; name one of\n  "
+                + "\n  ".join(hits[:8])
+            )
+        out.append(hits[0])
+    return out
+
+
+def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
+                method: str = DEMO_METHOD, systems=None):
+    """The coupling of several mixtures, rung by rung: the gap that *is* it.
 
     Each panel draws the model's own ``ln gamma1`` and ``ln gamma2`` plus the
     ``ln gamma2`` Gibbs-Duhem implies from the ``ln gamma1`` curve alone. The
@@ -913,9 +946,22 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame, method: str = DEMO_METH
     (`gibbs_duhem_implied_ln_gamma2`), so the picture cannot drift from the
     number.
 
-    F1 draws three mixtures at one rung. This draws one mixture at three
-    rungs, which is the question the consistency-against-k run opened and could not picture: the
-    measurements move the curve, and this shows whether they close the gap.
+    F1 draws three mixtures at one rung. This draws **three mixtures at three
+    rungs** -- the question the consistency-against-k run opened and could not
+    picture: the measurements move the curve, and this shows whether they
+    close the gap.
+
+    **One mixture was drawn here until 2026-11-21** (user), the median by
+    `gd_integral_mismatch`, while the other two ranks were computed and
+    written to `_ranks.csv` without ever being shown. They are rows now, so
+    "is this mixture typical" is answered on the page rather than in a file.
+
+    **Ranked, not chosen**, as everywhere else: best, median and worst of the
+    pool by that mismatch at the lowest rung. `systems` overrides the ranking
+    with named mixtures -- see :func:`resolve_systems` for what may be typed
+    -- and the sidecar records which of the two happened, because a figure
+    whose membership was hand-picked must not be readable as one that was
+    ranked.
     """
     sub = per[(per["method"] == method) & (per["seed"] == per["seed"].min())]
     if sub.empty:
@@ -924,73 +970,140 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame, method: str = DEMO_METH
     if base.empty:
         return None
     picks = _rank_pick(base["gd_integral_mismatch"])
-    sid = picks["median"]
+    if systems:
+        chosen = [(sid, "chosen") for sid in resolve_systems(systems, base.index)]
+    else:
+        chosen = [(picks[label], label) for label in ("best", "median", "worst")]
 
     ks = sorted(sub["k"].unique())
     seed = int(sub["seed"].min())
-    measured = load_split(SPLIT)
-    measured = measured[measured[schema.SYSTEM_ID] == sid]
+    measured_all = load_split(SPLIT)
 
-    fig, axes = plt.subplots(1, len(ks), figsize=(4.0 * len(ks), 3.6), sharey=True)
-    axes = np.atleast_1d(axes)
-    drawn = []
-    for ax, k in zip(axes, ks):
-        g = curves[
-            (curves["method"] == method) & (curves["k"] == k)
-            & (curves["seed"] == seed) & (curves[schema.SYSTEM_ID] == sid)
-        ].sort_values("x1")
-        if g.empty:
-            continue
-        x = g["x1"].to_numpy()
-        g1 = g["ln_gamma1"].to_numpy()
-        g2 = g["ln_gamma2"].to_numpy()
-        xi, implied = consistency.gibbs_duhem_implied_ln_gamma2(x, g1)
-        # Both anchored where the integration starts, which is the convention
-        # The metric scores on.
-        g2i = np.interp(xi, x, g2)
-        implied_abs = implied + g2i[0]
+    fig, axes = plt.subplots(len(chosen), len(ks), squeeze=False,
+                             figsize=(4.0 * len(ks), 3.4 * len(chosen)),
+                             sharey="row", sharex=True)
+    drawn, headers = [], []
+    for r, (sid, rank_label) in enumerate(chosen):
+        measured = measured_all[measured_all[schema.SYSTEM_ID] == sid]
+        name = (f"{measured['comp1_name'].iloc[0]} + {measured['comp2_name'].iloc[0]}"
+                if len(measured) and "comp1_name" in measured
+                else str(sid).split("::")[-1])
+        T_row = None
+        for c, k in enumerate(ks):
+            ax = axes[r][c]
+            g = curves[
+                (curves["method"] == method) & (curves["k"] == k)
+                & (curves["seed"] == seed) & (curves[schema.SYSTEM_ID] == sid)
+            ].sort_values("x1")
+            if g.empty:
+                ax.set_axis_off()
+                continue
+            x = g["x1"].to_numpy()
+            g1 = g["ln_gamma1"].to_numpy()
+            g2 = g["ln_gamma2"].to_numpy()
+            xi, implied = consistency.gibbs_duhem_implied_ln_gamma2(x, g1)
+            # Both anchored where the integration starts, which is the
+            # convention the metric scores on.
+            g2i = np.interp(xi, x, g2)
+            implied_abs = implied + g2i[0]
 
-        T_grid = float(g["T_K"].iloc[0])
-        near = measured[(measured[schema.T_K] - T_grid).abs() <= WINDOW_K]
-        ax.plot(near["x1"], near["ln_gamma1"], "o", ms=4, color="#444444",
-                label=r"measured $\ln\gamma_1$" if k == ks[0] else None)
-        ax.plot(near["x1"], near["ln_gamma2"], "s", ms=4, mfc="none",
-                color="#444444", label=r"measured $\ln\gamma_2$" if k == ks[0] else None)
-        ax.plot(x, g1, "-", color=_color(method), lw=1.8,
-                label=r"model $\ln\gamma_1$" if k == ks[0] else None)
-        ax.plot(x, g2, "-", color="#1baf7a", lw=1.8,
-                label=r"model $\ln\gamma_2$" if k == ks[0] else None)
-        ax.plot(xi, implied_abs, "--", color="#1a1a1a", lw=1.6,
-                label=r"$\ln\gamma_2$ implied by Gibbs-Duhem" if k == ks[0] else None)
-        ax.fill_between(xi, g2i, implied_abs, color="#1a1a1a", alpha=0.12, lw=0)
+            T_grid = float(g["T_K"].iloc[0])
+            T_row = T_grid if T_row is None else T_row
+            near = measured[(measured[schema.T_K] - T_grid).abs() <= WINDOW_K]
+            first = (r == 0 and c == 0)
+            ax.plot(near["x1"], near["ln_gamma1"], "o", ms=4, color="#444444",
+                    label=r"measured $\ln\gamma_1$" if first else None)
+            ax.plot(near["x1"], near["ln_gamma2"], "s", ms=4, mfc="none",
+                    color="#444444",
+                    label=r"measured $\ln\gamma_2$" if first else None)
+            # Which of those rows the model was handed (user, 2026-11-21).
+            # Reconstructed through the same guard `report_vle` uses to
+            # exclude them from a score, so a point ringed here is exactly a
+            # point counted there -- the selection is deterministic, so this
+            # is a recomputation and not a guess.
+            flat = measured.reset_index(drop=True)
+            shots = guards.shot_row_indices(flat, T_grid, int(k),
+                                            window_K=WINDOW_K)
+            if shots.size:
+                given = flat.iloc[shots]
+                ax.plot(given["x1"], given["ln_gamma1"], "o", ms=12,
+                        mfc="none", mec="#111111", mew=1.5, ls="none",
+                        zorder=6,
+                        label="given to the model" if r == 0 and k == ks[1]
+                        else None)
+                ax.plot(given["x1"], given["ln_gamma2"], "s", ms=12,
+                        mfc="none", mec="#111111", mew=1.5, ls="none",
+                        zorder=6)
+                n_given = int(len(given))
+            else:
+                n_given = 0
+            # Named, not "model": the dashed curve beside it is a
+            # thermodynamic identity, not another method, and leaving the
+            # one that *is* a method anonymous invites the reader to guess.
+            ax.plot(x, g1, "-", color=_color(method), lw=1.8,
+                    label=method_label(method) + r" $\ln\gamma_1$"
+                    if first else None)
+            ax.plot(x, g2, "-", color="#1baf7a", lw=1.8,
+                    label=method_label(method) + r" $\ln\gamma_2$"
+                    if first else None)
+            ax.plot(xi, implied_abs, "--", color="#1a1a1a", lw=1.6,
+                    label=r"$\ln\gamma_2$ implied by Gibbs-Duhem"
+                    if first else None)
+            ax.fill_between(xi, g2i, implied_abs, color="#1a1a1a", alpha=0.12,
+                            lw=0)
 
-        row = per[(per["method"] == method) & (per["k"] == k) & (per["seed"] == seed)
-                  & (per[schema.SYSTEM_ID] == sid)]
-        mm = float(row["gd_integral_mismatch"].iloc[0])
-        dd = float(row["area_test_D_pct"].iloc[0])
-        ax.set_title(f"k = {k}")
-        ax.set_xlabel("$x_1$")
-        drawn.append({"k": int(k), "system_id": sid, "method": method, "seed": seed,
-                      "gd_integral_mismatch": mm, "area_test_D_pct": dd,
-                      "T_grid_K": T_grid, "n_measured_rows": int(len(near))})
+            row = per[(per["method"] == method) & (per["k"] == k)
+                      & (per["seed"] == seed) & (per[schema.SYSTEM_ID] == sid)]
+            mm = float(row["gd_integral_mismatch"].iloc[0])
+            dd = float(row["area_test_D_pct"].iloc[0])
+            if r == 0:
+                ax.set_title(f"k = {k}", fontsize=DEMO_TYPE["title"])
+            if r == len(chosen) - 1:
+                ax.set_xlabel("$x_1$", fontsize=DEMO_TYPE["axis"])
+            if c == 0:
+                ax.set_ylabel(r"$\ln\gamma$", fontsize=DEMO_TYPE["axis"])
+            drawn.append({"row": r, "rank_label": rank_label, "k": int(k),
+                          "system_id": sid, "system": name, "method": method,
+                          "seed": seed, "gd_integral_mismatch": mm,
+                          "area_test_D_pct": dd, "T_grid_K": T_grid,
+                          "n_measured_rows": int(len(near)),
+                          "n_shots_marked": n_given})
+        if T_row is not None:
+            headers.append((axes[r][0], rank_label.capitalize(),
+                            f"{name}\n{T_row:.1f} K"))
     if not drawn:
         plt.close(fig)
         return None
-    axes[0].set_ylabel(r"$\ln\gamma$")
-    axes[0].legend(frameon=False)
-    fig.tight_layout(rect=(0, 0, 1, 0.90))
+
+    # Below the grid, not inside the first panel, where five entries covered
+    # the curves they named (user, 2026-11-21).
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    # The ring is only drawn where k > 0, so it is labelled on the second
+    # panel of the top row and has to be collected from there; a legend
+    # harvested from the k = 0 axes alone would omit the one marker a
+    # reader needs the figure to explain.
+    for ax in axes[0][1:]:
+        for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
+            if lab not in labels:
+                handles.append(h)
+                labels.append(lab)
+    fig.legend(handles, labels, frameon=False, ncol=len(labels),
+               loc="lower center", bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.04 + 0.02 / len(chosen), 1, 1.0))
+    row_headers(fig, headers, subtitle_size=DEMO_TYPE["subtitle"])
     _stamp(fig)
     stem = coupling_name("demo", SPLIT, RULE)
     frame = pd.DataFrame(drawn)
-    frame["rank_label"] = "median"
     frame["ranked_on"] = "gd_integral_mismatch"
+    frame["selection"] = "named" if systems else "ranked"
     _sidecar(frame, stem)
-    # The other two ranks, so "is this mixture typical" is answerable without
-    # re-running anything.
+    # The full ranking, so "is this mixture typical" stays answerable even
+    # when the rows were named rather than ranked.
     pd.DataFrame(
         [{"rank_label": lbl, "system_id": s, "method": method,
           "gd_integral_mismatch": float(base.loc[s, "gd_integral_mismatch"]),
-          "area_test_D_pct": float(base.loc[s, "area_test_D_pct"])}
+          "area_test_D_pct": float(base.loc[s, "area_test_D_pct"]),
+          "drawn": s in {sid for sid, _lbl in chosen}}
          for lbl, s in picks.items()]
     ).to_csv(COUPLING_TABLE_DIR / f"{stem}_ranks.csv", index=False)
     return _save(fig, stem)
@@ -1338,6 +1451,15 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--figures-only", action="store_true",
                     help="redraw from the committed per-system table")
+    ap.add_argument(
+        "--demo-systems", nargs="+", default=None, metavar="ID",
+        help="draw these mixtures in the coupling demonstration instead of "
+             "the best/median/worst ranking. An InChIKey, a pair of them, or "
+             "a whole system id; a token that matches more than one mixture "
+             "is an error rather than a first match. The sidecar records "
+             "that the rows were named, so a hand-picked figure cannot be "
+             "read as a ranked one.",
+    )
     args = ap.parse_args()
 
     curves, stored, cells = load()
@@ -1381,7 +1503,7 @@ def main() -> None:
         write(summary, "coupling_link")
 
     for path in (
-        demo_figure(curves, per),
+        demo_figure(curves, per, systems=args.demo_systems),
         eval_figure(per),
         area_figure(per, area_ladder(per), measured),
         link_figure(joined, summary),
