@@ -307,7 +307,7 @@ def test_the_area_test_floor_is_far_under_its_own_limit(name: str, seed: int) ->
     g1, g2 = _analytic_curves(name, seed)
     m = consistency.area_test(GRID, g1, g2)
     # The floor is measured and committed in
-    # `reports/tables/coupling/coupling_area_floor.csv`; these draws are the
+    # `reports/tables/gibbs_duhem/gibbs_duhem_area_floor.csv`; these draws are the
     # test's own, so the assertion is against the limit rather than against a
     # number that would then exist in two places.
     assert m["area_test_D_pct"] < consistency.AREA_TEST_D_LIMIT / 10, m
@@ -318,7 +318,7 @@ def test_closing_the_integral_is_what_buys_that_floor() -> None:
 
     Without the end closure the metric fails exact thermodynamics, and the 2%
     band would then be measuring the grid rather than the model. The committed
-    measurement of both forms is `coupling_area_floor.csv`; this asserts the
+    measurement of both forms is `gibbs_duhem_area_floor.csv`; this asserts the
     ordering on the test's own draws, which is the part that must not drift.
     """
     worst_grid, worst_closed = 0.0, 0.0

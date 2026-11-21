@@ -77,7 +77,7 @@ D2 only, `spread` and `onesided`. 2 runs → `results/eval/curves_d2_{rule}/`.
 | family | needs |
 |---|---|
 | `parity`, `balance` | predictions |
-| `coupling`, `demo`, `pxy` | curves — a derivative, an integral and a bubble point cannot be read off scattered measurement points |
+| `gibbs_duhem`, `demo`, `pxy` | curves — a derivative, an integral and a bubble point cannot be read off scattered measurement points |
 
 Methods: the released tabular foundation models (`models/frozen/`), and
 UNIFAC, a k-point NRTL fit, a Gaussian process, gradient-boosted trees and a
@@ -113,7 +113,7 @@ python experiments/report_balance.py            #    balance/
 python experiments/report_consistency.py        #    demo/
 python experiments/report_shot_placement.py     #    demo/
 python experiments/report_vle.py                #    pxy/
-python experiments/report_coupling.py           #    coupling/
+python experiments/report_gibbs_duhem.py        #    gibbs_duhem/
 ```
 
 Where a figure exists per shot rule, the rule is an argument and appears in the
@@ -129,7 +129,7 @@ python experiments/report_balance.py --rule spread random
 | `balance` | what more context buys: accuracy, interval width, coverage |
 | `demo` | one mixture's predicted curve against its own measurements |
 | `pxy` | bubble-point pressure, vapour composition, relative volatility |
-| `coupling` | Gibbs–Duhem, the area test, and what a consistent fit cannot beat |
+| `gibbs_duhem` | the coupling itself, the area test, and what a consistent fit cannot beat |
 | `data` | the datasets themselves, before any model (phase 1) |
 
 Each figure writes a sidecar table beside it under `reports/tables/<family>/`,

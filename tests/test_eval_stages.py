@@ -186,11 +186,11 @@ def test_the_floor_declines_a_system_too_thin_to_carry_the_order():
     assert floors.fit_floor(x, l1, l2, 8) is None
 
 
-def test_inconsistent_data_costs_the_coupling_something_positive():
+def test_inconsistent_data_costs_the_gibbs_duhem_something_positive():
     x = np.linspace(0.05, 0.95, 25)
     l1, l2 = _consistent_pair(x, [0.8, -0.3])
     fit = floors.fit_floor(x, l1, l2 + 0.05 * np.sin(9 * x), 4)
-    assert fit is not None and fit["coupling_cost"] > 0.0
+    assert fit is not None and fit["gibbs_duhem_cost"] > 0.0
 
 
 # --- the null gate --------------------------------------------------------- #

@@ -1,15 +1,15 @@
 # S3.6d — the coupling as its own evaluation, and the two quantities beside the pressure
 
 **Date**: 2026-11-18
-**Scripts**: `experiments/report_coupling.py` (new), `experiments/report_vle.py` (extended)
-**Tables**: `reports/tables/coupling/*.csv`, `reports/tables/pxy/pxy_vle_d2_k_ladder.csv`
-**Figures**: `reports/figures/coupling/coupling_{demo,eval,area,link}_d2_spread.png`,
+**Scripts**: `experiments/report_gibbs_duhem.py` (new), `experiments/report_vle.py` (extended)
+**Tables**: `reports/tables/gibbs_duhem/*.csv`, `reports/tables/pxy/pxy_vle_d2_k_ladder.csv`
+**Figures**: `reports/figures/gibbs_duhem/gibbs_duhem_{demo,eval,area,link}_d2_spread.png`,
 `reports/figures/pxy/pxy_vle_d2_k.png`
-**Tests**: `tests/test_report_coupling.py` (new, 24), additions to
+**Tests**: `tests/test_report_gibbs_duhem.py` (new, 24), additions to
 `tests/test_consistency.py` (7) and `tests/test_report_vle.py` (3).
 
 **Coverage: all 27 dense-grid cells, three seeds** — base pass plus both S3.4
-checkpoints at k = 0/2/5 (`coupling_cells.csv`). `results/eval/` was rsynced
+checkpoints at k = 0/2/5 (`gibbs_duhem_cells.csv`). `results/eval/` was rsynced
 from Swan mid-step; the first pass of this step ran on 3 of 27 cells and every
 number below is the three-seed version. **S3.6c's pressure numbers reproduce
 bit-for-bit** after the extension — all 115 rows of `report_vle.csv`
@@ -64,7 +64,7 @@ past the literature's own limit, from arithmetic alone, because a near-ideal
 pair has little area in the denominator. Extending the integrand linearly to
 both pure ends (it is finite there: `ln γ₁^∞` and `−ln γ₂^∞`) drops the same
 curves to median **0.0008%**, worst **0.019%** — a hundredfold below the limit.
-`coupling_area_floor.csv`, 300 systems, regenerated deterministically.
+`gibbs_duhem_area_floor.csv`, 300 systems, regenerated deterministically.
 
 Both forms are reported per system (`area_test_D_pct`,
 `area_test_D_pct_grid`), so the size of the correction stays visible.
@@ -82,13 +82,13 @@ Three of the five consistency metrics are satisfied exactly by a flat curve —
 the trap S3.3 fell into, where two collapsed arms held the best Gibbs–Duhem
 residual in the table. The area test does the opposite: `constant` scores
 **D = 100%** at k = 2 and k = 5, and at k = 0 is **undefined** (zero area both
-ways) rather than perfect. `coupling_area_ladder.csv`.
+ways) rather than perfect. `gibbs_duhem_area_ladder.csv`.
 
 ---
 
 ## 3. The coupling, evaluated over every mixture
 
-`coupling_area_ladder.csv`, `coupling_distribution.csv`. Median over systems,
+`gibbs_duhem_area_ladder.csv`, `gibbs_duhem_distribution.csv`. Median over systems,
 mean over three seeds; 40 systems per seed, 108 distinct.
 
 | method | D at k=0 / 2 / 5 (%) | accepted (D ≤ 2%) at k=0 / 2 / 5 |
@@ -125,13 +125,13 @@ derivative residual of any learned method (`gd_residual_norm` median 0.576
 against the TFMs' 0.138–0.217) and the *best* area test of them (12.5%). Its
 curves are step functions: the steps wreck the derivative and cancel in the net
 integral. Two metrics, two different things — the same lesson S3.6b drew from
-TabDPT and S2.6 from the GP. (`coupling_distribution.csv`)
+TabDPT and S2.6 from the GP. (`gibbs_duhem_distribution.csv`)
 
 ---
 
 ## 4. Does the violation predict anything? — with its control
 
-`coupling_link.csv`, `coupling_link_d2_spread.png`. Per mixture, within one
+`gibbs_duhem_link.csv`, `gibbs_duhem_link_d2_spread.png`. Per mixture, within one
 rung, joining the coupling metric to S3.6c's committed per-system bubble-point
 error. Ranges are over the four frozen TFMs. **Base pass only**: the two S3.4
 checkpoints score their pressure under their own run families, and joining
@@ -211,7 +211,7 @@ panels.
 
 ## 6. The data's own score, and why it needs a control
 
-`coupling_measured_summary.csv`, `coupling_measured_reference.csv`. The area
+`gibbs_duhem_measured_summary.csv`, `gibbs_duhem_measured_reference.csv`. The area
 test applied to **D2's own measured ln γ** in the same 8 K window the grid was
 built in: 95 of 108 systems have the 6 rows it takes to integrate.
 
@@ -249,7 +249,7 @@ and it satisfies Gibbs–Duhem and both pure limits at any order, for any
 coefficients. The control removes only the coupling: each curve gets its own
 polynomial of the **same degree**, so the constrained model is exactly a
 subspace of it and the residual gap can only be non-negative.
-(`coupling_fit_floor.csv`, `coupling_fit_floor_summary.csv`, 83 systems, fitted
+(`gibbs_duhem_fit_floor.csv`, `gibbs_duhem_fit_floor_summary.csv`, 83 systems, fitted
 **in sample** — generous in the right direction, since a curve fitted to the
 answer is the easiest case.)
 
@@ -270,7 +270,7 @@ polynomials reach 0.003–0.005. The data is smooth and fittable — it is not
 generated from an exact Redlich–Kister surface the coupled fit is exact to
 1e-16 and the gap closes, which is asserted in the tests.
 
-**Who pays that cost, in units of the same fit** (`coupling_accuracy.csv`;
+**Who pays that cost, in units of the same fit** (`gibbs_duhem_accuracy.csv`;
 ratio is the method's median ln γ MAE over the floor on the same scored rows):
 
 | | k = 0 | k = 2 | k = 5 | below the floor at k = 5 |
@@ -320,7 +320,7 @@ composition axis, not concentrated in one of the two answers — which is what
   consistency column is recomputed here from `curves.parquet` rather than read
   from `consistency.parquet`, because the area test did not exist when those
   were written and a table half recomputed and half loaded cannot be checked
-  against itself. `coupling_recompute_check.csv` over 3,870 rows:
+  against itself. `gibbs_duhem_recompute_check.csv` over 3,870 rows:
   `gd_integral_mismatch`, `gd_residual_norm` and `slope_oscillation` differ by
   **exactly 0**, `pure_limit_max` by 1.8e-15 — and the script **refuses** on
   anything above `1e-12 + 1e-9·|stored|`.
@@ -351,7 +351,7 @@ composition axis, not concentrated in one of the two answers — which is what
   own context.
 - **The demo mixture is ranked, not chosen** — the median of its rung by
   integral mismatch, with the best and worst in
-  `coupling_demo_d2_spread_ranks.csv`.
+  `gibbs_duhem_demo_d2_spread_ranks.csv`.
 - **Pass rates are computed per seed before averaging**, with a test, so a seed
   holding more systems cannot weight the rate.
 
@@ -359,8 +359,8 @@ composition axis, not concentrated in one of the two answers — which is what
 
 ## 8. The new figure family
 
-`reports/figures/coupling/`, sidecars in `reports/tables/coupling/`, named
-`coupling_<kind>_<dataset>_<rule>`:
+`reports/figures/gibbs_duhem/`, sidecars in `reports/tables/gibbs_duhem/`, named
+`gibbs_duhem_<kind>_<dataset>_<rule>`:
 
 | kind | what it carries |
 |---|---|

@@ -274,13 +274,13 @@ imbalance is under **2% of the curve's own area**. That threshold comes from
 outside this project and has no reference method in its denominator. Measured
 on the learned methods' own curves, the imbalance is **10–32%** and the curves
 are **rejected on 89 to 98.3 per cent of mixtures**, at every rung. UNIFAC
-scores 0.0006% and passes all of them. (`coupling_area_ladder.csv`, three
+scores 0.0006% and passes all of them. (`gibbs_duhem_area_ladder.csv`, three
 seeds, 108 mixtures)
 
 Three things make that number safe to print. The integral is **closed onto
 [0, 1]** rather than taken as the grid lies: exact analytic NRTL, Wilson and
 UNIQUAC curves score up to 5.21% truncated — past the literature's own limit,
-from arithmetic — and 0.019% closed (`coupling_area_floor.csv`). The test is
+from arithmetic — and 0.019% closed (`gibbs_duhem_area_floor.csv`). The test is
 **not fooled by a collapsed prediction**: `constant` scores 100%, where three
 of the five consistency metrics score it perfect. And it is **blind to a
 symmetric wiggle**, which is why the oscillation ceiling is reported beside it
@@ -295,7 +295,7 @@ any order — directly to a measured pair, and the residual stops falling at
 coupling, keeping the same polynomial degree per curve, and the same fit
 reaches **0.003–0.005**. The gap, about **0.009 in ln γ**, is the part of D2
 that no consistent model can reproduce; the instrument reads exactly zero on
-data generated from a consistent surface. (`coupling_fit_floor_summary.csv`)
+data generated from a consistent surface. (`gibbs_duhem_fit_floor_summary.csv`)
 
 Against that floor:
 
@@ -311,7 +311,7 @@ Against that floor:
 - **Being more consistent bought nobody a better fit.** XGBoost has the lowest
   violation of any learned method and the worst fit (5.9× the floor). There is
   no monotone exchange between the two axes across methods.
-  (`coupling_accuracy.csv`)
+  (`gibbs_duhem_accuracy.csv`)
 
 **What the data's own score does and does not license.** The same test on D2's
 measured ln γ gives a median 19.0% with 8.4% accepted — apparently as bad as
@@ -323,7 +323,7 @@ explains, and genuinely inconsistent at that level. The models are scored on a
 dense 201-point grid where the same floor is 0.0006%. What follows is that the
 area test cannot be used mixture by mixture against the measurements on this
 dataset — not that the model verdict softens.
-(`coupling_measured_summary.csv`)
+(`gibbs_duhem_measured_summary.csv`)
 
 **What would fix it, and why that was not done.** The structural fix is to
 predict one excess-Gibbs-energy function and differentiate it, which is exactly
@@ -456,7 +456,7 @@ and 29.17% on the area test with no measurements, and at five the control is
 ahead, 18.4% against 19.9%. Against the data's own consistency floor the gap
 is wider: 1.85× for the thermodynamic variant against 1.20× for the control
 (§5). **The prior did not make the model more thermodynamic; it made it less
-accurate.** (`coupling_area_ladder.csv`, `coupling_accuracy.csv`)
+accurate.** (`gibbs_duhem_area_ladder.csv`, `gibbs_duhem_accuracy.csv`)
 
 **The three-way comparison separates two different costs.** Across all **13**
 test cells the thermodynamic version is the worst of {released, control,
@@ -539,7 +539,7 @@ measurements move the Gibbs–Duhem integral mismatch by about 10% and the area
 test's acceptance rate from 1.7–7.6% to 5.0–11.0% — movement mostly inside its
 own seed scatter. Measurements *relocate* the curve; they do not couple it.
 That is the apparent contradiction §5 exists to resolve.
-(`s36b_ladder.csv`, `coupling_area_ladder.csv`)
+(`s36b_ladder.csv`, `gibbs_duhem_area_ladder.csv`)
 
 ## 5. Movement IV — Why both halves are true at once
 
@@ -548,7 +548,7 @@ Put Movements I and III side by side and they look incompatible.
 - **I:** on the Redlich–Kister area test — the check an applied
   thermodynamicist runs on a VLE data set before accepting it — the released
   models' own curves are **rejected on 89 to 98.3% of mixtures**, at every
-  rung. UNIFAC passes every one. (`coupling_area_ladder.csv`)
+  rung. UNIFAC passes every one. (`gibbs_duhem_area_ladder.csv`)
 - **III:** the *same predicted curves*, at five measurements, give a bubble
   point, a vapour composition and a relative volatility four to six times
   better than UNIFAC.
@@ -562,7 +562,7 @@ Gibbs–Duhem is a property of a *model*, not of a laboratory. Nothing forces a
 set of measured activity coefficients to satisfy it, and on real VLE data
 nothing does: the measured pairs in D2 have a median area-test imbalance of
 **19.0%**, with only **8.4%** of mixtures accepted — about what the models
-score. (`coupling_measured_summary.csv`)
+score. (`gibbs_duhem_measured_summary.csv`)
 
 That number alone proves nothing, because a sparse grid cannot resolve an
 integral a dense one can. So it comes with its control: **UNIFAC's own dense
@@ -598,7 +598,7 @@ predictor could face.
 thinner systems can no longer carry the fit — on the rows the k = 5 rung
 scored; the last column is the median of the per-mixture difference, not the
 difference of the medians;
-`coupling_fit_floor.csv`. The instrument reads **zero** on data generated from
+`gibbs_duhem_fit_floor.csv`. The instrument reads **zero** on data generated from
 a consistent surface — asserted in the tests — so the gap is the data's
 incoherence and not a rigidity of the form.)
 
@@ -619,7 +619,7 @@ fittable; it is not *coupled*.
 | **UNIFAC** | **0.0579** | **4.39×** |
 | XGBoost | 0.0973 | 7.37× |
 
-(`coupling_accuracy.csv`; against the five-parameter floor the four released
+(`gibbs_duhem_accuracy.csv`; against the five-parameter floor the four released
 models are at 0.87–0.99× and below it on **52–54%** of mixtures.)
 
 **Three readings, and the first is the resolution.**
@@ -699,7 +699,7 @@ partial correlation grows monotonically with k, reaching **+0.18…+0.29** at
 k = 5 on all four released models. Once the model is accurate, what remains of
 the pressure error begins to be the coupling. It is small beside the accuracy
 term and it is the strongest version of "the violation costs something" this
-project has. (`coupling_link.csv`)
+project has. (`gibbs_duhem_link.csv`)
 
 ### 5.5 What this does **not** cover, and the proof that the caveat is real
 
@@ -802,16 +802,16 @@ for.* That belongs in the results section, not only in the limitations.
 | 21 | Coverage cannot rank these methods: every one is inside 0.80–0.95, including the mean-predictor at width 1.44 | `s24_calibration.csv`, `s24_accuracy.csv` | S2.4 | **F6** |
 | 21b | TabDPT's intervals become overconfident once it has measurements (0.621 on D1, 0.783 on D3 at k = 5) while every other released model stays in band | `s24_calibration.csv` | S2.4 | **F6** |
 | 22 | With no measurement UNIFAC can be wrong in the *sign* of ln γ where the model is not, and it declines systems outright | `demo/demo_d2_spread_systems.csv`, `s25_deviation_bias.csv`, `s36_unavailable.csv` | S2.5, S3.6 | **F7** |
-| 23 | On the literature's own area test the learned methods are rejected on 89–98.3% of mixtures at every rung; UNIFAC passes all of them | `coupling_area_ladder.csv` | S3.6d | `coupling_area_d2_spread.png` |
-| 23b | The band is safe to print: the closed integral puts exact analytic curves at 0.019% where the truncated one reaches 5.21%, and `constant` scores 100% rather than zero | `coupling_area_floor.csv`, `coupling_area_ladder.csv` | S3.6d | — |
-| 23a | Consistency costs ~0.009 ln γ on D2: a Redlich–Kister fit to the measurements floors at 0.013–0.016, the same polynomials without the coupling reach 0.003–0.005 | `coupling_fit_floor_summary.csv` | S3.6d | `coupling_fit_d2_spread.png` (right) |
-| 23d | At k = 5 the released models beat that floor (0.87–0.99×, below it on 52–54% of mixtures); UNIFAC sits at 2.9× it at every rung, so its deficit is model form, not the constraint | `coupling_accuracy.csv` | S3.6d | `coupling_fit_d2_spread.png` (left) |
-| 23e | γ₁ and γ₂ are missed about equally — the inconsistency is spread over composition, not concentrated in one answer | `coupling_accuracy.csv` | S3.6d | — |
-| 23f | At five measurements the released models sit at the floor of a **nine-parameter** consistent model (0.89–1.10×), reached with no fitting | `coupling_fit_floor.csv`, `coupling_accuracy.csv` | S3.6d | **F8** `coupling_fit_d2_spread.png` |
-| 23g | The two-parameter floor (0.0229) lands within 2% of the measured `nrtl_fit_target` at k = 5 (0.0233 ± 0.0043) on an independent draw | `coupling_fit_floor.csv`, `s36_learning_curve.csv` | S3.6d, S3.6 | — |
-| 23h | Any G^E-headed model is bounded by that floor, so route C could not have beaten 0.013 on these mixtures | `coupling_fit_floor.csv` | S3.6d | — |
-| 23c | The measured data fails the same test (8.4% accepted) — but a structurally consistent curve read at the same sparse points scores 0.47% median against the data's 19.0%, so the data is genuinely inconsistent and the test still cannot be run mixture-by-mixture against it | `coupling_measured_summary.csv` | S3.6d | `coupling_area_d2_spread.png` (reference line) |
-| 24 | Per mixture, the coupling violation does not predict the bubble-point error at k = 0 once the model's own ln γ error is regressed out; a partial correlation of +0.18…+0.29 appears only at k = 5 | `coupling_link.csv` | S3.6d | `coupling_link_d2_spread.png` |
+| 23 | On the literature's own area test the learned methods are rejected on 89–98.3% of mixtures at every rung; UNIFAC passes all of them | `gibbs_duhem_area_ladder.csv` | S3.6d | `gibbs_duhem_area_d2_spread.png` |
+| 23b | The band is safe to print: the closed integral puts exact analytic curves at 0.019% where the truncated one reaches 5.21%, and `constant` scores 100% rather than zero | `gibbs_duhem_area_floor.csv`, `gibbs_duhem_area_ladder.csv` | S3.6d | — |
+| 23a | Consistency costs ~0.009 ln γ on D2: a Redlich–Kister fit to the measurements floors at 0.013–0.016, the same polynomials without the coupling reach 0.003–0.005 | `gibbs_duhem_fit_floor_summary.csv` | S3.6d | `gibbs_duhem_fit_d2_spread.png` (right) |
+| 23d | At k = 5 the released models beat that floor (0.87–0.99×, below it on 52–54% of mixtures); UNIFAC sits at 2.9× it at every rung, so its deficit is model form, not the constraint | `gibbs_duhem_accuracy.csv` | S3.6d | `gibbs_duhem_fit_d2_spread.png` (left) |
+| 23e | γ₁ and γ₂ are missed about equally — the inconsistency is spread over composition, not concentrated in one answer | `gibbs_duhem_accuracy.csv` | S3.6d | — |
+| 23f | At five measurements the released models sit at the floor of a **nine-parameter** consistent model (0.89–1.10×), reached with no fitting | `gibbs_duhem_fit_floor.csv`, `gibbs_duhem_accuracy.csv` | S3.6d | **F8** `gibbs_duhem_fit_d2_spread.png` |
+| 23g | The two-parameter floor (0.0229) lands within 2% of the measured `nrtl_fit_target` at k = 5 (0.0233 ± 0.0043) on an independent draw | `gibbs_duhem_fit_floor.csv`, `s36_learning_curve.csv` | S3.6d, S3.6 | — |
+| 23h | Any G^E-headed model is bounded by that floor, so route C could not have beaten 0.013 on these mixtures | `gibbs_duhem_fit_floor.csv` | S3.6d | — |
+| 23c | The measured data fails the same test (8.4% accepted) — but a structurally consistent curve read at the same sparse points scores 0.47% median against the data's 19.0%, so the data is genuinely inconsistent and the test still cannot be run mixture-by-mixture against it | `gibbs_duhem_measured_summary.csv` | S3.6d | `gibbs_duhem_area_d2_spread.png` (reference line) |
+| 24 | Per mixture, the coupling violation does not predict the bubble-point error at k = 0 once the model's own ln γ error is regressed out; a partial correlation of +0.18…+0.29 appears only at k = 5 | `gibbs_duhem_link.csv` | S3.6d | `gibbs_duhem_link_d2_spread.png` |
 | 25 | The decoupling is not an artefact of the pressure's weighted sum: relative volatility, a ratio with nothing to cancel into, improves 4.7× over the ladder and beats UNIFAC 4.6× at k = 5 | `pxy_vle_d2_k_ladder.csv` | S3.6d | `pxy_vle_d2_k.png` |
 | 26 | Vapour composition reaches 0.0026–0.0029 in mole fraction at k = 5 while UNIFAC holds at 0.0119 | `pxy_vle_d2_k_ladder.csv` | S3.6d | `pxy_vle_d2_k.png` |
 | 27 | Feeding the measured γ back reproduces the measured *vapour composition* to 2.2e-16, so the y₁ and α numbers are the model's | `s36c_round_trip.csv` | S3.6d | — |
@@ -844,7 +844,7 @@ records both hashes and a test fails if a copy ever drifts from its source.
 | **F6** | `F6_accuracy_vs_coverage.png` | accuracy against interval width on **all three datasets**, 0 → 5 measurements. The mean-predictor is in band everywhere, so coverage ranks nothing and width is what separates the methods. Two cells are overconfident and both are TabDPT at k = 5 (0.621 on D1, 0.783 on D3) | I + III |
 | **F7** | `demo_d2_spread.png`, promoted | the diagram a chemical engineer actually reads: ln γ against composition, model and UNIFAC over the measurements, without and with **two** points of the mixture — the rung F2 identifies as where most of the correction arrives | I + III |
 
-**F8 is proposed, not yet promoted** (2026-11-18). `coupling_fit_d2_spread`
+**F8 is proposed, not yet promoted** (2026-11-18). `gibbs_duhem_fit_d2_spread`
 carries §5's whole argument in one grid — accuracy against consistency with the
 data's own floor drawn, and beside it the floor saturating while the cost of
 the coupling does not close. If the venue allows eight figures it is the one to
@@ -899,8 +899,8 @@ holding, so they live in `reports/figures/parity/` under names that say it:
   qualifier  the extrapolation axis, for onesided only
 ```
 
-**The coupling family lives in `reports/figures/coupling/`** (S3.6d), named
-`coupling_<kind>_<dataset>_<rule>` with five kinds: `demo` (one mixture's own
+**The Gibbs–Duhem family lives in `reports/figures/gibbs_duhem/`** (S3.6d), named
+`gibbs_duhem_<kind>_<dataset>_<rule>` with five kinds: `demo` (one mixture's own
 ln γ₂ against the one Gibbs–Duhem implies, **rung by rung** — F1 draws three
 mixtures at one rung, this is the other axis), `eval` (every method's
 per-system distribution, median with the 10–90% range, so "the coupling

@@ -30,10 +30,10 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 def _module():
-    path = REPO / "experiments" / "report_coupling.py"
-    spec = importlib.util.spec_from_file_location("report_coupling", path)
+    path = REPO / "experiments" / "report_gibbs_duhem.py"
+    spec = importlib.util.spec_from_file_location("report_gibbs_duhem", path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["report_coupling"] = module
+    sys.modules["report_gibbs_duhem"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -274,11 +274,11 @@ def test_every_figure_states_its_own_coverage():
 
 
 def test_the_family_name_refuses_a_kind_it_does_not_have():
-    from thermotfm.reports.figures import coupling_name
+    from thermotfm.reports.figures import gibbs_duhem_name
 
-    assert coupling_name("area", "d2_thermoml", "spread") == "coupling_area_d2_spread"
+    assert gibbs_duhem_name("area", "d2_thermoml", "spread") == "gibbs_duhem_area_d2_spread"
     with pytest.raises(ValueError):
-        coupling_name("parity", "d2_thermoml", "spread")
+        gibbs_duhem_name("parity", "d2_thermoml", "spread")
 
 
 def test_two_passes_holding_the_same_cell_stay_separate():

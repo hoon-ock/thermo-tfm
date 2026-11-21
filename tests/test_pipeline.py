@@ -229,7 +229,7 @@ def test_experiment_scripts_expose_help() -> None:
     # The pipeline entry points that take arguments. Five of the analysis
     # scripts have no command line yet and run their whole report regardless of
     # what they are passed; they are left out rather than silently passing.
-    scripts = ("build_d2", "run_inference", "report_coupling", "report_consistency",
+    scripts = ("build_d2", "run_inference", "report_gibbs_duhem", "report_consistency",
                "report_balance")
     for script in scripts:
         result = subprocess.run(

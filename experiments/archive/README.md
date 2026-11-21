@@ -9,7 +9,7 @@ The pipeline is three phases, and only its scripts live in `experiments/`:
 |---|---|
 | build data | `build_d{1,2,3}.py`, `fetch_d3.py`, `data_overview.py` |
 | infer | `run_inference.py` |
-| analyse | `report_balance.py`, `report_consistency.py`, `report_context_size.py`, `report_coupling.py`, `report_learning_curves.py`, `report_shot_placement.py`, `report_vle.py` |
+| analyse | `report_balance.py`, `report_consistency.py`, `report_context_size.py`, `report_gibbs_duhem.py`, `report_learning_curves.py`, `report_shot_placement.py`, `report_vle.py` |
 
 What is here instead: earlier single-system work, the synthetic-prior and
 continued-pretraining runs, the out-of-distribution study, per-dataset

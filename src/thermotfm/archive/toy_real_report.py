@@ -199,7 +199,7 @@ def to_markdown(summary: pd.DataFrame, noise_floor: pd.DataFrame, manifest: dict
         "Finite differences amplify experimental scatter; the points are irregularly "
         "spaced and pooled across publications with differing systematic offsets; and an "
         "isobaric series moves `T` with composition, breaking the constant-`T` premise of "
-        "Gibbs–Duhem. **A model predicting on a smooth dense grid will beat the "
+        "Gibbs-Duhem. **A model predicting on a smooth dense grid will beat the "
         "measurements it was conditioned on, which proves nothing.** The evaluation "
         "compares model against model on the dense grid, exactly as the synthetic "
         "comparison did.",

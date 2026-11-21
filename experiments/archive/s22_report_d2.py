@@ -151,7 +151,7 @@ def to_markdown(summ: pd.DataFrame, s: pd.DataFrame) -> str:
         "",
         "| task | systems |",
         "|---|---|",
-        f"| Gibbs–Duhem (≥{MIN_POINTS_GIBBS_DUHEM} points) "
+        f"| Gibbs-Duhem (≥{MIN_POINTS_GIBBS_DUHEM} points) "
         f"| **{int(r.n_supports_gibbs_duhem):,}** |",
         f"| within-system k-shot (≥{MIN_POINTS_FOR_KSHOT} points) "
         f"| **{int(r.n_supports_kshot):,}** |",

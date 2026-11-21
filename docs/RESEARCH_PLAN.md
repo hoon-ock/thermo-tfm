@@ -839,9 +839,9 @@ to the steps behind them, not the place to read status from.
   absolute pass band, plus the vapour composition and relative volatility the
   pressure step never computed.
   `docs/log/2026-11-18-s36d-coupling-and-vle.md`,
-  `reports/tables/coupling/*.csv`, `reports/figures/coupling/*.png`,
+  `reports/tables/gibbs_duhem/*.csv`, `reports/figures/gibbs_duhem/*.png`,
   `reports/tables/pxy/pxy_vle_d2_k_ladder.csv`,
-  `reports/figures/pxy/pxy_vle_d2_k.png`, `experiments/report_coupling.py`
+  `reports/figures/pxy/pxy_vle_d2_k.png`, `experiments/report_gibbs_duhem.py`
   - All 27 dense-grid cells, three seeds, 108 distinct D2 mixtures.
     S3.6c's 115 published pressure rows reproduce to 5.3e-15 after the
     extension, so the new columns moved nothing.
@@ -859,7 +859,7 @@ to the steps behind them, not the place to read status from.
     consistency metrics: `constant` scores `D = 100%`, not zero. The
     integral is closed onto [0, 1], which moves the floor on exact analytic
     curves from a worst case of 5.21% — past the band — to 0.019%
-    (`coupling_area_floor.csv`).
+    (`gibbs_duhem_area_floor.csv`).
   - **The violation does not predict the pressure error once difficulty is
     controlled.** Raw ρ between the integral mismatch and the bubble-point
     error is +0.29…+0.47, but ln γ accuracy alone predicts the pressure at
@@ -883,8 +883,8 @@ to the steps behind them, not the place to read status from.
     the frozen TFMs sit at **0.87–0.99× that floor and below it on 52–54% of
     mixtures**, which only a model that is not consistent can do. UNIFAC sits
     at 2.9× the floor at every rung, so its fit deficit is model form rather
-    than the constraint. `coupling_fit_floor_summary.csv`,
-    `coupling_accuracy.csv`
+    than the constraint. `gibbs_duhem_fit_floor_summary.csv`,
+    `gibbs_duhem_accuracy.csv`
   - **The measured data fails the same test**, median `D` 19.0% with 8.4%
     accepted. A structurally consistent curve read at those same sparse
     compositions scores a median 0.47%, so the data is genuinely inconsistent

@@ -69,5 +69,5 @@ def fit_floor(
             mask = np.concatenate([mask, mask]) if mask.size == x.size else mask
             if mask.any():
                 out[f"{name}_mae_masked"] = float(resid[mask].mean())
-    out["coupling_cost"] = out["coupled_mae"] - out["uncoupled_mae"]
+    out["gibbs_duhem_cost"] = out["coupled_mae"] - out["uncoupled_mae"]
     return out

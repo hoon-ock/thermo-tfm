@@ -1,9 +1,9 @@
 """The coupling between the two activity coefficients, as its own evaluation.
 
-    python experiments/report_coupling.py
+    python experiments/report_gibbs_duhem.py
 
 The area test against the literature band, and what a consistent fit to the
-measurements cannot beat. Writes the `coupling` figure family.
+measurements cannot beat. Writes the `gibbs_duhem` figure family.
 """
 
 from __future__ import annotations
@@ -25,9 +25,9 @@ from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.eval import calibrate, consistency, floors, guards
-from thermotfm.reports.figures import (COUPLING_FIGURE_DIR, COUPLING_TABLE_DIR,
+from thermotfm.reports.figures import (GIBBS_DUHEM_FIGURE_DIR, GIBBS_DUHEM_TABLE_DIR,
                                        DEMO_TYPE, _color, _style,
-                                       coupling_name, method_label,
+                                       gibbs_duhem_name, method_label,
                                        row_headers)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
@@ -89,7 +89,7 @@ DRAWN = (
 #: report, and the `area` panel here; on a two-axis plot of accuracy against
 #: consistency they add two more tracks to an already crowded corner without
 #: adding a reading. The same exclusion the bubble-point step applies to its error figures.
-#: **They stay in `coupling_accuracy.csv`**, which is where their numbers are
+#: **They stay in `gibbs_duhem_accuracy.csv`**, which is where their numbers are
 #: quoted from.
 NOT_DRAWN_FIT = ("tabicl_general", "tabicl_thermo")
 
@@ -160,7 +160,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     table.** the consistency-against-k run refuses, because its aggregates are three-
     seed means and a
     one-seed table that looks the same is a silent substitution. Here the
-    refusal would instead hide which cells exist, so `coupling_cells.csv`
+    refusal would instead hide which cells exist, so `gibbs_duhem_cells.csv`
     records present and absent cell by cell and every aggregate carries its
     own ``n_seeds``. A table that declares its own coverage can be read; one
     that cannot be written cannot.
@@ -309,7 +309,7 @@ def dedupe_passes(per: pd.DataFrame) -> pd.DataFrame:
     prediction in each -- they do not read a checkpoint. Keeping all three
     would weight them triple in a median over systems, so the aggregates read
     the base pass for any method that has one. The discarded rows stay in
-    `coupling_per_system.csv`, which is keyed by run.
+    `gibbs_duhem_per_system.csv`, which is keyed by run.
     """
     if "pass" not in per.columns:
         return per
@@ -575,7 +575,7 @@ def consistency_floor(per: pd.DataFrame, split: str = SPLIT) -> pd.DataFrame:
             if fit is None:
                 continue
             row = {schema.SYSTEM_ID: sid, **{k: v for k, v in fit.items()
-                                             if k != "coupling_cost"}}
+                                             if k != "gibbs_duhem_cost"}}
             # The same residuals read on the rows each rung actually scored, so
             # The comparison with a model at k = 2 or 5 is on the same points.
             for k, mask in scored.items():
@@ -860,8 +860,8 @@ def link(per: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def _save(fig, stem: str):
-    COUPLING_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    path = COUPLING_FIGURE_DIR / f"{stem}.png"
+    GIBBS_DUHEM_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = GIBBS_DUHEM_FIGURE_DIR / f"{stem}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     return path
@@ -869,8 +869,8 @@ def _save(fig, stem: str):
 
 def _sidecar(frame: pd.DataFrame, stem: str) -> None:
     """Exactly what a figure drew, so a printed value can be checked."""
-    COUPLING_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    frame.assign(figure=stem).to_csv(COUPLING_TABLE_DIR / f"{stem}_data.csv", index=False)
+    GIBBS_DUHEM_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    frame.assign(figure=stem).to_csv(GIBBS_DUHEM_TABLE_DIR / f"{stem}_data.csv", index=False)
 
 
 #: Filled by `main` so every figure can stamp how much of the ladder it rests
@@ -1143,7 +1143,7 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
     fig.tight_layout(rect=(0, 0.04 + 0.02 / len(chosen), 1, 1.0))
     row_headers(fig, headers, subtitle_size=DEMO_TYPE["subtitle"])
     _stamp(fig)
-    stem = coupling_name("demo", SPLIT, rule)
+    stem = gibbs_duhem_name("demo", SPLIT, rule)
     frame = pd.DataFrame(drawn)
     frame["ranked_on"] = "gd_integral_mismatch"
     frame["selection"] = "named" if systems else "ranked"
@@ -1157,7 +1157,7 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
           "area_test_D_pct": float(base.loc[s, "area_test_D_pct"]),
           "drawn": s in {sid for sid, _lbl in chosen}}
          for lbl, s in picks.items()]
-    ).to_csv(COUPLING_TABLE_DIR / f"{stem}_ranks.csv", index=False)
+    ).to_csv(GIBBS_DUHEM_TABLE_DIR / f"{stem}_ranks.csv", index=False)
     return _save(fig, stem)
 
 
@@ -1217,7 +1217,7 @@ def eval_figure(per: pd.DataFrame):
                              ha="right")
     pass
     _stamp(fig)
-    stem = coupling_name("eval", SPLIT, RULE)
+    stem = gibbs_duhem_name("eval", SPLIT, RULE)
     _sidecar(pd.DataFrame(rows), stem)
     return _save(fig, stem)
 
@@ -1296,7 +1296,7 @@ def area_figure(per: pd.DataFrame, ladder: pd.DataFrame, measured: pd.DataFrame)
                             ha="right")
     pass
     _stamp(fig)
-    stem = coupling_name("area", SPLIT, RULE)
+    stem = gibbs_duhem_name("area", SPLIT, RULE)
     _sidecar(pd.DataFrame(rows), stem)
     return _save(fig, stem)
 
@@ -1313,7 +1313,7 @@ def link_figure(joined: pd.DataFrame, summary: pd.DataFrame):
     UNIFAC is left out of the panels by name. Its ``D`` is a discretisation
     floor with no real variation, so a rank correlation over it is a
     correlation between two kinds of rounding; it stays in
-    `coupling_link.csv` with that caveat attached rather than being drawn as
+    `gibbs_duhem_link.csv` with that caveat attached rather than being drawn as
     if it meant something.
     """
     if joined.empty:
@@ -1371,7 +1371,7 @@ def link_figure(joined: pd.DataFrame, summary: pd.DataFrame):
                loc="lower center", bbox_to_anchor=(0.5, -0.01))
     fig.tight_layout(rect=(0, 0.035, 1, 0.93))
     _stamp(fig)
-    stem = coupling_name("link", SPLIT, RULE)
+    stem = gibbs_duhem_name("link", SPLIT, RULE)
     _sidecar(pd.DataFrame(rows), stem)
     return _save(fig, stem)
 
@@ -1482,11 +1482,11 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
     if gone:
         pass
     _stamp(fig)
-    stem = coupling_name("fit", SPLIT, RULE)
+    stem = gibbs_duhem_name("fit", SPLIT, RULE)
     _sidecar(acc, stem)
     if len(floor_sum):
         floor_sum.assign(figure=stem).to_csv(
-            COUPLING_TABLE_DIR / f"{stem}_floor.csv", index=False)
+            GIBBS_DUHEM_TABLE_DIR / f"{stem}_floor.csv", index=False)
     return _save(fig, stem)
 
 
@@ -1494,9 +1494,9 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
 
 
 def write(frame: pd.DataFrame, name: str) -> None:
-    COUPLING_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    frame.to_csv(COUPLING_TABLE_DIR / f"{name}.csv", index=False)
-    print(f" wrote reports/tables/coupling/{name}.csv ({len(frame)} rows)")
+    GIBBS_DUHEM_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(GIBBS_DUHEM_TABLE_DIR / f"{name}.csv", index=False)
+    print(f" wrote reports/tables/gibbs_duhem/{name}.csv ({len(frame)} rows)")
 
 
 def onesided_demo(curves: pd.DataFrame, systems=None):
@@ -1549,27 +1549,27 @@ def main() -> None:
     COVERAGE_NOTE = _coverage_note(cells, per)
     measured = measured_reference(per, curves)
 
-    write(cells, "coupling_cells")
-    write(per_all, "coupling_per_system")
+    write(cells, "gibbs_duhem_cells")
+    write(per_all, "gibbs_duhem_per_system")
     if len(check):
-        write(check, "coupling_recompute_check")
-    write(measured, "coupling_measured_reference")
+        write(check, "gibbs_duhem_recompute_check")
+    write(measured, "gibbs_duhem_measured_reference")
     summary_measured = measured_summary(measured)
     if len(summary_measured):
-        write(summary_measured, "coupling_measured_summary")
-    write(area_floor(), "coupling_area_floor")
-    write(area_ladder(per), "coupling_area_ladder")
-    write(distribution(per), "coupling_distribution")
+        write(summary_measured, "gibbs_duhem_measured_summary")
+    write(area_floor(), "gibbs_duhem_area_floor")
+    write(area_ladder(per), "gibbs_duhem_area_ladder")
+    write(distribution(per), "gibbs_duhem_distribution")
     floor = consistency_floor(per)
     floor_sum = floor_summary(floor)
     acc = accuracy_against_consistency(per, floor)
     if len(floor):
-        write(floor, "coupling_fit_floor")
-        write(floor_sum, "coupling_fit_floor_summary")
-    write(acc, "coupling_accuracy")
+        write(floor, "gibbs_duhem_fit_floor")
+        write(floor_sum, "gibbs_duhem_fit_floor_summary")
+    write(acc, "gibbs_duhem_accuracy")
     summary, joined = link(per)
     if len(summary):
-        write(summary, "coupling_link")
+        write(summary, "gibbs_duhem_link")
 
     for path in (
         demo_figure(curves, per, systems=args.demo_systems),

@@ -70,7 +70,7 @@ If other property types are added (option 1 below), prefer a title that names
 - **R5 — Accurate but not consistent, and why.** Area test rejects 89–98%;
   the data itself is inconsistent; the consistent-fit floor (~0.013 ln γ) is
   where the models stand; a quarter-point of pressure; the differentiation
-  limit (TabDPT). → F1, F5, F8, `coupling_*`
+  limit (TabDPT). → F1, F5, F8, `gibbs_duhem_*`
 
 ## Discussion
 

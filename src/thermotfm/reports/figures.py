@@ -311,20 +311,28 @@ def balance_name(kind: str, split: str, rule: str) -> str:
     return f"balance_{kind}_{ds}_{rule}"
 
 
-#: Everything that grades the **coupling** between the two activity
-#: coefficients -- Gibbs-Duhem and the area test -- and nothing else:
-COUPLING_FIGURE_DIR = FIGURE_DIR / "coupling"
-COUPLING_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "coupling"
+#: Everything that grades the coupling between the two activity
+#: coefficients -- Gibbs-Duhem and the area test it implies -- and nothing
+#: else.
+#:
+#: **Named `coupling` until 2026-11-21** (user): the word named the thing
+#: correctly and said nothing about which thing, while every member of the
+#: family is a Gibbs-Duhem statement. One caveat the name now carries that
+#: the directory listing does not: the area test is Gibbs-Duhem *and* both
+#: pure-component limits bundled into one scalar, so `area` grades slightly
+#: more than the name claims.
+GIBBS_DUHEM_FIGURE_DIR = FIGURE_DIR / "gibbs_duhem"
+GIBBS_DUHEM_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "gibbs_duhem"
 
 #: What the second token may be.
-COUPLING_KINDS = ("demo", "eval", "area", "link", "fit")
+GIBBS_DUHEM_KINDS = ("demo", "eval", "area", "link", "fit")
 
 
-def coupling_name(kind: str, split: str, rule: str) -> str:
-    """``coupling_area_d2_spread``-style stem for one coupling figure."""
-    if kind not in COUPLING_KINDS:
-        raise ValueError(f"unknown coupling figure kind {kind!r}")
-    return f"coupling_{kind}_{split.split('_', 1)[0].lower()}_{rule}"
+def gibbs_duhem_name(kind: str, split: str, rule: str) -> str:
+    """``gibbs_duhem_area_d2_spread``-style stem for one of these figures."""
+    if kind not in GIBBS_DUHEM_KINDS:
+        raise ValueError(f"unknown Gibbs-Duhem figure kind {kind!r}")
+    return f"gibbs_duhem_{kind}_{split.split('_', 1)[0].lower()}_{rule}"
 
 
 #: Curve demonstrations: one system's predicted ln gamma drawn against the
