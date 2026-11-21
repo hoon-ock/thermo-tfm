@@ -325,15 +325,17 @@ GIBBS_DUHEM_FIGURE_DIR = FIGURE_DIR / "gibbs_duhem"
 GIBBS_DUHEM_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "gibbs_duhem"
 
 #: What the second token may be.
-#: `area` and `eval` were kinds until 2026-11-21, when the user dropped
-#: both figures (`link` went with them and was asked back the same day).
-#: **No measurement went with any of it.** The area test is the one
-#: consistency metric with a literature threshold and the eval panel was
-#: the per-system distribution of both Gibbs-Duhem views;
-#: `gibbs_duhem_area_ladder.csv`, `gibbs_duhem_area_floor.csv` and
-#: `gibbs_duhem_distribution.csv` are still written and still quoted. What
+#: `area`, `eval` and `link` were kinds until 2026-11-21, when the user
+#: dropped all three figures. **No measurement went with them**, and that
+#: is the point of saying so here: the area test is the one consistency
+#: metric in this project with a literature threshold, `eval` was the
+#: per-system distribution of both Gibbs-Duhem views, and `link` was the
+#: partial correlation that holds S3.6d's decoupling result.
+#: `gibbs_duhem_area_ladder.csv`, `gibbs_duhem_area_floor.csv`,
+#: `gibbs_duhem_distribution.csv` and `gibbs_duhem_link.csv` are all still
+#: written, still checked and still quoted by `PAPER_NARRATIVE.md`. What
 #: went is the drawing of them.
-GIBBS_DUHEM_KINDS = ("demo", "link", "fit", "floor")
+GIBBS_DUHEM_KINDS = ("demo", "fit", "floor")
 
 
 def gibbs_duhem_name(kind: str, split: str, rule: str) -> str:

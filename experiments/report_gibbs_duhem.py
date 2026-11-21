@@ -523,7 +523,8 @@ _rk_coupled = floors.rk_coupled_design
 _rk_uncoupled = floors.rk_uncoupled_design
 
 
-def consistency_floor(per: pd.DataFrame, split: str = SPLIT) -> pd.DataFrame:
+def consistency_floor(per: pd.DataFrame, split: str = SPLIT,
+                      x_range: tuple[float, float] | None = None) -> pd.DataFrame:
     """What it costs to be Gibbs-Duhem consistent on **this data**, per system.
 
     The question this answers was put by the user (2026-11-18): satisfying
@@ -540,6 +541,12 @@ def consistency_floor(per: pd.DataFrame, split: str = SPLIT) -> pd.DataFrame:
 
     Returns one row per (system, order) with both residuals and, for each rung,
     the coupled and uncoupled residual on that rung's scored rows.
+
+    `x_range` is the window the k shots were drawn from, and it is **not
+    cosmetic**: the per-rung columns are read on the rows a rung scored, so
+    a one-sided ladder scores different rows and gets a different floor.
+    Passing the spread rule's shots against one-sided predictions would
+    compare a model with a floor measured somewhere else.
     """
     data = load_split(split)
     data = data[~data[schema.SYSTEM_ID].astype(str).str.endswith("_swapped")]
@@ -562,7 +569,7 @@ def consistency_floor(per: pd.DataFrame, split: str = SPLIT) -> pd.DataFrame:
         order_in_window = np.argsort(win.index.to_numpy())
         scored = {}
         for k in ks:
-            shots = s36c.shot_rows(sub, T_grid, k)
+            shots = s36c.shot_rows(sub, T_grid, k, x_range=x_range)
             held = np.setdiff1d(in_window, shots)
             mask = np.isin(win.index.to_numpy(), held)
             if mask.any():
@@ -1161,93 +1168,8 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
     return _save(fig, stem)
 
 
-def link_figure(joined: pd.DataFrame, summary: pd.DataFrame):
-    """Per mixture: the coupling violation against the bubble-point error.
-
-    The decoupling, asked where it cannot be an averaging artefact. One column
-    per rung and one row per coupling metric, because the two do **not** agree
-    and that disagreement is the finding: the area test, a net cancellation,
-    orders the mixtures differently from the integral mismatch, which is an
-    RMS over the curve.
-
-    UNIFAC is left out of the panels by name. Its ``D`` is a discretisation
-    floor with no real variation, so a rank correlation over it is a
-    correlation between two kinds of rounding; it stays in
-    `gibbs_duhem_link.csv` with that caveat attached rather than being drawn as
-    if it meant something.
-    """
-    if joined.empty:
-        return None
-    methods = [m for m in _drawn(joined) if m != "unifac"]
-    if not methods:
-        return None
-    ks = sorted(joined["k"].unique())
-    panels = (
-        ("area_test_D_pct", "Area test $D$ [%]"),
-        ("gd_integral_mismatch", r"Integral mismatch [$\ln\gamma$]"),
-    )
-    fig, axes = plt.subplots(len(panels), len(ks), figsize=(3.7 * len(ks), 6.6),
-                             sharey="row", sharex="row", squeeze=False)
-    rows = []
-    for r, (metric, xlabel) in enumerate(panels):
-        for c, k in enumerate(ks):
-            ax = axes[r][c]
-            for m in methods:
-                g = joined[(joined["method"] == m) & (joined["k"] == k)]
-                if g.empty:
-                    continue
-                _, marker = _style(m)
-                ax.plot(g[metric], g["P_mape_pct"], marker, ms=4.5, alpha=0.7,
-                        color=_color(m), ls="none",
-                        label=method_label(m) if (r == 0 and c == 0) else None)
-                if r == 0:
-                    rows.extend(
-                        g[["method", "k", "seed", schema.SYSTEM_ID,
-                           "area_test_D_pct", "gd_integral_mismatch",
-                           "ln_gamma_mae", "P_mape_pct"]].to_dict("records")
-                    )
-            sub = summary[(summary["k"] == k) & (summary["metric"] == metric)
-                          & (summary["method"].isin(methods))]
-            if len(sub):
-                txt = "\n".join(
-                    f"{method_label(t.method):<9s} $\\rho$ {t.spearman_rho:+.2f}"
-                    f" ({t.rho_given_accuracy:+.2f})"
-                    for t in sub.itertuples()
-                )
-                # Bottom left, under a strip of axis opened for it below.
-                # It sat at the top left and covered the points (user,
-                # 2026-11-21); there is no corner of a scatter this dense
-                # that is reliably empty, so the room is made rather than
-                # found.
-                ax.text(0.02, 0.02, txt, transform=ax.transAxes, va="bottom",
-                        ha="left", fontsize=9.5, family="monospace",
-                        bbox={"fc": "white", "ec": "#cccccc", "alpha": 0.9,
-                              "pad": 2.5})
-            ax.set_xscale("log")
-            ax.set_yscale("log")
-            ax.set_xlabel(xlabel)
-            if r == 0:
-                ax.axvline(consistency.AREA_TEST_D_LIMIT, color="#1baf7a", lw=1.0,
-                           ls="--")
-                ax.set_title(f"k = {k}")
-        axes[r][0].set_ylabel("Bubble-point error [%]")
-        # The strip the block sits in: about 40% of the drawn span again,
-        # below everything plotted. `sharey="row"` means setting it on one
-        # panel sets it on the row.
-        lo, hi = axes[r][0].get_ylim()
-        span = np.log10(hi / lo)
-        axes[r][0].set_ylim(lo / 10.0 ** (0.42 * span), hi)
-    handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, frameon=False, ncol=len(labels),
-               loc="lower center", bbox_to_anchor=(0.5, -0.01))
-    fig.tight_layout(rect=(0, 0.035, 1, 0.93))
-    _stamp(fig)
-    stem = gibbs_duhem_name("link", SPLIT, RULE)
-    _sidecar(pd.DataFrame(rows), stem)
-    return _save(fig, stem)
-
-
-def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
+def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame,
+               rule: str = RULE):
     """How well it fits against how consistent it is, with the data's own floor.
 
     The question the figure exists for: **a model cannot be judged against
@@ -1378,7 +1300,7 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
     if gone:
         pass
     _stamp(fig)
-    stem = gibbs_duhem_name("fit", SPLIT, RULE)
+    stem = gibbs_duhem_name("fit", SPLIT, rule)
     _sidecar(acc, stem)
     if len(floor_sum):
         floor_sum.assign(figure=stem).to_csv(
@@ -1395,21 +1317,38 @@ def write(frame: pd.DataFrame, name: str) -> None:
     print(f" wrote reports/tables/gibbs_duhem/{name}.csv ({len(frame)} rows)")
 
 
-def onesided_demo(curves: pd.DataFrame, systems=None):
-    """The demonstration again, with the shots confined to the lower half.
+def onesided_figures(curves: pd.DataFrame, systems=None) -> list:
+    """Everything the one-sided ladder draws. `[]` if its runs are absent.
 
-    Ranked on the same numbers as the spread figure, because the rung they
-    are ranked on -- k = 0 -- is literally the same run in both. So the two
-    figures draw the same three mixtures and the pair answers one question:
-    does putting the measurements all on one side change what the coupling
-    does on the other.
+    **The demonstration** is ranked on the same numbers as its spread twin,
+    because the rung they are ranked on -- k = 0 -- is literally the same run
+    in both. So the two draw the same three mixtures and the pair answers one
+    question: does putting the measurements all on one side change what the
+    coupling does on the other.
+
+    **The fit figure** is recomputed end to end rather than reusing the
+    spread floor. Confining the shots to ``x1 <= ONE_SIDED_CUTOFF`` changes
+    which rows each rung is scored on, and the floor is read on exactly those
+    rows -- so `consistency_floor` is called with the same window the shots
+    came from.
+
+    **The floor figure is not repeated**, and that is a statement rather than
+    an omission: both of its curves are fitted to the measured pair itself.
+    No model, no context, no shots -- so the shot rule cannot move it, and a
+    second copy would be the same picture under a name claiming otherwise.
     """
     one = onesided_curves(curves)
     if one is None:
-        return None
-    return demo_figure(one, per_system(one), systems=systems,
-                       rule="onesided",
-                       shot_window=(0.0, ONE_SIDED_CUTOFF))
+        return []
+    window = (0.0, ONE_SIDED_CUTOFF)
+    per_one = per_system(one)
+    out = [demo_figure(one, per_one, systems=systems, rule="onesided",
+                       shot_window=window)]
+    floor_one = consistency_floor(per_one, x_range=window)
+    if len(floor_one):
+        out.append(fit_figure(accuracy_against_consistency(per_one, floor_one),
+                              floor_summary(floor_one), rule="onesided"))
+    return out
 
 
 def floor_figure(per: pd.DataFrame, split: str = SPLIT):
@@ -1591,10 +1530,9 @@ def main() -> None:
 
     for path in (
         demo_figure(curves, per, systems=args.demo_systems),
-        onesided_demo(curves, args.demo_systems),
-        link_figure(joined, summary),
         fit_figure(acc, floor_sum),
         floor_figure(per),
+        *onesided_figures(curves, args.demo_systems),
     ):
         if path is not None:
             print(f" wrote {path.relative_to(REPO_ROOT)}")
