@@ -25,7 +25,7 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.reports.figures import (DEMO_FIGURE_DIR, DEMO_TABLE_DIR,
                                        FIGURE_DIR, PAPER_FIGURE_DIR,
                                        PAPER_TABLE_DIR, _color, _style,
-                                       demo_name, row_headers)
+                                       DEMO_TYPE, demo_name, row_headers)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -797,9 +797,9 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
             # Columns are the measurement count, rows are the band: identity
             # on both axes, so neither has to be read off the markers.
             if row == 0:
-                ax.set_title(f"k = {k}")
+                ax.set_title(f"k = {k}", fontsize=DEMO_TYPE["title"])
             if col == 0:
-                ax.set_ylabel(r"$\ln\gamma$")
+                ax.set_ylabel(r"$\ln\gamma$", fontsize=DEMO_TYPE["axis"])
                 # Band and mixture together, outside the axes -- the mixture
                 # was annotated inside, in grey, over the curves, and
                 # repeated identically in both columns of its own row.
@@ -808,7 +808,7 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
                 # layout already settled.
                 headers.append((ax, band.capitalize(), f"{name}\n{T:.1f} K"))
             if row == len(order) - 1:
-                ax.set_xlabel(r"$x_1$")
+                ax.set_xlabel(r"$x_1$", fontsize=DEMO_TYPE["axis"])
             ax.grid(alpha=0.25, lw=0.5)
 
     handles = [
@@ -825,7 +825,7 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
     fig.legend(handles=handles, loc="lower center", ncol=5, frameon=False,
                bbox_to_anchor=(0.5, -0.035))
     fig.tight_layout(rect=(0, 0.01, 1, 0.98))
-    row_headers(fig, headers)
+    row_headers(fig, headers, subtitle_size=DEMO_TYPE["subtitle"])
 
     DEMO_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     pd.concat(plotted, ignore_index=True).assign(shot_rule=rule).to_csv(

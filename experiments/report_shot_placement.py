@@ -25,7 +25,7 @@ from thermotfm import schema  # noqa: E402
 from thermotfm.config import REPO_ROOT  # noqa: E402
 from thermotfm.datasets.synthetic_splits import load_split  # noqa: E402
 from thermotfm.reports.figures import (  # noqa: E402
-    DEMO_FIGURE_DIR, DEMO_TABLE_DIR, _color, demo_name, row_headers)
+    DEMO_FIGURE_DIR, DEMO_TABLE_DIR, DEMO_TYPE, _color, demo_name, row_headers)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 
@@ -348,9 +348,9 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
                         else f"T = {fixed:.1f} K")
             # Columns are the measurement count, rows the band.
             if row == 0:
-                ax.set_title(f"k = {k}")
+                ax.set_title(f"k = {k}", fontsize=DEMO_TYPE["title"])
             if ci == 0:
-                ax.set_ylabel(r"$\ln\gamma_1$")
+                ax.set_ylabel(r"$\ln\gamma_1$", fontsize=DEMO_TYPE["axis"])
                 # Band, mixture and held condition together, outside the
                 # axes. They were a grey line inside the panel, repeated in
                 # both columns, and on D3 the mixture is a pair of SMILES --
@@ -358,7 +358,7 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
                 # here instead, so the string is whole. Collected, not drawn:
                 # the rows have to line up with each other.
                 headers.append((ax, band.capitalize(), f"{name}\n{held_txt}"))
-            ax.set_xlabel(AXIS_LABEL[axis])
+            ax.set_xlabel(AXIS_LABEL[axis], fontsize=DEMO_TYPE["axis"])
             ax.grid(alpha=0.25, lw=0.5)
 
     lab = pd.DataFrame(labels)
@@ -440,7 +440,7 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
     )
     fig.tight_layout(rect=(0, 0.020 + 0.019 * (caption.count("\n") + 1),
                            1, 0.955))
-    row_headers(fig, headers)
+    row_headers(fig, headers, subtitle_size=DEMO_TYPE["subtitle"])
 
     DEMO_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = DEMO_FIGURE_DIR / f"{stem_for(split, axis, rule)}.png"

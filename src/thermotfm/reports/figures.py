@@ -162,6 +162,15 @@ def plain_log_ticks(ax, axis: str = "both",
         a.set_minor_formatter(NullFormatter())
 
 
+#: Type sizes for the curve demonstrations, a step above the repository
+#: default (user, 2026-11-21). These figures are read differently from the
+#: aggregate plots: a reader is looking at one mixture's curve and wants to
+#: know which mixture, at what condition, with how many measurements -- so
+#: the rung, the axis and the mixture name carry more of the reading than
+#: they do on a plot whose content is a ranking.
+DEMO_TYPE = {"title": 16.0, "axis": 17.0, "subtitle": 13.0}
+
+
 def row_headers(fig, items, *, subtitle_width: int = 24,
                 subtitle_max_lines: int = 4, title_size: float = 16.0,
                 subtitle_size: float = 11.0, ink: str = "#333333",
