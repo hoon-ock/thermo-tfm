@@ -52,6 +52,19 @@ SPLIT = "d2_thermoml"
 #: The family's names records.
 RULE = "spread"
 
+#: The one-sided twin of the ladder: the same 40 systems and the same grid,
+#: but the k shots come only from ``x1 <= ONE_SIDED_CUTOFF``, so everything
+#: the curve draws above it is extrapolation. Only the demonstration is drawn
+#: this way (user, 2026-11-21) -- the aggregate tables stay on the spread
+#: ladder, which is the one every published consistency number was measured
+#: on.
+#:
+#: **k = 0 is not repeated and is not missing.** With no shots the rule
+#: cannot matter, so that rung is the spread run itself, and the two figures
+#: therefore share it exactly.
+ONE_SIDED_RUNS = {2: "s36bx_d2_k2", 5: "s36bx_d2_k5"}
+ONE_SIDED_CUTOFF = 0.5
+
 #: The window `DenseGridTask` uses, and therefore the window the measured
 #: reference has to be read in: the grid is built at one temperature and most
 #: ThermoML VLE is isobaric.
@@ -935,8 +948,38 @@ def resolve_systems(wanted, available) -> list[str]:
     return out
 
 
+def onesided_curves(curves: pd.DataFrame) -> pd.DataFrame | None:
+    """The one-sided ladder's dense grids, or None if they are not on disk.
+
+    `k = 0` is taken from the spread ladder it is already in -- see
+    `ONE_SIDED_RUNS`. The two one-sided runs carry their three seeds in one
+    directory rather than one per seed, which is why they are read here
+    instead of through :func:`runs`.
+    """
+    base = curves[(curves["k"] == 0) & (curves["pass"] == "base")]
+    if base.empty:
+        return None
+    frames = [base]
+    for k, run in sorted(ONE_SIDED_RUNS.items()):
+        path = EVAL_DIR / run / "curves.parquet"
+        if not path.exists():
+            return None
+        cfg = json.loads((EVAL_DIR / run / "config.json").read_text())
+        ctx = cfg.get("cross_system_context") or {}
+        if int(ctx.get("k", -1)) != k:
+            raise SystemExit(
+                f"{run} says k={ctx.get('k')} but this figure files it under "
+                f"k={k}. The run did not evaluate the rung it is named for."
+            )
+        d = pd.read_parquet(path)
+        d["k"], d["run"], d["pass"] = k, run, "base"
+        frames.append(d)
+    return pd.concat(frames, ignore_index=True)
+
+
 def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
-                method: str = DEMO_METHOD, systems=None):
+                method: str = DEMO_METHOD, systems=None,
+                rule: str = RULE, shot_window=None):
     """The coupling of several mixtures, rung by rung: the gap that *is* it.
 
     Each panel draws the model's own ``ln gamma1`` and ``ln gamma2`` plus the
@@ -1023,7 +1066,8 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
             # is a recomputation and not a guess.
             flat = measured.reset_index(drop=True)
             shots = guards.shot_row_indices(flat, T_grid, int(k),
-                                            window_K=WINDOW_K)
+                                            window_K=WINDOW_K,
+                                            x_range=shot_window)
             if shots.size:
                 given = flat.iloc[shots]
                 ax.plot(given["x1"], given["ln_gamma1"], "o", ms=12,
@@ -1062,6 +1106,13 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
                 ax.set_xlabel("$x_1$", fontsize=DEMO_TYPE["axis"])
             if c == 0:
                 ax.set_ylabel(r"$\ln\gamma$", fontsize=DEMO_TYPE["axis"])
+            if shot_window is not None and k > 0:
+                # The half the shots were drawn from. Everything to the right
+                # of it is extrapolation, which is the whole point of the
+                # variant and must not have to be read off the ring
+                # positions.
+                ax.axvspan(*shot_window, color="#1a1a1a", alpha=0.045, lw=0,
+                           zorder=0)
             drawn.append({"row": r, "rank_label": rank_label, "k": int(k),
                           "system_id": sid, "system": name, "method": method,
                           "seed": seed, "gd_integral_mismatch": mm,
@@ -1092,10 +1143,11 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
     fig.tight_layout(rect=(0, 0.04 + 0.02 / len(chosen), 1, 1.0))
     row_headers(fig, headers, subtitle_size=DEMO_TYPE["subtitle"])
     _stamp(fig)
-    stem = coupling_name("demo", SPLIT, RULE)
+    stem = coupling_name("demo", SPLIT, rule)
     frame = pd.DataFrame(drawn)
     frame["ranked_on"] = "gd_integral_mismatch"
     frame["selection"] = "named" if systems else "ranked"
+    frame["shot_rule"] = rule
     _sidecar(frame, stem)
     # The full ranking, so "is this mixture typical" stays answerable even
     # when the rows were named rather than ranked.
@@ -1447,6 +1499,23 @@ def write(frame: pd.DataFrame, name: str) -> None:
     print(f" wrote reports/tables/coupling/{name}.csv ({len(frame)} rows)")
 
 
+def onesided_demo(curves: pd.DataFrame, systems=None):
+    """The demonstration again, with the shots confined to the lower half.
+
+    Ranked on the same numbers as the spread figure, because the rung they
+    are ranked on -- k = 0 -- is literally the same run in both. So the two
+    figures draw the same three mixtures and the pair answers one question:
+    does putting the measurements all on one side change what the coupling
+    does on the other.
+    """
+    one = onesided_curves(curves)
+    if one is None:
+        return None
+    return demo_figure(one, per_system(one), systems=systems,
+                       rule="onesided",
+                       shot_window=(0.0, ONE_SIDED_CUTOFF))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--figures-only", action="store_true",
@@ -1504,6 +1573,7 @@ def main() -> None:
 
     for path in (
         demo_figure(curves, per, systems=args.demo_systems),
+        onesided_demo(curves, args.demo_systems),
         eval_figure(per),
         area_figure(per, area_ladder(per), measured),
         link_figure(joined, summary),
