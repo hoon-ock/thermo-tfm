@@ -1161,6 +1161,92 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
     return _save(fig, stem)
 
 
+def link_figure(joined: pd.DataFrame, summary: pd.DataFrame):
+    """Per mixture: the coupling violation against the bubble-point error.
+
+    The decoupling, asked where it cannot be an averaging artefact. One column
+    per rung and one row per coupling metric, because the two do **not** agree
+    and that disagreement is the finding: the area test, a net cancellation,
+    orders the mixtures differently from the integral mismatch, which is an
+    RMS over the curve.
+
+    UNIFAC is left out of the panels by name. Its ``D`` is a discretisation
+    floor with no real variation, so a rank correlation over it is a
+    correlation between two kinds of rounding; it stays in
+    `gibbs_duhem_link.csv` with that caveat attached rather than being drawn as
+    if it meant something.
+    """
+    if joined.empty:
+        return None
+    methods = [m for m in _drawn(joined) if m != "unifac"]
+    if not methods:
+        return None
+    ks = sorted(joined["k"].unique())
+    panels = (
+        ("area_test_D_pct", "Area test $D$ [%]"),
+        ("gd_integral_mismatch", r"Integral mismatch [$\ln\gamma$]"),
+    )
+    fig, axes = plt.subplots(len(panels), len(ks), figsize=(3.7 * len(ks), 6.6),
+                             sharey="row", sharex="row", squeeze=False)
+    rows = []
+    for r, (metric, xlabel) in enumerate(panels):
+        for c, k in enumerate(ks):
+            ax = axes[r][c]
+            for m in methods:
+                g = joined[(joined["method"] == m) & (joined["k"] == k)]
+                if g.empty:
+                    continue
+                _, marker = _style(m)
+                ax.plot(g[metric], g["P_mape_pct"], marker, ms=4.5, alpha=0.7,
+                        color=_color(m), ls="none",
+                        label=method_label(m) if (r == 0 and c == 0) else None)
+                if r == 0:
+                    rows.extend(
+                        g[["method", "k", "seed", schema.SYSTEM_ID,
+                           "area_test_D_pct", "gd_integral_mismatch",
+                           "ln_gamma_mae", "P_mape_pct"]].to_dict("records")
+                    )
+            sub = summary[(summary["k"] == k) & (summary["metric"] == metric)
+                          & (summary["method"].isin(methods))]
+            if len(sub):
+                txt = "\n".join(
+                    f"{method_label(t.method):<9s} $\\rho$ {t.spearman_rho:+.2f}"
+                    f" ({t.rho_given_accuracy:+.2f})"
+                    for t in sub.itertuples()
+                )
+                # Bottom left, under a strip of axis opened for it below.
+                # It sat at the top left and covered the points (user,
+                # 2026-11-21); there is no corner of a scatter this dense
+                # that is reliably empty, so the room is made rather than
+                # found.
+                ax.text(0.02, 0.02, txt, transform=ax.transAxes, va="bottom",
+                        ha="left", fontsize=9.5, family="monospace",
+                        bbox={"fc": "white", "ec": "#cccccc", "alpha": 0.9,
+                              "pad": 2.5})
+            ax.set_xscale("log")
+            ax.set_yscale("log")
+            ax.set_xlabel(xlabel)
+            if r == 0:
+                ax.axvline(consistency.AREA_TEST_D_LIMIT, color="#1baf7a", lw=1.0,
+                           ls="--")
+                ax.set_title(f"k = {k}")
+        axes[r][0].set_ylabel("Bubble-point error [%]")
+        # The strip the block sits in: about 40% of the drawn span again,
+        # below everything plotted. `sharey="row"` means setting it on one
+        # panel sets it on the row.
+        lo, hi = axes[r][0].get_ylim()
+        span = np.log10(hi / lo)
+        axes[r][0].set_ylim(lo / 10.0 ** (0.42 * span), hi)
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, ncol=len(labels),
+               loc="lower center", bbox_to_anchor=(0.5, -0.01))
+    fig.tight_layout(rect=(0, 0.035, 1, 0.93))
+    _stamp(fig)
+    stem = gibbs_duhem_name("link", SPLIT, RULE)
+    _sidecar(pd.DataFrame(rows), stem)
+    return _save(fig, stem)
+
+
 def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame):
     """How well it fits against how consistent it is, with the data's own floor.
 
@@ -1506,6 +1592,7 @@ def main() -> None:
     for path in (
         demo_figure(curves, per, systems=args.demo_systems),
         onesided_demo(curves, args.demo_systems),
+        link_figure(joined, summary),
         fit_figure(acc, floor_sum),
         floor_figure(per),
     ):
