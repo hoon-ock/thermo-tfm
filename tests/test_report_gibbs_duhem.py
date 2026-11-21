@@ -276,7 +276,7 @@ def test_every_figure_states_its_own_coverage():
 def test_the_family_name_refuses_a_kind_it_does_not_have():
     from thermotfm.reports.figures import gibbs_duhem_name
 
-    assert gibbs_duhem_name("area", "d2_thermoml", "spread") == "gibbs_duhem_area_d2_spread"
+    assert gibbs_duhem_name("demo", "d2_thermoml", "spread") == "gibbs_duhem_demo_d2_spread"
     with pytest.raises(ValueError):
         gibbs_duhem_name("parity", "d2_thermoml", "spread")
 

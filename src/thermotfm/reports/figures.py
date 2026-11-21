@@ -325,7 +325,15 @@ GIBBS_DUHEM_FIGURE_DIR = FIGURE_DIR / "gibbs_duhem"
 GIBBS_DUHEM_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "gibbs_duhem"
 
 #: What the second token may be.
-GIBBS_DUHEM_KINDS = ("demo", "eval", "area", "link", "fit", "floor")
+#: `area`, `link` and `eval` were kinds until 2026-11-21, when the user
+#: dropped all three figures. **No measurement went with them.** The area
+#: test is the one consistency metric with a literature threshold, the link
+#: is the partial correlation that holds S3.6d's decoupling result, and the
+#: eval panel was the per-system distribution of both Gibbs-Duhem views;
+#: `gibbs_duhem_area_ladder.csv`, `gibbs_duhem_area_floor.csv`,
+#: `gibbs_duhem_link.csv` and `gibbs_duhem_distribution.csv` are still
+#: written and still quoted. What went is the drawing of them.
+GIBBS_DUHEM_KINDS = ("demo", "fit", "floor")
 
 
 def gibbs_duhem_name(kind: str, split: str, rule: str) -> str:
