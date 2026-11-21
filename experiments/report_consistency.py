@@ -25,7 +25,7 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.reports.figures import (DEMO_FIGURE_DIR, DEMO_TABLE_DIR,
                                        FIGURE_DIR, PAPER_FIGURE_DIR,
                                        PAPER_TABLE_DIR, _color, _style,
-                                       demo_name)
+                                       demo_name, row_header)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -787,21 +787,24 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
                 ),
             })
 
-            if not (sub["method"] == DEMO_REFERENCE).any():
-                ax.text(0.5, 0.06, "UNIFAC declines this system",
-                        transform=ax.transAxes, ha="center", fontsize=11.5,
-                        color=_color(DEMO_REFERENCE), style="italic")
+            # "UNIFAC declines this system" was printed in the panel
+            # (user, 2026-11-20). It is an absence, and an absence does not
+            # need a label in every cell of every row it applies to -- on D3
+            # that was six copies of one sentence. `unifac_available` in the
+            # sidecar carries it, and the figure simply has no dashed line.
             ax.axhline(0.0, color="#cccccc", lw=0.8, zorder=0)
             # Columns are the measurement count, rows are the band: identity
             # on both axes, so neither has to be read off the markers.
             if row == 0:
                 ax.set_title(f"k = {k}")
             if col == 0:
-                ax.set_ylabel(f"{band}\n" + r"$\ln\gamma$")
+                ax.set_ylabel(r"$\ln\gamma$")
+                # Band and mixture together, outside the axes. The mixture
+                # was annotated inside, in grey, over the curves, and
+                # repeated identically in both columns of its own row.
+                row_header(ax, band.capitalize(), f"{name}\n{T:.1f} K")
             if row == len(order) - 1:
                 ax.set_xlabel(r"$x_1$")
-            ax.text(0.5, 0.97, f"{name} | {T:.1f} K", transform=ax.transAxes,
-                    ha="center", va="top", fontsize=10.8, color="#666666")
             ax.grid(alpha=0.25, lw=0.5)
 
     handles = [

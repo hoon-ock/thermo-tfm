@@ -24,7 +24,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from thermotfm import schema  # noqa: E402
 from thermotfm.config import REPO_ROOT  # noqa: E402
 from thermotfm.datasets.synthetic_splits import load_split  # noqa: E402
-from thermotfm.reports.figures import DEMO_FIGURE_DIR, DEMO_TABLE_DIR, _color, demo_name  # noqa: E402
+from thermotfm.reports.figures import (  # noqa: E402
+    DEMO_FIGURE_DIR, DEMO_TABLE_DIR, _color, demo_name, row_header)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 
@@ -303,10 +304,6 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
                 "T_K": pts[schema.T_K].to_numpy(), "x1": pts["x1"].to_numpy(),
                 "value": pts["ln_gamma1"].to_numpy(), "is_shot": shot_mask}))
 
-            if not (sub["method"] == DEMO_REFERENCE).any():
-                ax.text(0.5, 0.06, "UNIFAC declines this system",
-                        transform=ax.transAxes, ha="center", fontsize=11.5,
-                        color=_color(DEMO_REFERENCE), style="italic")
             fr = fit_rank.get(sid)
             shot_axis = given[col].to_numpy(dtype=float)
             gm = sub[sub["method"] == DEMO_METHOD].sort_values(col)
@@ -347,19 +344,19 @@ def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
             hi = float(max(pts["ln_gamma1"].max(), sub["ln_gamma1"].max()))
             if lo - 0.15 * (hi - lo) <= 0.0 <= hi + 0.15 * (hi - lo):
                 ax.axhline(0.0, color="#cccccc", lw=0.8, zorder=0)
-            short = name if len(name) <= 34 else name[:33] + "…"
-            held_txt = (f"$x_1$ = {fixed:.3f}" if axis == "T"
+            held_txt = ("$x_1$ = " + f"{fixed:.3f}" if axis == "T"
                         else f"T = {fixed:.1f} K")
-            # Columns are the measurement count, rows the band; the mixture and
-            # the held condition sit inside the panel they belong to.
+            # Columns are the measurement count, rows the band.
             if row == 0:
                 ax.set_title(f"k = {k}")
-            # Smaller than the axis type on purpose: a SMILES string is long,
-            # and this names the panel rather than labelling an axis.
-            ax.text(0.5, 0.97, f"{short} | {held_txt}", transform=ax.transAxes,
-                    ha="center", va="top", fontsize=9.5, color="#666666")
             if ci == 0:
-                ax.set_ylabel(f"{band}\n" + r"$\ln\gamma_1$")
+                ax.set_ylabel(r"$\ln\gamma_1$")
+                # Band, mixture and held condition together, outside the
+                # axes. They were a grey line inside the panel, repeated in
+                # both columns, and on D3 the mixture is a pair of SMILES --
+                # truncated to fit and still sitting on the curve. Wrapped
+                # here instead, so the string is whole.
+                row_header(ax, band.capitalize(), f"{name}\n{held_txt}")
             ax.set_xlabel(AXIS_LABEL[axis])
             ax.grid(alpha=0.25, lw=0.5)
 

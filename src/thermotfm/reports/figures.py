@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import textwrap
 from pathlib import Path
 
 import matplotlib
@@ -159,6 +160,50 @@ def plain_log_ticks(ax, axis: str = "both",
         a.set_major_locator(LogLocator(base=10.0, subs=subs, numticks=20))
         a.set_major_formatter(FuncFormatter(fmt))
         a.set_minor_formatter(NullFormatter())
+
+
+def row_header(ax, title: str, subtitle: str | None = None, *,
+               subtitle_width: int = 24, subtitle_max_lines: int = 4,
+               title_size: float = 16.0, subtitle_size: float = 11.0,
+               ink: str = "#333333") -> None:
+    """A grid row's identity, written outside the axes.
+
+    Two pieces of text, because they are two different things: `title` is
+    what the row *is* and runs up the side in the axis type size; `subtitle`
+    is which mixture, or which condition, and sits horizontally beside the
+    y-axis label in a smaller face.
+
+    Outside, not inside. A system name annotated inside the axes covers the
+    curve it names -- it did exactly that in the demonstration figures, where
+    a SMILES string ran through the measured points and one temperature was
+    misread off the page because a curve crossed it.
+
+    Anchored to the y-axis label rather than to the axes, so the text clears
+    the tick labels whatever width they take, and the rotated title is placed
+    clear of the subtitle rather than at a guessed offset.
+    """
+    lines: list[str] = []
+    if subtitle:
+        # Each newline-separated segment wraps on its own, so a trailing
+        # "391.4 K" keeps its own line instead of being pulled up behind the
+        # mixture name and leaving a separator stranded at a line start.
+        for segment in subtitle.split("\n"):
+            lines.extend(textwrap.wrap(segment, subtitle_width) or [""])
+        if len(lines) > subtitle_max_lines:
+            lines = lines[:subtitle_max_lines]
+            lines[-1] = lines[-1][: max(1, subtitle_width - 1)] + "\u2026"
+        ax.annotate("\n".join(lines), xy=(0.0, 0.5), xytext=(-14.0, 0.0),
+                    xycoords=ax.yaxis.label, textcoords="offset points",
+                    ha="right", va="center", fontsize=subtitle_size,
+                    color=ink, linespacing=1.35)
+    # Roughly the subtitle's width in points, plus a gutter. A character of
+    # a proportional face at `subtitle_size` runs about 0.55 em wide.
+    widest = max((len(line) for line in lines), default=0)
+    offset = -(14.0 + widest * subtitle_size * 0.55 + 26.0)
+    ax.annotate(title, xy=(0.0, 0.5), xytext=(offset, 0.0),
+                xycoords=ax.yaxis.label, textcoords="offset points",
+                rotation=90, ha="center", va="center", fontsize=title_size,
+                color=ink)
 
 
 def _color(method: str) -> str:
