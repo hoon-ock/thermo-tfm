@@ -90,42 +90,20 @@ load_grid()          # one frame: dataset, rule, k, n_context, seed, method, ...
 
 A missing cell stops the read rather than thinning a curve nobody measured.
 
-### Checks
-
-```bash
-python experiments/check_coverage.py                           # configs against what the analysis reads
-python experiments/check_device_agreement.py <run_a> <run_b>   # GPU against CPU
-python experiments/check_reproduction.py balance parity        # tables against git HEAD
-```
-
-The first asks whether a complete run would produce everything the seven
-report scripts consume — dataset, rule, context size, rung, method and curve
-axis — and names the consumer of anything it would not; it needs no results,
-so it can be run before any inference. The second compares two runs'
-predictions against the seed scatter. The third reports which regenerated
-tables moved, by column, row count, NaN pattern and value.
-
 ## 3. Analyse
 
-One script per figure family. Each reads only saved predictions — none of them
-calls a model, so every table and figure regenerates in seconds and a change of
-statistic, metric or layout costs no compute.
+One script per figure family. Each reads only saved predictions — none calls a
+model, so every table and figure regenerates in seconds.
 
 ```bash
-python experiments/report_learning_curves.py    # -> reports/{figures,tables}/parity/
+python experiments/report_learning_curves.py    # -> parity/
 python experiments/report_context_size.py       #    parity/
 python experiments/report_balance.py            #    balance/
 python experiments/report_consistency.py        #    demo/
 python experiments/report_shot_placement.py     #    demo/
-python experiments/report_vle.py                #    pxy/
 python experiments/report_gibbs_duhem.py        #    gibbs_duhem/
-```
-
-Where a figure exists per shot rule, the rule is an argument and appears in the
-file name, so two rules never overwrite each other:
-
-```bash
-python experiments/report_balance.py --rule spread random
+python experiments/report_vle.py                #    pxy/
+python experiments/data_overview.py             #    data/
 ```
 
 | family | what it carries |
@@ -133,16 +111,35 @@ python experiments/report_balance.py --rule spread random
 | `parity` | predicted against measured, along the measurement ladder and the context axis |
 | `balance` | what more context buys: accuracy, interval width, coverage |
 | `demo` | one mixture's predicted curve against its own measurements |
+| `gibbs_duhem` | the coupling, the area test, and what a consistent fit cannot beat |
 | `pxy` | bubble-point pressure, vapour composition, relative volatility |
-| `gibbs_duhem` | the coupling itself, the area test, and what a consistent fit cannot beat |
-| `data` | the datasets themselves, before any model (phase 1) |
+| `data` | the datasets themselves, before any model |
+
+Where a figure exists per shot rule, the rule is an argument and appears in the
+file name, so two rules never overwrite each other:
+
+```bash
+python experiments/report_balance.py --rule spread random onesided
+```
 
 Each figure writes a sidecar table beside it under `reports/tables/<family>/`,
-sharing its name and holding the values it plots plus how its systems were
-chosen. (`data` is the exception: its three figures share one row apiece in
-`data_overview.csv`.)
+holding the values it plots plus how its systems were chosen.
 
+### Checks
 
+```bash
+python experiments/check_coverage.py                           # before predicting
+python experiments/check_reproduction.py                       # after regenerating
+python experiments/check_device_agreement.py <run_a> <run_b>   # GPU against CPU
+```
+
+The first asks whether the configs can run at all and whether a complete run
+would produce everything the report scripts read, naming the consumer of
+anything it would not; it needs no results. The second reports which
+regenerated tables moved against `git HEAD`, by column, row count, NaN pattern
+and value — absolute and relative, because near zero only the absolute figure
+means anything. The third compares two runs of one cell against the seed
+scatter.
 
 ## Datasets
 

@@ -8,6 +8,7 @@ identity. Writes the `pxy` figure family.
 
 from __future__ import annotations
 
+import json
 import re
 import textwrap
 
@@ -72,7 +73,8 @@ def runs_with_curves() -> list[str]:
 
 
 def shot_rows(table: pd.DataFrame, T_grid: float, k: int,
-              x_range: tuple[float, float] | None = None) -> np.ndarray:
+              x_range: tuple[float, float] | None = None,
+              x_fraction: float | None = None) -> np.ndarray:
     """Positional indices of the rows handed to the model as its k measurements.
 
     Reconstructed rather than recorded, which is sound because the selection is
@@ -87,7 +89,8 @@ def shot_rows(table: pd.DataFrame, T_grid: float, k: int,
     (34.2%)** were shots, a median of 5 of 11 per system.
     """
     return guards.shot_row_indices(
-        table, T_grid, k, window_K=WINDOW_K, n_grid=DEFAULT_N_GRID, x_range=x_range
+        table, T_grid, k, window_K=WINDOW_K, n_grid=DEFAULT_N_GRID,
+        x_range=x_range, x_fraction=x_fraction,
     )
 
 
@@ -97,6 +100,7 @@ def bubble_point(
     cas_cache: dict[str, str | None],
     k: int,
     x_range: tuple[float, float] | None = None,
+    x_fraction: float | None = None,
 ) -> pd.DataFrame:
     """One row per (method, seed, system): pressure error and the azeotrope call.
 
@@ -140,7 +144,8 @@ def bubble_point(
         # Drop the rows the model was handed. `sys_rows` is reset so the
         # positional indices `shot_rows` returns line up with it.
         sys_reset = sys_rows.reset_index(drop=True)
-        shots = shot_rows(sys_reset, T_grid, int(k), x_range=x_range)
+        shots = shot_rows(sys_reset, T_grid, int(k), x_range=x_range,
+                          x_fraction=x_fraction)
         in_window = np.flatnonzero(
             (sys_reset[schema.T_K] - T_grid).abs().to_numpy() <= WINDOW_K
         )
@@ -271,16 +276,30 @@ def bubble_point(
     return pd.DataFrame(rows)
 
 
-#: Runs whose k shots came from a restricted composition band, by family.
-#: `bubble_point` has to know: it excludes the handed-over rows from the
-#: score by *reconstructing* which ones they were, and the reconstruction
-#: returns the spread positions unless it is told the band. Source of truth
-#: Is `configs/eval/s36bx_d2.yaml`, `cross_system.shot_x_range`.
-SHOT_WINDOW_BY_FAMILY = {"s36bx_d2": (0.0, 0.5)}
+def run_shot_window(run: str) -> dict:
+    """How this run restricted its k shots, as kwargs for :func:`shot_rows`.
 
+    Read from the run's own resolved config rather than from a map kept by
+    hand. `bubble_point` excludes the handed-over rows from the score by
+    *reconstructing* which ones they were, and the reconstruction returns
+    spread positions unless it is told the restriction -- so a map that fell
+    behind a config would exclude the wrong rows and the error would look like
+    an accuracy.
 
-def run_shot_window(run: str) -> tuple[float, float] | None:
-    return SHOT_WINDOW_BY_FAMILY.get(run_family(run))
+    The one-sided rule confines the shots to the lower fraction of each
+    system's *own* range, which is not an absolute band: a system spanning
+    0.2-0.6 has rows below 0.5 but its own lower half ends at 0.4.
+    """
+    path = EVAL_DIR / run / "config.json"
+    if not path.exists():
+        return {}
+    cfg = json.loads(path.read_text())
+    ctx = cfg.get("cross_system_context") or {}
+    if ctx.get("shot_rule") != "onesided":
+        return {}
+    if ctx.get("shot_axis", "x") != "x":
+        return {}
+    return {"x_fraction": float(ctx.get("shot_fraction", 0.5))}
 
 
 def run_family(run: str) -> str:
@@ -431,12 +450,12 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
 #: their own names; here they both
 #: arrive as `tabicl_s34` and the run family says which.
 VARIANT_FROM_FAMILY = {
-    "s36b_s34_thermo_d2": "tabicl_thermo",
-    "s36b_s34_general_d2": "tabicl_general",
+    "variant_thermo_d2_n1000": "tabicl_thermo",
+    "variant_general_d2_n1000": "tabicl_general",
 }
 
-#: The family whose rows carry the frozen methods and the baselines.
-LADDER_FAMILY = "s36b_base_d2"
+#: The run whose rows carry the frozen methods and the baselines.
+LADDER_FAMILY = "d2_spread_n1000"
 
 #: Left out of the two error figures (user, 2026-11-17). `constant` predicts
 #: The dataset mean, so on a pressure-error axis it sits an order of
@@ -787,13 +806,13 @@ def vle_ladder_figure(summary: pd.DataFrame):
     return path
 
 
-#: Runs of the context sweep with a dense grid: `s36nc_d2_n<N>_k<K>_s<seed>`,
-#: so `run_family` leaves one family per context size and `run_k` still reads
-#: The rung. The context-size sweep swept the context on *predictions*, which carry one
-#: orientation only -- `ln gamma1` and no `ln gamma2` -- so no pressure could
-#: be computed from them. This sweep re-runs the dense grid at each size,
-#: which is the only way to get both coefficients on one composition axis.
-CONTEXT_FAMILY = re.compile(r"^s36nc_d2_n(\d+)$")
+#: The grid cells, one per context size, each carrying a dense grid. The
+#: context size is the directory because a task name does not carry it; the
+#: rung is a column. Point predictions could not answer this: they carry one
+#: orientation only -- `ln gamma1` and no `ln gamma2` -- so no pressure can be
+#: computed from them, and the dense grid is the only place both coefficients
+#: sit on one composition axis.
+CONTEXT_FAMILY = re.compile(r"^d2_spread_n(\d+)$")
 
 
 def _context_panel(ax, summary: pd.DataFrame, detail: pd.DataFrame):
@@ -978,12 +997,24 @@ def main() -> None:
         c = c[c["split"] == SPLIT] if "split" in c else c
         if c.empty:
             continue
-        d = bubble_point(c, measured, cas_cache, run_k(run),
-                         x_range=run_shot_window(run))
-        if d.empty:
-            continue
-        d["run"] = run
-        frames.append(d)
+        window = run_shot_window(run)
+        # One run carries the whole ladder, so the rung comes from the curves
+        # themselves. It used to come from the directory name, which is why
+        # every figure here once needed a run per rung. A run that predates
+        # the column is k = 0, which is what those runs were.
+        rungs = sorted(c["k"].unique()) if "k" in c else [run_k(run)]
+        for k in rungs:
+            g = c[c["k"] == k] if "k" in c else c
+            # A composition curve only; a temperature sweep has no x1 axis to
+            # read a bubble point along.
+            if "axis" in g and not (g["axis"] == "x").any():
+                continue
+            g = g[g["axis"] == "x"] if "axis" in g else g
+            d = bubble_point(g, measured, cas_cache, int(k), **window)
+            if d.empty:
+                continue
+            d["run"] = run
+            frames.append(d)
     if not frames:
         raise SystemExit(
             f"no {SPLIT} dense-grid curves found under {EVAL_DIR}. "
@@ -1044,9 +1075,8 @@ def main() -> None:
     print("\n-- bubble-point error on D2 (median over systems, mean over seeds)")
     print(summary.to_string(index=False))
 
-    for rule, runs_, window in PXY_VARIANTS:
-        pxy = pxy_demo_figure(detail, measured, cas_cache, rule=rule,
-                              runs=runs_, shot_window=window)
+    for rule in PXY_VARIANTS:
+        pxy = pxy_demo_figure(detail, measured, cas_cache, rule=rule)
         print(f"\nwrote figure {pxy}" if pxy is not None else
               f"\n(no {rule} P-x-y demo: a rung's dense-grid curves are absent)")
 
@@ -1083,21 +1113,16 @@ round_trip = vle.round_trip
 # demonstration in the variable a flash calculation consumes.
 # --------------------------------------------------------------------------- #
 
-#: One run per rung, all seed 0, all carrying dense-grid curves.
-PXY_RUNS = {0: "s36b_base_d2_k0_s0", 2: "s36b_base_d2_k2_s0", 5: "s36b_base_d2_k5_s0"}
+#: The rungs each pressure demonstration draws, at seed 0. One run carries
+#: all of them; the one-sided cell borrows the shared k = 0, because with no
+#: measurements there is nothing to confine.
+PXY_RUNGS = (0, 2, 5)
+PXY_SEED = 0
 
-#: The same ladder with the k measurements confined to the lean half of the
-#: composition axis, so the right half of every curve is extrapolation. The
-#: k = 0 rung is shared: with no measurements there is nothing to confine.
-PXY_RUNS_ONESIDED = {0: "s36b_base_d2_k0_s0", 2: "s36bx_d2_k2", 5: "s36bx_d2_k5"}
-
-#: Where the one-sided runs drew their shots from. `shot_rows` needs it or it
-#: reconstructs the spread positions and rings rows the run never handed over.
-PXY_SHOT_WINDOW = (0.0, 0.5)
-
-#: ``(stem suffix, runs, shot window)`` for every pressure demonstration.
-PXY_VARIANTS = (("spread", PXY_RUNS, None),
-                ("onesided", PXY_RUNS_ONESIDED, PXY_SHOT_WINDOW))
+#: ``shot rule`` for every pressure demonstration. The restriction each run
+#: applied is read from its own config by :func:`run_shot_window`, so there is
+#: nothing to keep in step here.
+PXY_VARIANTS = ("spread", "onesided")
 
 #: The model drawn, and the parametric control. The same pair the `ln gamma`
 #: demonstrations use, so the two figures can be read against each other.
@@ -1133,9 +1158,7 @@ def _pxy_grid(g: pd.DataFrame, cas1: str, cas2: str, T_grid: float):
 
 def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
                     cas_cache: dict[str, str | None], *,
-                    rule: str = "spread",
-                    runs: dict[int, str] | None = None,
-                    shot_window: tuple[float, float] | None = None):
+                    rule: str = "spread"):
     """Three systems x three rungs of the predicted P-x-y diagram.
 
     **Ranked, not chosen.** The systems are the best, median and worst of the
@@ -1157,23 +1180,36 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
     the median |dT| it is stretching over, and the pressure axis is the
     measurement's own.
     """
-    runs = dict(PXY_RUNS if runs is None else runs)
-    frames = {}
-    for k, run in runs.items():
-        path = EVAL_DIR / run / "curves.parquet"
-        if not path.exists():
-            return None
-        c = pd.read_parquet(path)
-        c = c[c["split"] == SPLIT] if "split" in c else c
-        frames[k] = c
+    run = f"d2_{rule}_n1000"
+    path = EVAL_DIR / run / "curves.parquet"
+    if not path.exists():
+        return None
+    drawn = pd.read_parquet(path)
+    drawn = drawn[drawn["split"] == SPLIT] if "split" in drawn else drawn
+    if "axis" in drawn:
+        drawn = drawn[drawn["axis"] == "x"]
+    if rule != "spread":
+        # The shared k = 0 lives in the spread cell: with no shots the rule
+        # cannot act, so repeating it would buy a number identical by
+        # construction.
+        shared = pd.read_parquet(EVAL_DIR / "d2_spread_n1000" / "curves.parquet")
+        shared = shared[shared["split"] == SPLIT] if "split" in shared else shared
+        if "axis" in shared:
+            shared = shared[shared["axis"] == "x"]
+        drawn = pd.concat([shared[shared["k"] == 0], drawn], ignore_index=True)
+    window = run_shot_window(run)
+    frames = {k: drawn[(drawn["k"] == k) & (drawn["seed"] == PXY_SEED)]
+              for k in PXY_RUNGS}
+    if any(not len(f) for f in frames.values()):
+        return None
     ks = sorted(frames)
 
-    # Scope to the runs this figure names. Other run families also carry a
-    # k = 0 `tabicl` row -- the dense-grid consistency run and the Gaussian-process
-    # comparison do -- and on a machine holding the
-    # full results they would enter the ranking alongside these, so the
-    # figure would rank over a pool its own three runs did not produce.
-    detail = detail[detail["run"].isin(runs.values())]
+    # Scope to the runs this figure draws from. Other runs also carry a k = 0
+    # `tabicl` row -- the variant runs and legacy families do -- and on a
+    # machine holding the full results they would enter the ranking alongside
+    # these, so the figure would rank over a pool it did not produce.
+    sources = {run} | ({"d2_spread_n1000"} if rule != "spread" else set())
+    detail = detail[detail["run"].isin(sources) & detail["k"].isin(PXY_RUNGS)]
     scored_all = set.intersection(*(
         set(f[f["method"] == PXY_METHOD][schema.SYSTEM_ID]) for f in frames.values()
     ))
@@ -1203,7 +1239,7 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
                 & (shape["P_rel_spread"] >= PXY_MIN_P_SPREAD)
                 & (shape["x1_span"] >= PXY_MIN_X1_SPAN)]
     pool = set(iso[schema.SYSTEM_ID])
-    base = detail[(detail["method"] == PXY_METHOD) & (detail["run"] == runs[ks[0]])
+    base = detail[(detail["method"] == PXY_METHOD) & (detail["k"] == ks[0])
                   & detail[schema.SYSTEM_ID].isin(pool)
                   & (detail["n_rows"] > 0) & ~detail["unresolved_component"]]
     base = base.sort_values("P_mape_pct")
@@ -1233,7 +1269,7 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
             T_grid = float(g["T_K"].iloc[0])
             in_win = (sys_rows[schema.T_K] - T_grid).abs() <= WINDOW_K
             pts = sys_rows[in_win]
-            shots = shot_rows(sys_rows, T_grid, int(k), x_range=shot_window)
+            shots = shot_rows(sys_rows, T_grid, int(k), **window)
 
             x, P, y1 = _pxy_grid(g, cas1, cas2, T_grid)
             # Named, not called "model": the panel beside it says UNIFAC,
@@ -1281,7 +1317,7 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
                 "is_shot": [i in set(shots) for i in pts.index]}))
 
             cell = detail[(detail["method"] == PXY_METHOD)
-                          & (detail["run"] == runs[k])
+                          & (detail["k"] == k)
                           & (detail[schema.SYSTEM_ID] == sid)]
             mape = float(cell["P_mape_pct"].iloc[0]) if len(cell) else np.nan
             az = bool(np.any(np.diff(np.sign(y1 - x)) != 0))
@@ -1306,9 +1342,13 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
                             linespacing=1.35)
             if r == len(picks) - 1:
                 ax.set_xlabel(r"$x_1$, $y_1$")
-            if shot_window is not None and k > 0:
-                ax.axvspan(*shot_window, color="#1a1a1a", alpha=0.045, lw=0,
-                           zorder=0)
+            if "x_fraction" in window and k > 0:
+                # The band is per system, not absolute: the shots came from
+                # the lower fraction of *this* mixture's own measured range.
+                lo = float(np.nanmin(sys_rows[schema.X1]))
+                hi = lo + window["x_fraction"] * (
+                    float(np.nanmax(sys_rows[schema.X1])) - lo)
+                ax.axvspan(lo, hi, color="#1a1a1a", alpha=0.045, lw=0, zorder=0)
             ax.set_xlim(0, 1)
             ax.grid(alpha=0.2)
             ax.set_axisbelow(True)

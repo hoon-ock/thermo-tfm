@@ -30,6 +30,11 @@ methods:
   - {type: xgboost, name: xgboost}
   - {type: constant, name: constant}
 
+# `min_rows: 15` where D1 and D3 use 10. The floor is k_max + the 5 query rows
+# every rung keeps, and D2's published ladder ran to k = 10, so its pool was
+# selected at 15. The ladder now stops at 5, which would make 10 the matching
+# floor -- but moving it would select a different pool than every committed D2
+# number was measured on, so it stays where it was and this says so.
 tasks:
   - {type: cross_system, holdout: pair, k: 1, min_rows: 15, shot_rule: random}
   - {type: cross_system, holdout: pair, k: 2, min_rows: 15, shot_rule: random}

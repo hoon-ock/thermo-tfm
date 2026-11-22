@@ -22,11 +22,14 @@ methods:
   - {type: xgboost, name: xgboost}
   - {type: constant, name: constant}
 
+# `min_rows` IS WHAT MAKES THE LADDER A LADDER. Eligibility is fixed across
+# rungs, so every rung scores the same systems and the curve measures k rather
+# than the partition. The floor is k_max + the 5 query rows every rung keeps.
 tasks:
-  - {type: cross_system, holdout: pair, k: 0, min_rows: 15}
-  - {type: cross_system, holdout: pair, k: 1, min_rows: 15}
-  - {type: cross_system, holdout: pair, k: 2, min_rows: 15}
-  - {type: cross_system, holdout: pair, k: 5, min_rows: 15}
+  - {type: cross_system, holdout: pair, k: 0, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 1, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 2, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 5, min_rows: 10}
 
 # Curves on both axes. D3 systems move in temperature, and some move far
 # enough in composition on a single isotherm for a composition curve as well;

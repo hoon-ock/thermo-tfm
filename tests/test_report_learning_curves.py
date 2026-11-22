@@ -46,7 +46,8 @@ def _report_module():
 S36 = _report_module()
 
 
-def _rows(dataset, run, method, seed, k, systems, *, y=0.0, pred=0.0, n_rows=4):
+def _rows(dataset, run, method, seed, k, systems, *, y=0.0, pred=0.0, n_rows=4,
+          pass_name=None):
     out = []
     for system in systems:
         for qi in range(n_rows):
@@ -54,6 +55,11 @@ def _rows(dataset, run, method, seed, k, systems, *, y=0.0, pred=0.0, n_rows=4):
                 {
                     "dataset": dataset,
                     "run": run,
+                    # Which pass, as a column. It used to be read out of the
+                    # run name, and a name without `_base_` in it made the
+                    # pairing check find no base pass at all.
+                    "pass": pass_name or ("base" if "base" in run or
+                                          "spread" in run else run),
                     "method": method,
                     "seed": seed,
                     "k": k,
@@ -80,8 +86,8 @@ def _rows(dataset, run, method, seed, k, systems, *, y=0.0, pred=0.0, n_rows=4):
 
 def test_pairing_accepts_a_paired_ladder():
     rows = []
-    for k in (0, 1, 2, 5, 10):
-        rows += _rows("d2", "s36_base_d2_s0", "constant", 0, k, ["a", "b", "c"])
+    for k in (0, 1, 2, 5):
+        rows += _rows("d2", "d2_spread_n1000", "constant", 0, k, ["a", "b", "c"])
     pair = S36.pairing(pd.DataFrame(rows))
     assert pair["ladder_identical"].all()
     assert pair["passes_identical"].all()
@@ -90,8 +96,8 @@ def test_pairing_accepts_a_paired_ladder():
 
 def test_pairing_catches_a_resampled_ladder():
     """The exact failure the default eligibility floor produces."""
-    rows = _rows("d2", "s36_base_d2_s0", "constant", 0, 0, ["a", "b", "c"])
-    rows += _rows("d2", "s36_base_d2_s0", "constant", 0, 10, ["a", "d", "e"])
+    rows = _rows("d2", "d2_spread_n1000", "constant", 0, 0, ["a", "b", "c"])
+    rows += _rows("d2", "d2_spread_n1000", "constant", 0, 10, ["a", "d", "e"])
     pair = S36.pairing(pd.DataFrame(rows))
     assert not pair["ladder_identical"].any()
     assert set(pair["ladder_n_shared"]) == {1}
@@ -100,8 +106,8 @@ def test_pairing_catches_a_resampled_ladder():
 def test_pairing_catches_passes_that_saw_different_systems():
     """The base and S3.4 passes are separate runs; the proposal's curve is only
     readable against practice's if they queried the same mixtures."""
-    rows = _rows("d2", "s36_base_d2_s0", "constant", 0, 5, ["a", "b", "c"])
-    rows += _rows("d2", "s36_s34_thermo_d2_s0", "constant", 0, 5, ["a", "b", "x"])
+    rows = _rows("d2", "d2_spread_n1000", "constant", 0, 5, ["a", "b", "c"])
+    rows += _rows("d2", "variant_thermo_d2_n1000", "constant", 0, 5, ["a", "b", "x"])
     pair = S36.pairing(pd.DataFrame(rows))
     assert not pair["passes_identical"].any()
     assert pair["n_passes"].iloc[0] == 2
@@ -109,8 +115,8 @@ def test_pairing_catches_passes_that_saw_different_systems():
 
 def test_main_refuses_a_broken_ladder(tmp_path, monkeypatch):
     """Refuse, not warn: a plausible-looking wrong curve is the worst outcome."""
-    rows = _rows("d2", "s36_base_d2_s0", "constant", 0, 0, ["a", "b"])
-    rows += _rows("d2", "s36_base_d2_s0", "constant", 0, 5, ["a", "z"])
+    rows = _rows("d2", "d2_spread_n1000", "constant", 0, 0, ["a", "b"])
+    rows += _rows("d2", "d2_spread_n1000", "constant", 0, 5, ["a", "z"])
     frame = pd.DataFrame(rows)
     monkeypatch.setattr(S36, "TABLE_DIR", tmp_path)
     monkeypatch.setattr(S36, "load", lambda: (frame, pd.DataFrame(), [], frame))
@@ -132,8 +138,8 @@ def test_median_over_systems_is_not_the_pooled_mean():
     Reporting the first as if it were the second is the error this project
     recorded three times.
     """
-    rows = _rows("d2", "s36_base_d2_s0", "m", 0, 0, ["small"], y=1.0, pred=0.0, n_rows=2)
-    rows += _rows("d2", "s36_base_d2_s0", "m", 0, 0, ["big"], y=0.0, pred=0.0, n_rows=98)
+    rows = _rows("d2", "d2_spread_n1000", "m", 0, 0, ["small"], y=1.0, pred=0.0, n_rows=2)
+    rows += _rows("d2", "d2_spread_n1000", "m", 0, 0, ["big"], y=0.0, pred=0.0, n_rows=98)
     per_seed = S36._per_seed(pd.DataFrame(rows))
     assert len(per_seed) == 1
     assert per_seed["pooled_mae"].iloc[0] == pytest.approx(0.02)

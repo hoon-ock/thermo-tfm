@@ -55,10 +55,19 @@ def _curves(n: int = 61, method: str = "m", k: int = 0, seed: int = 0,
     )
 
 
-def test_the_run_table_expects_every_cell_of_the_ladder():
-    runs = S36D.runs()
-    assert len(runs) == len(S36D.PASSES) * len(S36D.KS) * len(S36D.SEEDS)
-    assert len({r[0] for r in runs}) == len(runs), "run names must be unique"
+def test_every_pass_is_one_source_rather_than_nine():
+    """`k` and the seed are columns, so a pass is a run and not a run per cell.
+
+    The ladder used to be 27 directories named for their rung and seed. The
+    cell table still accounts for all 27, which is what `gibbs_duhem_cells.csv`
+    is for -- but they come from three sources.
+    """
+    assert len(S36D.SOURCES) == 3
+    keys = [key for _kind, key in S36D.SOURCES.values()]
+    assert len(set(keys)) == len(keys), "two passes read the same source"
+    assert S36D.SOURCES["base"][0] == "grid"
+    assert all(kind == "satellite" for kind, _ in
+               (v for k, v in S36D.SOURCES.items() if k != "base"))
 
 
 def _stored_like(per: pd.DataFrame) -> pd.DataFrame:
@@ -192,7 +201,7 @@ def test_the_partial_correlation_removes_a_difficulty_driven_link():
             "n_rows": 10,
         }
     )
-    press = joined.assign(run_family="s36b_base_d2", unresolved_component=False,
+    press = joined.assign(run_family=S36D.BASE_RUN, unresolved_component=False,
                           all_rows_were_shots=False)
     real = S36D.PRESSURE_TABLE
     try:

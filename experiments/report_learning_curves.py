@@ -20,6 +20,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
+from thermotfm.reports import grid as grid_io
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.reports import tables
 from thermotfm.reports.figures import (
@@ -76,29 +77,45 @@ VARIANT_METHOD = "tabicl_s34"
 # -- loading ---------------------------------------------------------------- #
 
 
-def runs() -> list[tuple[str, str, int, str | None]]:
-    """``(run_name, dataset, seed, variant)``; variant is None for the base pass."""
-    out = [(f"{PREFIX}_base_{ds}_s{s}", ds, s, None) for ds in DATASETS for s in SEEDS]
-    out += [
-        (f"{PREFIX}_s34_{v}_{ds}_s{s}", ds, s, v)
-        for v in VARIANTS
-        for ds in DATASETS
-        for s in SEEDS
-    ]
+#: The context size the ladder is read at.
+N_CONTEXT = 1000
+
+
+def runs() -> list[tuple[str, str, str, str | None]]:
+    """``(source kind, key, dataset, variant)`` for every pass.
+
+    The base pass is a grid cell per dataset; the variants are runs of their
+    own, because `--model-path` rewrites every tabicl-typed method in a config
+    and so each checkpoint needs its own run. Still paired: the partition
+    comes from the seed, and the seed is a column.
+    """
+    out = [("grid", ds, ds, None) for ds in DATASETS]
+    out += [("satellite", f"variant_{v}_{ds}_n{N_CONTEXT}", ds, v)
+            for v in VARIANTS for ds in DATASETS]
     return out
 
 
 def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
-    """``(predictions, refusals, configs, all_rows)``, joined across every run.
+    """``(predictions, refusals, configs, all_rows)``, joined across every pass.
 
     `all_rows` keeps `constant` from all three passes, which `predictions`
     deduplicates. The pairing check needs those duplicates: `constant` in each
     pass is the instrument that shows whether the passes saw the same systems.
     """
     frames, refused, configs, missing = [], [], [], []
-    for run, ds, seed, variant in runs():
-        path = EVAL_DIR / run / "predictions.parquet"
-        if not path.exists():
+    for kind, key, ds, variant in runs():
+        if kind == "grid":
+            run = grid_io.run_name(ds, "spread", N_CONTEXT)
+            frame = grid_io.load_grid(datasets=(ds,), rules=("spread",),
+                                      sizes=(N_CONTEXT,), require=False)
+        else:
+            run = key
+            try:
+                frame = grid_io.satellite(key)
+            except FileNotFoundError:
+                missing.append(key)
+                continue
+        if not len(frame):
             missing.append(run)
             continue
         config = json.loads((EVAL_DIR / run / "config.json").read_text())
@@ -108,8 +125,13 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
                 "the split before the hold-out and shrinks the context. That is "
                 "a smoke test, not a result."
             )
-        frame = pd.read_parquet(path)
+        frame = frame.copy()
         frame["dataset"], frame["run"] = ds, run
+        # Which pass this is, as a column. It used to be readable from the run
+        # name -- `s36_base_d1_s0` -- and the pairing check sniffed for
+        # `_base_`; on a name without it the check found no base pass and
+        # reported an unpaired ladder for a ladder that was paired.
+        frame["pass"] = "base" if variant is None else variant
         if variant is not None:
             # Both variants write `tabicl_s34`; keep them apart.
             frame.loc[frame["method"] == VARIANT_METHOD, "method"] = f"tabicl_{variant}"
@@ -128,13 +150,13 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
         configs.append(config)
 
     if not frames:
-        raise SystemExit("no the k-ladder study results found; rsync results/eval/ back first.")
+        raise SystemExit("no k-ladder results found; rsync results/eval/ back first.")
     if missing:
         # Refuse rather than warn, for the reason report_consistency.py records: the
         # tables here are committed artifacts over 27 cells, and writing them
         # from a subset replaces three-seed statistics with fewer, silently.
         raise SystemExit(
-            f"{len(missing)} of {len(runs())} runs are absent, so these tables "
+            f"{len(missing)} of {len(runs())} passes are absent, so these tables "
             "would describe a subset while being named for the full sweep. "
             "rsync results/eval/ back first.\n"
             f" missing: {', '.join(missing[:4])}{' ...' if len(missing) > 4 else ''}"
@@ -201,8 +223,8 @@ def pairing(all_rows: pd.DataFrame) -> pd.DataFrame:
     base = all_rows[all_rows["method"] == "constant"]
     for (ds, seed), g in base.groupby(["dataset", "seed"], sort=True):
         by_k_pass = {
-            (int(k), run): set(h["system_id"])
-            for (k, run), h in g.groupby(["k", "run"], sort=True)
+            (int(k), str(pass_name)): set(h["system_id"])
+            for (k, pass_name), h in g.groupby(["k", "pass"], sort=True)
         }
         ks = sorted({k for k, _ in by_k_pass})
         passes = sorted({r for _, r in by_k_pass})
@@ -218,9 +240,9 @@ def pairing(all_rows: pd.DataFrame) -> pd.DataFrame:
                     "passes_identical": bool(at_k) and all(s == at_k[0] for s in at_k),
                 }
             )
-        # The ladder, judged on the base pass alone so a missing the continued-pretraining run run
+        # The ladder, judged on the base pass alone so a missing variant run
         # cannot mask it.
-        base_pass = next((p for p in passes if "_base_" in p), None)
+        base_pass = "base" if "base" in passes else None
         sets = [by_k_pass[(k, base_pass)] for k in ks if (k, base_pass) in by_k_pass]
         identical = bool(sets) and all(s == sets[0] for s in sets)
         for r in rows:
@@ -804,7 +826,10 @@ def random_shot_predictions(predictions: pd.DataFrame,
 #: The extrapolation question's composition-extrapolation runs. Already on disk: no new inference
 #: Is needed for a one-sided parity grid, because `cond_extrap_x` *is* one --
 #: The k shots come from x1 <= 0.5 and every query row lies above it.
-ONE_SIDED_RUNS = ("s35_rq3_d2", "s35_rq3k2_d2")
+#: The condition-extrapolation runs, one per dataset. `cond_extrap_*`
+#: *is* a one-sided parity: the k shots come from one side of a cutoff
+#: and every scored row from the other, so no extra inference is needed.
+ONE_SIDED_RUNS = tuple(f"ood_{ds}" for ds in DATASETS)
 
 
 def one_sided_predictions(axis: str = "x",
@@ -825,11 +850,11 @@ def one_sided_predictions(axis: str = "x",
     the axis all three datasets share.
     """
     frames = []
-    for pre in ("s35_rq3", "s35_rq3k2"):
-        for ds in ("d1", "d2", "d3"):
-            path = EVAL_DIR / f"{pre}_{ds}" / "predictions.parquet"
-            if path.exists():
-                frames.append(pd.read_parquet(path))
+    for run in ONE_SIDED_RUNS:
+        try:
+            frames.append(grid_io.satellite(run))
+        except FileNotFoundError:
+            continue
     if not frames:
         return pd.DataFrame()
     d = pd.concat(frames, ignore_index=True)

@@ -118,14 +118,20 @@ def check(families: list[str]) -> pd.DataFrame:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("families", nargs="*", default=list(FAMILIES),
-                    choices=FAMILIES, metavar="FAMILY",
+    # Validated below rather than by `choices`: with `nargs="*"` argparse
+    # checks the empty list against the choices too, which made the
+    # no-argument call -- the common one -- an invalid choice.
+    ap.add_argument("families", nargs="*", metavar="FAMILY",
                     help=f"one or more of {', '.join(FAMILIES)}; "
                          "all of them by default")
     ap.add_argument("--out", default="reproduction.csv")
     args = ap.parse_args(argv)
 
-    table = check(list(args.families) or list(FAMILIES))
+    unknown = [f for f in args.families if f not in FAMILIES]
+    if unknown:
+        raise SystemExit(f"unknown families {unknown}; choose from "
+                         f"{', '.join(FAMILIES)}")
+    table = check(list(args.families or FAMILIES))
     if table.empty:
         raise SystemExit("no tables found; run the report scripts first")
 

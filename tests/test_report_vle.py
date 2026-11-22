@@ -127,8 +127,8 @@ def test_the_two_s34_variants_are_renamed_to_match_the_consistency_table():
     distinguishes them, and the left panel keys on the S3.6b names."""
     summary = pd.DataFrame(
         {
-            "run_family": ["s36b_s34_thermo_d2", "s36b_s34_general_d2",
-                           "s36b_base_d2", "s36b_s34_thermo_d2"],
+            "run_family": ["variant_thermo_d2_n1000", "variant_general_d2_n1000",
+                           "d2_spread_n1000", "variant_thermo_d2_n1000"],
             "k": [0, 0, 0, 0],
             "method": ["tabicl_s34", "tabicl_s34", "constant", "constant"],
             "P_mape_pct_mean": [4.1, 3.5, 17.0, 17.0],

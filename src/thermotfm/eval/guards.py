@@ -209,8 +209,19 @@ def shot_row_indices(
     window_K: float,
     n_grid: int | None = None,
     x_range: tuple[float, float] | None = None,
+    x_fraction: float | None = None,
 ) -> np.ndarray:
-    """Positional indices of the rows handed to the model as its ``k`` shots."""
+    """Positional indices of the rows handed to the model as its ``k`` shots.
+
+    ``x_range`` is an absolute composition band; ``x_fraction`` is the lower
+    fraction of each system's *own* range on the isotherm, which is what the
+    one-sided shot rule applies. They are different restrictions and a run
+    uses one of them, so reconstructing with the wrong one excludes the wrong
+    rows from the score -- the same shape of failure the exclusion exists to
+    correct.
+    """
+    if x_range is not None and x_fraction is not None:
+        raise ValueError("x_range and x_fraction are two answers to one question")
     from thermotfm.tasks.cross_system import CrossSystemTask
     from thermotfm.tasks.dense_grid import DEFAULT_N_GRID, DenseGridTask
 
@@ -226,9 +237,13 @@ def shot_row_indices(
     at_T = np.asarray(at_T)
     if at_T.size == 0:
         return np.array([], dtype=int)
-    if x_range is not None:
-        lo, hi = x_range
-        x1 = table.iloc[at_T][schema.X1].to_numpy()
+    if x_range is not None or x_fraction is not None:
+        x1 = table.iloc[at_T][schema.X1].to_numpy(dtype=float)
+        if x_range is not None:
+            lo, hi = x_range
+        else:
+            lo = x1.min()
+            hi = lo + float(x_fraction) * (x1.max() - lo)
         at_T = at_T[(x1 >= lo) & (x1 <= hi)]
         if at_T.size == 0:
             return np.array([], dtype=int)

@@ -23,6 +23,7 @@ import matplotlib.pyplot as plt # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
+from thermotfm.reports import grid as grid_io
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.eval import calibrate, consistency, floors, guards
 from thermotfm.reports.figures import (GIBBS_DUHEM_FIGURE_DIR, GIBBS_DUHEM_TABLE_DIR,
@@ -38,10 +39,10 @@ PREFIX = "s36d"
 #: The consistency-against-k run scored, so a cell here is the same cell there and the recomputation
 #: can be checked against the published consistency columns -- which
 #: :func:`verify_against_stored` does, and refuses on.
-SOURCE_PREFIX = "s36b"
+#: The run the base pass reads, and the family name the bubble-point
+#: table files its rows under.
 KS = (0, 2, 5)
 SEEDS = (0, 1, 2)
-PASSES = ("base", "s34_thermo", "s34_general")
 
 #: Written by both the continued-pretraining run variants under one name; the run says which.
 VARIANT_METHOD = "tabicl_s34"
@@ -62,7 +63,7 @@ RULE = "spread"
 #: **k = 0 is not repeated and is not missing.** With no shots the rule
 #: cannot matter, so that rung is the spread run itself, and the two figures
 #: therefore share it exactly.
-ONE_SIDED_RUNS = {2: "s36bx_d2_k2", 5: "s36bx_d2_k5"}
+ONE_SIDED_RUNGS = (2, 5)
 ONE_SIDED_CUTOFF = 0.5
 
 #: The window `DenseGridTask` uses, and therefore the window the measured
@@ -142,64 +143,85 @@ VERIFY_RTOL = 1e-9
 # -- loading ---------------------------------------------------------------- #
 
 
-def runs() -> list[tuple[str, str, int, int, str | None]]:
-    """``(run, pass, k, seed, variant)`` for every cell the ladder expects."""
-    out = []
-    for p in PASSES:
-        variant = None if p == "base" else p.removeprefix("s34_")
-        for k in KS:
-            for s in SEEDS:
-                out.append((f"{SOURCE_PREFIX}_{p}_d2_k{k}_s{s}", p, k, s, variant))
-    return out
+#: The dataset and context size every figure here is drawn at.
+DATASET = "d2"
+N_CONTEXT = 1000
+BASE_RUN = f"{DATASET}_spread_n{N_CONTEXT}"
+
+#: ``pass -> source``. The base pass is a grid cell; the two variants are runs
+#: of their own, because each scores a different checkpoint. All three carry
+#: `k` and the seed as columns, so a pass is one source and not nine.
+SOURCES = {
+    "base": ("grid", "spread"),
+    "s34_thermo": ("satellite", f"variant_thermo_{DATASET}_n{N_CONTEXT}"),
+    "s34_general": ("satellite", f"variant_general_{DATASET}_n{N_CONTEXT}"),
+}
+
+
+def _read(kind: str, rule: str = "spread") -> pd.DataFrame:
+    """One grid cell's ``curves`` or ``consistency``, by shot rule.
+
+    A rule other than ``spread`` has no k = 0 rung of its own and borrows the
+    shared one, which `reports.grid` attaches over the cells it was asked for
+    -- so the spread cell has to be among them even when only the other
+    rule's rows are wanted.
+    """
+    load = grid_io.load_consistency if kind == "consistency" else grid_io.load_curves
+    rules = (rule,) if rule == "spread" else ("spread", rule)
+    frame = load(datasets=(DATASET,), rules=rules, sizes=(N_CONTEXT,),
+                 require=False, share_rule_free_k=True)
+    if not len(frame):
+        return frame
+    return frame[frame["rule"] == rule].reset_index(drop=True)
 
 
 def load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """``(curves, stored_consistency, cells)`` over every cell present on disk.
+    """``(curves, stored_consistency, cells)`` over every pass present on disk.
 
     **This does not refuse a partial ladder, and says so in a committed
-    table.** the consistency-against-k run refuses, because its aggregates are three-
-    seed means and a
-    one-seed table that looks the same is a silent substitution. Here the
-    refusal would instead hide which cells exist, so `gibbs_duhem_cells.csv`
-    records present and absent cell by cell and every aggregate carries its
-    own ``n_seeds``. A table that declares its own coverage can be read; one
-    that cannot be written cannot.
+    table.** The consistency-against-k report refuses, because its aggregates
+    are three-seed means and a one-seed table that looks the same is a silent
+    substitution. Here the refusal would instead hide which cells exist, so
+    `gibbs_duhem_cells.csv` records present and absent cell by cell and every
+    aggregate carries its own ``n_seeds``. A table that declares its own
+    coverage can be read; one that cannot be written cannot.
     """
     curves, stored, cells = [], [], []
-    for run, _pass, k, seed, variant in runs():
-        cpath = EVAL_DIR / run / "curves.parquet"
-        present = cpath.exists()
-        cells.append(
-            {"run": run, "pass": _pass, "k": k, "seed": seed, "present": present}
-        )
-        if not present:
+    for pass_name, (kind, key) in SOURCES.items():
+        variant = None if pass_name == "base" else pass_name.removeprefix("s34_")
+        if kind == "grid":
+            label = f"{DATASET}_{key}_n{N_CONTEXT}"
+            d, c = _read("curves", key), _read("consistency", key)
+        else:
+            label = key
+            try:
+                d = grid_io.satellite(key, "curves")
+                c = grid_io.satellite(key, "consistency")
+            except FileNotFoundError:
+                d = c = pd.DataFrame()
+        have = set() if not len(d) else set(zip(d["k"], d["seed"], strict=True))
+        for k in KS:
+            for seed in SEEDS:
+                cells.append({"run": label, "pass": pass_name, "k": k,
+                              "seed": seed, "present": (k, seed) in have})
+        if not len(d):
             continue
-        cfg = json.loads((EVAL_DIR / run / "config.json").read_text())
-        ctx = cfg.get("cross_system_context") or {}
-        if int(ctx.get("k", -1)) != k:
-            raise SystemExit(
-                f"{run} says k={ctx.get('k')} but its name says k={k}. The run "
-                "did not evaluate the rung it is filed under; re-run it."
-            )
-        d = pd.read_parquet(cpath)
-        d["k"], d["run"], d["pass"] = k, run, _pass
-        if variant is not None:
-            d.loc[d["method"] == VARIANT_METHOD, "method"] = f"tabicl_{variant}"
-        curves.append(d)
-
-        spath = EVAL_DIR / run / "consistency.parquet"
-        if spath.exists():
-            c = pd.read_parquet(spath)
-            c["k"], c["run"] = k, run
-            if variant is not None:
-                c.loc[c["method"] == VARIANT_METHOD, "method"] = f"tabicl_{variant}"
-            stored.append(c)
+        for frame in (d, c):
+            if len(frame):
+                frame["run"] = label
+                if variant is not None:
+                    frame.loc[frame["method"] == VARIANT_METHOD, "method"] = \
+                        f"tabicl_{variant}"
+        d["pass"] = pass_name
+        curves.append(d[d["k"].isin(KS)])
+        if len(c):
+            stored.append(c[c["k"].isin(KS)])
 
     cells = pd.DataFrame(cells)
     if not curves:
         raise SystemExit(
-            "no dense-grid curves found. This step reads "
-            f"{SOURCE_PREFIX}_*_d2_k*_s*/curves.parquet; rsync results/eval/ back first."
+            "no dense-grid curves found. This step reads the D2 grid cell and "
+            "the two variant runs; rsync results/eval/ back first."
         )
     return (
         pd.concat(curves, ignore_index=True),
@@ -801,7 +823,7 @@ def link(per: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     # coupling metric with a bubble point computed on a different context
     # pool -- which the Gaussian-process comparison measured as worth several points of
     # error on its own.
-    press = press[press["run_family"] == f"{SOURCE_PREFIX}_base_d2"]
+    press = press[press["run_family"] == BASE_RUN]
     press = press[~press["unresolved_component"].astype(bool)]
     if "all_rows_were_shots" in press:
         press = press[~press["all_rows_were_shots"].astype(bool)]
@@ -958,30 +980,22 @@ def resolve_systems(wanted, available) -> list[str]:
 def onesided_curves(curves: pd.DataFrame) -> pd.DataFrame | None:
     """The one-sided ladder's dense grids, or None if they are not on disk.
 
-    `k = 0` is taken from the spread ladder it is already in -- see
-    `ONE_SIDED_RUNS`. The two one-sided runs carry their three seeds in one
-    directory rather than one per seed, which is why they are read here
-    instead of through :func:`runs`.
+    `k = 0` is taken from the spread ladder it is already in: with no shots
+    the rule cannot matter, so that rung is the spread run itself and the two
+    figures share it exactly.
     """
     base = curves[(curves["k"] == 0) & (curves["pass"] == "base")]
     if base.empty:
         return None
-    frames = [base]
-    for k, run in sorted(ONE_SIDED_RUNS.items()):
-        path = EVAL_DIR / run / "curves.parquet"
-        if not path.exists():
-            return None
-        cfg = json.loads((EVAL_DIR / run / "config.json").read_text())
-        ctx = cfg.get("cross_system_context") or {}
-        if int(ctx.get("k", -1)) != k:
-            raise SystemExit(
-                f"{run} says k={ctx.get('k')} but this figure files it under "
-                f"k={k}. The run did not evaluate the rung it is named for."
-            )
-        d = pd.read_parquet(path)
-        d["k"], d["run"], d["pass"] = k, run, "base"
-        frames.append(d)
-    return pd.concat(frames, ignore_index=True)
+    drawn = _read("curves", "onesided")
+    drawn = drawn[drawn["k"].isin(ONE_SIDED_RUNGS)]
+    absent = sorted(set(ONE_SIDED_RUNGS) - set(drawn["k"].unique()))
+    if absent:
+        return None
+    drawn = drawn.copy()
+    drawn["run"] = f"{DATASET}_onesided_n{N_CONTEXT}"
+    drawn["pass"] = "base"
+    return pd.concat([base, drawn], ignore_index=True)
 
 
 def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
