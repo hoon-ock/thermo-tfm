@@ -1,0 +1,13 @@
+task,seed,n_sizes,n_systems,identical
+xsys_pair_k0,0,6,11,True
+xsys_pair_k0,1,6,13,True
+xsys_pair_k0,2,6,5,True
+xsys_pair_k1_onesided,0,6,11,True
+xsys_pair_k1_onesided,1,6,13,True
+xsys_pair_k1_onesided,2,6,5,True
+xsys_pair_k2_onesided,0,6,11,True
+xsys_pair_k2_onesided,1,6,13,True
+xsys_pair_k2_onesided,2,6,5,True
+xsys_pair_k5_onesided,0,6,11,True
+xsys_pair_k5_onesided,1,6,13,True
+xsys_pair_k5_onesided,2,6,5,True

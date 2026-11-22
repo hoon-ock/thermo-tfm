@@ -52,10 +52,15 @@ SIZES = grid.SIZES
 #: Shot rule -> the rungs its panels draw. Separate from what the runs hold:
 #: a cell carries k = 0, 1, 2 and 5, and these are the rungs the figures show,
 #: kept as published. Adding a rung here adds a panel.
+#: Rungs each rule's ladder draws. **k = 0 is in all three** (user,
+#: 2026-11-21): with no shots the placement rule cannot matter, so that rung
+#: is one measurement shared by the three ladders rather than three. It is
+#: the baseline the k = 2 row is read against, and without it the random and
+#: one-sided ladders show a level with nothing to be a level above.
 RULES = {
     "spread": (0, 2),
-    "random": (2,),
-    "onesided": (2,),
+    "random": (0, 2),
+    "onesided": (0, 2),
 }
 DEFAULT_RULE = "spread"
 
@@ -161,7 +166,14 @@ def load(ds: str, rule: str = DEFAULT_RULE) -> pd.DataFrame:
     points still looks like a path, and the saturation reading would be of a
     curve nobody measured.
     """
-    predictions = grid.load_grid(datasets=(ds,), rules=(rule,), sizes=SIZES)
+    # The spread cell is requested alongside any other rule, and then
+    # dropped: `share_rule_free_k` copies the k = 0 rung *from* spread into
+    # the other rules, so asking for one rule alone returns a frame with no
+    # k = 0 in it at all. Asking for both and filtering afterwards is what
+    # gets the shared rung attached.
+    want = (rule,) if rule == grid.RULE_FREE_SOURCE else (grid.RULE_FREE_SOURCE, rule)
+    predictions = grid.load_grid(datasets=(ds,), rules=want, sizes=SIZES)
+    predictions = predictions[predictions["rule"] == rule]
     # The name this script has always used for the requested size.
     predictions["n_requested"] = predictions["n_context"]
     return predictions
