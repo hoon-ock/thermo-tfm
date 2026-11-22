@@ -46,13 +46,21 @@ N="${SIZES[$(( TASK_ID % N_SIZES ))]}"
 RUN="${DS}_${RULE}_n${N}"
 echo "=== task=$TASK_ID dataset=$DS rule=$RULE n_context=$N -> $RUN ==="
 
-DONE="$THERMO_RESULTS/eval/$RUN/config.json"
-if [ -f "$DONE" ]; then
+# "Complete" means complete *under this config*. Presence of config.json is
+# not enough: a cell finished before a field changed would be skipped and keep
+# whatever it wrote then.
+DEVICE="${THERMO_DEVICE:-cuda}"
+
+# "Complete" means complete *under this config*. Presence of config.json is
+# not the same question: a cell finished before a field changed would be
+# skipped and keep whatever it wrote then.
+if python experiments/run_inference.py \
+     --config "configs/eval/${DS}_${RULE}.yaml" \
+     --run-name "$RUN" --n-context "$N" --device "$DEVICE" --check-current; then
   echo "SUMMARY: skipped (already complete)  $RUN"
   exit 0
 fi
 
-DEVICE="${THERMO_DEVICE:-cuda}"
 if [ "$DEVICE" = "cuda" ]; then
   if ! python -c 'import sys, torch; sys.exit(0 if torch.cuda.is_available() else 1)'; then
     echo "SUMMARY: failed  $RUN (asked for cuda, torch sees no GPU on this node)"

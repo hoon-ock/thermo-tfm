@@ -123,3 +123,50 @@ def controlled_diff(a: Config, b: Config, *, allowed: set[str]) -> dict[str, tup
         if av != bv:
             diff[key] = (av, bv)
     return diff
+
+
+#: Fields of a resolved config that change what a run writes. A finished run
+#: whose own record differs from the config now on disk is **stale, not
+#: complete** -- the fields below are exactly the ones that decide which rows,
+#: columns and files appear.
+WRITES_DEPEND_ON = (
+    "methods", "tasks", "dense_grid", "cross_system_context",
+    "seeds", "splits", "max_systems", "max_systems_consistency",
+)
+
+
+def run_is_current(run_dir: Path | str, cfg: Mapping[str, Any]) -> tuple[bool, str]:
+    """Would re-running ``cfg`` here produce what is already on disk?
+
+    "Already complete, skip it" is the right default for a cluster array, and
+    the wrong one the moment a config changes: the cell keeps a finished
+    ``config.json`` and the new columns never arrive. The run that exposed
+    this had eight D1 cells skipped after a curve axis was added to their
+    config -- every one reported success and none of them drew a curve.
+
+    Args:
+        run_dir: the output directory of a previous run.
+        cfg: the resolved config that would be run now.
+
+    Returns:
+        ``(is_current, reason)``. ``is_current`` is False when the directory
+        has no record at all, so an interrupted run is re-run rather than
+        trusted.
+    """
+    import json
+
+    record = Path(run_dir) / "config.json"
+    if not record.exists():
+        return False, "no config.json: never finished"
+    try:
+        old = json.loads(record.read_text())
+    except (OSError, ValueError) as exc:
+        return False, f"config.json unreadable ({exc})"
+    changed = [
+        field for field in WRITES_DEPEND_ON
+        if json.dumps(old.get(field), sort_keys=True, default=str)
+        != json.dumps(dict(cfg).get(field), sort_keys=True, default=str)
+    ]
+    if changed:
+        return False, "config changed: " + ", ".join(changed)
+    return True, "complete under this config"

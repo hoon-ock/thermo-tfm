@@ -53,12 +53,13 @@ esac
 
 echo "=== task=$TASK_ID kind=$KIND dataset=$DS -> $RUN ==="
 
-DONE="$THERMO_RESULTS/eval/$RUN/config.json"
-if [ -f "$DONE" ]; then
+DEVICE="${THERMO_DEVICE:-cuda}"
+
+if python experiments/run_inference.py --config "$CONFIG" --run-name "$RUN" \
+     --n-context 1000 --device "$DEVICE" "${EXTRA[@]}" --check-current; then
   echo "SUMMARY: skipped (already complete)  $RUN"; exit 0
 fi
 
-DEVICE="${THERMO_DEVICE:-cuda}"
 if [ "$DEVICE" = "cuda" ] && ! python -c 'import sys, torch; sys.exit(0 if torch.cuda.is_available() else 1)'; then
   echo "SUMMARY: failed  $RUN (asked for cuda, torch sees no GPU on this node)"; exit 1
 fi

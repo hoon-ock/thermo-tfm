@@ -10,7 +10,7 @@ from pathlib import Path
 from thermotfm import schema
 from thermotfm.archive.cross_prior import cross_prior_losses, crossover_holds, summarise
 from thermotfm.archive.prior_difficulty import prior_difficulty
-from thermotfm.config import REPO_ROOT, Config, load_config
+from thermotfm.config import REPO_ROOT, Config, load_config, run_is_current
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.eval.curve_sweep import run_curve_sweep
 from thermotfm.eval.runner import Method, run_consistency, run_predictions, write_results
@@ -189,6 +189,38 @@ def _with_model_path(cfg, model_path: str):
     return Config(data)
 
 
+def _resolve(args) -> tuple[Config, str]:
+    """The config a run will actually use, and its output directory name.
+
+    One definition, because two would diverge: the staleness check compares
+    what is on disk against *this*, and a resolution that forgot `--device`
+    would call every GPU run stale and re-run it forever.
+    """
+    cfg = load_config(REPO_ROOT / args.config)
+    if args.context_k is not None:
+        cfg = cfg.merged({"cross_system_context": {"k": int(args.context_k)}})
+    if args.curve_systems is not None:
+        cfg = cfg.merged({"dense_grid": {"n_curve_systems": int(args.curve_systems)}})
+    if args.n_context is not None:
+        # Per task, because `tasks` is a list and `_deep_merge` cannot reach
+        # into one. Only cross_system tasks have the knob.
+        tasks = [
+            {**t, "n_context": int(args.n_context)}
+            if str(t.get("type", "")).startswith("cross_system") else t
+            for t in cfg.tasks
+        ]
+        cfg = cfg.merged({"tasks": tasks})
+        if cfg.to_dict().get("cross_system_context"):
+            cfg = cfg.merged(
+                {"cross_system_context": {"n_context": int(args.n_context)}}
+            )
+    if args.model_path is not None:
+        cfg = _with_model_path(cfg, args.model_path)
+    if args.device is not None:
+        cfg = _with_device(cfg, args.device)
+    return cfg, (args.run_name if args.run_name is not None else cfg.run_name)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="configs/eval/s14_toy_synth.yaml")
@@ -253,31 +285,23 @@ def main() -> None:
              "computed either way -- so raising it costs nothing but disk and "
              "is what lets the bubble-point step read a bubble point off more than 8 systems.",
     )
+    parser.add_argument(
+        "--check-current", action="store_true",
+        help="do not run: exit 0 if the output directory already holds a run "
+             "produced by this exact config, 3 if it does not. 'Does "
+             "config.json exist' is the wrong question -- a cell finished "
+             "before a field changed would be skipped and keep what it wrote "
+             "then. Eight D1 cells were skipped that way after a curve axis "
+             "was added, each reporting success with no curve on disk.",
+    )
     args = parser.parse_args()
 
-    cfg = load_config(REPO_ROOT / args.config)
-    if args.context_k is not None:
-        cfg = cfg.merged({"cross_system_context": {"k": int(args.context_k)}})
-    if args.curve_systems is not None:
-        cfg = cfg.merged({"dense_grid": {"n_curve_systems": int(args.curve_systems)}})
-    if args.n_context is not None:
-        # Per task, because `tasks` is a list and `_deep_merge` cannot reach
-        # into one. Only cross_system tasks have the knob.
-        tasks = [
-            {**t, "n_context": int(args.n_context)}
-            if str(t.get("type", "")).startswith("cross_system") else t
-            for t in cfg.tasks
-        ]
-        cfg = cfg.merged({"tasks": tasks})
-        if cfg.to_dict().get("cross_system_context"):
-            cfg = cfg.merged(
-                {"cross_system_context": {"n_context": int(args.n_context)}}
-            )
-    if args.model_path is not None:
-        cfg = _with_model_path(cfg, args.model_path)
-    if args.device is not None:
-        cfg = _with_device(cfg, args.device)
-    run_name = args.run_name if args.run_name is not None else cfg.run_name
+    cfg, run_name = _resolve(args)
+    if args.check_current:
+        # Before any model is constructed: the question is about configs.
+        current, reason = run_is_current(RESULTS / run_name, cfg.to_dict())
+        print(f"{run_name}: {reason}")
+        raise SystemExit(0 if current else 3)
     split_override = args.splits if args.splits else None
     seeds = args.seeds if args.seeds is not None else list(cfg.seeds)
     max_systems = args.max_systems if args.max_systems is not None else cfg.get("max_systems")
