@@ -37,8 +37,11 @@ Runs: `scripts/s36t_demo.sbatch` (job 18970960),
 
 ## 1. What D1 and D3 can carry, and what they cannot
 
-Measured, not assumed — `reports/tables/data/data_overview.csv`, drawn in
-`reports/figures/data/data_{d1,d2,d3}_measured.png`:
+Measured, not assumed — `reports/tables/data/data_overview.csv`. The three
+per-dataset figures this once pointed at were replaced on 2026-11-21 by one
+overlaid figure, `reports/figures/data/data_statistics.png`; every number in
+the table below is unchanged, and the `distinct x₁` and `systems moving in
+x₁` columns are its fourth panel:
 
 | | rows | systems | median pts/system | rows with finite ln γ₂ | distinct x₁ | systems moving in x₁ |
 |---|---|---|---|---|---|---|

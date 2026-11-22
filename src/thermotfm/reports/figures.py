@@ -76,6 +76,13 @@ METHOD_COLORS = {
     "ground_truth": "#000000",
 }
 
+#: One colour per dataset, for the figures whose series are datasets rather
+#: than methods. Kept apart from `METHOD_COLORS` deliberately: the two never
+#: appear in one figure, and a dataset borrowing a method's hue would make
+#: `tabpfn` green in one panel and `D3` green in the next.
+DATASET_COLORS = {"D1": "#3f6fb5", "D2": "#d8702f", "D3": "#2f8f5b"}
+
+
 #: ``(linestyle, marker)`` per method -- a redundant channel, so identity never
 #: rests on hue alone.
 METHOD_LABELS = {

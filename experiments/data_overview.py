@@ -2,7 +2,8 @@
 
     python experiments/data_overview.py
 
-Coverage and non-ideality per dataset. Writes the `data` figure family.
+Coverage and non-ideality per dataset, as one row of distributions in the
+form S1.1 uses for the prior. Writes the `data` figure family.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
-from thermotfm.reports.figures import FIGURE_DIR
+from thermotfm.reports.figures import DATASET_COLORS, FIGURE_DIR
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "data"
 DATA_FIGURE_DIR = FIGURE_DIR / "data"
@@ -72,7 +73,16 @@ def _system_stats(df: pd.DataFrame, axis: str) -> pd.DataFrame:
     })
 
 
-def overview(label: str, split: str, axis: str):
+def overview(label: str, split: str, axis: str) -> tuple[pd.DataFrame, dict]:
+    """One dataset's per-system statistics and its row of `data_overview.csv`.
+
+    **Drew three figures until 2026-11-21**, one per dataset: every
+    measurement, six traced systems, and a points-per-system histogram. The
+    user replaced them with a single overlaid figure in the form of S1.1's
+    prior statistics -- see :func:`statistics_figure`. Nothing was dropped
+    from the table: every column it wrote, the traced system ids included,
+    is written here unchanged, so `data_overview.csv` is the same file.
+    """
     df = load_split(split)
     is_T = axis == schema.T_K
     stat = _system_stats(df, axis)
@@ -80,8 +90,7 @@ def overview(label: str, split: str, axis: str):
     floor = 20.0 if is_T else 0.5
     movers = stat[stat["span"] >= floor]
     # On the temperature axis a trace is ln gamma against T at one
-    # composition, so a system that moves in x1 has to be excluded -- its
-    # points would scatter vertically at each T and read as noise. This is
+    # composition, so a system that moves in x1 has to be excluded. This is
     # not hypothetical: ranking on point count selects exactly those
     # systems, because they are the best-covered ones.
     x_span = df.groupby(schema.SYSTEM_ID)["x1"].agg(
@@ -89,137 +98,24 @@ def overview(label: str, split: str, axis: str):
     n_x_movers = int((x_span > 0.05).sum())
     if is_T:
         movers = movers[x_span.reindex(movers.index) <= 1e-6]
-    # Most points first, ties on the widest ln gamma range, so the panel shows
-    # shapes rather than six near-flat lines -- disclosed in the caption.
+    # Most points first, ties on the widest ln gamma range.
     traces = list(movers.sort_values(["n", "y_span"], ascending=False).index[:N_TRACES])
-
-    fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.9))
-    xlabel = "T (K)" if is_T else r"$x_1$"
     has_g2 = int(np.isfinite(df["ln_gamma2"]).sum())
     rep = _replicates(df, axis)
 
-    # (a) every measurement.
-    ax = axes[0]
-    ax.plot(df[axis], df["ln_gamma1"], ".", ms=1.6, alpha=0.18,
-            color="#c0392b", mec="none", label=r"$\ln\gamma_1$")
-    if has_g2:
-        g2 = df[np.isfinite(df["ln_gamma2"])]
-        ax.plot(g2[axis], g2["ln_gamma2"], ".", ms=1.6, alpha=0.18,
-                color="#2c6fbb", mec="none", label=r"$\ln\gamma_2$")
-        leg = ax.legend(frameon=False, markerscale=6,
-                        loc="upper right")
-        for h in leg.legend_handles:
-            h.set_alpha(1.0)
-    ax.axhline(0.0, color="#999999", lw=0.8, zorder=0)
-    ax.set_title("(a)")
-    ax.set_ylabel(r"$\ln\gamma$")
-
-    # (b) a few systems on their own.
-    ax = axes[1]
+    # Which isotherm each D2 trace was read on. Recorded because the ids in
+    # `traced_systems` are ambiguous without it: a D2 system carries the same
+    # composition range at several temperatures.
     trace_T = {}
-    for i, (sid, colour) in enumerate(zip(traces, TRACE_COLOURS, strict=False), 1):
-        m = df[df[schema.SYSTEM_ID] == sid]
-        if not is_T:
-            # One isotherm per system. A D2 system carries the same
-            # composition range at several temperatures, so drawing all its
-            # rows against x1 overlays a different curve per temperature and
-            # The band that produces reads as scatter -- the same mistake,
-            # on the other axis, as drawing a temperature trace through a
-            # system that moves in composition.
-            level = float(m[schema.T_K].value_counts().idxmax())
-            m = m[m[schema.T_K] == level]
-            trace_T[i] = float(level)
-        m = m.sort_values(axis)
-        ax.plot(m[axis], m["ln_gamma1"], "o", ms=4, color=colour,
-                mfc="white", mew=1.2, ls="none")
-        # Numbered at the right-hand end rather than keyed to a legend: the
-        # components here are SMILES, so a legend is both unreadable and
-        # large enough to sit on top of the curves it names. The numbering
-        # Is resolved in data_overview.csv.
-        tail = m[m[axis] == m[axis].max()]
-        ax.annotate(str(i), xy=(float(tail[axis].iloc[0]),
-                                float(tail["ln_gamma1"].median())),
-                    xytext=(5, 0), textcoords="offset points",
-                    fontsize=11.5, color=colour, va="center",
-                    fontweight="bold")
-        med1 = m.groupby(axis)["ln_gamma1"].median()
-        ax.plot(med1.index, med1.to_numpy(), "-", lw=1.0, color=colour,
-                alpha=0.55)
-        if has_g2 and np.isfinite(m["ln_gamma2"]).any():
-            ax.plot(m[axis], m["ln_gamma2"], "s", ms=4, color=colour,
-                    mfc="white", mew=1.2, ls="none")
-            med2 = m.groupby(axis)["ln_gamma2"].median()
-            ax.plot(med2.index, med2.to_numpy(), "--", lw=1.0, color=colour,
-                    alpha=0.55)
-    ax.axhline(0.0, color="#999999", lw=0.8, zorder=0)
-    ax.set_title("(b)")
-    ax.margins(x=0.09)
-
-    for a in axes[:2]:
-        a.set_xlabel(xlabel)
-        a.grid(alpha=0.25, lw=0.5)
-
-    # (c) how much one system gives you.
-    ax = axes[2]
-    counts = stat["n"].to_numpy()
-    edges = np.logspace(0, np.log10(max(counts.max(), 10)) + 0.05, 28)
-    ax.hist(counts, bins=edges, color="#7f8c8d", edgecolor="white", lw=0.4)
-    med = float(np.median(counts))
-    ax.axvline(med, color="#c0392b", lw=1.4)
-    ax.annotate(f"median {med:.0f} points\nper system",
-                xy=(med, ax.get_ylim()[1] * 0.55),
-                xytext=(0.58, 0.86), textcoords="axes fraction",
-                fontsize=11.5, color="#c0392b",
-                arrowprops=dict(arrowstyle="-", color="#c0392b", lw=0.9))
-    ax.set_xscale("log")
-    ax.set_xlabel("points in one system")
-    ax.set_ylabel("systems")
-    ax.set_title("(c)")
-    ax.grid(alpha=0.25, lw=0.5, axis="y")
-
-    axis_word = "temperature" if is_T else "composition"
-    g2_line = (
-        f"Both coefficients are measured ({has_g2:,} rows carry a finite "
-        "ln gamma2, dashed in (b)), so a Gibbs-Duhem pair exists here."
-        if has_g2 else
-        f"No row in {label} carries a finite ln gamma2, and "
-        + (f"x1 is 0 in every row (all {len(stat):,} systems)" if label == "D1"
-           else f"only {n_x_movers} of {len(stat):,} systems move in x1 at "
-                f"all -- and (b) excludes those {n_x_movers}, since a trace "
-                "at one\ncomposition cannot carry them")
-        + f" -- so {axis_word} is the only\naxis, there is no Gibbs-Duhem pair, "
-        "and the curve demonstrations for this dataset draw one curve "
-        "rather than two."
-    )
-    floor_plain = f"{floor:.0f} K" if is_T else f"{floor:g} in x1"
-    caption = (
-        f"(b) draws the systems with the most points, ties broken on the "
-        f"widest ln gamma range, among those spanning at least {floor_plain} "
-        f"-- the best-covered systems, not\ntypical ones; (c) is the typical "
-        f"case. Systems 1-{len(traces)} are named in data_overview.csv"
-        + (f", each drawn on its single best-covered isotherm"
-           if not is_T else "")
-        + ".\n"
-        + (f"Lines join condition-wise medians, because "
-           f"{rep['replicate_frac']:.1%} of conditions here are measured more "
-           f"than once and the spread between repeats reaches "
-           f"{rep['replicate_range_p90']:.2f} in ln gamma at the\n90th "
-           f"percentile -- joining raw rows in order would draw an "
-           f"oscillation that is scatter. "
-           if rep["replicate_range_p90"] >= 0.01 else "")
-        + f"{g2_line} Values: data_overview.csv."
-    )
-    fig.tight_layout(rect=(0, 0.05 + 0.046 * (caption.count("\n") + 1),
-                           1, 0.95))
-    DATA_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    path = DATA_FIGURE_DIR / f"data_{split.split('_')[0]}_measured.png"
-    fig.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
+    if not is_T:
+        for i, sid in enumerate(traces, 1):
+            m = df[df[schema.SYSTEM_ID] == sid]
+            trace_T[i] = float(m[schema.T_K].value_counts().idxmax())
 
     row = {
         "dataset": label, "split": split, "axis": axis,
         "n_rows": int(len(df)), "n_systems": int(len(stat)),
-        "median_points_per_system": med,
+        "median_points_per_system": float(np.median(stat["n"].to_numpy())),
         "n_systems_spanning": int(len(movers)), "span_floor": float(floor),
         "ln_gamma1_min": float(df["ln_gamma1"].min()),
         "ln_gamma1_max": float(df["ln_gamma1"].max()),
@@ -232,18 +128,123 @@ def overview(label: str, split: str, axis: str):
             f"{i}:{t:.1f}" for i, t in sorted(trace_T.items())),
         "traced_systems": "; ".join(str(s) for s in traces),
     }
-    return path, row
+    return df, row
+
+
+#: The panels of the statistics figure, as
+#: ``(key, axis label, log x, how to compute it from one system's rows)``.
+#:
+#: Chosen so that **every dataset can fill every panel**, which is what makes
+#: an overlay mean anything. That rules out anything needing the second
+#: coefficient -- a Gibbs-Duhem residual, an area test -- because D1 and D3
+#: carry no finite `ln gamma2` at all (`n_rows_with_ln_gamma2` is 0 in both).
+#: The two span panels are kept even though D1 and D3 pile at zero in one and
+#: D2 nearly does in the other: that pile *is* the statement, and it is the
+#: difference between these datasets that every later figure inherits.
+STAT_PANELS = (
+    ("n_points", "points in one system", True,
+     lambda g: float(len(g))),
+    ("mean_ln_gamma1", r"mean $\ln\gamma_1$ (non-ideality, signed)", False,
+     lambda g: float(g["ln_gamma1"].mean())),
+    ("span_ln_gamma1", r"span of $\ln\gamma_1$", False,
+     lambda g: float(g["ln_gamma1"].max() - g["ln_gamma1"].min())),
+    ("span_x1", r"span of $x_1$", False,
+     lambda g: float(g["x1"].max() - g["x1"].min())),
+    ("span_T_K", "span of $T$ [K]", False,
+     lambda g: float(g[schema.T_K].max() - g[schema.T_K].min())),
+)
+
+#: Bins per panel. One count for every panel and dataset, so a difference
+#: between two outlines is a difference in the data and not in the binning.
+N_BINS = 40
+
+
+def system_statistics(frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """One row per (dataset, system) with every panel's statistic."""
+    out = []
+    for label, df in frames.items():
+        g = df.groupby(schema.SYSTEM_ID)
+        cols = {key: g.apply(fn, include_groups=False)
+                for key, _lab, _log, fn in STAT_PANELS}
+        out.append(pd.DataFrame(cols).assign(dataset=label).reset_index())
+    return pd.concat(out, ignore_index=True)
+
+
+def statistics_figure(stats: pd.DataFrame):
+    """What the three datasets are, as distributions, in one row.
+
+    The form S1.1 uses for the prior (user, 2026-11-21): one panel per
+    statistic, one outline per series, shared bins. There it is three
+    generating models; here it is three datasets, and the question it answers
+    is the one that was spread over three separate figures before -- how far
+    from ideal each dataset sits, how much of a curve one system gives you,
+    and which axis that curve lives on.
+
+    Counts are on a log axis. D2 has 1,912 systems against D3's 8,881, and on
+    a linear count the smaller dataset is a line along the bottom.
+    """
+    labels = [lab for lab in DATASET_COLORS if lab in set(stats["dataset"])]
+    if not labels:
+        return None
+    fig, axes = plt.subplots(1, len(STAT_PANELS),
+                             figsize=(3.5 * len(STAT_PANELS), 3.9))
+    drawn = []
+    for ax, (key, xlabel, logx, _fn) in zip(axes, STAT_PANELS, strict=True):
+        v = stats[key].to_numpy(float)
+        v = v[np.isfinite(v)]
+        if logx:
+            lo = max(v.min(), 1.0)
+            edges = np.logspace(np.log10(lo), np.log10(v.max()) + 0.05, N_BINS)
+        else:
+            edges = np.linspace(v.min(), v.max(), N_BINS)
+        for label in labels:
+            s = stats.loc[stats["dataset"] == label, key].to_numpy(float)
+            s = s[np.isfinite(s)]
+            if not s.size:
+                continue
+            counts, _ = np.histogram(s, bins=edges)
+            ax.stairs(counts, edges, color=DATASET_COLORS[label], lw=1.6,
+                      label=label)
+            drawn.extend(
+                {"dataset": label, "statistic": key,
+                 "bin_lo": float(a), "bin_hi": float(b), "systems": int(c)}
+                for a, b, c in zip(edges[:-1], edges[1:], counts, strict=True)
+            )
+        if logx:
+            ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xlabel(xlabel)
+        ax.grid(alpha=0.25, lw=0.5, which="both")
+    axes[0].set_ylabel("systems (log)")
+    handles, labs = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labs, frameon=False, ncol=len(labs),
+               loc="lower center", bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.1, 1, 1.0))
+
+    DATA_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(drawn).assign(figure="data_statistics").to_csv(
+        TABLE_DIR / "data_statistics.csv", index=False)
+    path = DATA_FIGURE_DIR / "data_statistics.png"
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
 
 
 def main() -> None:
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    rows = []
+    rows, frames = [], {}
     for label, split, axis in DATASETS:
-        path, row = overview(label, split, axis)
+        df, row = overview(label, split, axis)
+        frames[label] = df
         rows.append(row)
-        print(f"wrote figure {path}")
     out = pd.DataFrame(rows)
     out.to_csv(TABLE_DIR / "data_overview.csv", index=False)
+
+    stats = system_statistics(frames)
+    stats.to_csv(TABLE_DIR / "data_system_statistics.csv", index=False)
+    print(f"wrote figure {statistics_figure(stats)}")
+
     print(f"\n{out.drop(columns=['traced_systems']).to_string(index=False)}")
     print(f"\nwrote {TABLE_DIR / 'data_overview.csv'}")
 
