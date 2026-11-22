@@ -720,11 +720,12 @@ def parity_table_markdown(table: pd.DataFrame) -> str:
     return "\n".join(out)
 
 
-#: The random-shot twin of the D2 ladder. Separate run so that adding it
-#: could not disturb the committed ladder tables; it is paired with them by
-#: construction, which `shot_placement()` checks rather than assumes.
-RANDOM_SHOT_RUNS = {"d1_brouwer": "s36r_d1", "d2_thermoml": "s36r_d2",
-                    "d3_ilthermo": "s36r_d3"}
+#: The drawn-shot twin of each ladder: the same cells under the `random` shot
+#: rule. Paired with the spread ladder by construction -- the rule is in the
+#: task name and not in `stream_key`, so both hold out the same systems --
+#: which `shot_placement()` checks rather than assumes.
+RANDOM_SHOT_RUNS = {split: grid_io.run_name(ds, "random", N_CONTEXT)
+                    for ds, split in DATASETS.items()}
 RANDOM_SHOT_RUN = RANDOM_SHOT_RUNS["d2_thermoml"]
 
 

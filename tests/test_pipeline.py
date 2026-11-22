@@ -553,3 +553,63 @@ def test_the_prediction_job_covers_every_config_and_nothing_else() -> None:
 
     names = [c.split("|")[1] for c in cells]
     assert len(set(names)) == len(names), "two cells write the same directory"
+
+
+def test_no_report_script_reads_a_run_the_pipeline_does_not_write() -> None:
+    """A report that reads a retired run is a gap for anyone starting fresh.
+
+    The seven report scripts were repointed one at a time, and one reference
+    survived every pass: the drawn-shot ladder still named `s36r_d2`, a run
+    this pipeline no longer produces. On this machine it is on disk, so the
+    figure drew and nothing complained; on a fresh checkout it would simply
+    be absent.
+
+    Output names are a different matter and are left alone -- a figure keeps
+    the name it was published under so regenerated tables can be compared
+    against the committed ones.
+    """
+    import importlib.util
+    import re
+    import subprocess
+
+    scripts = sorted((REPO_ROOT / "experiments").glob("report_*.py"))
+    assert len(scripts) >= 7, f"only found {len(scripts)} report scripts"
+
+    # What a complete prediction run writes.
+    body = (REPO_ROOT / "scripts" / "predict.sbatch").read_text()
+    setup = body[body.index("DATASETS=("):body.index("check_array_size")]
+    out = subprocess.run(
+        ["bash", "-c", setup + '\nprintf "%s\\n" "${CELLS[@]}"'],
+        capture_output=True, text=True, check=True)
+    written = {line.split("|")[1] for line in out.stdout.splitlines() if line}
+
+    # A run name used as an input: a quoted string that names a directory
+    # under results/eval, which for retired families means an `s<digits>`
+    # prefix. Output file names end in a suffix, so they are excluded.
+    pattern = re.compile(r"""["'](s\d+[a-z0-9]*_[a-z0-9_]+)["']""")
+    offenders = []
+    for script in scripts:
+        # A module's own pass labels are column values in committed tables --
+        # `pass` reads `s34_thermo` -- not directories. They are keys of its
+        # `SOURCES`, whose values are the runs, so the module itself says
+        # which is which.
+        labels = set()
+        try:
+            spec = importlib.util.spec_from_file_location(script.stem, script)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            labels = set(getattr(mod, "SOURCES", {}))
+        except Exception:  # noqa: BLE001  -- a module that will not import is
+            pass           # its own test's problem, not this one's.
+        for line in script.read_text().splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            for name in pattern.findall(line):
+                if name.endswith((".png", ".csv", ".parquet", ".json", ".yaml")):
+                    continue
+                if name in written or name in labels:
+                    continue
+                offenders.append(f"{script.name}: {name}")
+    assert not offenders, (
+        "report scripts naming runs the prediction step does not write:\n  "
+        + "\n  ".join(offenders))
