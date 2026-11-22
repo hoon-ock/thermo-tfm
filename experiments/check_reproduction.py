@@ -62,7 +62,7 @@ def compare_table(path: Path) -> dict:
     num = [c for c in shared if pd.api.types.is_numeric_dtype(old[c])
            and pd.api.types.is_numeric_dtype(new[c])]
 
-    worst, worst_col = 0.0, ""
+    worst, worst_abs, worst_col = 0.0, 0.0, ""
     nan_moved = 0
     if len(old) == len(new):
         # Column by column, so the name of the worst offender is never guessed
@@ -80,7 +80,10 @@ def compare_table(path: Path) -> dict:
                 continue
             scaled = (diff / np.maximum(np.abs(b[ok]), 1e-300))[over].max()
             if scaled > worst:
-                worst, worst_col = float(scaled), col
+                # Both scales, because neither is enough on its own: a 3e-6
+                # absolute shift reads as 0.16% beside a value near zero, and
+                # a 1% shift on a large number can be the real finding.
+                worst, worst_abs, worst_col = float(scaled), float(diff[over].max()), col
 
     status = "same"
     if lost or gained:
@@ -95,7 +98,8 @@ def compare_table(path: Path) -> dict:
         "table": rel, "status": status,
         "rows_old": len(old), "rows_new": len(new),
         "cols_lost": ",".join(lost), "cols_gained": ",".join(gained),
-        "worst_rel_diff": worst, "worst_column": worst_col,
+        "worst_rel_diff": worst, "worst_abs_diff": worst_abs,
+        "worst_column": worst_col,
         "nan_cells_moved": nan_moved,
     }
 
@@ -131,7 +135,7 @@ def main(argv: list[str] | None = None) -> None:
     if len(moved):
         print("\nchanged:")
         print(moved[["family", "table", "status", "rows_old", "rows_new",
-                     "cols_lost", "worst_rel_diff", "worst_column"]]
+                     "worst_rel_diff", "worst_abs_diff", "worst_column"]]
               .to_string(index=False))
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)

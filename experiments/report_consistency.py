@@ -9,7 +9,6 @@ rung. Writes the `demo` figure family.
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib
@@ -18,14 +17,23 @@ import pandas as pd
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt # noqa: E402
+import matplotlib.pyplot as plt  # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
-from thermotfm.reports.figures import (DEMO_FIGURE_DIR, DEMO_TABLE_DIR,
-                                       FIGURE_DIR, PAPER_FIGURE_DIR,
-                                       PAPER_TABLE_DIR, _color, _style,
-                                       DEMO_TYPE, demo_name, row_headers)
+from thermotfm.reports import grid as grid_io
+from thermotfm.reports.figures import (
+    DEMO_FIGURE_DIR,
+    DEMO_TABLE_DIR,
+    DEMO_TYPE,
+    FIGURE_DIR,
+    PAPER_FIGURE_DIR,
+    PAPER_TABLE_DIR,
+    _color,
+    _style,
+    demo_name,
+    row_headers,
+)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -35,7 +43,6 @@ PREFIX = "s36b"
 #: and the configs by `tests/test_report_consistency.py`.
 KS = (0, 2, 5)
 SEEDS = (0, 1, 2)
-PASSES = ("base", "s34_thermo", "s34_general")
 
 #: Written by both the continued-pretraining run variants; the run name says which one.
 VARIANT_METHOD = "tabicl_s34"
@@ -69,63 +76,101 @@ METRICS = (
 )
 
 
-def runs() -> list[tuple[str, str, int, int, str | None]]:
-    """``(run_name, pass, k, seed, variant)`` for every expected cell."""
-    out = []
-    for p in PASSES:
-        variant = None if p == "base" else p.removeprefix("s34_")
-        for k in KS:
-            for s in SEEDS:
-                out.append((f"{PREFIX}_{p}_d2_k{k}_s{s}", p, k, s, variant))
-    return out
+#: The dataset and context size every figure here is drawn at.
+DATASET = "d2"
+N_CONTEXT = 1000
+
+#: ``pass -> source``. The base pass is a grid cell; the two variants are runs
+#: of their own, because each scores a different checkpoint. All three carry
+#: `k` and the seed as columns, so a pass is one source and not nine.
+SOURCES = {
+    "base": ("grid", "spread"),
+    "s34_thermo": ("satellite", f"variant_thermo_{DATASET}_n{N_CONTEXT}"),
+    "s34_general": ("satellite", f"variant_general_{DATASET}_n{N_CONTEXT}"),
+}
+
+
+def _read(kind: str, rule: str = "spread") -> pd.DataFrame:
+    """One grid cell's ``consistency`` or ``curves``, by shot rule.
+
+    A rule other than ``spread`` has no k = 0 rung of its own -- with no shots
+    the rule cannot act -- and borrows the shared one. The borrowing happens
+    inside `reports.grid`, over the cells it was asked for, so the spread cell
+    has to be among them even when only the other rule's rows are wanted.
+    """
+    load = grid_io.load_consistency if kind == "consistency" else grid_io.load_curves
+    rules = (rule,) if rule == "spread" else ("spread", rule)
+    frame = load(datasets=(DATASET,), rules=rules, sizes=(N_CONTEXT,),
+                 require=False, share_rule_free_k=True)
+    if not len(frame):
+        return frame
+    return frame[frame["rule"] == rule].reset_index(drop=True)
+
+
+def _slice(frame: pd.DataFrame, k: int | None = None,
+           seed: int | None = None) -> pd.DataFrame:
+    """The rung and seed a figure asks for, or everything."""
+    if k is not None:
+        frame = frame[frame["k"] == k]
+    if seed is not None:
+        frame = frame[frame["seed"] == seed]
+    return frame.reset_index(drop=True)
 
 
 def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
-    """``(consistency, curves, configs)`` across every cell that exists."""
-    cons, curves, configs, missing = [], [], [], []
-    for run, _pass, k, seed, variant in runs():
-        path = EVAL_DIR / run / "consistency.parquet"
-        if not path.exists():
-            missing.append(run)
-            continue
-        cfg = json.loads((EVAL_DIR / run / "config.json").read_text())
-        ctx = cfg.get("cross_system_context") or {}
-        if int(ctx.get("k", -1)) != k:
-            raise SystemExit(
-                f"{run} says k={ctx.get('k')} but its name says k={k}. The run "
-                "did not evaluate the rung it is filed under; re-run it."
-            )
-        c = pd.read_parquet(path)
-        c["k"], c["run"], c["pass"] = k, run, _pass
-        if variant is not None:
-            c.loc[c["method"] == VARIANT_METHOD, "method"] = f"tabicl_{variant}"
-        cons.append(c)
+    """``(consistency, curves, configs)`` across all three passes.
 
-        cv = EVAL_DIR / run / "curves.parquet"
-        if cv.exists():
-            d = pd.read_parquet(cv)
-            d["k"], d["run"], d["pass"] = k, run, _pass
-            if variant is not None:
-                d.loc[d["method"] == VARIANT_METHOD, "method"] = f"tabicl_{variant}"
-            curves.append(d)
-        cfg["run"] = run
-        configs.append(cfg)
+    Refuse, do not warn, on a missing pass or rung. The aggregate tables are
+    committed artifacts built from the whole ladder; writing them from a
+    subset silently replaces a three-seed mean with a one-seed value that
+    looks the same. That happened once, locally, with 1 of 27 cells present.
+    """
+    cons, curves, configs, missing = [], [], [], []
+    for pass_name, (kind, key) in SOURCES.items():
+        variant = None if pass_name == "base" else pass_name.removeprefix("s34_")
+        if kind == "grid":
+            c = _read("consistency", key)
+            cv = _read("curves", key)
+            label = f"{DATASET}_{key}_n{N_CONTEXT}"
+        else:
+            try:
+                c = grid_io.satellite(key, "consistency")
+                cv = grid_io.satellite(key, "curves")
+            except FileNotFoundError:
+                missing.append(key)
+                continue
+            label = key
+        if not len(c):
+            missing.append(label)
+            continue
+        absent = sorted(set(KS) - set(c["k"].unique()))
+        if absent:
+            raise SystemExit(
+                f"{label} is missing rungs {absent}: it did not evaluate the "
+                "ladder it is filed under. Re-run it."
+            )
+        for frame in (c, cv):
+            if len(frame):
+                frame["run"], frame["pass"] = label, pass_name
+                if variant is not None:
+                    frame.loc[frame["method"] == VARIANT_METHOD, "method"] = \
+                        f"tabicl_{variant}"
+        cons.append(c)
+        if len(cv):
+            curves.append(cv)
+        configs.append({"run": label, "pass": pass_name})
 
     if not cons:
         raise SystemExit(
             "no consistency results found; rsync results/eval/ back first."
         )
     if missing:
-        # Refuse, do not warn. The aggregate tables are committed artifacts
-        # built from all 27 cells; writing them from a subset silently
-        # replaces a three-seed mean with a one-seed value that looks the
-        # Same. That happened once, locally, with 1 of 27 cells present.
         raise SystemExit(
-            f"{len(missing)} of {len(runs())} cells are absent, so the tables "
-            "would describe a subset while claiming the full ladder. rsync "
-            "results/eval/ back first, or use --mechanism-only, which needs "
-            f"one run ({MECHANISM_RUN}) and writes only its own files.\n"
-            f" missing: {', '.join(missing[:4])}{' ...' if len(missing) > 4 else ''}"
+            f"{len(missing)} of {len(SOURCES)} passes are absent, so the "
+            "tables would describe a subset while claiming the full ladder. "
+            "rsync results/eval/ back first, or use --mechanism-only, which "
+            "needs the base pass alone and writes only its own files.\n"
+            f" missing: {', '.join(missing)}"
         )
     return (
         pd.concat(cons, ignore_index=True),
@@ -366,9 +411,11 @@ def ladder_figure(curve: pd.DataFrame):
 #: answerable without re-running anything.
 MECHANISM_METHOD = "tabicl"
 
-#: The run the mechanism figure reads. k = 0 deliberately: this is the
-#: diagnosis of an off-the-shelf model, before any measurement is handed over.
-MECHANISM_RUN = "s36b_base_d2_k0_s0"
+#: The rung and seed the mechanism figure reads. k = 0 deliberately: this is
+#: the diagnosis of an off-the-shelf model, before any measurement is handed
+#: over. One seed, because the figure draws individual curves.
+MECHANISM_K = 0
+MECHANISM_SEED = 0
 
 
 def _rank_pick(values: pd.Series) -> dict[str, str]:
@@ -390,7 +437,7 @@ def _rank_pick(values: pd.Series) -> dict[str, str]:
     }
 
 
-def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
+def mechanism_figure(method: str = MECHANISM_METHOD):
     """How the Gibbs-Duhem violation actually looks: two curves, one law.
 
     The narrative says the two activity coefficients are "pinned at both ends
@@ -413,11 +460,11 @@ def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
     """
     from thermotfm.eval.consistency import gibbs_duhem_implied_ln_gamma2
 
-    cdir = EVAL_DIR / run
-    if not (cdir / "curves.parquet").exists():
+    run = f"{DATASET}_spread_n{N_CONTEXT} k={MECHANISM_K} seed={MECHANISM_SEED}"
+    curves = _slice(_read("curves"), k=MECHANISM_K, seed=MECHANISM_SEED)
+    cons = _slice(_read("consistency"), k=MECHANISM_K, seed=MECHANISM_SEED)
+    if not len(curves) or not len(cons):
         return None
-    curves = pd.read_parquet(cdir / "curves.parquet")
-    cons = pd.read_parquet(cdir / "consistency.parquet")
 
     metric = (
         cons[cons["method"] == method]
@@ -502,7 +549,8 @@ def mechanism_figure(run: str = MECHANISM_RUN, method: str = MECHANISM_METHOD):
 #: reference. Seed 0 of the base pass: the dense-grid ladder is paired by
 #: construction (`s36b_pairing.csv`, `ladder_identical` on every seed), so the
 #: Same systems appear at both rungs and the contrast is within-system.
-DEMO_RUNS = {0: "s36b_base_d2_k0_s0", 2: "s36b_base_d2_k2_s0"}
+DEMO_RUNGS = (0, 2)
+DEMO_SEED = 0
 
 #: The one-sided twin: the k shots come only from x1 <= 0.5, so the right
 #: half of every drawn curve is extrapolation. k = 0 is shared with the
@@ -513,15 +561,15 @@ DEMO_RUNS = {0: "s36b_base_d2_k0_s0", 2: "s36b_base_d2_k2_s0"}
 #: side; here only the target's own shots are restricted, and the pool still
 #: spans the whole range. The caption says so, because "one-sided" naming
 #: The two would otherwise invite reading one as the other.
-DEMO_RUNS_ONESIDED = {0: "s36b_base_d2_k0_s0", 2: "s36bx_d2_k2"}
+#: Nothing to list: `reports.grid` attaches the shared k = 0 to every rule,
+#: so the one-sided demonstration reads its own cell and gets both rungs.
 
 #: The window `s36bx_d2` drew its shots from, mirrored into the ring
 #: reconstruction so the marks say what the run actually did.
 DEMO_SHOT_WINDOW = (0.0, 0.5)
 
-#: ``(stem suffix, runs, shot window)`` for every demonstration drawn here.
-DEMO_VARIANTS = (("spread", DEMO_RUNS, None),
-                 ("onesided", DEMO_RUNS_ONESIDED, DEMO_SHOT_WINDOW))
+#: ``(shot rule, shot window)`` for every demonstration drawn here.
+DEMO_VARIANTS = (("spread", None), ("onesided", DEMO_SHOT_WINDOW))
 DEMO_METHOD = "tabicl"
 DEMO_REFERENCE = "unifac"
 
@@ -574,7 +622,7 @@ def _demo_systems(measured: pd.DataFrame, candidates) -> dict[str, str]:
 #: The one-sided twin of the dense grid: same 40 systems, same grid, but the
 #: k shots come only from x1 <= `ONE_SIDED_CUTOFF`, so everything the curve
 #: draws above it is extrapolation.
-ONE_SIDED_RUNS = {2: "s36bx_d2_k2", 5: "s36bx_d2_k5"}
+ONE_SIDED_RUNGS = (2, 5)
 ONE_SIDED_CUTOFF = 0.5
 
 
@@ -597,15 +645,15 @@ def curve_by_half(cutoff: float = ONE_SIDED_CUTOFF) -> pd.DataFrame:
 
     measured = load_split(SPLIT)
     rows = []
-    sources = {("spread", k): f"{PREFIX}_base_d2_k{k}_s0" for k in (0, 2, 5)}
-    sources.update({("one-sided", k): run for k, run in ONE_SIDED_RUNS.items()})
-    for (rule, k), run in sorted(sources.items()):
-        path = EVAL_DIR / run / "curves.parquet"
-        if not path.exists():
+    by_rule = {"spread": _read("curves", "spread"),
+               "one-sided": _read("curves", "onesided")}
+    wanted = [("spread", k) for k in KS]
+    wanted += [("one-sided", k) for k in (0, *ONE_SIDED_RUNGS)]
+    for rule, k in wanted:
+        drawn = _slice(by_rule[rule], k=k, seed=0)
+        if not len(drawn):
             continue
-        cur = pd.read_parquet(path)
-        if "seed" in cur:
-            cur = cur[cur["seed"] == 0]
+        cur = drawn
         for method, gm in cur.groupby("method"):
             lo, hi, n = [], [], 0
             for sid, g in gm.groupby(schema.SYSTEM_ID):
@@ -635,8 +683,7 @@ def curve_by_half(cutoff: float = ONE_SIDED_CUTOFF) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def curve_demo_figure(runs: dict[int, str] | None = None, *,
-                      rule: str = "spread", stem: str | None = None,
+def curve_demo_figure(rule: str = "spread", *, stem: str | None = None,
                       shot_window: tuple[float, float] | None = None):
     """The activity-coefficient diagram itself, before and after k points.
 
@@ -663,17 +710,14 @@ def curve_demo_figure(runs: dict[int, str] | None = None, *,
     """
     import importlib.util
 
-    runs = dict(DEMO_RUNS if runs is None else runs)
     # `name` is taken inside the panel loop for the system label, so the
     # figure's own stem is `stem`. Shadowing it wrote both variants to a
     # file called "1-pentanol + (+)-Limonene.png".
     stem = stem or demo_name(SPLIT, rule)
-    frames = {}
-    for k, run in runs.items():
-        path = EVAL_DIR / run / "curves.parquet"
-        if not path.exists():
-            return None
-        frames[k] = pd.read_parquet(path)
+    drawn = _read("curves", rule)
+    frames = {k: _slice(drawn, k=k, seed=DEMO_SEED) for k in DEMO_RUNGS}
+    if any(not len(f) for f in frames.values()):
+        return None
 
     spec = importlib.util.spec_from_file_location(
         "report_vle", Path(__file__).parent / "report_vle.py"
@@ -859,13 +903,13 @@ def main(argv: list[str] | None = None) -> None:
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     if args.mechanism_only:
-        for rule, runs_, win in DEMO_VARIANTS:
-            d = curve_demo_figure(runs_, rule=rule, shot_window=win)
+        for rule, win in DEMO_VARIANTS:
+            d = curve_demo_figure(rule, shot_window=win)
             if d is not None:
                 print(f"wrote figure {d}")
         path = mechanism_figure()
         print(f"wrote figure {path}" if path else
-              f"no curves for {MECHANISM_RUN}; rsync it back first")
+              f"no curves at k = {MECHANISM_K}; rsync results/eval/ back first")
         return
 
     cons, curves, configs = load()
@@ -928,7 +972,7 @@ def main(argv: list[str] | None = None) -> None:
     if mech is not None:
         print(f"wrote figure {mech}")
     else:
-        print(f"(no mechanism figure: {MECHANISM_RUN} curves absent)")
+        print(f"(no mechanism figure: curves at k = {MECHANISM_K} absent)")
     half = curve_by_half()
     if not half.empty:
         PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
@@ -942,17 +986,17 @@ def main(argv: list[str] | None = None) -> None:
             .round(4).to_string()
         )
 
-    for rule, runs_, win in DEMO_VARIANTS:
-        demo = curve_demo_figure(runs_, rule=rule, shot_window=win)
+    for rule, win in DEMO_VARIANTS:
+        demo = curve_demo_figure(rule, shot_window=win)
         if demo is not None:
             print(f"wrote figure {demo}")
         else:
-            print(f"(no {rule} demonstration: "
-                  f"{' and '.join(runs_.values())} curves absent)")
+            print(f"(no {rule} demonstration: curves for rungs "
+                  f"{DEMO_RUNGS} absent)")
 
     n = 3 + int(bool(len(col)))
     print(f"wrote {n} tables to {TABLE_DIR}")
-    print(f"configs read: {len(configs)} of {len(runs())}")
+    print(f"passes read: {len(configs)} of {len(SOURCES)}")
 
 
 if __name__ == "__main__":

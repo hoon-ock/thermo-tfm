@@ -75,37 +75,52 @@ def test_pairing_catches_rungs_that_scored_different_systems():
     assert row["n_shared_across_ks"] == 2
 
 
+def _grid_cell(root, rule, entries, curves=None):
+    """A grid cell on disk, carrying `k` and the seed as columns."""
+    d = root / f"{S36B.DATASET}_{rule}_n{S36B.N_CONTEXT}"
+    d.mkdir(parents=True)
+    _cons(entries).to_parquet(d / "consistency.parquet")
+    if curves is not None:
+        curves.to_parquet(d / "curves.parquet")
+    (d / "config.json").write_text("{}")
+    return d
+
+
 def test_the_report_refuses_a_ladder_that_is_not_paired(tmp_path, monkeypatch):
     """Refuse, do not warn: a plausible-looking wrong curve is the worst output."""
+    from thermotfm.reports import grid as grid_io
+
     eval_dir = tmp_path / "eval"
-    for k, systems in ((0, ("a", "b")), (2, ("a", "c")), (5, ("a", "c"))):
-        d = eval_dir / f"s36b_base_d2_k{k}_s0"
-        d.mkdir(parents=True)
-        _cons([("tabicl", k, 0, sid, 0.15, 2.0) for sid in systems]).to_parquet(
-            d / "consistency.parquet"
-        )
-        (d / "config.json").write_text(json.dumps({"cross_system_context": {"k": k}}))
-    monkeypatch.setattr(S36B, "EVAL_DIR", eval_dir)
+    entries = [("tabicl", k, 0, sid, 0.15, 2.0)
+               for k, systems in ((0, ("a", "b")), (2, ("a", "c")), (5, ("a", "c")))
+               for sid in systems]
+    _grid_cell(eval_dir, "spread", entries)
+    monkeypatch.setattr(grid_io, "EVAL_DIR", eval_dir)
     monkeypatch.setattr(S36B, "TABLE_DIR", tmp_path / "tables")
     monkeypatch.setattr(S36B, "SEEDS", (0,))
-    monkeypatch.setattr(S36B, "PASSES", ("base",))
+    monkeypatch.setattr(S36B, "SOURCES", {"base": ("grid", "spread")})
     with pytest.raises(SystemExit, match="not paired"):
         S36B.main([])
 
 
-def test_load_rejects_a_run_filed_under_the_wrong_k(tmp_path, monkeypatch):
-    """The directory name is a label; `config.json` is the evidence."""
+def test_load_rejects_a_source_missing_a_rung(tmp_path, monkeypatch):
+    """A run has to carry the ladder it is filed under.
+
+    The rung used to live in the directory name and the check compared it
+    against `config.json`. Now `k` is a column, so the question is whether
+    every rung is actually present -- a source that ran three of the ladder's
+    rungs would otherwise contribute a mean over fewer seeds than the row
+    beside it, looking the same.
+    """
+    from thermotfm.reports import grid as grid_io
+
     eval_dir = tmp_path / "eval"
-    d = eval_dir / "s36b_base_d2_k5_s0"
-    d.mkdir(parents=True)
-    _cons([("tabicl", 5, 0, "a", 0.15, 2.0)]).to_parquet(d / "consistency.parquet")
-    # Filed under k=5, actually ran k=0.
-    (d / "config.json").write_text(json.dumps({"cross_system_context": {"k": 0}}))
-    monkeypatch.setattr(S36B, "EVAL_DIR", eval_dir)
+    _grid_cell(eval_dir, "spread",
+               [("tabicl", 0, 0, "a", 0.15, 2.0), ("tabicl", 2, 0, "a", 0.15, 2.0)])
+    monkeypatch.setattr(grid_io, "EVAL_DIR", eval_dir)
     monkeypatch.setattr(S36B, "SEEDS", (0,))
-    monkeypatch.setattr(S36B, "PASSES", ("base",))
-    monkeypatch.setattr(S36B, "KS", (5,))
-    with pytest.raises(SystemExit, match="did not evaluate the rung"):
+    monkeypatch.setattr(S36B, "SOURCES", {"base": ("grid", "spread")})
+    with pytest.raises(SystemExit, match="missing rungs \\[5\\]"):
         S36B.load()
 
 
@@ -180,25 +195,41 @@ def test_a_change_inside_the_seed_scatter_is_not_a_change():
     assert row["inside_ceiling_clears_seed_scatter"], "0.30 against a 0.05 std"
 
 
-def test_the_ladder_and_passes_match_what_the_runner_runs():
-    """The report's constants and the sbatch must not drift apart."""
-    sbatch = (REPO / "scripts" / "s36b_consistency.sbatch").read_text()
-    assert f"KS=({' '.join(str(k) for k in S36B.KS)})" in sbatch
-    assert f"SEEDS=({' '.join(str(s) for s in S36B.SEEDS)})" in sbatch
-    assert f"S36B_PASSES:-{' '.join(S36B.PASSES)}" in sbatch
-    n = len(S36B.KS) * len(S36B.SEEDS) * len(S36B.PASSES)
-    assert f"--array=0-{n - 1}" in sbatch, f"the sweep is {n} tasks"
+def test_every_source_this_report_reads_is_one_the_prediction_step_writes():
+    """The report's sources and the prediction job must not drift apart.
+
+    Checked by running the job's own cell list rather than by matching its
+    text: the list is built in shell, and a pattern that merely looks right
+    would keep passing after the layout moved.
+    """
+    import subprocess
+
+    body = (REPO / "scripts" / "predict.sbatch").read_text()
+    setup = body[body.index("DATASETS=("):body.index("check_array_size")]
+    out = subprocess.run(
+        ["bash", "-c", setup + '\nprintf "%s\\n" "${CELLS[@]}"'],
+        capture_output=True, text=True, check=True)
+    written = {line.split("|")[1] for line in out.stdout.splitlines() if line}
+
+    for pass_name, (kind, key) in S36B.SOURCES.items():
+        name = (f"{S36B.DATASET}_{key}_n{S36B.N_CONTEXT}" if kind == "grid"
+                else key)
+        assert name in written, \
+            f"{pass_name} reads {name}, which the prediction job does not write"
 
 
 def test_min_rows_exceeds_every_rung_in_the_configs():
     """A floor at or below k admits systems that cannot supply the shots."""
     import yaml
 
-    for name in ("s36b_d2", "s36b_s34_d2"):
+    for name in (f"{S36B.DATASET}_spread", f"variant_{S36B.DATASET}"):
         cfg = yaml.safe_load((REPO / "configs" / "eval" / f"{name}.yaml").read_text())
+        if cfg.get("cross_system_context") is None:
+            # Inherits it from its base; the base is checked in its own turn.
+            continue
         min_rows = cfg["cross_system_context"]["min_rows"]
         assert min_rows > max(S36B.KS), f"{name}: min_rows {min_rows} <= k {max(S36B.KS)}"
         assert cfg["dense_grid"]["n_curve_systems"] >= cfg["max_systems_consistency"], (
             f"{name}: curves kept for fewer systems than are scored, which is "
-            "what left S3.6c reading a bubble point off 8"
+            "what left the bubble point read off 8"
         )
