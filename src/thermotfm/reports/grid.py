@@ -126,3 +126,75 @@ def cells(grid: pd.DataFrame) -> pd.DataFrame:
         .sort_values(["dataset", "rule", "k", "n_context"])
         .reset_index(drop=True)
     )
+
+def _load_many(
+    kind: str,
+    datasets=DATASETS,
+    rules=RULES,
+    sizes=SIZES,
+    *,
+    require: bool = True,
+    share_rule_free_k: bool = True,
+) -> pd.DataFrame:
+    """``consistency.parquet`` or ``curves.parquet`` across grid cells.
+
+    Both carry ``k`` as a column already -- the prediction step loops the
+    rungs inside one run -- so unlike predictions there is no task name to
+    parse. A cell that drew no curve (the drawn shot rule, or a dataset with
+    no second coefficient) simply contributes nothing.
+    """
+    have = available(datasets, rules, sizes)
+    frames, absent = [], []
+    for row in have.itertuples():
+        path = EVAL_DIR / row.run / f"{kind}.parquet"
+        if not path.exists():
+            absent.append(row.run)
+            continue
+        d = pd.read_parquet(path)
+        if not len(d):
+            continue
+        d["dataset"], d["rule"], d["n_context"] = row.dataset, row.rule, row.n_context
+        frames.append(d)
+    if require and not frames:
+        raise FileNotFoundError(
+            f"no {kind}.parquet in any of {len(have)} requested cells, so "
+            "every figure would be drawn from nothing:\n "
+            + "\n ".join(absent)
+        )
+    if not frames:
+        return pd.DataFrame()
+    out = pd.concat(frames, ignore_index=True)
+    out["rule_applies"] = out["k"] != RULE_FREE_K
+    if share_rule_free_k:
+        free = out[(out["k"] == RULE_FREE_K) & (out["rule"] == RULE_FREE_SOURCE)]
+        extra = [free.assign(rule=r) for r in rules if r != RULE_FREE_SOURCE]
+        if extra and len(free):
+            out = pd.concat([out, *extra], ignore_index=True)
+    return out
+
+
+def load_consistency(*args, **kwargs) -> pd.DataFrame:
+    """Consistency scores across grid cells. D2 only: the couplings need a pair."""
+    return _load_many("consistency", *args, **kwargs)
+
+
+def load_curves(*args, **kwargs) -> pd.DataFrame:
+    """Predicted curves across grid cells, with ``axis`` saying which was swept."""
+    return _load_many("curves", *args, **kwargs)
+
+
+def satellite(name: str, kind: str = "predictions") -> pd.DataFrame:
+    """One run outside the grid, by directory name.
+
+    The extrapolation and continued-pretraining runs are not grid cells --
+    they select a different population, or score a different checkpoint -- so
+    they are addressed by name rather than by axis.
+    """
+    path = EVAL_DIR / name / f"{kind}.parquet"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} absent: run scripts/predict_extra.sbatch")
+    d = pd.read_parquet(path)
+    if "k" not in d and "task" in d:
+        d["k"] = [rung_from_task(t) for t in d["task"]]
+    d["run"] = name
+    return d
