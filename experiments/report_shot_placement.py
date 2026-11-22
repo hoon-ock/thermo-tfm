@@ -22,38 +22,66 @@ import matplotlib.pyplot as plt  # noqa: E402
 sys.path.insert(0, str(Path(__file__).parent))
 
 from thermotfm import schema  # noqa: E402
-from thermotfm.config import REPO_ROOT  # noqa: E402
+from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split  # noqa: E402
+from thermotfm.reports import grid as grid_io  # noqa: E402
 from thermotfm.reports.figures import (  # noqa: E402
-    DEMO_FIGURE_DIR, DEMO_TABLE_DIR, DEMO_TYPE, _color, demo_name, row_headers)
+    DEMO_FIGURE_DIR,
+    DEMO_TABLE_DIR,
+    DEMO_TYPE,
+    _color,
+    demo_name,
+    row_headers,
+)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 
-#: ``(label, split, axis, config, {k: run})``. Both rungs of each
-#: demonstration, so every figure is a within-system contrast rather than two
-#: unrelated panels.
+#: ``(label, split, dataset, axis, rule)``. The runs are grid cells now, so a
+#: demonstration names the axes it sits on and the curves are looked up.
 #:
-#: D3 appears twice because it is the only split outside D2 that has both
-#: axes available at all -- 70 of its 8,881 systems move in composition.
-#: D1 appears once because it cannot have a second entry: x1 takes a single
-#: value in all 20,870 of its rows.
-#: The one-sided twins reuse the spread run at k = 0: with no shots the
-#: window changes nothing, exactly as `report_consistency.DEMO_RUNS_ONESIDED` does
-#: on D2.
+#: D3 appears twice because it is the only split outside D2 that has both axes
+#: available at all -- 70 of its 8,881 systems move in composition. D1 appears
+#: once because it cannot have a second entry: x1 takes a single value in all
+#: 20,870 of its rows.
 DEMOS = (
-    ("D1", "d1_brouwer", "T", "spread", "configs/eval/s36t_d1.yaml",
-     {0: "s36t_d1_k0", 2: "s36t_d1_k2"}),
-    ("D3", "d3_ilthermo", "T", "spread", "configs/eval/s36t_d3.yaml",
-     {0: "s36t_d3_k0", 2: "s36t_d3_k2"}),
-    ("D3", "d3_ilthermo", "x", "spread", "configs/eval/s36tx_d3.yaml",
-     {0: "s36tx_d3_k0", 2: "s36tx_d3_k2"}),
-    ("D1", "d1_brouwer", "T", "onesided", "configs/eval/s36t_d1.yaml",
-     {0: "s36t_d1_k0", 2: "s36o_d1_k2"}),
-    ("D3", "d3_ilthermo", "T", "onesided", "configs/eval/s36t_d3.yaml",
-     {0: "s36t_d3_k0", 2: "s36o_d3_k2"}),
-    ("D3", "d3_ilthermo", "x", "onesided", "configs/eval/s36tx_d3.yaml",
-     {0: "s36tx_d3_k0", 2: "s36ox_d3_k2"}),
+    ("D1", "d1_brouwer", "d1", "T", "spread"),
+    ("D3", "d3_ilthermo", "d3", "T", "spread"),
+    ("D3", "d3_ilthermo", "d3", "x", "spread"),
+    ("D1", "d1_brouwer", "d1", "T", "onesided"),
+    ("D3", "d3_ilthermo", "d3", "T", "onesided"),
+    ("D3", "d3_ilthermo", "d3", "x", "onesided"),
 )
+
+#: The two rungs each demonstration contrasts, so every figure is a
+#: within-system comparison rather than two unrelated panels. The one-sided
+#: rule has no k = 0 of its own and borrows the shared one: with no shots the
+#: window changes nothing.
+DEMO_RUNGS = (0, 2)
+
+#: The context size the demonstrations are drawn at.
+DEMO_N_CONTEXT = 1000
+
+
+def demo_config(dataset: str, rule: str) -> str:
+    return f"configs/eval/{dataset}_{rule}.yaml"
+
+
+def demo_curves(dataset: str, axis: str, rule: str,
+                rungs=DEMO_RUNGS) -> dict[int, pd.DataFrame]:
+    """``{k: curves}`` for one demonstration, or ``{}`` if a rung is absent.
+
+    Both rungs or neither: a figure that contrasts k = 0 with k = 2 cannot be
+    drawn from one of them.
+    """
+    curves = grid_io.load_curves(datasets=(dataset,), rules=(rule,),
+                                 sizes=(DEMO_N_CONTEXT,), require=False)
+    if not len(curves):
+        return {}
+    curves = curves[curves["axis"] == axis]
+    out = {k: g.reset_index(drop=True)
+           for k, g in curves.groupby("k") if k in rungs}
+    return out if set(out) == set(rungs) else {}
+
 
 #: The fraction of each system's own swept range the one-sided runs drew
 #: Their shots from; mirrored here so the rings mark what the run did.
@@ -105,10 +133,11 @@ def _task_from_config(config: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     cfg = mod.load_config(REPO_ROOT / config)
-    grid = dict(cfg.dense_grid.to_dict()) if cfg.dense_grid else {}
-    for drop in ("framing_b", "n_curve_systems", "curve_seed", "shot_x_range"):
-        grid.pop(drop, None)
-    return DenseGridTask(**grid)
+    spec_kwargs = dict(cfg.dense_grid.to_dict()) if cfg.dense_grid else {}
+    for drop in ("framing_b", "n_curve_systems", "curve_seed", "shot_x_range",
+                 "axis"):
+        spec_kwargs.pop(drop, None)
+    return DenseGridTask(**spec_kwargs)
 
 
 def _drawn_and_ringed(task, table: pd.DataFrame, axis: str, k: int,
@@ -210,18 +239,15 @@ def shot_response(frames: dict, drawn: dict, ringed: dict, axis: str,
     return pd.DataFrame(rows)
 
 
-def demo_figure(label: str, split: str, axis: str, rule: str, config: str,
-                runs: dict[int, str]):
+def demo_figure(label: str, split: str, dataset: str, axis: str, rule: str):
     col, held = AXIS_COL[axis], HELD_COL[axis]
     frac = ONE_SIDED_FRACTION if rule == "onesided" else None
-    task = _task_from_config(config)
-    frames = {}
-    for k, run in runs.items():
-        path = EVAL_DIR / run / "curves.parquet"
-        if not path.exists():
-            print(f"({label}: {run} not on disk)")
-            return None, pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
-        frames[k] = pd.read_parquet(path)
+    task = _task_from_config(demo_config(dataset, rule))
+    frames = demo_curves(dataset, axis, rule)
+    if not frames:
+        print(f"({label} {axis}-axis {rule}: curves for rungs "
+              f"{DEMO_RUNGS} not on disk)")
+        return None, pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
     measured = load_split(split)
     # Paired: only systems drawn at both rungs, so the left-right contrast is
@@ -468,15 +494,15 @@ def shot_pool_defect(demos=DEMOS, k: int = 2) -> pd.DataFrame:
     from thermotfm.tasks.cross_system import CrossSystemTask
 
     rows = []
-    for label, split, axis, rule, config, runs in demos:
+    for label, split, dataset, axis, rule in demos:
         if axis != "T" or rule != "spread":
             continue
-        path = EVAL_DIR / runs[max(runs)] / "curves.parquet"
-        if not path.exists():
+        frames = demo_curves(dataset, axis, rule)
+        if not frames:
             continue
-        task = _task_from_config(config)
+        task = _task_from_config(demo_config(dataset, rule))
         measured = load_split(split)
-        for sid in sorted(pd.read_parquet(path)[schema.SYSTEM_ID].unique()):
+        for sid in sorted(frames[max(frames)][schema.SYSTEM_ID].unique()):
             t = measured[measured[schema.SYSTEM_ID] == sid].reset_index(drop=True)
             old_pool, _ = task.select_rows(t, task.pick_temperature(t))
             new_pool, new_shots, _ = _drawn_and_ringed(task, t, axis, k)
@@ -510,15 +536,12 @@ def half_contrast(demos=DEMOS, method: str = DEMO_METHOD) -> pd.DataFrame:
     columns are medians over different mixtures and not comparable.
     """
     by_key: dict[tuple[str, str], dict] = {}
-    for label, split, axis, rule, config, runs in demos:
-        path = EVAL_DIR / runs[max(runs)] / "curves.parquet"
-        if not path.exists():
+    for label, split, dataset, axis, rule in demos:
+        frames = demo_curves(dataset, axis, rule)
+        if not frames:
             continue
-        task = _task_from_config(config)
+        task = _task_from_config(demo_config(dataset, rule))
         measured = load_split(split)
-        frames = {k: pd.read_parquet(EVAL_DIR / r / "curves.parquet")
-                  for k, r in runs.items()
-                  if (EVAL_DIR / r / "curves.parquet").exists()}
         shared = set.intersection(*(
             set(f[f["method"] == method][schema.SYSTEM_ID]) for f in frames.values()))
         rows = {}
@@ -594,9 +617,9 @@ def response_summary(frames: list[pd.DataFrame]) -> pd.DataFrame:
 def main() -> None:
     DEMO_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     responses = []
-    for label, split, axis, rule, config, runs in DEMOS:
-        path, plotted, labels, resp = demo_figure(label, split, axis, rule,
-                                                  config, runs)
+    for label, split, dataset, axis, rule in DEMOS:
+        path, plotted, labels, resp = demo_figure(label, split, dataset,
+                                                  axis, rule)
         if path is None:
             continue
         stem = stem_for(split, axis, rule)
