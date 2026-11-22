@@ -62,7 +62,7 @@ are columns, so one run carries the whole ladder.
 | file | contents |
 |---|---|
 | `predictions.parquet` | the model at compositions where a measurement exists: measured value, mean, standard deviation, 90% bounds, log-probability |
-| `curves.parquet` | the model at compositions where none does — `x1` swept 0.005 to 0.995, 201 points per mixture. **D2 only**: a curve needs both coefficients on a composition axis, which D1 (at x1 = 0) and D3 (no finite ln γ₂) do not have |
+| `curves.parquet` | the model at compositions where none does — `x1` swept 0.005 to 0.995, 201 points, on 40 held-out mixtures per rung. **D2 only**: a curve needs both coefficients on a composition axis, which D1 (at x1 = 0) and D3 (no finite ln γ₂) do not have |
 | `consistency.parquet` | pure-component limits, Gibbs–Duhem, smoothness, scored on those curves |
 | `config.json` | the **resolved** config, so a run says what produced it |
 
@@ -81,6 +81,17 @@ load_grid()          # one frame: dataset, rule, k, n_context, seed, method, ...
 ```
 
 A missing cell stops the read rather than thinning a curve nobody measured.
+
+### Checks
+
+```bash
+python experiments/check_device_agreement.py <run_a> <run_b>   # GPU against CPU
+python experiments/check_reproduction.py balance parity         # tables against git HEAD
+```
+
+The first compares two runs' predictions against the seed scatter; the second
+reports which regenerated tables moved, by column, row count, NaN pattern and
+value.
 
 ## 3. Analyse
 
@@ -157,7 +168,7 @@ src/thermotfm/
   reports/         figure and table helpers
   archive/         earlier single-system work, fenced: the pipeline never imports it
 configs/           prior / pretrain / eval configs, with inheritance
-experiments/       the thirteen scripts above
+experiments/       the scripts above
 experiments/archive/   retired scripts, kept so published results stay regenerable
 data/splits/       frozen splits, manifests, exact generator parameters
 reports/           committed figures and tables

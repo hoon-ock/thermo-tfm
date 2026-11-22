@@ -115,7 +115,9 @@ def check(families: list[str]) -> pd.DataFrame:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("families", nargs="*", default=list(FAMILIES),
-                    choices=list(FAMILIES) + [[]])
+                    choices=FAMILIES, metavar="FAMILY",
+                    help=f"one or more of {', '.join(FAMILIES)}; "
+                         "all of them by default")
     ap.add_argument("--out", default="reproduction.csv")
     args = ap.parse_args(argv)
 
