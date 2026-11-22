@@ -141,6 +141,51 @@ def _methods(cfg: dict) -> set[str]:
     return {m["name"] for m in cfg.get("methods") or []}
 
 
+#: Combinations no run can execute. Each is enforced at run time by the code
+#: named beside it; checking them here moves the failure from "six cells
+#: computed their predictions and then raised" to "before submission".
+def impossible(name: str, cfg: dict) -> list[str]:
+    """Why this config could not run, or an empty list."""
+    bad = []
+    grid_cfg = cfg.get("dense_grid")
+    ctx = cfg.get("cross_system_context") or {}
+
+    if grid_cfg and ctx.get("shot_rule") == "random":
+        bad.append("shot_rule 'random' with a dense_grid: a drawn shot set "
+                   "differs between the two conditionings of a pair "
+                   "(eval/runner.run_consistency)")
+    if grid_cfg and not ctx:
+        bad.append("dense_grid with no cross_system_context: the grid would "
+                   "condition on the system's own rows, which is not what "
+                   "these figures measure")
+    if ctx and not grid_cfg:
+        bad.append("cross_system_context with no dense_grid: the context "
+                   "would be built and never used")
+    if ctx and cfg.get("dense_grid") and grid_cfg.get("framing_b") is False:
+        bad.append("framing_b: false with a context (run_inference)")
+
+    rungs = _curve_rungs(cfg)
+    floor = ctx.get("min_rows")
+    if rungs and floor is not None and max(rungs) >= int(floor):
+        bad.append(f"grid k up to {max(rungs)} against min_rows {floor}: a "
+                   "system cannot supply k shots and still have a query row "
+                   "(tasks.CrossSystemTask)")
+    for t in cfg.get("tasks") or []:
+        if "k" in t and "min_rows" in t and int(t["k"]) >= int(t["min_rows"]):
+            bad.append(f"task k={t['k']} against min_rows={t['min_rows']}")
+
+    # The paired path sweeps composition; its metrics are defined there only.
+    axes = _curve_axes(cfg) if grid_cfg else set()
+    paired = any(sp == "d2_thermoml" for sp in cfg.get("splits") or [])
+    if paired and axes - {"x"}:
+        bad.append(f"axis {sorted(axes - {'x'})} on a split with "
+                   "component-swapped twins (run_inference)")
+    if grid_cfg and not paired and "x" in axes and ctx.get("shot_rule") == "onesided" \
+            and ctx.get("shot_axis") not in (None, "T", "x"):
+        bad.append(f"shot_axis {ctx.get('shot_axis')!r} is not an axis")
+    return [f"{name}: {b}" for b in bad]
+
+
 def check() -> pd.DataFrame:
     declared = _declared()
     rows = []
@@ -202,6 +247,21 @@ def check() -> pd.DataFrame:
 
 
 def main() -> None:
+    # Validity first: a config that cannot run makes its coverage moot.
+    broken = []
+    for path in sorted(CONFIG_DIR.glob("*.yaml")):
+        name = path.stem
+        if not (name.startswith(("d1_", "d2_", "d3_", "ood_", "variant_"))):
+            continue
+        broken += impossible(name, load_config(path).to_dict())
+    if broken:
+        print(f"{len(broken)} config(s) could not run:")
+        for b in broken:
+            print(f"      {b}")
+        print()
+    else:
+        print(f"ok  {'configs':12s} every pipeline config can run\n")
+
     table = check()
     for family, sub in table.groupby("family", sort=True):
         n = int(sub["covered"].sum())
@@ -215,6 +275,12 @@ def main() -> None:
     table.to_csv(out, index=False)
     gaps = int((~table["covered"]).sum())
     print(f"\n{len(table) - gaps} of {len(table)} covered -> {out}")
+    if broken:
+        raise SystemExit(
+            f"{len(broken)} config(s) would fail at run time. They raise "
+            "*after* computing their predictions, so the cost is paid before "
+            "the error appears."
+        )
     if gaps:
         raise SystemExit(
             f"{gaps} requirement(s) no config can satisfy. Close them before "

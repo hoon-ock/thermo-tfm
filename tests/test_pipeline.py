@@ -469,3 +469,46 @@ def test_baselines_are_dashed_and_models_are_solid() -> None:
         assert METHOD_STYLES[model][0] == "-", f"{model} should be solid"
     for baseline in ("nrtl_fit", "unifac", "gp", "xgboost", "constant"):
         assert METHOD_STYLES[baseline][0] != "-", f"{baseline} should not be solid"
+
+
+def test_no_pipeline_config_declares_a_run_it_cannot_make() -> None:
+    """Every eval config the pipeline drives must be executable.
+
+    Six D2 cells failed this way: `d2_random.yaml` declared a dense grid
+    alongside `shot_rule: random`, which `run_consistency` refuses -- a drawn
+    shot set differs between the two conditionings of a Gibbs-Duhem pair. The
+    refusal is correct and it arrived *after* each cell had computed its
+    predictions, so the compute was spent before the error appeared. This
+    moves that failure to import time.
+    """
+    import importlib.util
+
+    from thermotfm.config import load_config
+
+    spec = importlib.util.spec_from_file_location(
+        "check_coverage", REPO_ROOT / "experiments" / "check_coverage.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    broken, checked = [], 0
+    for path in sorted((REPO_ROOT / "configs" / "eval").glob("*.yaml")):
+        if not path.stem.startswith(("d1_", "d2_", "d3_", "ood_", "variant_")):
+            continue
+        checked += 1
+        broken += mod.impossible(path.stem, load_config(path).to_dict())
+    assert checked >= 15, f"only {checked} pipeline configs found"
+    assert not broken, "\n".join(broken)
+
+
+def test_the_analysis_requirements_are_all_covered() -> None:
+    """The five figure families' inputs must all be producible."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "check_coverage", REPO_ROOT / "experiments" / "check_coverage.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    table = mod.check()
+    missing = table[~table["covered"]]
+    assert not len(missing), missing.to_string(index=False)
