@@ -89,12 +89,23 @@ mkdir -p "$THERMO_RESULTS" || exit 1
 export HF_HOME="${HF_HOME:-$(dirname "$THERMO_ENV_PATH")/hf_cache}"
 mkdir -p "$HF_HOME" || exit 1
 
+# Every submitted index must address a cell that exists. A *subset* is fine
+# and common -- rerunning the six cells a bug cost should not mean resubmitting
+# all fifty-four -- so what this refuses is an index with nothing behind it,
+# not a range narrower than the sweep.
 check_array_size () {  # expected
   local want="$1" have
   [ -z "${SLURM_ARRAY_TASK_MAX:-}" ] && return 0
+  if [ "$SLURM_ARRAY_TASK_MAX" -ge "$want" ]; then
+    echo "ERROR: this sweep has $want cells (indices 0-$(( want - 1 ))), but"
+    echo "       the array reaches $SLURM_ARRAY_TASK_MAX. Those tasks address"
+    echo "       nothing. Update the --array line and the cell lists together."
+    return 1
+  fi
   have=$(( SLURM_ARRAY_TASK_MAX - SLURM_ARRAY_TASK_MIN + 1 ))
-  [ "$have" -eq "$want" ] && return 0
-  echo "ERROR: this sweep is $want tasks, but '#SBATCH --array' declares $have."
-  echo "       Update the --array line and the check together."
-  return 1
+  if [ "$have" -ne "$want" ]; then
+    echo "NOTE: running $have of $want cells (indices" \
+         "$SLURM_ARRAY_TASK_MIN-$SLURM_ARRAY_TASK_MAX)."
+  fi
+  return 0
 }
