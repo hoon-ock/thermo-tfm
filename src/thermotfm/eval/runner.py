@@ -179,7 +179,7 @@ def run_consistency(
     n_curve_systems: int = 8,
     shot_x_range: tuple[float, float] | None = None,
     shot_fraction: float | None = None,
-    curve_seed: int | None = None,
+    curve_seed: int | str | None = None,
     cross_system: CrossSystemTask | None = None,
     verbose: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -200,7 +200,12 @@ def run_consistency(
         n_curve_systems: how many systems per split to keep full predicted
             curves for. Those rows are what the qualitative curve figure is
             drawn from, so that the report never has to re-run a model.
-        curve_seed: which seed's curves to keep. Defaults to the first seed.
+        curve_seed: which seed's curves to keep, or ``"all"`` for every seed.
+            Defaults to the first. Retention is free -- the curves are
+            computed for every scored system and seed either way -- so the
+            only cost of ``"all"`` is disk, and the only cost of *not* using
+            it is that anything recomputed from the curves has one seed where
+            the metrics beside it have three.
         cross_system: if given, the context comes from **other systems** via
             this task's partition, and only its held-out systems are scored.
 
@@ -216,6 +221,7 @@ def run_consistency(
         ``(consistency_scores, sampled_curves)``.
     """
     task = task or DenseGridTask()
+    keep_all_seeds = curve_seed == "all"
     curve_seed = seeds[0] if curve_seed is None else curve_seed
     records: list[dict[str, Any]] = []
     curve_records: list[dict[str, Any]] = []
@@ -348,7 +354,8 @@ def run_consistency(
                             **consistency_metrics.consistency_metrics(pair.grid, ln_g1, ln_g2),
                         }
                     )
-                    if seed == curve_seed and pair.system_id in curve_ids:
+                    if (keep_all_seeds or seed == curve_seed) \
+                            and pair.system_id in curve_ids:
                         curve_records.extend(
                             _curve_rows(method.label, seed, split_name, pair, ln_g1, ln_g2)
                         )
@@ -367,7 +374,8 @@ def run_consistency(
                 if truth is None:
                     continue
                 g1, g2 = truth
-                if seed == curve_seed and pair.system_id in curve_ids:
+                if (keep_all_seeds or seed == curve_seed) \
+                        and pair.system_id in curve_ids:
                     curve_records.extend(
                         _curve_rows("ground_truth", seed, split_name, pair, g1, g2)
                     )

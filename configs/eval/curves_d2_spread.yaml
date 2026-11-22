@@ -59,6 +59,11 @@ dense_grid:
   # bubble point off 8. Retention is free -- the curves are computed for every
   # scored system either way -- so keep all of them.
   n_curve_systems: 40
+  # Every seed's curves, not just the first. Retention is free --
+  # they are computed for every scored system and seed either way --
+  # and without it anything recomputed from the curves would have one
+  # seed where the metrics beside it have three.
+  curve_seed: all
 
 cross_system_context:
   holdout: pair

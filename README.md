@@ -57,11 +57,13 @@ Grid axes: **dataset** (D1–D3) × **shot rule** (`spread`, `random`,
 0.995 at one temperature per mixture.
 
 ```bash
-sbatch --array=0-1 scripts/curves.sbatch         # cluster
+sbatch --array=0-1 scripts/curves.sbatch         # cluster, GPU
 python experiments/run_curves.py --config configs/eval/curves_d2_spread.yaml
 ```
 
-D2 only, `spread` and `onesided`. 2 runs → `results/eval/curves_d2_{rule}/`.
+D2 only, `spread` and `onesided`. `k` (0, 2, 5) is the axis; context size is
+fixed at 1,000 because no curve metric asks about it, and `random` has no
+equivalent on this path. 2 runs → `results/eval/curves_d2_{rule}/`.
 
 ### What a run gives you
 
@@ -74,10 +76,10 @@ D2 only, `spread` and `onesided`. 2 runs → `results/eval/curves_d2_{rule}/`.
 
 ### Which analysis needs which
 
-| family | needs |
-|---|---|
-| `parity`, `balance` | predictions |
-| `gibbs_duhem`, `demo`, `pxy` | curves — a derivative, an integral and a bubble point cannot be read off scattered measurement points |
+| family | needs | why |
+|---|---|---|
+| `parity`, `balance` | predictions | accuracy and interval width against the measurement |
+| `gibbs_duhem`, `demo`, `pxy` | curves | a derivative (Gibbs–Duhem), an integral (the area test) and a bubble point cannot be read off scattered measurement points |
 
 Methods: the released tabular foundation models (`models/frozen/`), and
 UNIFAC, a k-point NRTL fit, a Gaussian process, gradient-boosted trees and a
