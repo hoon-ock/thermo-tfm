@@ -1236,8 +1236,8 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame,
     ax.axvline(consistency.AREA_TEST_D_LIMIT, color="#1baf7a", lw=1.1, ls="--")
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xlabel("area test $D$ [% of own area] — consistency")
-    ax.set_ylabel(r"$\ln\gamma$ MAE on held-out rows — fit")
+    ax.set_xlabel("Area test $D$ [% of own area] — consistency")
+    ax.set_ylabel(r"MAE of $\ln\gamma$ on held-out rows — fit")
     # UNIFAC is labelled where it sits (user asked where it was, 2026-11-21).
     # Every other method travels a visible three-rung path in the right-hand
     # quarter of the axis; UNIFAC is pinned three decades to the left at
@@ -1291,7 +1291,7 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame,
                         fs["coupled_mae_median"], color="#e34948", alpha=0.15,
                         lw=0, label="cost of the coupling")
         ax.set_xlabel("Redlich-Kister order")
-        ax.set_ylabel(r"residual $\ln\gamma$ MAE, fitted in sample")
+        ax.set_ylabel(r"Residual $\ln\gamma$ MAE, fitted in sample")
         pass
         ax.legend(frameon=False, loc="upper right")
         ax.grid(alpha=0.25, lw=0.5)

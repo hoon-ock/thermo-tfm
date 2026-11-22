@@ -142,15 +142,15 @@ def overview(label: str, split: str, axis: str) -> tuple[pd.DataFrame, dict]:
 #: D2 nearly does in the other: that pile *is* the statement, and it is the
 #: difference between these datasets that every later figure inherits.
 STAT_PANELS = (
-    ("n_points", "points in one system", True,
+    ("n_points", "Points in one system", True,
      lambda g: float(len(g))),
-    ("mean_ln_gamma1", r"mean $\ln\gamma_1$ (non-ideality, signed)", False,
+    ("mean_ln_gamma1", r"Mean $\ln\gamma_1$ (non-ideality, signed)", False,
      lambda g: float(g["ln_gamma1"].mean())),
-    ("span_ln_gamma1", r"span of $\ln\gamma_1$", False,
+    ("span_ln_gamma1", r"Span of $\ln\gamma_1$", False,
      lambda g: float(g["ln_gamma1"].max() - g["ln_gamma1"].min())),
-    ("span_x1", r"span of $x_1$", False,
+    ("span_x1", r"Span of $x_1$", False,
      lambda g: float(g["x1"].max() - g["x1"].min())),
-    ("span_T_K", "span of $T$ [K]", False,
+    ("span_T_K", "Span of $T$ [K]", False,
      lambda g: float(g[schema.T_K].max() - g[schema.T_K].min())),
 )
 
@@ -215,7 +215,7 @@ def statistics_figure(stats: pd.DataFrame):
         ax.set_yscale("log")
         ax.set_xlabel(xlabel)
         ax.grid(alpha=0.25, lw=0.5, which="both")
-    axes[0].set_ylabel("systems (log)")
+    axes[0].set_ylabel("Systems")
     handles, labs = axes[0].get_legend_handles_labels()
     fig.legend(handles, labs, frameon=False, ncol=len(labs),
                loc="lower center", bbox_to_anchor=(0.5, 0.0))
