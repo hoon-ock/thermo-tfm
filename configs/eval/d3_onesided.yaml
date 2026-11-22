@@ -1,20 +1,5 @@
-# One cell of the inference grid: D3, shot rule `onesided`.
-#
-# The grid is dataset x rule x k x context size, run once so that every
-# analysis downstream reads saved predictions instead of asking for more
-# inference. ``k`` is a task, so all its rungs live in one run; the context
-# size is the run directory, because a task name does not carry it.
-#
-# `onesided` confines the k measurements to the lower half of each system's
-# own temperature range, so the other half is extrapolation. It restricts the
-# *shots only* -- the cross-system pool still spans everything, which is what
-# separates it from a condition-extrapolation task. No k = 0 rung.
-#
-# Everything else -- methods, three seeds, the split, `min_rows` -- is shared
-# across all nine configs, so any two cells are comparable.
-
 base: s16_toy_real.yaml
-run_name: grid_d3_onesided
+run_name: d3_onesided
 
 seeds: [0, 1, 2]
 splits: [d3_ilthermo]
@@ -38,6 +23,7 @@ methods:
   - {type: constant, name: constant}
 
 tasks:
+  - {type: cross_system, holdout: pair, k: 1, min_rows: 15, shot_rule: onesided, shot_axis: T}
   - {type: cross_system, holdout: pair, k: 2, min_rows: 15, shot_rule: onesided, shot_axis: T}
   - {type: cross_system, holdout: pair, k: 5, min_rows: 15, shot_rule: onesided, shot_axis: T}
 

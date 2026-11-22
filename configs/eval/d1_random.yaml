@@ -1,28 +1,13 @@
-# One cell of the inference grid: D3, shot rule `random`.
-#
-# The grid is dataset x rule x k x context size, run once so that every
-# analysis downstream reads saved predictions instead of asking for more
-# inference. ``k`` is a task, so all its rungs live in one run; the context
-# size is the run directory, because a task name does not carry it.
-#
-# `random` draws the k measurements instead of placing them, which is what a
-# practitioner handed measurements they did not choose actually has. No
-# k = 0 rung: with no shots the rule cannot act.
-#
-# Everything else -- methods, three seeds, the split, `min_rows` -- is shared
-# across all nine configs, so any two cells are comparable.
-
 base: s16_toy_real.yaml
-run_name: grid_d3_random
+run_name: d1_random
 
 seeds: [0, 1, 2]
-splits: [d3_ilthermo]
+splits: [d1_brouwer]
 
 max_systems: null
 
 methods:
-  # Current practice, both halves. Both are expected to decline most cells
-  # here; that is recorded, not worked around.
+  # Current practice, both halves.
   - {type: unifac, name: unifac}
   - {type: target_only, name: nrtl_fit_target, inner: {type: nrtl_fit}}
   # Frozen Tier 1, as released.
@@ -37,6 +22,7 @@ methods:
   - {type: constant, name: constant}
 
 tasks:
+  - {type: cross_system, holdout: pair, k: 1, min_rows: 15, shot_rule: random}
   - {type: cross_system, holdout: pair, k: 2, min_rows: 15, shot_rule: random}
   - {type: cross_system, holdout: pair, k: 5, min_rows: 15, shot_rule: random}
 

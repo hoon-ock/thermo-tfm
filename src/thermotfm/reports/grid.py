@@ -8,7 +8,7 @@ never walks a run directory.
 
 The grid is **dataset x shot rule x k x context size**, three seeds, run once::
 
-    results/eval/grid_{dataset}_{rule}_n{n_context}/predictions.parquet
+    results/eval/{dataset}_{rule}_n{n_context}/
 
 ``k`` is a task, so all its rungs sit in one run; the context size is the
 directory, because a task name does not carry it.
@@ -43,7 +43,7 @@ RULE_FREE_SOURCE = "spread"
 
 
 def run_name(dataset: str, rule: str, n_context: int) -> str:
-    return f"grid_{dataset}_{rule}_n{n_context}"
+    return f"{dataset}_{rule}_n{n_context}"
 
 
 def available(datasets=DATASETS, rules=RULES, sizes=SIZES) -> pd.DataFrame:

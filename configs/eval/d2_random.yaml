@@ -1,19 +1,5 @@
-# One cell of the inference grid: D2, shot rule `random`.
-#
-# The grid is dataset x rule x k x context size, run once so that every
-# analysis downstream reads saved predictions instead of asking for more
-# inference. ``k`` is a task, so all its rungs live in one run; the context
-# size is the run directory, because a task name does not carry it.
-#
-# `random` draws the k measurements instead of placing them, which is what a
-# practitioner handed measurements they did not choose actually has. No
-# k = 0 rung: with no shots the rule cannot act.
-#
-# Everything else -- methods, three seeds, the split, `min_rows` -- is shared
-# across all nine configs, so any two cells are comparable.
-
 base: s16_toy_real.yaml
-run_name: grid_d2_random
+run_name: d2_random
 
 seeds: [0, 1, 2]
 splits: [d2_thermoml]
@@ -36,10 +22,25 @@ methods:
   - {type: constant, name: constant}
 
 tasks:
+  - {type: cross_system, holdout: pair, k: 1, min_rows: 15, shot_rule: random}
   - {type: cross_system, holdout: pair, k: 2, min_rows: 15, shot_rule: random}
   - {type: cross_system, holdout: pair, k: 5, min_rows: 15, shot_rule: random}
+  - {type: cross_system, holdout: pair, k: 10, min_rows: 15, shot_rule: random}
 
-dense_grid: null
-cross_system_context: null
+dense_grid:
+  framing_b: true
+  n_grid: 201
+  max_window_K: 8.0
+  n_curve_systems: 40
+  # Every seed's curves. Retention is free -- they are computed for every
+  # scored system and seed either way -- and without it anything recomputed
+  # from the curves has one seed where the metrics beside it have three.
+  curve_seed: all
+cross_system_context:
+  holdout: pair
+  k: [1, 2, 5, 10]
+  n_context: 1000
+  min_rows: 10
+  shot_rule: random
 cross_prior: null
 prior_difficulty: null

@@ -1,23 +1,8 @@
-# One cell of the inference grid: D2, shot rule `spread`.
-#
-# The grid is dataset x rule x k x context size, run once so that every
-# analysis downstream reads saved predictions instead of asking for more
-# inference. ``k`` is a task, so all its rungs live in one run; the context
-# size is the run directory, because a task name does not carry it.
-#
-# `spread` places the k measurements evenly across the target system's own
-# range: the best case, because a query between two shots is interpolation.
-# This is the only rule run at k = 0, where no rule can act -- the other two
-# would reproduce these numbers under another name.
-#
-# Everything else -- methods, three seeds, the split, `min_rows` -- is shared
-# across all nine configs, so any two cells are comparable.
-
 base: s16_toy_real.yaml
-run_name: grid_d2_spread
+run_name: d1_spread
 
 seeds: [0, 1, 2]
-splits: [d2_thermoml]
+splits: [d1_brouwer]
 
 max_systems: null
 
@@ -38,6 +23,7 @@ methods:
 
 tasks:
   - {type: cross_system, holdout: pair, k: 0, min_rows: 15}
+  - {type: cross_system, holdout: pair, k: 1, min_rows: 15}
   - {type: cross_system, holdout: pair, k: 2, min_rows: 15}
   - {type: cross_system, holdout: pair, k: 5, min_rows: 15}
 

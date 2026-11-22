@@ -35,57 +35,36 @@ python experiments/data_overview.py       # what the measurements look like
 Each build writes a manifest beside its split and a card under
 `docs/data_cards/`. Raw archives are not redistributed.
 
-## 2. Infer
+## 2. Predict
 
-Inference runs once and writes to disk. Everything below reads what was saved,
-so a figure or a metric can change without a model being called again.
-
-Two drivers, because they answer different questions.
-
-**Predictions** — the model at compositions where a measurement exists.
+One step. It writes everything the analysis reads, so a figure or a metric can
+change without a model being called again.
 
 ```bash
-sbatch --array=0-35%4 scripts/grid.sbatch        # cluster, GPU
-python experiments/run_inference.py --config configs/eval/grid_d2_spread.yaml
+sbatch --array=0-35%4 scripts/predict.sbatch     # cluster, GPU
+python experiments/run_inference.py --config configs/eval/d2_spread.yaml
 ```
 
-Grid axes: **dataset** (D1–D3) × **shot rule** (`spread`, `random`,
-`onesided`) × **context size** (50, 200, 1000, 2000) × **k** (0, 2, 5).
-36 runs → `results/eval/grid_{dataset}_{rule}_n{n}/`.
+One task per **dataset** × **shot rule** × **context size**; `k` and the seed
+are columns, so one run carries the whole ladder.
 
-**Curves** — the model at compositions where none exists: `x1` swept 0.005 to
-0.995 at one temperature per mixture.
+| axis | values |
+|---|---|
+| dataset | D1, D2, D3 |
+| shot rule | `spread` evenly across the mixture's range · `random` drawn · `onesided` confined to one half |
+| context size | 50, 200, 1000, 2000 rows from other mixtures |
+| k | 0, 1, 2, 5 (and 10 on D2) measurements of the target mixture |
 
-```bash
-sbatch --array=0-12%4 scripts/curves.sbatch      # cluster, GPU
-python experiments/run_curves.py --config configs/eval/curves_d2_spread.yaml
-```
+### What a run writes
 
-D2 only — a dense composition grid needs both coefficients on a composition
-axis, which D1 and D3 do not have. `k` (0, 2, 5) and the seed are columns, so
-a run is one directory per (variant, context size):
+`results/eval/{dataset}_{rule}_n{n}/`
 
-| run | count | covers |
-|---|---|---|
-| `curves_d2_spread_n{50,100,200,500,1000,2000}` | 6 | the k ladder and the context axis |
-| `curves_d2_onesided_n1000` | 1 | what confining the shots to one half costs |
-| `curves_d2_{thermo,general}_s{0,1,2}` | 6 | the two continued-pretrained checkpoints, one seed each because a checkpoint *is* the model trained with that seed |
-
-### What a run gives you
-
-| file | contents | written by |
-|---|---|---|
-| `predictions.parquet` | per query row: measured value, mean, standard deviation, 90% bounds, log-probability | predictions |
-| `curves.parquet` | 201-point `ln γ₁`, `ln γ₂` against `x1`, per mixture and rung | curves |
-| `consistency.parquet` | per mixture and rung: pure-component limits, Gibbs–Duhem, smoothness | curves |
-| `config.json` | the **resolved** config, so a run says what produced it | both |
-
-### Which analysis needs which
-
-| family | needs | why |
-|---|---|---|
-| `parity`, `balance` | predictions | accuracy and interval width against the measurement |
-| `gibbs_duhem`, `demo`, `pxy` | curves | a derivative (Gibbs–Duhem), an integral (the area test) and a bubble point cannot be read off scattered measurement points |
+| file | contents |
+|---|---|
+| `predictions.parquet` | the model at compositions where a measurement exists: measured value, mean, standard deviation, 90% bounds, log-probability |
+| `curves.parquet` | the model at compositions where none does — `x1` swept 0.005 to 0.995, 201 points per mixture. **D2 only**: a curve needs both coefficients on a composition axis, which D1 (at x1 = 0) and D3 (no finite ln γ₂) do not have |
+| `consistency.parquet` | pure-component limits, Gibbs–Duhem, smoothness, scored on those curves |
+| `config.json` | the **resolved** config, so a run says what produced it |
 
 Methods: the released tabular foundation models (`models/frozen/`), and
 UNIFAC, a k-point NRTL fit, a Gaussian process, gradient-boosted trees and a
@@ -97,16 +76,11 @@ that takes one; the saved config records what ran.
 ```python
 from thermotfm.reports.grid import available, load_grid
 
-available()          # which grid cells are on disk
+available()          # which cells are on disk
 load_grid()          # one frame: dataset, rule, k, n_context, seed, method, ...
 ```
 
 A missing cell stops the read rather than thinning a curve nobody measured.
-`k = 0` is run once, under `spread`, since no shot rule acts where there are
-no shots; the loader attaches it to every rule with `rule_applies` False.
-
-The analysis scripts below predate the grid and still open run directories by
-name. Repointing them is in progress; the loader is where new analysis starts.
 
 ## 3. Analyse
 

@@ -7,9 +7,9 @@ import json
 import time
 from pathlib import Path
 
-from thermotfm.config import REPO_ROOT, Config, load_config
 from thermotfm.archive.cross_prior import cross_prior_losses, crossover_holds, summarise
 from thermotfm.archive.prior_difficulty import prior_difficulty
+from thermotfm.config import REPO_ROOT, Config, load_config
 from thermotfm.eval.runner import Method, run_consistency, run_predictions, write_results
 from thermotfm.models.registry import build_method
 from thermotfm.tasks.dense_grid import DenseGridTask
@@ -117,6 +117,18 @@ def run_prior_difficulty(cfg) -> list[dict]:
 #: TabICL wrapper takes a `model_path`; the others load fixed released
 #: weights or have none.
 MODEL_PATH_TYPES = ("tabicl",)
+
+
+def _rungs(context: dict) -> list[int]:
+    """``cross_system_context.k`` as a list, however the config spells it."""
+    k = context.get("k", 0)
+    return [int(k)] if isinstance(k, (int, float)) else [int(v) for v in k]
+
+
+def _cross_system_task(context: dict, k: int):
+    from thermotfm.tasks.cross_system import CrossSystemTask
+
+    return CrossSystemTask(**{**context, "k": k})
 
 
 def _with_device(cfg, device: str):
@@ -307,22 +319,39 @@ def main() -> None:
         # `framing_b: true` runs the consistency grid with descriptor columns
         # and a cross-system context, which is what makes the question fair --
         # the wrapper audit measured the violations on the within-system setting's worst case.
-        cross = None
-        if grid_cfg.pop("framing_b", False):
-            from thermotfm.tasks.cross_system import CrossSystemTask
+        context = dict(cfg.to_dict().get("cross_system_context") or {})
+        framing_b = grid_cfg.pop("framing_b", False)
+        if framing_b:
             from thermotfm.tasks.featurize import CrossSystemFeaturizer
 
             grid_cfg["featurizer"] = CrossSystemFeaturizer()
-            cross = CrossSystemTask(**(cfg.to_dict().get("cross_system_context") or {}))
-        consistency, curves = run_consistency(
-            methods,
-            splits,
-            seeds,
-            task=DenseGridTask(**grid_cfg),
-            max_systems=max_consistency,
-            cross_system=cross,
-            **consistency_kwargs,
-        )
+        # `cross_system_context.k` may be a list. The grid builds one task per
+        # rung, so a run used to mean one k and the rung lived in the run name
+        # -- which is why the curve analyses parsed names to recover it. Here
+        # the rungs are looped and `k` becomes a column, so one run carries the
+        # whole ladder and the artifact describes itself.
+        rungs = _rungs(context)
+        scores, curve_frames = [], []
+        for k in rungs:
+            cross = _cross_system_task(context, k) if framing_b else None
+            if len(rungs) > 1:
+                print(f"\n== dense grid, k = {k} ==")
+            s, c = run_consistency(
+                methods,
+                splits,
+                seeds,
+                task=DenseGridTask(**grid_cfg),
+                max_systems=max_consistency,
+                cross_system=cross,
+                **consistency_kwargs,
+            )
+            for frame in (s, c):
+                if len(frame):
+                    frame["k"] = k
+            scores.append(s)
+            curve_frames.append(c)
+        consistency = pd.concat(scores, ignore_index=True)
+        curves = pd.concat(curve_frames, ignore_index=True)
 
     print("\n-- prior difficulty diagnostic")
     difficulty = run_prior_difficulty(cfg)
