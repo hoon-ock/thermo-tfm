@@ -35,7 +35,6 @@ tasks:
   - {type: cross_system, holdout: pair, k: 1, min_rows: 15}
   - {type: cross_system, holdout: pair, k: 2, min_rows: 15}
   - {type: cross_system, holdout: pair, k: 5, min_rows: 15}
-  - {type: cross_system, holdout: pair, k: 10, min_rows: 15}
 
 dense_grid:
   framing_b: true
@@ -52,7 +51,10 @@ dense_grid:
   curve_seed: all
 cross_system_context:
   holdout: pair
-  k: [0, 1, 2, 5, 10]
+  # `min_rows` is the eligibility floor and it is the *same* at every rung:
+  # a larger k would otherwise admit fewer systems and the curve would
+  # measure the partition instead of k.
+  k: [0, 1, 2, 5]
   n_context: 1000
   min_rows: 10
 cross_prior: null

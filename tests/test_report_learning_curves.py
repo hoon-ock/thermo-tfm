@@ -376,17 +376,27 @@ def test_ladder_eligibility_separates_the_two_floors():
 
 
 def test_the_ladder_matches_what_the_configs_run():
-    """The report's `KS` and the configs must not drift apart."""
+    """The report's `KS` and the configs must not drift apart.
+
+    `spread` carries the whole ladder; the drawn and one-sided rules have no
+    k = 0 rung, because with no shots a rule cannot act and that cell would be
+    the spread run's own numbers under another name. `reports.grid` attaches
+    the shared k = 0 to every rule, marked `rule_applies` False.
+    """
     import yaml
 
     for ds, ks in S36.KS.items():
-        cfg = yaml.safe_load(
-            (REPO_ROOT / "configs" / "eval" / f"s36_{ds}.yaml").read_text()
-        )
-        got = tuple(sorted(t["k"] for t in cfg["tasks"]))
-        assert got == tuple(sorted(ks)), f"{ds}: config runs {got}, report expects {ks}"
-        # And `min_rows` must exceed the largest k, or the ladder cannot be
-        # paired at its top rung.
-        floors = {t["min_rows"] for t in cfg["tasks"]}
-        assert len(floors) == 1, f"{ds}: min_rows differs across the ladder: {floors}"
-        assert floors.pop() > max(ks)
+        for rule in ("spread", "random", "onesided"):
+            cfg = yaml.safe_load(
+                (REPO_ROOT / "configs" / "eval" / f"{ds}_{rule}.yaml").read_text()
+            )
+            got = tuple(sorted(t["k"] for t in cfg["tasks"]))
+            want = tuple(sorted(k for k in ks if rule == "spread" or k))
+            assert got == want, \
+                f"{ds}_{rule}: config runs {got}, report expects {want}"
+            # And `min_rows` must exceed the largest k, or the ladder cannot be
+            # paired at its top rung.
+            floors = {t["min_rows"] for t in cfg["tasks"]}
+            assert len(floors) == 1, \
+                f"{ds}_{rule}: min_rows differs across the ladder: {floors}"
+            assert floors.pop() > max(got)

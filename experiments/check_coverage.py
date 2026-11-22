@@ -46,7 +46,7 @@ REQUIREMENTS = [
      "report_learning_curves.py, report_context_size.py"),
     ("parity", "rung", {"dataset": "d1", "rungs": (0, 1, 2, 5)},
      "report_learning_curves.py KS"),
-    ("parity", "rung", {"dataset": "d2", "rungs": (0, 1, 2, 5, 10)},
+    ("parity", "rung", {"dataset": "d2", "rungs": (0, 1, 2, 5)},
      "report_learning_curves.py KS"),
     ("parity", "rung", {"dataset": "d3", "rungs": (0, 1, 2, 5)},
      "report_learning_curves.py KS"),
@@ -85,8 +85,9 @@ REQUIREMENTS = [
      "report_gibbs_duhem.py"),
     ("gibbs_duhem", "curve", {"dataset": "d2", "axis": "x", "rule": "onesided"},
      "report_gibbs_duhem.py ONE_SIDED_RUNS"),
-    ("gibbs_duhem", "rung", {"dataset": "d2", "rungs": (0, 2, 5)},
-     "report_gibbs_duhem.py KS"),
+    ("gibbs_duhem", "curve", {"dataset": "d2", "axis": "x", "rule": "spread",
+                              "rungs": (0, 2, 5)},
+     "report_gibbs_duhem.py KS -- the grid's own rungs, not the ladder's"),
     ("gibbs_duhem", "run", {"name": "variant_d2"},
      "report_gibbs_duhem.py PASSES"),
     # --- pxy --------------------------------------------------------------
@@ -119,6 +120,13 @@ def _declared() -> dict[tuple[str, str], dict]:
 
 def _rungs(cfg: dict) -> set[int]:
     return {int(t["k"]) for t in cfg.get("tasks") or [] if "k" in t}
+
+
+def _curve_rungs(cfg: dict) -> set[int]:
+    """The rungs the *grid* runs, which is its context's k and not `tasks`."""
+    ctx = cfg.get("cross_system_context") or {}
+    k = ctx.get("k", [])
+    return {int(k)} if isinstance(k, (int, float)) else {int(v) for v in k}
 
 
 def _curve_axes(cfg: dict) -> set[str]:
@@ -163,10 +171,17 @@ def check() -> pd.DataFrame:
         elif kind == "curve":
             cfg = declared.get((need["dataset"], need["rule"]))
             axes = _curve_axes(cfg) if cfg else set()
-            ok = need["axis"] in axes
-            detail = (f"axis {need['axis']}" if ok
-                      else f"axis {need['axis']} not drawn; config draws "
-                           f"{sorted(axes) or 'nothing'}")
+            rungs = _curve_rungs(cfg) if cfg else set()
+            missing_k = sorted(set(need.get("rungs", ())) - rungs)
+            ok = need["axis"] in axes and not missing_k
+            if need["axis"] not in axes:
+                detail = (f"axis {need['axis']} not drawn; config draws "
+                          f"{sorted(axes) or 'nothing'}")
+            elif missing_k:
+                detail = (f"axis {need['axis']} drawn, but grid rungs "
+                          f"{missing_k} absent; it runs {sorted(rungs)}")
+            else:
+                detail = f"axis {need['axis']}, grid rungs {sorted(rungs)}"
 
         elif kind == "method":
             have = set.intersection(*(_methods(c) for c in declared.values())) \

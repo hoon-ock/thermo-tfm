@@ -11,9 +11,11 @@ run_name: ood_d2
 
 tasks:
   - {type: cond_extrap_x, holdout: pair, k: 0, min_shot: 5}
+  - {type: cond_extrap_x, holdout: pair, k: 1, min_shot: 5}
   - {type: cond_extrap_x, holdout: pair, k: 2, min_shot: 5}
   - {type: cond_extrap_x, holdout: pair, k: 5, min_shot: 5}
   - {type: cond_extrap_T, holdout: pair, k: 0, min_shot: 5, quantile: 0.5}
+  - {type: cond_extrap_T, holdout: pair, k: 1, min_shot: 5, quantile: 0.5}
   - {type: cond_extrap_T, holdout: pair, k: 2, min_shot: 5, quantile: 0.5}
   - {type: cond_extrap_T, holdout: pair, k: 5, min_shot: 5, quantile: 0.5}
 

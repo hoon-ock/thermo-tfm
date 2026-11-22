@@ -243,6 +243,18 @@ class DenseGridTask(Task):
             X_ctx, y_ctx = X[ctx_idx], y[ctx_idx]
         else:
             X_ctx, y_ctx = context
+            # A context built by one featurizer and a query built by another
+            # is not a hard-to-spot mismatch: at k = 0 nothing is
+            # concatenated, so nothing raises, and a method that ignores its
+            # features returns a curve drawn from a fit it could not have
+            # made. Refuse instead of returning that curve.
+            if X_ctx.shape[1] != X_qry.shape[1]:
+                raise ValueError(
+                    f"{system_id}: the context has {X_ctx.shape[1]} features "
+                    f"and this task builds queries with {X_qry.shape[1]} "
+                    f"({type(self.featurizer).__name__}). They must be built "
+                    "by the same featurizer."
+                )
             if int(k) > 0:
                 from thermotfm.tasks.cross_system import CrossSystemTask
 

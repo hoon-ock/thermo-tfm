@@ -53,7 +53,7 @@ SEEDS = (0, 1, 2)
 #: right conclusion to the wrong threshold; measured, the k = 10 pool is
 #: roughly half again smaller, so the decision is better supported than it was
 #: written. `s36_ladder_eligibility.csv` now carries both columns.
-KS = {"d1": (0, 1, 2, 5), "d2": (0, 1, 2, 5, 10), "d3": (0, 1, 2, 5)}
+KS = {"d1": (0, 1, 2, 5), "d2": (0, 1, 2, 5), "d3": (0, 1, 2, 5)}
 
 #: Rows a system needs for the k = 10 rung: k plus the query rows every rung
 #: keeps, which is the `min_rows` D2 sets.

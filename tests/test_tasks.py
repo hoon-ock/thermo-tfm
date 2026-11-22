@@ -777,3 +777,39 @@ def test_a_drawn_shot_rule_is_refused_on_both_curve_paths():
                         cross_system=onesided, shot_fraction=0.5,
                         verbose=False)
     assert np.isfinite(onesided.shot_fraction)
+
+
+def test_a_context_and_a_query_from_different_featurizers_are_refused():
+    """The mismatch that is invisible at k = 0, which is where it was found.
+
+    A 42-column cross-system context against a 2-column within-system query
+    raises on the concatenation as soon as a shot is added -- but at k = 0
+    nothing is concatenated, so nothing raises, and a method that ignores its
+    features returns a curve drawn from a fit it could not have made. Eight
+    D1/D3 cells were produced that way before the grid checked the widths.
+    """
+    import numpy as np
+    import pytest
+
+    from thermotfm import schema
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.dense_grid import DenseGridTask
+    from thermotfm.tasks.featurize import CrossSystemFeaturizer
+
+    d1 = load_split("d1_brouwer")
+    sid = str(d1.groupby(schema.SYSTEM_ID).size().idxmax())
+    table = d1[d1[schema.SYSTEM_ID] == sid].reset_index(drop=True)
+    wide = CrossSystemFeaturizer().transform(d1.head(40))
+
+    # The within-system default builds narrow queries: refuse the wide context.
+    narrow = DenseGridTask(n_grid=11)
+    for k in (0, 2):
+        with pytest.raises(ValueError, match="must be built"):
+            narrow.build(sid, table, np.random.default_rng(0),
+                         context=wide, k=k, axis="T")
+
+    # Matched featurizers build it.
+    matched = DenseGridTask(n_grid=11, featurizer=CrossSystemFeaturizer())
+    inst = matched.build(sid, table, np.random.default_rng(0), context=wide,
+                         k=2, axis="T")
+    assert inst.X_ctx.shape[1] == inst.X_qry.shape[1] == wide[0].shape[1]

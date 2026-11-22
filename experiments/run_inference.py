@@ -348,12 +348,21 @@ def main() -> None:
             # YAML gives a list; the task compares against a 2-tuple.
             lo, hi = consistency_kwargs["shot_x_range"]
             consistency_kwargs["shot_x_range"] = (float(lo), float(hi))
-        # `framing_b: true` runs the consistency grid with descriptor columns
-        # and a cross-system context, which is what makes the question fair --
-        # the wrapper audit measured the violations on the within-system setting's worst case.
+        # A cross-system context *is* descriptor columns, so the grid has to
+        # featurize the same way. This used to be the separate `framing_b`
+        # flag, and a config that supplied a context without setting it built
+        # a 42-column context against a 2-column query: at k = 0 nothing is
+        # concatenated, so nothing raised, and a method that ignores its
+        # features reported success. Deriving it removes the way to be wrong.
         context = dict(cfg.to_dict().get("cross_system_context") or {})
-        framing_b = grid_cfg.pop("framing_b", False)
-        if framing_b:
+        framing_b = grid_cfg.pop("framing_b", None)
+        if context and framing_b is False:
+            raise SystemExit(
+                "framing_b: false with a cross_system_context: the context "
+                "carries descriptors, so the grid cannot featurize without "
+                "them. Drop one of the two."
+            )
+        if context:
             from thermotfm.tasks.featurize import CrossSystemFeaturizer
 
             grid_cfg["featurizer"] = CrossSystemFeaturizer()
