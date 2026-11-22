@@ -6,6 +6,15 @@ splits: [d2_thermoml]
 
 max_systems: null
 
+# The dense grid is scored on 40 held-out systems, not on every eligible one.
+# Without this the cap is absent and all ~900 held-out D2 systems are scored at
+# every rung -- the configs this replaces measured 40, so the published medians
+# are medians over 40, and scoring a different set would compare a number
+# against a differently-constituted version of itself. Cost is the other half:
+# each system costs two conditionings x 201 grid points x every method, and
+# this run multiplies that by five rungs and three seeds.
+max_systems_consistency: 40
+
 methods:
   # Current practice, both halves.
   - {type: unifac, name: unifac}
@@ -29,6 +38,10 @@ tasks:
 
 dense_grid:
   framing_b: true
+  # Only reaches the temperature-window widening, which stops at the
+  # first width holding this many rows; the context comes from
+  # `cross_system_context` below.
+  n_context: 10
   n_grid: 201
   max_window_K: 8.0
   n_curve_systems: 40

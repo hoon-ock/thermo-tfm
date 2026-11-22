@@ -651,3 +651,53 @@ def test_the_fractional_window_leaves_the_spread_rule_untouched():
     assert np.array_equal(a.X_ctx, b.X_ctx)
     assert np.array_equal(a.X_qry, b.X_qry)
     assert a.meta["shot_fraction"] is None
+
+
+def test_the_fractional_window_is_mirrored_for_the_swapped_half():
+    """Both halves of a Gibbs-Duhem pair must draw shots from the same points.
+
+    `shot_fraction` is a fraction of the table's *own* composition range, and
+    the swapped half's x1 is 1 - x1, so taking the lower fraction of both
+    anchors ln gamma1 in the dilute end of the mixture and ln gamma2 in the
+    concentrated end. The residual between them would then describe two
+    different experiments. Before this was mirrored, 665 of 668 D2 pairs saw
+    opposite halves; the reflection brings it onto the same footing as
+    `shot_x_range`, whose window the caller already flips.
+    """
+    import numpy as np
+    from thermotfm import schema
+    from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.tasks.dense_grid import DenseGridTask, paired_dense_grid
+    from thermotfm.tasks.featurize import CrossSystemFeaturizer
+
+    d2 = load_split("d2_thermoml")
+    by = {str(k): v.reset_index(drop=True)
+          for k, v in d2.groupby(schema.SYSTEM_ID)}
+    task = DenseGridTask(n_grid=21, featurizer=CrossSystemFeaturizer())
+    ctx = task.featurizer.transform(d2.head(40))
+
+    def shots(inst):
+        n = inst.meta["n_target_shots"]
+        return inst.X_ctx[-n:, inst.meta["x_index"]] if n else np.zeros(0)
+
+    compared = 0
+    for sid in [s for s in by if not s.endswith("_swapped")]:
+        twin = by.get(f"{sid}_swapped")
+        if twin is None or len(by[sid]) < 15:
+            continue
+        try:
+            pair = paired_dense_grid(task, sid, by[sid], twin,
+                                     np.random.default_rng(0), context=ctx,
+                                     k=3, shot_fraction=0.5)
+        except Exception:
+            continue
+        base = np.sort(shots(pair.base))
+        twin_as_base = np.sort(1.0 - shots(pair.swapped))
+        if base.size != twin_as_base.size:
+            continue
+        # Row-level tie-breaks can move one shot; a whole-half swap cannot.
+        assert np.abs(base - twin_as_base).max() < 0.25, sid
+        compared += 1
+        if compared == 25:
+            break
+    assert compared == 25, "too few D2 pairs built to make the check mean anything"

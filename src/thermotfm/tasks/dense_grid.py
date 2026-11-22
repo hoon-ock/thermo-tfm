@@ -282,13 +282,26 @@ class DenseGridTask(Task):
                     sweep = table.iloc[usable][
                         schema.T_K if axis == "T" else schema.X1
                     ].to_numpy(dtype=float)
-                    cut = sweep.min() + float(shot_fraction) * np.ptp(sweep)
-                    narrowed = usable[sweep <= cut]
+                    # The swapped half's x1 is 1 - x1, so *its* lower half is
+                    # the base's upper half. Taking the lower fraction of both
+                    # would anchor ln gamma1 in one half of the mixture and
+                    # ln gamma2 in the other, and the Gibbs-Duhem pair would no
+                    # longer be two readings of one experiment. Reflect the
+                    # side, as the caller reflects `shot_x_range`. Temperature
+                    # is not mirrored, so only composition flips.
+                    flip = mirror_grid and axis != "T"
+                    frac = float(shot_fraction)
+                    if flip:
+                        cut = sweep.max() - frac * np.ptp(sweep)
+                        narrowed = usable[sweep >= cut]
+                    else:
+                        cut = sweep.min() + frac * np.ptp(sweep)
+                        narrowed = usable[sweep <= cut]
                     if narrowed.size == 0:
                         raise InsufficientRows(
-                            f"{system_id}: no row in the lower "
-                            f"{shot_fraction:.0%} of its own "
-                            f"{'temperature' if axis == 'T' else 'composition'} "
+                            f"{system_id}: no row in the "
+                            f"{'upper' if flip else 'lower'} {frac:.0%} of its "
+                            f"own {'temperature' if axis == 'T' else 'composition'} "
                             "range to draw a shot from"
                         )
                     usable = narrowed
@@ -363,9 +376,13 @@ def paired_dense_grid(
 ) -> PairedDenseGrid:
     """Build the aligned dense-grid pair needed by the Gibbs-Duhem metrics.
 
-    ``shot_fraction`` needs no mirroring, unlike ``shot_x_range``: it is a
-    fraction of each half's own range on the swept axis, and the swapped half's
-    own range is already the mirrored one.
+    Both one-sided forms are mirrored for the swapped half, so the two halves
+    draw their shots from the **same physical measurements**: without that, one
+    activity coefficient is anchored in the dilute end of the mixture and the
+    other in the concentrated end, and their Gibbs-Duhem residual no longer
+    describes one experiment. ``shot_x_range`` is reflected here, by the
+    window; ``shot_fraction`` is reflected inside ``build``, which is where a
+    fraction of the table's own range can be read.
     """
     T = task.pick_temperature(base_table)
     grid = composition_grid(task.n_grid)
