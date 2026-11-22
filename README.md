@@ -41,16 +41,20 @@ One step. It writes everything the analysis reads, so a figure or a metric can
 change without a model being called again.
 
 ```bash
-sbatch --array=0-53%4 scripts/predict.sbatch        # the grid
-sbatch scripts/predict_extra.sbatch                 # extrapolation, and the pretrained variant
-python experiments/run_inference.py --config configs/eval/d2_spread.yaml
+sbatch --array=0-62%4 scripts/predict.sbatch
+python experiments/run_inference.py --config configs/eval/d2_spread.yaml   # one cell
 ```
 
-The grid is one task per **dataset** × **shot rule** × **context size**; `k`
-and the seed are columns, so one run carries the whole ladder. The second
-script adds the two runs that are not a slice of it: condition extrapolation
-(shots on one side of a cutoff, scored rows on the other — a different
-population) and the continued-pretrained model against its matched control.
+One job, 63 tasks. `k`, the seed and the swept axis are columns of what a task
+writes, so one directory carries the whole ladder.
+
+| indices | what |
+|---|---|
+| 0–53 | the grid: dataset × shot rule × context size |
+| 54–56 | condition extrapolation — shots on one side of a cutoff, scored rows on the other, which selects a different population |
+| 57–62 | the continued-pretrained model against its matched control. Needs the pretraining checkpoints; without them these tasks skip with a note, and the other 57 are what the main results rest on |
+
+Rerun a subset by its indices — `--array=24-29` — rather than the whole sweep.
 
 | axis | values |
 |---|---|

@@ -192,7 +192,7 @@ def satellite(name: str, kind: str = "predictions") -> pd.DataFrame:
     """
     path = EVAL_DIR / name / f"{kind}.parquet"
     if not path.exists():
-        raise FileNotFoundError(f"{path} absent: run scripts/predict_extra.sbatch")
+        raise FileNotFoundError(f"{path} absent: run scripts/predict.sbatch")
     d = pd.read_parquet(path)
     if "k" not in d and "task" in d:
         d["k"] = [rung_from_task(t) for t in d["task"]]

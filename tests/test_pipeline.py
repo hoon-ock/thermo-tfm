@@ -512,3 +512,44 @@ def test_the_analysis_requirements_are_all_covered() -> None:
     table = mod.check()
     missing = table[~table["covered"]]
     assert not len(missing), missing.to_string(index=False)
+
+
+def test_the_prediction_job_covers_every_config_and_nothing_else() -> None:
+    """The sbatch's cell list and the configs must describe the same sweep.
+
+    The index layout is how a subset gets rerun, so it is addressed by number
+    in logs and in the README. A config added without a cell is a run nobody
+    can launch; a cell without a config is a task that fails at submission.
+    """
+    import re
+    import subprocess
+
+    script = REPO_ROOT / "scripts" / "predict.sbatch"
+    # Build the list the way the script does, by running its own code.
+    body = script.read_text()
+    setup = body[body.index("DATASETS=("):body.index("check_array_size")]
+    out = subprocess.run(
+        ["bash", "-c", setup + '\nprintf "%s\\n" "${CELLS[@]}"'],
+        capture_output=True, text=True, check=True)
+    cells = [line for line in out.stdout.splitlines() if line]
+
+    declared = re.search(r"^#SBATCH --array=0-(\d+)$", body, re.M)
+    assert declared, "the --array line must be a 0-N range"
+    assert int(declared.group(1)) + 1 == len(cells), \
+        f"--array declares {int(declared.group(1)) + 1} tasks, list has {len(cells)}"
+
+    configs = {c.split("|")[2] for c in cells}
+    for rel in sorted(configs):
+        assert (REPO_ROOT / rel).exists(), f"{rel} is launched but absent"
+
+    # And every pipeline config is reachable from some cell.
+    on_disk = {
+        f"configs/eval/{p.stem}.yaml"
+        for p in (REPO_ROOT / "configs" / "eval").glob("*.yaml")
+        if p.stem.startswith(("d1_", "d2_", "d3_", "ood_", "variant_"))
+    }
+    assert on_disk == configs, \
+        f"launched but absent: {configs - on_disk}; absent from the job: {on_disk - configs}"
+
+    names = [c.split("|")[1] for c in cells]
+    assert len(set(names)) == len(names), "two cells write the same directory"

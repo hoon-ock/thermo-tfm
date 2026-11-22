@@ -87,5 +87,5 @@ def test_a_run_outside_the_grid_is_addressed_by_name(one_dataset, tmp_path):
     _cell(tmp_path, "ood", "d2", 0, ks=(0, 2))
     got = grid.satellite(grid.run_name("ood", "d2", 0))
     assert set(got["k"]) == {0, 2} and set(got["run"]) == {"ood_d2_n0"}
-    with pytest.raises(FileNotFoundError, match="predict_extra"):
+    with pytest.raises(FileNotFoundError, match="predict.sbatch"):
         grid.satellite("variant_thermo_d2_n1000")
