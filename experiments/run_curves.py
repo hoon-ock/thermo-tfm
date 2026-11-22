@@ -39,6 +39,10 @@ from thermotfm.tasks.featurize import CrossSystemFeaturizer
 
 RESULTS = Path(REPO_ROOT) / "results" / "eval"
 
+#: Method types whose weights `--model-path` replaces. Same list as the
+#: prediction driver, so a checkpoint reaches the same methods on both paths.
+MODEL_PATH_TYPES = ("tabicl",)
+
 
 #: How a shot rule reaches the dense grid. The grid picks its shots itself --
 #: `CrossSystemTask._pick_shots` is never called on this path -- so a rule set
@@ -67,9 +71,27 @@ def _rungs(block: dict) -> list[int]:
 
 def run(cfg, run_name: str, *, device: str | None = None,
         max_systems: int | None = None,
-        seeds: list[int] | None = None) -> dict[str, Path]:
+        seeds: list[int] | None = None,
+        n_context: int | None = None,
+        model_path: str | None = None) -> dict[str, Path]:
     data = cfg.to_dict()
     methods_spec = [dict(m) for m in data["methods"]]
+    if model_path is not None:
+        ckpt = Path(model_path)
+        if not ckpt.exists():
+            raise SystemExit(f"--model-path {ckpt} does not exist")
+        matched = 0
+        for spec in methods_spec:
+            if str(spec.get("type")) in MODEL_PATH_TYPES:
+                spec["model_path"] = str(ckpt)
+                matched += 1
+        if not matched:
+            raise SystemExit(
+                f"--model-path was given but no method in {run_name} has type "
+                f"in {list(MODEL_PATH_TYPES)}, so the checkpoint would have "
+                "been ignored and the released weights scored instead."
+            )
+        print(f"--model-path applied to {matched} method(s): {ckpt}")
     if device is not None:
         moved = 0
         for spec in methods_spec:
@@ -97,6 +119,8 @@ def run(cfg, run_name: str, *, device: str | None = None,
     grid_cfg["featurizer"] = CrossSystemFeaturizer()
 
     context = dict(data.get("cross_system_context") or {})
+    if n_context is not None:
+        context["n_context"] = int(n_context)
     rungs = _rungs(context)
     keep.update(_shot_knobs(context))
     splits = list(data["splits"])
@@ -141,12 +165,25 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--run-name", default=None)
     ap.add_argument("--device", default=None,
                     help="move every method that takes one onto this device")
+    ap.add_argument("--model-path", default=None,
+                    help="checkpoint for the tabicl-typed methods. A "
+                         "checkpoint is the model trained with one seed, so a "
+                         "run that passes this must pass one --seeds.")
+    ap.add_argument("--n-context", type=int, default=None,
+                    help="override `cross_system_context.n_context`. One run "
+                         "per size, because a task name does not carry it.")
     ap.add_argument("--max-systems", type=int, default=None,
                     help="cap the systems scored; for smoke tests only")
     ap.add_argument("--seeds", type=int, nargs="*", default=None,
                     help="override the config's seed list; for smoke tests only")
     args = ap.parse_args(argv)
 
+    if args.model_path is not None and (args.seeds is None or len(args.seeds) != 1):
+        raise SystemExit(
+            "--model-path needs exactly one --seeds value: a checkpoint is the "
+            "model trained with that seed, so looping seeds inside one run "
+            "would score three seeds against one set of weights."
+        )
     cfg = load_config(Path(args.config))
     name = args.run_name or str(cfg.to_dict().get("run_name") or Path(args.config).stem)
     done = RESULTS / name / "config.json"
@@ -155,7 +192,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{name} already complete ({existing}); delete it to redo")
         return
     run(cfg, name, device=args.device, max_systems=args.max_systems,
-        seeds=args.seeds)
+        seeds=args.seeds, n_context=args.n_context,
+        model_path=args.model_path)
 
 
 if __name__ == "__main__":

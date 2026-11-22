@@ -57,13 +57,19 @@ Grid axes: **dataset** (D1–D3) × **shot rule** (`spread`, `random`,
 0.995 at one temperature per mixture.
 
 ```bash
-sbatch --array=0-1 scripts/curves.sbatch         # cluster, GPU
+sbatch --array=0-12%4 scripts/curves.sbatch      # cluster, GPU
 python experiments/run_curves.py --config configs/eval/curves_d2_spread.yaml
 ```
 
-D2 only, `spread` and `onesided`. `k` (0, 2, 5) is the axis; context size is
-fixed at 1,000 because no curve metric asks about it, and `random` has no
-equivalent on this path. 2 runs → `results/eval/curves_d2_{rule}/`.
+D2 only — a dense composition grid needs both coefficients on a composition
+axis, which D1 and D3 do not have. `k` (0, 2, 5) and the seed are columns, so
+a run is one directory per (variant, context size):
+
+| run | count | covers |
+|---|---|---|
+| `curves_d2_spread_n{50,100,200,500,1000,2000}` | 6 | the k ladder and the context axis |
+| `curves_d2_onesided_n1000` | 1 | what confining the shots to one half costs |
+| `curves_d2_{thermo,general}_s{0,1,2}` | 6 | the two continued-pretrained checkpoints, one seed each because a checkpoint *is* the model trained with that seed |
 
 ### What a run gives you
 
