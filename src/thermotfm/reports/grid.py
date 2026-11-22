@@ -35,7 +35,7 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 #: The axes the grid was run over.
 DATASETS = ("d1", "d2", "d3")
 RULES = ("spread", "random", "onesided")
-SIZES = (50, 200, 1000, 2000)
+SIZES = (50, 100, 200, 500, 1000, 2000)
 
 #: The rung no rule can act on, run once under this rule.
 RULE_FREE_K = 0

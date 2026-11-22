@@ -610,7 +610,6 @@ def test_a_fractional_shot_window_means_the_same_thing_on_both_axes():
     own swept range.
     """
     import numpy as np
-    from thermotfm import schema
     from thermotfm.datasets.synthetic_splits import load_split
     from thermotfm.tasks.dense_grid import DenseGridTask
 
@@ -701,3 +700,80 @@ def test_the_fractional_window_is_mirrored_for_the_swapped_half():
         if compared == 25:
             break
     assert compared == 25, "too few D2 pairs built to make the check mean anything"
+
+
+def test_the_curve_sweep_draws_on_the_splits_with_no_pair():
+    """D1 and D3 have no swapped twin, so their curves come from this path.
+
+    The paired path drops every system where the twin is looked up, which is
+    why these two datasets' curve demonstrations used to live in a separate
+    script. The axis is what differs: a temperature curve needs a system that
+    moves in temperature and holds composition, a composition curve one that
+    moves in composition on a single isotherm.
+    """
+    from thermotfm.config import REPO_ROOT, load_config
+    from thermotfm.eval.curve_sweep import run_curve_sweep
+    from thermotfm.eval.runner import Method
+    from thermotfm.models.registry import build_method
+    from thermotfm.tasks.cross_system import CrossSystemTask
+    from thermotfm.tasks.dense_grid import DenseGridTask
+    from thermotfm.tasks.featurize import CrossSystemFeaturizer
+
+    methods = [Method(*build_method({"type": "constant", "name": "constant"}))]
+    for name, axes in (("d1_spread", ("T",)), ("d3_spread", ("T", "x"))):
+        cfg = load_config(REPO_ROOT / f"configs/eval/{name}.yaml")
+        grid = dict(cfg.dense_grid.to_dict())
+        declared = grid.pop("axis")
+        assert tuple(declared) == axes, f"{name} declares {declared}"
+        for drop in ("n_curve_systems", "curve_seed", "framing_b"):
+            grid.pop(drop, None)
+        grid["featurizer"] = CrossSystemFeaturizer()
+        task = DenseGridTask(**grid)
+        ctx = dict(cfg.to_dict()["cross_system_context"])
+        ctx["k"] = 2
+        cross = CrossSystemTask(**ctx)
+        for axis in axes:
+            curves = run_curve_sweep(methods, cfg.splits, [0], task=task,
+                                     cross_system=cross, axis=axis,
+                                     n_curve_systems=2, verbose=False)
+            assert len(curves), f"{name} drew nothing on the {axis} axis"
+            assert set(curves["axis"]) == {axis}
+            assert curves["system_id"].nunique() == 2
+            # The curve spans the axis it sweeps and holds the other.
+            swept = curves.groupby("system_id")["T_K" if axis == "T" else "x1"]
+            assert (swept.agg(lambda s: s.max() - s.min()) > 0).all()
+
+
+def test_a_drawn_shot_rule_is_refused_on_both_curve_paths():
+    """`random` has no curve equivalent, and silence would be the bug.
+
+    A drawn shot set is not the one the ladder scored, and on the paired path
+    the two conditionings of one system would draw different sets. Both paths
+    say so rather than quietly spreading the shots instead -- which is what
+    they did before the rule was read from the task at all.
+    """
+    import numpy as np
+    import pytest
+
+    from thermotfm.eval.curve_sweep import run_curve_sweep
+    from thermotfm.eval.runner import run_consistency
+    from thermotfm.tasks.cross_system import CrossSystemTask
+    from thermotfm.tasks.dense_grid import DenseGridTask
+
+    cross = CrossSystemTask(holdout="pair", k=2, n_context=50,
+                            shot_rule="random")
+    task = DenseGridTask(n_grid=11)
+    with pytest.raises(ValueError, match="no dense-grid equivalent"):
+        run_consistency([], ["d2_thermoml"], [0], task=task,
+                        cross_system=cross, verbose=False)
+    with pytest.raises(ValueError, match="no curve equivalent"):
+        run_curve_sweep([], ["d1_brouwer"], [0], task=task,
+                        cross_system=cross, axis="T", verbose=False)
+    # And a one-sided task must not be handed a second window to obey.
+    onesided = CrossSystemTask(holdout="pair", k=2, n_context=50,
+                               shot_rule="onesided", shot_axis="x")
+    with pytest.raises(ValueError, match="two answers to one question"):
+        run_consistency([], ["d2_thermoml"], [0], task=task,
+                        cross_system=onesided, shot_fraction=0.5,
+                        verbose=False)
+    assert np.isfinite(onesided.shot_fraction)

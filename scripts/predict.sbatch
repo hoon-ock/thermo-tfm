@@ -21,14 +21,14 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --time=16:00:00
 #SBATCH --mem=48G
-#SBATCH --array=0-35
+#SBATCH --array=0-53
 #SBATCH --output=logs/slurm-predict-%A_%a.out
 
 source "${THERMO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}/scripts/_preamble.inc" || exit 1
 
 DATASETS=(d1 d2 d3)
 RULES=(spread random onesided)
-SIZES=(50 200 1000 2000)
+SIZES=(50 100 200 500 1000 2000)
 check_array_size "$(( ${#DATASETS[@]} * ${#RULES[@]} * ${#SIZES[@]} ))" || exit 1
 
 if [ -z "${TABPFN_TOKEN:-}" ]; then

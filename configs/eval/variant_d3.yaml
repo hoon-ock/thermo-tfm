@@ -1,0 +1,15 @@
+# The continued-pretrained TabICL, against its own matched control. Both
+# checkpoints come from `--model-path`, so one config serves both and the
+# run name says which: `variant_{thermo,general}_d3_n1000`.
+#
+# Separate from the main grid because this is a supplementary comparison, not
+# part of the headline: adding two methods to every cell of the grid would
+# price it into all 54.
+base: d3_spread.yaml
+run_name: variant_d3
+
+methods:
+  - {type: tabicl, name: tabicl_s34, device: cpu}
+  # The collapse detector travels with it: three of the five consistency
+  # metrics are satisfied exactly by a flat prediction.
+  - {type: constant, name: constant}

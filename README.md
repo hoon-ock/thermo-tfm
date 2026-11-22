@@ -41,18 +41,22 @@ One step. It writes everything the analysis reads, so a figure or a metric can
 change without a model being called again.
 
 ```bash
-sbatch --array=0-35%4 scripts/predict.sbatch     # cluster, GPU
+sbatch --array=0-53%4 scripts/predict.sbatch        # the grid
+sbatch scripts/predict_extra.sbatch                 # extrapolation, and the pretrained variant
 python experiments/run_inference.py --config configs/eval/d2_spread.yaml
 ```
 
-One task per **dataset** × **shot rule** × **context size**; `k` and the seed
-are columns, so one run carries the whole ladder.
+The grid is one task per **dataset** × **shot rule** × **context size**; `k`
+and the seed are columns, so one run carries the whole ladder. The second
+script adds the two runs that are not a slice of it: condition extrapolation
+(shots on one side of a cutoff, scored rows on the other — a different
+population) and the continued-pretrained model against its matched control.
 
 | axis | values |
 |---|---|
 | dataset | D1, D2, D3 |
 | shot rule | `spread` evenly across the mixture's range · `random` drawn · `onesided` confined to one half |
-| context size | 50, 200, 1000, 2000 rows from other mixtures |
+| context size | 50, 100, 200, 500, 1000, 2000 rows from other mixtures |
 | k | 0, 1, 2, 5 (and 10 on D2) measurements of the target mixture |
 
 ### What a run writes
@@ -62,8 +66,8 @@ are columns, so one run carries the whole ladder.
 | file | contents |
 |---|---|
 | `predictions.parquet` | the model at compositions where a measurement exists: measured value, mean, standard deviation, 90% bounds, log-probability |
-| `curves.parquet` | the model at compositions where none does — `x1` swept 0.005 to 0.995, 201 points, on 40 held-out mixtures per rung. **D2 only**: a curve needs both coefficients on a composition axis, which D1 (at x1 = 0) and D3 (no finite ln γ₂) do not have |
-| `consistency.parquet` | pure-component limits, Gibbs–Duhem, smoothness, scored on those curves |
+| `curves.parquet` | the model where no measurement exists — 201 points along one axis, set by `dense_grid.axis`. D2 sweeps composition on 40 mixtures per rung; D1 and D3 sweep temperature (and D3 also composition), because they sit at fixed composition or have no second coefficient |
+| `consistency.parquet` | pure-component limits, Gibbs–Duhem, smoothness. **D2 only**: the couplings need both coefficients on one grid, which needs the component-swapped twin D1 and D3 do not have. A curve is still drawn there — it is scored against its own measurements instead |
 | `config.json` | the **resolved** config, so a run says what produced it |
 
 Methods: the released tabular foundation models (`models/frozen/`), and
@@ -85,13 +89,17 @@ A missing cell stops the read rather than thinning a curve nobody measured.
 ### Checks
 
 ```bash
+python experiments/check_coverage.py                           # configs against what the analysis reads
 python experiments/check_device_agreement.py <run_a> <run_b>   # GPU against CPU
-python experiments/check_reproduction.py balance parity         # tables against git HEAD
+python experiments/check_reproduction.py balance parity        # tables against git HEAD
 ```
 
-The first compares two runs' predictions against the seed scatter; the second
-reports which regenerated tables moved, by column, row count, NaN pattern and
-value.
+The first asks whether a complete run would produce everything the seven
+report scripts consume — dataset, rule, context size, rung, method and curve
+axis — and names the consumer of anything it would not; it needs no results,
+so it can be run before any inference. The second compares two runs'
+predictions against the seed scatter. The third reports which regenerated
+tables moved, by column, row count, NaN pattern and value.
 
 ## 3. Analyse
 

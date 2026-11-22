@@ -1,0 +1,23 @@
+# Condition extrapolation: the shots come from one side of a cutoff and every
+# scored row from the other. Composition on D2 only -- D1 sits at x1 = 0 and
+# almost no D3 system moves far enough in composition for a half to exist.
+# Temperature is the axis all three share.
+#
+# This is a different question from the k ladder, and a different population:
+# a system qualifies on having five rows below the cutoff and one above, where
+# the ladder's needs sixteen rows in total. Hence its own run.
+base: d2_spread.yaml
+run_name: ood_d2
+
+tasks:
+  - {type: cond_extrap_x, holdout: pair, k: 0, min_shot: 5}
+  - {type: cond_extrap_x, holdout: pair, k: 2, min_shot: 5}
+  - {type: cond_extrap_x, holdout: pair, k: 5, min_shot: 5}
+  - {type: cond_extrap_T, holdout: pair, k: 0, min_shot: 5, quantile: 0.5}
+  - {type: cond_extrap_T, holdout: pair, k: 2, min_shot: 5, quantile: 0.5}
+  - {type: cond_extrap_T, holdout: pair, k: 5, min_shot: 5, quantile: 0.5}
+
+# No curves: extrapolation is read off the scored rows, and the grid would
+# draw on a population this run does not select for.
+dense_grid: null
+cross_system_context: null

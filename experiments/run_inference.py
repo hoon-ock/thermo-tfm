@@ -7,9 +7,12 @@ import json
 import time
 from pathlib import Path
 
+from thermotfm import schema
 from thermotfm.archive.cross_prior import cross_prior_losses, crossover_holds, summarise
 from thermotfm.archive.prior_difficulty import prior_difficulty
 from thermotfm.config import REPO_ROOT, Config, load_config
+from thermotfm.datasets.synthetic_splits import load_split
+from thermotfm.eval.curve_sweep import run_curve_sweep
 from thermotfm.eval.runner import Method, run_consistency, run_predictions, write_results
 from thermotfm.models.registry import build_method
 from thermotfm.tasks.dense_grid import DenseGridTask
@@ -286,7 +289,7 @@ def main() -> None:
     tasks = build_tasks([dict(t) for t in cfg.tasks])
     splits = split_override if split_override is not None else list(cfg.splits)
 
-    print(f"the synthetic evaluation evaluation [{run_name}]: {len(methods)} methods x {len(tasks)} "
+    print(f"the evaluation [{run_name}]: {len(methods)} methods x {len(tasks)} "
           f"tasks x {len(splits)} splits x {len(seeds)} seeds")
 
     t0 = time.time()
@@ -312,6 +315,11 @@ def main() -> None:
             for k in ("n_curve_systems", "curve_seed", "shot_x_range")
             if k in grid_cfg
         }
+        # The axes to sweep. A list, like `k`, so one run carries both and the
+        # column says which -- D3 has a curve on each.
+        axes = grid_cfg.pop("axis", None)
+        axes = ["x"] if axes is None else (
+            [axes] if isinstance(axes, str) else [str(a) for a in axes])
         if consistency_kwargs.get("shot_x_range") is not None:
             # YAML gives a list; the task compares against a 2-tuple.
             lo, hi = consistency_kwargs["shot_x_range"]
@@ -330,26 +338,52 @@ def main() -> None:
         # -- which is why the curve analyses parsed names to recover it. Here
         # the rungs are looped and `k` becomes a column, so one run carries the
         # whole ladder and the artifact describes itself.
+        # Which path the grid takes is a property of the data, not a knob.
+        # The paired path conditions each system twice -- on it and on its
+        # component-swapped twin -- because the coupling metrics need both
+        # activity coefficients on one grid. A split with no twins cannot take
+        # it: every system would be dropped at the lookup. So D2 is scored and
+        # D1/D3 are drawn, and neither config has to say so.
+        paired = any(
+            load_split(name)[schema.SYSTEM_ID].str.endswith("_swapped").any()
+            for name in splits
+        )
         rungs = _rungs(context)
         scores, curve_frames = [], []
         for k in rungs:
-            cross = _cross_system_task(context, k) if framing_b else None
-            if len(rungs) > 1:
-                print(f"\n== dense grid, k = {k} ==")
-            s, c = run_consistency(
-                methods,
-                splits,
-                seeds,
-                task=DenseGridTask(**grid_cfg),
-                max_systems=max_consistency,
-                cross_system=cross,
-                **consistency_kwargs,
-            )
-            for frame in (s, c):
-                if len(frame):
-                    frame["k"] = k
-            scores.append(s)
-            curve_frames.append(c)
+            cross = _cross_system_task(context, k) if framing_b or not paired else None
+            for axis in axes:
+                if len(rungs) > 1 or len(axes) > 1:
+                    print(f"\n== dense grid, k = {k}, {axis} axis ==")
+                if paired:
+                    if axis != "x":
+                        raise SystemExit(
+                            f"dense_grid.axis: {axis} with a split that has "
+                            "component-swapped twins: the paired path sweeps "
+                            "composition, and its metrics are defined on that "
+                            "axis only."
+                        )
+                    s, c = run_consistency(
+                        methods, splits, seeds,
+                        task=DenseGridTask(**grid_cfg),
+                        max_systems=max_consistency,
+                        cross_system=cross,
+                        **consistency_kwargs,
+                    )
+                else:
+                    s = pd.DataFrame()
+                    c = run_curve_sweep(
+                        methods, splits, seeds,
+                        task=DenseGridTask(**grid_cfg),
+                        cross_system=cross, axis=axis,
+                        n_curve_systems=consistency_kwargs.get(
+                            "n_curve_systems", 6),
+                    )
+                for frame in (s, c):
+                    if len(frame) and "k" not in frame:
+                        frame["k"] = k
+                scores.append(s)
+                curve_frames.append(c)
         consistency = pd.concat(scores, ignore_index=True)
         curves = pd.concat(curve_frames, ignore_index=True)
 

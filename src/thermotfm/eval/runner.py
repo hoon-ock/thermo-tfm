@@ -221,6 +221,37 @@ def run_consistency(
         ``(consistency_scores, sampled_curves)``.
     """
     task = task or DenseGridTask()
+    # The shot rule has one source: the task. A config that says `onesided`
+    # for the accuracy ladder and leaves the grid spreading its shots is not a
+    # config with two settings, it is a config that is wrong in a way no output
+    # column records -- the curves would be drawn through measurements the run
+    # claims it did not have. Deriving it here means the two cannot diverge.
+    if cross_system is not None and cross_system.k:
+        rule = cross_system.shot_rule
+        if rule == "random":
+            raise ValueError(
+                "shot_rule 'random' has no dense-grid equivalent: the grid "
+                "draws one curve per system and a drawn shot set would differ "
+                "between the two conditionings of a Gibbs-Duhem pair. Score "
+                "the ladder with it and the grid without it, in separate runs."
+            )
+        if rule == "onesided":
+            # This path always sweeps composition, so a task windowing on
+            # temperature would be asking for a different restriction than the
+            # one the grid can apply.
+            if cross_system.shot_axis != "x":
+                raise ValueError(
+                    f"shot_axis={cross_system.shot_axis!r} cannot be applied to "
+                    "the paired grid, which sweeps composition. Use "
+                    "`run_curve_sweep` for a temperature sweep."
+                )
+            if shot_x_range is not None or shot_fraction is not None:
+                raise ValueError(
+                    f"the task already says shot_rule={rule!r}; passing a "
+                    "window as well leaves two answers to one question"
+                )
+            shot_fraction = cross_system.shot_fraction
+
     keep_all_seeds = curve_seed == "all"
     curve_seed = seeds[0] if curve_seed is None else curve_seed
     records: list[dict[str, Any]] = []

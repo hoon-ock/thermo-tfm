@@ -27,7 +27,24 @@ tasks:
   - {type: cross_system, holdout: pair, k: 2, min_rows: 15, shot_rule: onesided, shot_axis: T}
   - {type: cross_system, holdout: pair, k: 5, min_rows: 15, shot_rule: onesided, shot_axis: T}
 
-dense_grid: null
-cross_system_context: null
+# Curves on both axes. D3 systems move in temperature, and some move far
+# enough in composition on a single isotherm for a composition curve as well;
+# the `axis` column says which a row is. `best_covered` picks the isotherm
+# carrying the widest composition span rather than the median temperature,
+# which on D3 is the difference between a curve and a cluster of points.
+# No swapped twin: D3 has no finite ln gamma2, so no pair and no coupling.
+dense_grid:
+  axis: [T, x]
+  n_grid: 201
+  max_window_K: 8.0
+  temperature_rule: best_covered
+  n_curve_systems: 6
+cross_system_context:
+  holdout: pair
+  k: [1, 2, 5]
+  n_context: 1000
+  min_rows: 10
+  shot_rule: onesided
+  shot_axis: T
 cross_prior: null
 prior_difficulty: null
