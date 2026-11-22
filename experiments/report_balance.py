@@ -21,7 +21,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.reports import tables
+from thermotfm.reports import grid, tables
 from thermotfm.reports.figures import (
     BALANCE_FIGURE_DIR,
     BALANCE_TABLE_DIR,
@@ -37,7 +37,7 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 EXPERIMENTS = pathlib.Path(__file__).resolve().parent
 
 #: The context-size sweep sweep: held-out pairs, three seeds, k = 0 and k = 2.
-SIZES = (50, 100, 200, 500, 1000, 2000)
+SIZES = grid.SIZES
 #: Shot rule -> (run-name prefix, the rungs that rule was run at).
 #:
 #: ``spread`` places the k measurements evenly across the target system's
@@ -49,9 +49,13 @@ SIZES = (50, 100, 200, 500, 1000, 2000)
 #: the rule cannot act, so that rung would be the spread sweep's own numbers
 #: under another name. Drawing only what was measured is the alternative to
 #: borrowing a row and hoping the reader notices.
+#: Shot rule -> the rungs its panels draw. Separate from what the runs hold:
+#: a cell carries k = 0, 1, 2 and 5, and these are the rungs the figures show,
+#: kept as published. Adding a rung here adds a panel.
 RULES = {
-    "spread": ("s36n", (0, 2)),
-    "random": ("s36nr", (2,)),
+    "spread": (0, 2),
+    "random": (2,),
+    "onesided": (2,),
 }
 DEFAULT_RULE = "spread"
 
@@ -150,33 +154,17 @@ TRAJECTORY_SIZES = (50, 200, 1000, 2000)
 _MARKER_SIZES = (6.5, 8.5, 11.0, 13.5)
 
 
-def run_name(ds: str, n: int, rule: str = DEFAULT_RULE) -> str:
-    return f"{RULES[rule][0]}_{ds}_n{n}"
-
-
 def load(ds: str, rule: str = DEFAULT_RULE) -> pd.DataFrame:
-    """Every size of one dataset's sweep, or none of it.
+    """Every context size of one dataset's sweep, or none of it.
 
     A partial sweep is refused rather than drawn: a path missing its middle
     points still looks like a path, and the saturation reading would be of a
     curve nobody measured.
     """
-    frames, missing = [], []
-    for n in SIZES:
-        path = EVAL_DIR / run_name(ds, n, rule) / "predictions.parquet"
-        if not path.exists():
-            missing.append(path.parent.name)
-            continue
-        d = pd.read_parquet(path)
-        d["n_requested"] = n
-        frames.append(d)
-    if missing:
-        raise FileNotFoundError(
-            f"{len(missing)} of {len(SIZES)} sizes absent for {ds}, so every "
-            "figure would be drawn from a partial sweep:\n "
-            + "\n ".join(missing)
-        )
-    return pd.concat(frames, ignore_index=True)
+    predictions = grid.load_grid(datasets=(ds,), rules=(rule,), sizes=SIZES)
+    # The name this script has always used for the requested size.
+    predictions["n_requested"] = predictions["n_context"]
+    return predictions
 
 
 def _in_data(series, names: tuple[str, ...]) -> tuple[str, ...]:
@@ -439,7 +427,7 @@ def _panel_axis(ax, sizes=SIZES, *, bottom: bool = True) -> None:
 
 def trajectory_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
     """F6's plot with the context axis: MAE against width, 50 -> 2,000 rows."""
-    rungs = RULES[rule][1]
+    rungs = RULES[rule]
     fig, axes = plt.subplots(1, len(rungs), figsize=(6.5 * len(rungs), 6.6),
                              squeeze=False)
     drawn = bal[
@@ -686,7 +674,7 @@ def ladder_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE,
     limits = limits or {}
     # Shared y per column, so the two rungs are read against each other
     # rather than against two different axes.
-    rungs = RULES[rule][1]
+    rungs = RULES[rule]
     fig, axes = plt.subplots(len(rungs), len(metrics),
                              figsize=(14.0, 4.3 * len(rungs) + 1.6),
                              squeeze=False, sharey="col", sharex=True)
@@ -1047,7 +1035,7 @@ def report(ds: str, pred: pd.DataFrame | None = None,
 
     mv = movement(bal)
     mv.to_csv(BALANCE_TABLE_DIR / f"balance_movement_{ds}_{rule}.csv", index=False)
-    for k in RULES[rule][1]:
+    for k in RULES[rule]:
         print(f"\n-- k = {k}: what {SIZES[0]} -> {SIZES[-1]} context rows bought")
         print(mv[mv["k"] == k][
             ["method", "mae_at_min", "mae_at_max", "mae_gain",

@@ -18,27 +18,25 @@ import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.reports import tables
+from thermotfm.reports import grid, tables
+from thermotfm.reports.grid import SIZES
 from thermotfm.tasks.cross_system import rung_from_task
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
+#: Prefix of the tables this script writes. It is an *output* name: the runs
+#: it reads are grid cells now, and the committed tables keep the name they
+#: were published under until the numbers are checked against them.
 PREFIX = "s36n"
 
-SIZES = (50, 100, 200, 500, 1000, 2000)
+DATASET = "d2"
+RULE = "spread"
 SPLIT = "d2_thermoml"
 
-#: Rungs the base sweep carries, in its own run family.
-BASE_RUNGS = (0, 2)
-
-#: k = 5 came later and lives in its own run family, because `--context-k`
-#: reaches `cross_system_context` and not `tasks`: a third rung in
-#: `configs/eval/s36n_d2.yaml` would mean re-running k = 0 and k = 2 as well,
-#: and overwriting two rungs already published to add a third is the one way
-#: this sweep could stop being the thing it was checked to be. The family is
-#: optional -- absent, the tables carry the two rungs they always carried.
-EXTRA_RUNGS = (5,)
-EXTRA_PREFIX = "s36n5"
+#: Every rung the cell carries. One run per context size holds the whole
+#: ladder -- `k` is a column -- so a rung no longer needs its own run family
+#: and there is no way to add one by overwriting another.
+RUNGS = (0, 1, 2, 5)
 
 #: In-context learners, whose curves are the result.
 LEARNED = ("tabpfn", "tabicl", "causilo", "tabdpt")
@@ -48,51 +46,24 @@ LEARNED = ("tabpfn", "tabicl", "causilo", "tabdpt")
 FLAT = ("unifac", "nrtl_fit_target", "constant")
 
 
-def runs() -> list[tuple[int, str]]:
-    return [(n, f"{PREFIX}_d2_n{n}") for n in SIZES]
-
-
-def extra_runs() -> list[tuple[int, str]]:
-    return [(n, f"{EXTRA_PREFIX}_d2_n{n}") for n in SIZES]
-
-
-def _read(pairs: list[tuple[int, str]]) -> tuple[list[pd.DataFrame], list[str]]:
-    frames, missing = [], []
-    for n, run in pairs:
-        path = EVAL_DIR / run / "predictions.parquet"
-        if not path.exists():
-            missing.append(run)
-            continue
-        d = pd.read_parquet(path)
-        d["n_requested"] = n
-        frames.append(d)
-    return frames, missing
-
-
 def load() -> pd.DataFrame:
-    frames, missing = _read(runs())
-    if missing:
-        raise SystemExit(
-            f"{len(missing)} of {len(runs())} runs absent, so every table "
-            "would be written from a partial sweep:\n " + "\n ".join(missing)
-        )
-    extra, extra_missing = _read(extra_runs())
-    # All six sizes or none of them: a rung measured at three of the six
-    # context sizes still draws as a curve, and the saturation reading would
-    # be of something nobody ran.
-    if extra and extra_missing:
-        raise SystemExit(
-            f"the k = {EXTRA_RUNGS[0]} family is partial -- "
-            f"{len(extra_missing)} of {len(extra_runs())} runs absent:\n "
-            + "\n ".join(extra_missing)
-        )
-    return pd.concat(frames + extra, ignore_index=True)
+    """Every context size of the sweep, or none of it.
+
+    A partial sweep is refused rather than drawn: a path missing its middle
+    points still looks like a path, and the saturation reading would be of a
+    curve nobody measured.
+    """
+    predictions = grid.load_grid(datasets=(DATASET,), rules=(RULE,),
+                                 sizes=SIZES)
+    # The name downstream has always used for the requested size.
+    predictions["n_requested"] = predictions["n_context"]
+    return predictions
 
 
 def rungs(predictions: pd.DataFrame) -> tuple[int, ...]:
     """The rungs actually on disk, in ladder order."""
-    present = {rung_from_task(t) for t in predictions["task"].unique()}
-    return tuple(k for k in (*BASE_RUNGS, *EXTRA_RUNGS) if k in present)
+    present = set(predictions["k"].unique())
+    return tuple(k for k in RUNGS if k in present)
 
 
 def pairing(predictions: pd.DataFrame) -> pd.DataFrame:
