@@ -1,4 +1,4 @@
 metric,y_lo,y_hi,sweeps_spanned,datasets,rules
 mae_mean,0.02947751834769725,1.641123678828997,9,"d1,d2,d3","onesided,random,spread"
-interval_width_90_mean,0.12120428174094225,6.4469915446000785,9,"d1,d2,d3","onesided,random,spread"
+interval_width_90_mean,0.13093120125662466,6.4469915446000785,9,"d1,d2,d3","onesided,random,spread"
 coverage_90_mean,0.3805511032197403,1.0207551761968032,9,"d1,d2,d3","onesided,random,spread"

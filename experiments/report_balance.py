@@ -116,6 +116,21 @@ BAND = (0.80, 0.95)
 #:
 #: A module constant rather than a local, because `ladder_limits` computes
 #: the shared y range from the same list and the two must not drift.
+#: The columns whose quantity *is* an interval. A method whose interval this
+#: project attached -- rather than the method producing it -- is not drawn in
+#: these two (user, 2026-11-21). UNIFAC's is `2 * 1.645 * DEFAULT_SIGMA` with
+#: sigma a constant typed into `models/baselines/unifac.py`, and
+#: `nrtl_fit_target`'s is a residual plug-in that ignores parameter
+#: uncertainty; plotting either beside a model's own predictive interval
+#: invites a comparison between a measurement and a choice. The same
+#: judgement §1 of the plan records for the Stage 1 calibration table, and
+#: the same one the trajectory figure already applied to UNIFAC.
+#:
+#: They stay in the **error** column, where their number is their own, and in
+#: every `balance_cells_*.csv` row with `uncertainty_source` saying which
+#: kind it is.
+INTERVAL_COLUMNS = ("interval_width_90_mean", "coverage_90_mean")
+
 LADDER_METRICS = (
     ("mae_mean", "mae_std", r"MAE of $\ln\gamma$", True),
     ("interval_width_90_mean", "interval_width_90_std",
@@ -639,6 +654,15 @@ def trajectory_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
     return _save(fig, "trajectory", bal, ds, rule)
 
 
+def _drawn_in(bal: pd.DataFrame, col: str) -> tuple[str, ...]:
+    """Methods this column may draw: all of them, or intrinsic intervals only."""
+    names = _present(bal, (*INTRINSIC, *FLAT))
+    if col not in INTERVAL_COLUMNS:
+        return names
+    own = set(bal.loc[bal["uncertainty_source"] == "intrinsic", "method"])
+    return tuple(m for m in names if m in own)
+
+
 def ladder_limits(bals: list[pd.DataFrame]) -> dict[str, tuple[float, float]]:
     """One y range per column, over every dataset and rule (user, 2026-11-20).
 
@@ -657,7 +681,7 @@ def ladder_limits(bals: list[pd.DataFrame]) -> dict[str, tuple[float, float]]:
     for col, _err, _label, logy in LADDER_METRICS:
         vals = [
             pd.to_numeric(
-                bal[bal["method"].isin(_present(bal, (*INTRINSIC, *FLAT)))][col],
+                bal[bal["method"].isin(_drawn_in(bal, col))][col],
                 errors="coerce",
             ).dropna()
             for bal in bals
@@ -698,7 +722,7 @@ def ladder_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE,
                 ax.axhspan(*BAND, color="#2e7d32", alpha=0.08, zorder=0)
                 ax.axhline(0.90, color="#2e7d32", lw=1.0, ls=(0, (3, 3)),
                            alpha=0.6, zorder=1)
-            for method in _present(bal, (*INTRINSIC, *FLAT)):
+            for method in _drawn_in(bal, col):
                 g = sub[sub["method"] == method].sort_values("n_requested")
                 if g.empty:
                     continue
