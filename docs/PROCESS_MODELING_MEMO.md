@@ -76,7 +76,7 @@ k measurements
 
 | Tool | Use |
 |---|---|
-| `thermo` / `chemicals` | NRTL with given parameters, Psat, bubble points and flash calculations. Already used by `experiments/s36c_bubble_point.py`; reuse that code |
+| `thermo` / `chemicals` | NRTL with given parameters, Psat, bubble points and flash calculations. Already used for S3.6c/S3.6d: reuse `src/thermotfm/eval/vle.py` (`vle_from_gamma`, `ln_alpha_from_gamma`, `has_azeotrope`, `round_trip`), driven by `experiments/report_vle.py` |
 | BioSTEAM (thermosteam) | Sequential-modular column units for every system, which lets the paper say "run in a process simulator" |
 | IDAES (Pyomo) | A rigorous MESH tray column on a few representative systems, as a check. Too fragile to initialise across hundreds of systems |
 | Aspen Plus or DWSIM | Demo only: enter the refit parameters for one or two systems by hand, as a supplementary figure showing they drop straight in. Aspen takes NRTL binaries in its `NRTL-1` form; check its exact terms and units against Aspen's documentation before entering them |
