@@ -108,7 +108,7 @@ Supersedes §3 and §7 where they differ.
 
 | Step | What | Where |
 |---|---|---|
-| 1. System selection | Fixed criteria, frozen to a file: isobaric, x₁ and y₁ present, wide span, enough points, a stable reference (small bootstrap spread), Psat available, full-data NRTL describes the data. **Never select on any method's score.** Selected systems are held out of the TFM's cross-system context (`pair` hold-out). Flag azeotropic and zeotropic systems | Mac |
+| 1. System selection **[done 2026-11-23]** | Fixed criteria, frozen to a file: isobaric, x₁ and y₁ present, wide span, enough points, a stable reference (small bootstrap spread), Psat available, full-data NRTL describes the data. **Never select on any method's score.** Selected systems are held out of the TFM's cross-system context (`pair` hold-out). Flag azeotropic and zeotropic systems | Mac |
 | 2. Design | BioSTEAM `BinaryDistillation` (McCabe–Thiele): N, feed stage, R_min, R. Own code only where BioSTEAM gives no answer (azeotrope location Δx₁) | here + Mac |
 | 3. Reference | Model-free design from the smoothed measured x–y, with bootstrap. Full-data NRTL as the reference thermodynamics for step 5 | Mac |
 | 4. Method paths | k ∈ {0, 1, 2} × placement {spread, one-sided low-x₁, one-sided high-x₁} × 3 seeds × 5 shot draws. Methods: UNIFAC, NRTL to the k points, TFM → NRTL refit, TFM direct (ablation) | Mac / cluster |
@@ -116,6 +116,18 @@ Supersedes §3 and §7 where they differ.
 | 6. Report | `reports/tables/process/`, then `docs/log/` | Mac |
 
 Aspen and DWSIM are dropped (user, 2026-11-23).
+
+**Step 1 done (2026-11-23).** 184 of 956 D2 mixtures selected, 59 azeotropic
+and 125 zeotropic, frozen to `data/splits/process_d2.json`.
+`docs/log/2026-11-23-process-step1-system-selection.md`,
+`reports/tables/process/selection_*.csv`. Two things it found that bear on the
+steps below: four of the five case studies named in §2 are excluded, two of
+them because D2 pools every source DOI for a component pair into one series and
+the laboratories disagree on `ln γ` by up to 1.47 at the same composition
+(**decided (A), keep the pooled definition** — user, 2026-11-23); and the
+distillate rule for azeotropic
+systems excludes 11 mixtures whose azeotrope sits too close to the feed, which
+is the rule in §6b operating as written.
 
 **Placement.** Spread puts the shots across the whole composition range
 (k = 1 near x₁ = 0.5, k = 2 near 1/3 and 2/3, randomised among nearby measured

@@ -1,0 +1,17 @@
+threshold,value
+min_points,20.0
+min_x1_span,0.8
+min_T_spread_K,1.0
+max_y1_bootstrap_sd,0.01
+max_azeotrope_sd,0.02
+min_azeotrope_agreement,0.95
+max_nrtl_rmse,0.05
+pressure_rtol,0.005
+reference_max_order,4.0
+n_bootstrap,200.0
+nrtl_alpha,0.3
+z_feed,0.5
+x_bottoms,0.02
+x_distillate_zeotropic,0.95
+azeotrope_approach,0.9
+reflux_factor,1.5
