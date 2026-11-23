@@ -1,0 +1,5 @@
+defect,detail,wrong_value,right_value,note
+chemical_cache_collision,"tmo.Chemical('LK', cache=True) twice, benzene then 1-pentanol",71-43-2,71-41-0,same object returned
+r_min_wrong_section,"benzene-toluene, R_min scanned from x_B instead of z_F",38.13122152949345,1.1321722474569982,below the feed the stripping line governs and (y-x) -> 0
+bubble_point_global_thermo_fallback,"BubblePoint(chemicals) without thermo=, after another system set the global",0.729747,0.711052,"y1 for benzene-toluene, computed under ethanol-water's Gamma"
+azeotrope_on_grid_point,"y1=x at x=0.700, a grid point of linspace(0, 1, 2001)",0,1,"sign(0) is 0, so neither neighbouring interval straddles"

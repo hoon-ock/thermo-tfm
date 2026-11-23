@@ -18,6 +18,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from thermotfm.generators.nrtl import NRTLParams
+
 __all__ = [
     "AZEOTROPE_APPROACH",
     "REFLUX_FACTOR",
@@ -26,6 +28,7 @@ __all__ = [
     "Z_FEED",
     "SeparationSpec",
     "light_key_index",
+    "orient_to_light_key",
     "separation_spec",
     "to_light_key",
 ]
@@ -65,6 +68,30 @@ def to_light_key(x1: np.ndarray, light_key: int) -> np.ndarray:
     """Re-express a component-1 mole fraction as a light-key mole fraction."""
     x1 = np.asarray(x1, dtype=float)
     return x1 if int(light_key) == 1 else 1.0 - x1
+
+
+def orient_to_light_key(params: NRTLParams, light_key: int) -> NRTLParams:
+    """Re-index binary NRTL parameters so component 1 is the light key.
+
+    Everything downstream of the spec works in light-key mole fraction, and
+    NRTL's parameters are indexed by component position: swapping the
+    components means swapping ``(a12, a21)`` and ``(b12, b21)``. ``alpha`` is
+    symmetric and does not move.
+
+    Getting this wrong is silent -- the design still runs, on the mirror image
+    of the mixture -- which is why it is one function with one test rather than
+    an inline conditional at each call site. The light key is component 2 in
+    96 of the 184 selected systems, so the branch is not an edge case.
+    """
+    if int(light_key) == 1:
+        return params
+    return NRTLParams(
+        a12=params.a21,
+        a21=params.a12,
+        b12_K=params.b21_K,
+        b21_K=params.b12_K,
+        alpha=params.alpha,
+    )
 
 
 @dataclass(frozen=True)

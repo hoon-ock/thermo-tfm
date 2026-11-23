@@ -12,6 +12,27 @@ parameters -- the measured one here, a predicted one in step 4 -- and
 method's score, which is what keeps the selection honest.
 """
 
-from thermotfm.process import isobar, nrtl_refit, reference, selection, spec
+from thermotfm.process import (
+    bubble,
+    isobar,
+    mccabe,
+    nrtl_refit,
+    reference,
+    selection,
+    spec,
+)
 
-__all__ = ["isobar", "nrtl_refit", "reference", "selection", "spec"]
+#: :mod:`thermotfm.process.column` is **not** imported here. It needs
+#: ``biosteam``, which lives only in the separate design environment, so
+#: importing it eagerly would make this package unusable in
+#: ``thermo-tfm-frozen`` -- the environment that produced every committed
+#: Stage 2-3 number and runs the test suite.
+__all__ = [
+    "bubble",
+    "isobar",
+    "mccabe",
+    "nrtl_refit",
+    "reference",
+    "selection",
+    "spec",
+]

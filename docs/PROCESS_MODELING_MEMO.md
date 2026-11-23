@@ -109,7 +109,7 @@ Supersedes §3 and §7 where they differ.
 | Step | What | Where |
 |---|---|---|
 | 1. System selection **[done 2026-11-23]** | Fixed criteria, frozen to a file: isobaric, x₁ and y₁ present, wide span, enough points, a stable reference (small bootstrap spread), Psat available, full-data NRTL describes the data. **Never select on any method's score.** Selected systems are held out of the TFM's cross-system context (`pair` hold-out). Flag azeotropic and zeotropic systems | Mac |
-| 2. Design | BioSTEAM `BinaryDistillation` (McCabe–Thiele): N, feed stage, R_min, R. Own code only where BioSTEAM gives no answer (azeotrope location Δx₁) | here + Mac |
+| 2. Design **[done 2026-11-23]** | BioSTEAM `BinaryDistillation` (McCabe–Thiele): N, feed stage, R_min, R. Own code only where BioSTEAM gives no answer (azeotrope location Δx₁) | here + Mac |
 | 3. Reference | Model-free design from the smoothed measured x–y, with bootstrap. Full-data NRTL as the reference thermodynamics for step 5 | Mac |
 | 4. Method paths | k ∈ {0, 1, 2} × placement {spread, one-sided low-x₁, one-sided high-x₁} × 3 seeds × 5 shot draws. Methods: UNIFAC, NRTL to the k points, TFM → NRTL refit, TFM direct (ablation) | Mac / cluster |
 | 5. Simulator check (main, not optional) | **Design, then verify**: each method's design (N, feed stage, R, boilup) run in BioSTEAM's rigorous MESH column (`MultiStageEquilibrium`) under the reference thermodynamics; score the purity actually reached against the spec | Mac |
@@ -128,6 +128,26 @@ the laboratories disagree on `ln γ` by up to 1.47 at the same composition
 distillate rule for azeotropic
 systems excludes 11 mixtures whose azeotrope sits too close to the feed, which
 is the rule in §6b operating as written.
+
+**Step 2 done (2026-11-23).** The design layer, and the check that makes it
+usable: our McCabe-Thiele construction and BioSTEAM's return the **same
+integer stage count on every system** where both design (157 of 158 exactly;
+the one exception is BioSTEAM clamping to its own 0.01 reflux floor), with
+`R_min` agreeing to a median 3.7e-05 and the isobaric x-y curve agreeing with
+thermosteam's own bubble point to 9.2e-11 over all 184 systems. That is what
+lets step 3's model-free reference be designed by our construction while the
+step 4 methods go through BioSTEAM -- a bare x-y curve cannot be handed to a
+simulator, because it fixes only the ratio of the two activity coefficients.
+`docs/log/2026-11-23-process-step2-design.md`,
+`reports/tables/process/design_agreement*.csv`, `design_defects_found.csv`.
+Run both steps with `bash scripts/run_process_steps.sh`.
+
+**Two things step 2 found that §6b needs to decide or carry:** the fixed
+distillate rule is undemanding for 19 systems, where the vapour leaving the
+feed already meets the spec (16 of them azeotropic) -- options in the log's
+§5.2, **user's call**; and BioSTEAM's `R_min` is optimistic on 10 zeotropic
+systems with a tangent pinch, which both constructions share and which is
+flagged per system rather than silently corrected.
 
 **Placement.** Spread puts the shots across the whole composition range
 (k = 1 near x₁ = 0.5, k = 2 near 1/3 and 2/3, randomised among nearby measured
