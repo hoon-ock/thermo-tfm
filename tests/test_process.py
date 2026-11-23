@@ -627,3 +627,56 @@ def test_every_record_orients_to_a_usable_light_key() -> None:
         assert np.isfinite([oriented.a12, oriented.a21,
                             oriented.b12_K, oriented.b21_K]).all()
         assert record["cas1"] != record["cas2"]
+
+
+# --- the industrial-importance catalogue ------------------------------------ #
+
+
+def test_catalogue_entries_are_well_formed() -> None:
+    from thermotfm.process import importance
+
+    assert len(importance.IMPORTANT_SYSTEMS) >= 20
+    for entry in importance.IMPORTANT_SYSTEMS:
+        assert len(entry.components) == 2, f"{entry.components} is not a binary"
+        assert entry.category and entry.reason and entry.citation
+        assert len(entry.reason) > 30, f"{entry.components}: reason is not a reason"
+
+
+def test_catalogue_has_no_duplicate_pairs() -> None:
+    """A duplicated pair would be weighted twice in a case-study figure."""
+    from thermotfm.process import importance
+
+    pairs = [e.components for e in importance.IMPORTANT_SYSTEMS]
+    assert len(set(pairs)) == len(pairs)
+
+
+def test_lookup_is_order_insensitive() -> None:
+    from thermotfm.process import importance
+
+    assert importance.lookup("benzene", "toluene") is not None
+    assert importance.lookup("toluene", "benzene") is not None
+    assert importance.lookup("Benzene", "TOLUENE") is not None
+    assert importance.lookup("benzene", "water") is None
+
+
+@selection_required
+def test_every_catalogue_entry_is_a_selected_system() -> None:
+    """The catalogue must not quietly name mixtures this project cannot design.
+
+    If step 1's thresholds ever change, an entry that drops out of the
+    selection has to break a test rather than silently shrink the case-study
+    set.
+    """
+    from thermotfm.process import importance
+
+    frozen = json.loads(_SELECTION_PATH.read_text())
+    selected = {
+        frozenset({r["comp1_name"].lower(), r["comp2_name"].lower()})
+        for r in frozen["systems"]
+    }
+    missing = [
+        sorted(e.components)
+        for e in importance.IMPORTANT_SYSTEMS
+        if {c.lower() for c in e.components} not in selected
+    ]
+    assert not missing, f"catalogued but not selected: {missing}"
