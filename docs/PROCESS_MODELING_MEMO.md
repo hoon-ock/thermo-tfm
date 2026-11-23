@@ -160,8 +160,25 @@ possible and get reported as they come.
 - **IDAES 2.13.0** installs but was not tested. BioSTEAM covers both steps 2
   and 5, so IDAES is held in reserve.
 
-**Separation spec: still open.** The rule must be fixed before any method is
-run.
+**Separation spec (user, 2026-11-23).** These are fixed before any method is
+run, and the same rule applies to every system.
+
+| Quantity | Rule |
+|---|---|
+| Light key | The component with the higher Psat at the system pressure, evaluated at the reference bubble temperature of the equimolar mixture |
+| Feed z_F | 0.5 (light key), saturated liquid |
+| Bottoms x_B | 0.02 (light key) |
+| Distillate x_D | Zeotropic: 0.95. Azeotropic: 0.9 × the reference azeotrope composition, measured on the light-key side the feed sits on. If that is not above z_F, the system is excluded and recorded as such |
+| Reflux | R = 1.5 × R_min |
+
+- **The spec comes from the reference data, and that is not leakage.** It
+  defines the separation problem; it does not tune any method. Every method
+  faces the same spec for a given system.
+- **A design can fail, and failures are counted, not dropped.** A method whose
+  thermodynamics puts the azeotrope below x_D, or gives no feasible R_min for
+  the spec, is scored "design infeasible". Mispredicting an azeotrope is a real
+  process failure, so the infeasible rate is a reported metric alongside the
+  R_min error, the stage error and the step 5 purity error.
 
 ## 7. First steps when this starts
 
