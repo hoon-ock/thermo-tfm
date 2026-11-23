@@ -193,15 +193,17 @@ BioSTEAM designs them anyway, using its 0.01 reflux floor; this construction
 reports `feed_vapour_meets_distillate_spec` and declines. That is the whole of
 the 19-system asymmetry in §2.
 
-**This is a question about the memo's spec, not about either algorithm**, and it
-is left for the user:
+**This is a question about the memo's spec, not about either algorithm.**
+**Decision: (A), exclude them** (user, 2026-11-23). The options as they were
+put:
 
-- **(A) exclude them**, as now. 165 systems carry step 4, and every scored
-  column is a real separation.
-- **(B) follow BioSTEAM** and design at the reflux floor. All 184 stay, but 19
+- **(A) exclude them**, as the code already does. *Chosen.* **165 systems**
+  carry steps 3-5 -- 43 azeotropic, 122 zeotropic -- and every scored column is
+  a real separation.
+- **(B) follow BioSTEAM** and design at the reflux floor.  *(declined)* All 184 stay, but 19
   of them are columns every method solves trivially, which dilutes the result
   toward no difference.
-- **(C) make the spec more demanding for azeotropic mixtures** — a larger
+- **(C) make the spec more demanding for azeotropic mixtures**  *(declined)* — a larger
   approach factor than 0.9, or a feed composition further from the azeotrope.
   This is the only option that fixes the cause rather than handling the
   symptom, and it is also the only one that **changes a rule fixed before any
@@ -209,6 +211,27 @@ is left for the user:
 
 Also carried forward: 3 systems where stepping pinches, 3 that hit the
 200-stage limit, and 6 infeasible in both constructions.
+
+## 5a. What steps 3-5 will run on, after decision (A)
+
+| | systems |
+|---|---|
+| selected in step 1 | 184 |
+| less the degenerate spec, decision (A) | −19 (16 azeotropic, 3 zeotropic) |
+| **evaluable** | **165** — 43 azeotropic, 122 zeotropic, 140 near atmospheric |
+| of those, designed by both constructions | 158 |
+| designed by ours only | 1 (BioSTEAM: "cannot meet specifications! stages > 100") |
+| designed by neither | 6 (3 stepping pinched, 3 at the 200-stage limit) |
+
+On the 158: stage counts run 6–99 (median 13) and `R_min` 0.005–10.75 (median
+0.692), with 9 tangent-pinched.
+
+**This is an upper bound on the step-4 sample, not the final count.** These
+designs were built on the **full-data NRTL** parameters, because that is what
+the two constructions had to be compared on. The step-3 reference is designed
+on the **model-free smoothed measured curve**, which is a different curve, so
+its feasible set can differ by a few systems either way. The number settles in
+step 3.
 
 ## 6. Not done
 

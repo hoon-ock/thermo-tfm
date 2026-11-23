@@ -37,6 +37,13 @@ from thermotfm.process import bubble, column, mccabe, spec
 SPLIT_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 
+#: Systems where the vapour leaving the feed already meets the distillate spec
+#: are excluded rather than designed at BioSTEAM's reflux floor: the separation
+#: is degenerate there and every method would solve it trivially, diluting the
+#: step-4 comparison toward no difference. Decision (A), user, 2026-11-23; the
+#: options are in `docs/log/2026-11-23-process-step2-design.md` section 5.2.
+DEGENERATE_SPEC_REASON = "feed_vapour_meets_distillate_spec"
+
 #: BioSTEAM's reflux floor (``BinaryDistillation.Rmin``, default 0.01). Where
 #: the computed minimum falls below it BioSTEAM reports the floor, so a
 #: disagreement there is a clamp and not a disagreement. Declared so the
@@ -310,6 +317,20 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
             ("feed_stage_exact_match", int((both["d_feed_stage"] == 0).sum())),
             ("feed_stage_max_abs_diff", float(both["d_feed_stage"].abs().max())),
         ]
+    # The evaluable sample after decision (A), which is what steps 3-5 run on.
+    degenerate_mask = detail["ours_reason"].eq(DEGENERATE_SPEC_REASON)
+    evaluable = detail[~degenerate_mask]
+    ev_ours = evaluable["ours_feasible"].fillna(False).astype(bool)
+    ev_bst = evaluable["bst_feasible"].fillna(False).astype(bool)
+    rows += [
+        ("n_excluded_degenerate_spec", int(degenerate_mask.sum())),
+        ("n_evaluable_after_decision_A", int(len(evaluable))),
+        ("n_evaluable_azeotropic",
+         int(evaluable["azeotropic"].astype(bool).sum())),
+        ("n_evaluable_designed_by_both", int((ev_ours & ev_bst).sum())),
+        ("n_evaluable_designed_by_neither", int((~ev_ours & ~ev_bst).sum())),
+    ]
+
     reasons = detail["ours_reason"].dropna().value_counts()
     for reason, n in reasons.items():
         rows.append((f"ours_infeasible[{reason}]", int(n)))

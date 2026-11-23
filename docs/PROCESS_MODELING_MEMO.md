@@ -144,8 +144,8 @@ Run both steps with `bash scripts/run_process_steps.sh`.
 
 **Two things step 2 found that §6b needs to decide or carry:** the fixed
 distillate rule is undemanding for 19 systems, where the vapour leaving the
-feed already meets the spec (16 of them azeotropic) -- options in the log's
-§5.2, **user's call**; and BioSTEAM's `R_min` is optimistic on 10 zeotropic
+feed already meets the spec (16 of them azeotropic) -- **decided (A), exclude
+them** (user, 2026-11-23), leaving **165 systems** to carry steps 3-5; and BioSTEAM's `R_min` is optimistic on 10 zeotropic
 systems with a tangent pinch, which both constructions share and which is
 flagged per system rather than silently corrected.
 

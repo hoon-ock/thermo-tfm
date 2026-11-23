@@ -18,6 +18,11 @@ n_stages_max_abs_diff,1.0
 n_stages_max_abs_diff_unclamped,0.0
 feed_stage_exact_match,99.0
 feed_stage_max_abs_diff,1.0
+n_excluded_degenerate_spec,19.0
+n_evaluable_after_decision_A,165.0
+n_evaluable_azeotropic,43.0
+n_evaluable_designed_by_both,158.0
+n_evaluable_designed_by_neither,6.0
 ours_infeasible[feed_vapour_meets_distillate_spec],19.0
 ours_infeasible[stepping_pinched],3.0
 ours_infeasible[stage_limit_reached],3.0
