@@ -102,6 +102,67 @@ binary distillation. It does hurt LLE, phase-stability tests and h^E obtained
 from γ(T). Claim only VLE-type operations unless the refit has restored
 consistency.
 
+## 6b. Revised plan (user feedback, 2026-11-23)
+
+Supersedes §3 and §7 where they differ.
+
+| Step | What | Where |
+|---|---|---|
+| 1. System selection | Fixed criteria, frozen to a file: isobaric, x₁ and y₁ present, wide span, enough points, a stable reference (small bootstrap spread), Psat available, full-data NRTL describes the data. **Never select on any method's score.** Selected systems are held out of the TFM's cross-system context (`pair` hold-out). Flag azeotropic and zeotropic systems | Mac |
+| 2. Design | BioSTEAM `BinaryDistillation` (McCabe–Thiele): N, feed stage, R_min, R. Own code only where BioSTEAM gives no answer (azeotrope location Δx₁) | here + Mac |
+| 3. Reference | Model-free design from the smoothed measured x–y, with bootstrap. Full-data NRTL as the reference thermodynamics for step 5 | Mac |
+| 4. Method paths | k ∈ {0, 1, 2} × placement {spread, one-sided low-x₁, one-sided high-x₁} × 3 seeds × 5 shot draws. Methods: UNIFAC, NRTL to the k points, TFM → NRTL refit, TFM direct (ablation) | Mac / cluster |
+| 5. Simulator check (main, not optional) | **Design, then verify**: each method's design (N, feed stage, R, boilup) run in BioSTEAM's rigorous MESH column (`MultiStageEquilibrium`) under the reference thermodynamics; score the purity actually reached against the spec | Mac |
+| 6. Report | `reports/tables/process/`, then `docs/log/` | Mac |
+
+Aspen and DWSIM are dropped (user, 2026-11-23).
+
+**Placement.** Spread puts the shots across the whole composition range
+(k = 1 near x₁ = 0.5, k = 2 near 1/3 and 2/3, randomised among nearby measured
+points). One-sided confines them to one end of the range and leaves the rest
+as extrapolation, done separately for each end. At fixed pressure this is also
+a temperature extrapolation. k = 0 is shared by both placements. This also
+closes S3.6d's open "one-sided ladder" item.
+
+**Why k ≤ 2 changes the baseline.** At k = 1 the NRTL fit has one symmetric
+parameter, and at k = 2 it has zero degrees of freedom. So
+`min(UNIFAC, nrtl_fit)` is in practice UNIFAC, and the headline becomes
+"TFM vs UNIFAC". S3.6 put D2's crossover at k = 2, so losses at k = 0–1 are
+possible and get reported as they come.
+
+**API check (2026-11-23, BioSTEAM 2.55 / thermosteam 0.55, in a fresh venv).**
+- **Install:** fails against the container's old system setuptools on
+  Python 3.13; installs cleanly in a venv with current setuptools.
+- **Custom NRTL works.** Subclass
+  `thermosteam.equilibrium.ActivityCoefficients` with `__call__(xs, T, P)`
+  plus class attributes `f` (a plain Python function `f(x, T, *args, P=...)`)
+  and `args`. The dew-point solver calls `f` and `args` directly. Pass the
+  class as `tmo.Thermo(chemicals, Gamma=...)`. Temperature-dependent
+  τ = a + b/T is supported.
+- **McCabe–Thiele design works** with `BinaryDistillation(LHK, y_top, x_bot,
+  k=R/R_min)`. It reports integer theoretical stages, feed stage, R_min and R.
+  The stage count is an integer, so R_min is the continuous design metric.
+- **The rigorous MESH column works** with
+  `MultiStageEquilibrium(stage_specifications={0: ('Reflux', R), -1:
+  ('Boilup', V/B)})`, where stage 0 is a partial-condenser top stage and the
+  feed stage is counted from the top. Simulated under its own NRTL, a
+  McCabe–Thiele design lands close to its spec but not exactly on it (energy
+  balance vs constant molar overflow). So purity errors are scored relative to
+  the **reference design simulated the same way**, not against the bare spec.
+  - `('Flow', B)` on the reboiler failed (division by zero) and is not used.
+  - `MESHDistillation`'s own reflux/boilup inputs did not reproduce the design
+    flows.
+- **Not yet tested:**
+  - azeotropic systems
+  - convergence across hundreds of systems
+  - using the project's own Psat (`psat_pa`) and UNIFAC inside thermosteam,
+    which ships its own chemical data
+- **IDAES 2.13.0** installs but was not tested. BioSTEAM covers both steps 2
+  and 5, so IDAES is held in reserve.
+
+**Separation spec: still open.** The rule must be fixed before any method is
+run.
+
 ## 7. First steps when this starts
 
 1. **Count the eligible D2 systems**: isobaric, wide x span, enough points.
