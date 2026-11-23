@@ -1,0 +1,55 @@
+# Step 4 of the process-modelling comparison (PROCESS_MODELING_MEMO section 6b).
+#
+# Two scripts read this: `predict_process_curves.py` does the inference and
+# `score_process_designs.py` refits, designs and scores. The split exists
+# because inference belongs on the cluster, the design step needs the separate
+# BioSTEAM environment, and every table here has to be regeneratable from
+# saved results without re-running a model.
+base: s16_toy_real.yaml
+run_name: process_s4
+
+seeds: [0, 1, 2]
+splits: [d2_thermoml]
+
+methods:
+  # Current practice without measurements. It goes through the same grid and
+  # the same interpolation as every other method, so the comparison is between
+  # thermodynamics and not between two different post-processings.
+  - {type: unifac, name: unifac}
+  # Tier 1, frozen, as released. CPU is the reference device (S2.0).
+  - {type: tabpfn,  name: tabpfn,  device: cpu}
+  - {type: tabicl,  name: tabicl,  device: cpu}
+  - {type: causilo, name: causilo, device: cpu}
+  - {type: tabdpt,  name: tabdpt,  device: cpu}
+  # This project's own two proposals, both of which lost at the property level
+  # (S3.4, S3.6) and are carried so the design level can say whether that
+  # verdict holds where an engineer would read it.
+  - {type: toy_tfm, name: fb_three, run_name: fb_three, device: cpu}
+  # The floor, which is what makes a "win" mean something.
+  - {type: constant, name: constant}
+
+process:
+  # The 33 industrially named systems (reports/tables/process/tier_a_systems.csv).
+  # `false` runs all 160 systems whose reference design is feasible, which is
+  # roughly five times the cost -- the tiering decision in
+  # docs/log/2026-11-23-process-tier-a-industrial-subset.md section 4.
+  tier_a_only: true
+
+  # The ladder. k stops at 2 because beyond it the k-point NRTL fit stops
+  # being the binding half of practice, and because the memo's step 4 names
+  # these three rungs.
+  k: [0, 1, 2]
+  placements: [spread, onesided_low, onesided_high]
+  # Which points you happen to have matters more than anything else at k of 1
+  # or 2, so a single draw would report that luck as a result.
+  draws: 5
+
+  # The (T, x1) query rectangle. 51 compositions resolve a bubble curve far
+  # finer than the reference's own bootstrap spread; 11 temperatures span a
+  # range of at most a few tens of kelvin.
+  n_x: 51
+  n_t: 11
+
+  # Same 1,000-row cross-system context every Stage 2-3 Framing B run used, so
+  # the design-level numbers sit on the same footing as the property-level ones.
+  n_context: 1000

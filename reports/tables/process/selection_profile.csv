@@ -10,10 +10,13 @@ n_multi_pressure_level_mixtures,33.0,33.0,33.0
 n_psat_spread_above_10pct,6.0,6.0,6.0
 n_distinct_components,109.0,109.0,109.0
 n_nrtl_form_temperature,184.0,184.0,184.0
+n_nrtl_at_parameter_bound,26.0,26.0,26.0
 n_reference_order_1,13.0,13.0,13.0
 n_reference_order_2,37.0,37.0,37.0
 n_reference_order_3,45.0,45.0,45.0
 n_reference_order_4,89.0,89.0,89.0
+nrtl_rmse_median_at_bound,0.017135877733777095,0.017135877733777095,0.017135877733777095
+nrtl_rmse_median_not_at_bound,0.021886212828786087,0.021886212828786087,0.021886212828786087
 n_points,20.0,25.0,82.0
 x1_span,0.8500000000000001,0.9549,0.991
 T_spread_K,2.32000000000005,24.22999999999996,87.17000000000002

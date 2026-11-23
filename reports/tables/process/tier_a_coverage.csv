@@ -4,6 +4,7 @@ n_matched_in_selection,33.0
 n_catalogue_entries_unmatched,0.0
 n_designable,33.0
 n_azeotropic,15.0
+n_nrtl_at_parameter_bound,12.0
 n_evaluable_total,165.0
 n_designable_total,158.0
 tier_a_share_of_designable,0.2089

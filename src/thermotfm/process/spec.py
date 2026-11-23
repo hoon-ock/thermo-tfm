@@ -14,6 +14,7 @@ this tunes the *problem*, once, for all methods.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -27,6 +28,7 @@ __all__ = [
     "X_DISTILLATE_ZEOTROPIC",
     "Z_FEED",
     "SeparationSpec",
+    "light_key_curve",
     "light_key_index",
     "orient_to_light_key",
     "separation_spec",
@@ -68,6 +70,30 @@ def to_light_key(x1: np.ndarray, light_key: int) -> np.ndarray:
     """Re-express a component-1 mole fraction as a light-key mole fraction."""
     x1 = np.asarray(x1, dtype=float)
     return x1 if int(light_key) == 1 else 1.0 - x1
+
+
+def light_key_curve(
+    y1_of: Callable[[np.ndarray], np.ndarray], light_key: int
+) -> Callable[[np.ndarray], np.ndarray]:
+    """Re-express a component-1 x-y curve in light-key mole fraction.
+
+    When the light key is component 2 the diagram is reflected through both
+    axes: ``y_lk(x_lk) = 1 - y1(1 - x_lk)``. Everything downstream of the spec
+    works in light-key terms and the light key is component 2 in 96 of the 184
+    selected systems, so this is the common case rather than the exception.
+
+    Forgetting it is silent and total: the reflected curve has ``y < x``
+    everywhere, so every design fails with "no enrichment at the feed" rather
+    than producing a wrong number. That is how the omission was caught.
+    """
+    if int(light_key) == 1:
+        return y1_of
+
+    def flipped(x: np.ndarray) -> np.ndarray:
+        x = np.asarray(x, dtype=float)
+        return 1.0 - np.asarray(y1_of(1.0 - x), dtype=float)
+
+    return flipped
 
 
 def orient_to_light_key(params: NRTLParams, light_key: int) -> NRTLParams:

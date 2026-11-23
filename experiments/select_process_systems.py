@@ -52,7 +52,7 @@ RECORD_COLUMNS = [
     "reference_order", "reference_resid_sd", "reference_y1_max_err",
     "y1_bootstrap_sd",
     "nrtl_a12", "nrtl_a21", "nrtl_b12_K", "nrtl_b21_K", "nrtl_alpha",
-    "nrtl_form", "nrtl_rmse",
+    "nrtl_form", "nrtl_rmse", "nrtl_at_bound",
 ]
 
 
@@ -91,10 +91,21 @@ def _profile_table(screened: pd.DataFrame, kept: pd.DataFrame) -> pd.DataFrame:
         ("n_distinct_components",
          int(pd.concat([kept["comp1_name"], kept["comp2_name"]]).nunique())),
         ("n_nrtl_form_temperature", int((kept["nrtl_form"] == "temperature").sum())),
+        ("n_nrtl_at_parameter_bound",
+         int(kept["nrtl_at_bound"].astype(bool).sum())),
     ]
     for order in sorted(kept["reference_order"].dropna().astype(int).unique()):
         rows.append((f"n_reference_order_{order}",
                      int((kept["reference_order"] == order).sum())))
+    at_bound = kept["nrtl_at_bound"].astype(bool)
+    rows += [
+        # A bound-hitting fit is non-identifiable, not inaccurate, and the two
+        # residuals say so. Quoted in the step 3 log, so it is computed here.
+        ("nrtl_rmse_median_at_bound", float(kept.loc[at_bound, "nrtl_rmse"].median())),
+        ("nrtl_rmse_median_not_at_bound",
+         float(kept.loc[~at_bound, "nrtl_rmse"].median())),
+    ]
+
     frame = pd.DataFrame(rows, columns=["quantity", "value"]).astype({"value": float})
 
     spans: list[dict] = []
@@ -230,6 +241,8 @@ def main() -> None:
               f"max {kept['nrtl_rmse'].max():.4f}")
         print(f"y1 bootstrap sd  median {kept['y1_bootstrap_sd'].median():.4f} "
               f"max {kept['y1_bootstrap_sd'].max():.4f}")
+        print(f"NRTL on a parameter bound  {int(kept['nrtl_at_bound'].astype(bool).sum())} "
+              "systems (non-identifiable, still accurate)")
         touched = ((kept["psat_spread1"] > 0.10) | (kept["psat_spread2"] > 0.10)).sum()
         print(f"Psat disagreement > 10%  in {int(touched)} systems (reported, not gated)")
     print(f"\nfrozen selection -> {SPLIT_PATH.relative_to(REPO_ROOT)}")

@@ -64,6 +64,18 @@ _BRACKET_STEP_K = 20.0
 #: curve separates them.
 _ROOT_SCAN = 400
 
+#: Half-width of the window tried **before** the full bracket, centred on the
+#: ideal bubble temperature. A window centred on the anchor that contains a
+#: root contains the *nearest* root, so trying it first changes which root is
+#: returned not at all -- it only avoids scanning 300 K to find something 5 K
+#: away.
+#:
+#: This is pure cost. The full scan is 400 residuals per composition and each
+#: residual is two vapour-pressure evaluations, so a 201-point curve was 160,000
+#: of them; step 4 needs some 26,000 curves and would not have finished.
+_NARROW_HALF_WIDTH_K = 40.0
+_NARROW_SCAN = 41
+
 #: ``(ln gamma1, ln gamma2)`` at one composition and temperature.
 GammaModel = Callable[[float, float], tuple[float, float]]
 
@@ -98,7 +110,12 @@ def pure_boiling_point(cas: str, P_Pa: float, *, T_guess: float = 350.0) -> floa
 
 
 def ideal_bubble_temperature(
-    x1: float, P_Pa: float, cas1: str, cas2: str
+    x1: float,
+    P_Pa: float,
+    cas1: str,
+    cas2: str,
+    *,
+    pure_points: tuple[float, float] | None = None,
 ) -> float:
     """Where the mixture would boil if it were ideal.
 
@@ -108,8 +125,10 @@ def ideal_bubble_temperature(
     residual -- see :func:`bubble_temperature`.
     """
     x1 = float(np.clip(x1, 0.0, 1.0))
-    tb1 = pure_boiling_point(cas1, P_Pa)
-    tb2 = pure_boiling_point(cas2, P_Pa)
+    tb1, tb2 = (
+        pure_points if pure_points is not None
+        else (pure_boiling_point(cas1, P_Pa), pure_boiling_point(cas2, P_Pa))
+    )
     if x1 <= 0.0:
         return tb2
     if x1 >= 1.0:
@@ -134,6 +153,7 @@ def bubble_temperature(
     cas2: str,
     *,
     bracket: tuple[float, float] | None = None,
+    pure_points: tuple[float, float] | None = None,
 ) -> float:
     """Solve modified Raoult for the temperature at which the liquid boils.
 
@@ -147,6 +167,9 @@ def bubble_temperature(
             boiling points widened by :data:`_BRACKET_MARGIN_K`, which has to
             be wide: a minimum-boiling azeotrope boils below *both* pure
             components, so the interval between them does not contain the root.
+        pure_points: the two pure boiling points, if already known. Passed by
+            :func:`isobaric_curve` so a 201-point curve solves them once
+            instead of 402 times.
 
     Returns:
         The bubble temperature in K.
@@ -162,11 +185,18 @@ def bubble_temperature(
         g1, g2 = gamma(x1, T)
         p1 = float(psat_pa(cas1, np.array([T]))[0])
         p2 = float(psat_pa(cas2, np.array([T]))[0])
-        return x1 * np.exp(g1) * p1 + (1.0 - x1) * np.exp(g2) * p2 - P_Pa
+        # Overflow is expected rather than exceptional: the bracket is wide
+        # enough to hold a minimum-boiling azeotrope, and a `tau = a + b/T`
+        # model evaluated at its cold end produces astronomical activity
+        # coefficients. The result is +inf, the root scan treats it as
+        # non-finite, and the physical root is still found.
+        with np.errstate(over="ignore", invalid="ignore"):
+            return x1 * np.exp(g1) * p1 + (1.0 - x1) * np.exp(g2) * p2 - P_Pa
 
+    if pure_points is None:
+        pure_points = (pure_boiling_point(cas1, P_Pa), pure_boiling_point(cas2, P_Pa))
     if bracket is None:
-        tb1 = pure_boiling_point(cas1, P_Pa)
-        tb2 = pure_boiling_point(cas2, P_Pa)
+        tb1, tb2 = pure_points
         lo = min(tb1, tb2) - _BRACKET_MARGIN_K
         hi = max(tb1, tb2) + _BRACKET_MARGIN_K
     else:
@@ -209,21 +239,35 @@ def bubble_temperature(
     # So every crossing is found and the one nearest the **ideal** bubble
     # temperature is taken. That anchor is unique, needs no activity
     # coefficients, and always lies between the two pure boiling points.
-    anchor = ideal_bubble_temperature(x1, P_Pa, cas1, cas2)
-    grid = np.linspace(lo, hi, _ROOT_SCAN)
-    values = np.array([residual(float(t)) for t in grid])
-    finite = np.isfinite(values)
-    straddles = np.flatnonzero(
-        finite[:-1] & finite[1:] & (values[:-1] * values[1:] < 0.0)
-    )
-    roots: list[float] = []
-    for i in straddles:
-        try:
-            roots.append(
-                float(brentq(residual, grid[i], grid[i + 1], xtol=BUBBLE_T_TOL_K))
+    anchor = ideal_bubble_temperature(x1, P_Pa, cas1, cas2, pure_points=pure_points)
+
+    def roots_in(low: float, high: float, n: int) -> list[float]:
+        grid = np.linspace(low, high, n)
+        values = np.array([residual(float(t)) for t in grid])
+        finite = np.isfinite(values)
+        with np.errstate(over="ignore", invalid="ignore"):
+            straddles = np.flatnonzero(
+                finite[:-1] & finite[1:] & (values[:-1] * values[1:] < 0.0)
             )
-        except ValueError:
-            continue
+        found: list[float] = []
+        for i in straddles:
+            try:
+                found.append(
+                    float(brentq(residual, grid[i], grid[i + 1], xtol=BUBBLE_T_TOL_K))
+                )
+            except ValueError:
+                continue
+        return found
+
+    # The narrow window first; see `_NARROW_HALF_WIDTH_K` for why this cannot
+    # change the answer.
+    roots = roots_in(
+        max(lo, anchor - _NARROW_HALF_WIDTH_K),
+        min(hi, anchor + _NARROW_HALF_WIDTH_K),
+        _NARROW_SCAN,
+    )
+    if not roots:
+        roots = roots_in(lo, hi, _ROOT_SCAN)
     if not roots:
         raise ValueError(
             f"no bubble temperature for x1={x1:.4f} at {P_Pa:.0f} Pa "
@@ -291,7 +335,9 @@ def isobaric_curve(
     failed = 0
     for i, x in enumerate(x1):
         try:
-            T[i] = bubble_temperature(x, P_Pa, gamma, cas1, cas2, bracket=wide)
+            T[i] = bubble_temperature(
+                x, P_Pa, gamma, cas1, cas2, bracket=wide, pure_points=(tb1, tb2)
+            )
         except ValueError:
             failed += 1
             continue

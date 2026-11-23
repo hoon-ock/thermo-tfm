@@ -457,7 +457,8 @@
       "nrtl_b21_K": -2054.6489794643408,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.014759644803332332
+      "nrtl_rmse": 0.014759644803332332,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|IMNFDUFMRHMDMM-UHFFFAOYSA-N",
@@ -492,7 +493,8 @@
       "nrtl_b21_K": 4752.37027853033,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.022111192903455264
+      "nrtl_rmse": 0.022111192903455264,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|KAESVJOAVNADME-UHFFFAOYSA-N",
@@ -527,7 +529,8 @@
       "nrtl_b21_K": 7839.947600967535,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04505209161387714
+      "nrtl_rmse": 0.04505209161387714,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|LZCLXQDLBQLTDK-BYPYZUCNSA-N",
@@ -562,7 +565,8 @@
       "nrtl_b21_K": -2145.631544740555,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02649954032299
+      "nrtl_rmse": 0.02649954032299,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|OIFBSDVPJOWBCH-UHFFFAOYSA-N",
@@ -597,7 +601,8 @@
       "nrtl_b21_K": 7153.934496141578,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02278959487079515
+      "nrtl_rmse": 0.02278959487079515,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|PGMYKACGEOXYJE-UHFFFAOYSA-N",
@@ -632,7 +637,8 @@
       "nrtl_b21_K": -9997.061214752155,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.011440256678497018
+      "nrtl_rmse": 0.011440256678497018,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|POLCUAVZOMRGSN-UHFFFAOYSA-N",
@@ -667,7 +673,8 @@
       "nrtl_b21_K": 1891.1600467793571,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02952135090488716
+      "nrtl_rmse": 0.02952135090488716,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|RDOXTESZEPMUJZ-UHFFFAOYSA-N",
@@ -702,7 +709,8 @@
       "nrtl_b21_K": 2147.623001260786,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.008405234531698074
+      "nrtl_rmse": 0.008405234531698074,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|XEKOWRVHYACXOJ-UHFFFAOYSA-N",
@@ -737,7 +745,8 @@
       "nrtl_b21_K": 4458.004525528494,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.012084696352148863
+      "nrtl_rmse": 0.012084696352148863,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AMQJEAYHLZJPGS-UHFFFAOYSA-N|ZXEKIIBDNHEJCQ-UHFFFAOYSA-N",
@@ -772,7 +781,8 @@
       "nrtl_b21_K": -2585.3773366722967,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01917155221851855
+      "nrtl_rmse": 0.01917155221851855,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AOGQPLXWSUTHQB-UHFFFAOYSA-N|ZSIAUFGUXNUGDI-UHFFFAOYSA-N",
@@ -807,7 +817,8 @@
       "nrtl_b21_K": 6671.523028192616,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.005242608551772386
+      "nrtl_rmse": 0.005242608551772386,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AQIXEPGDORPWBJ-UHFFFAOYSA-N|FDPIMTJIUBPUKL-UHFFFAOYSA-N",
@@ -842,7 +853,8 @@
       "nrtl_b21_K": -2876.4331296085525,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01337461313242136
+      "nrtl_rmse": 0.01337461313242136,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::AQIXEPGDORPWBJ-UHFFFAOYSA-N|XNLICIUVMPYHGG-UHFFFAOYSA-N",
@@ -877,7 +889,8 @@
       "nrtl_b21_K": -7728.411925836484,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.016071809232277898
+      "nrtl_rmse": 0.016071809232277898,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|BZLVMXJERCGZMT-UHFFFAOYSA-N",
@@ -912,7 +925,8 @@
       "nrtl_b21_K": 3947.5678683630863,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.034406305459735186
+      "nrtl_rmse": 0.034406305459735186,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|DKPFZGUDAPQIHT-UHFFFAOYSA-N",
@@ -947,7 +961,8 @@
       "nrtl_b21_K": 1993.40394258677,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02717643399061081
+      "nrtl_rmse": 0.02717643399061081,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|IAZDPXIOMUYVGZ-UHFFFAOYSA-N",
@@ -982,7 +997,8 @@
       "nrtl_b21_K": -99.58236205462232,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03521206068808855
+      "nrtl_rmse": 0.03521206068808855,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|JMMWKPVZQRWMSS-UHFFFAOYSA-N",
@@ -1017,7 +1033,8 @@
       "nrtl_b21_K": 7744.091457461969,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.022162113873851266
+      "nrtl_rmse": 0.022162113873851266,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|MCSINKKTEDDPNK-UHFFFAOYSA-N",
@@ -1052,7 +1069,8 @@
       "nrtl_b21_K": 5526.668827231677,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04379163047011255
+      "nrtl_rmse": 0.04379163047011255,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|OIFBSDVPJOWBCH-UHFFFAOYSA-N",
@@ -1087,7 +1105,8 @@
       "nrtl_b21_K": -4606.99343464341,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.020638117059257884
+      "nrtl_rmse": 0.020638117059257884,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|PHTQWCKDNZKARW-UHFFFAOYSA-N",
@@ -1122,7 +1141,8 @@
       "nrtl_b21_K": 3576.6574511181157,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03376888331413315
+      "nrtl_rmse": 0.03376888331413315,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|QPRQEDXDYOZYLA-UHFFFAOYSA-N",
@@ -1157,7 +1177,8 @@
       "nrtl_b21_K": 2267.9499667573323,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.023571503235284685
+      "nrtl_rmse": 0.023571503235284685,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|WEEGYLXZBRQIMU-UHFFFAOYSA-N",
@@ -1192,7 +1213,8 @@
       "nrtl_b21_K": -43.32210441924222,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.020829341090846987
+      "nrtl_rmse": 0.020829341090846987,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BKIMMITUMNQMOS-UHFFFAOYSA-N|HCFAJYNVAYBARA-UHFFFAOYSA-N",
@@ -1227,7 +1249,8 @@
       "nrtl_b21_K": 5471.134911947048,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.022612837846071727
+      "nrtl_rmse": 0.022612837846071727,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BKIMMITUMNQMOS-UHFFFAOYSA-N|KFNNIILCVOLYIR-UHFFFAOYSA-N",
@@ -1262,7 +1285,8 @@
       "nrtl_b21_K": 2603.0999176309238,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.042145852061821816
+      "nrtl_rmse": 0.042145852061821816,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BKIMMITUMNQMOS-UHFFFAOYSA-N|NMJJFJNHVMGPGM-UHFFFAOYSA-N",
@@ -1297,7 +1321,8 @@
       "nrtl_b21_K": 5166.023615246799,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.034182494659757603
+      "nrtl_rmse": 0.034182494659757603,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BKIMMITUMNQMOS-UHFFFAOYSA-N|OBNCKNCVKJNDBV-UHFFFAOYSA-N",
@@ -1332,7 +1357,8 @@
       "nrtl_b21_K": 4560.718435909734,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.010624456691967684
+      "nrtl_rmse": 0.010624456691967684,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BKIMMITUMNQMOS-UHFFFAOYSA-N|UUIQMZJEGPQKFD-UHFFFAOYSA-N",
@@ -1367,7 +1393,8 @@
       "nrtl_b21_K": 2956.78162090724,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.009749378168352413
+      "nrtl_rmse": 0.009749378168352413,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BKIMMITUMNQMOS-UHFFFAOYSA-N|XEKOWRVHYACXOJ-UHFFFAOYSA-N",
@@ -1402,7 +1429,8 @@
       "nrtl_b21_K": 1817.4946279086023,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04818011365912749
+      "nrtl_rmse": 0.04818011365912749,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BMRWNKZVCUKKSR-UHFFFAOYSA-N|DNIAPMSPPWPWGF-UHFFFAOYSA-N",
@@ -1437,7 +1465,8 @@
       "nrtl_b21_K": 5344.388615393254,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04809944989180882
+      "nrtl_rmse": 0.04809944989180882,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::BOSAWIQFTJIYIS-UHFFFAOYSA-N|YBBRCQOCSYXUOC-UHFFFAOYSA-N",
@@ -1472,7 +1501,8 @@
       "nrtl_b21_K": -519.8037266691782,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.023252613219591697
+      "nrtl_rmse": 0.023252613219591697,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BSKHPKMHTQYZBB-UHFFFAOYSA-N|XLYOFNOQVPJJNP-UHFFFAOYSA-N",
@@ -1507,7 +1537,8 @@
       "nrtl_b21_K": 6725.954161892072,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.023463141648520192
+      "nrtl_rmse": 0.023463141648520192,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|DKPFZGUDAPQIHT-UHFFFAOYSA-N",
@@ -1542,7 +1573,8 @@
       "nrtl_b21_K": -1925.196513425194,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.031946433518634826
+      "nrtl_rmse": 0.031946433518634826,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|IAZDPXIOMUYVGZ-UHFFFAOYSA-N",
@@ -1577,7 +1609,8 @@
       "nrtl_b21_K": -126.02891201665722,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03158322021587308
+      "nrtl_rmse": 0.03158322021587308,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|IEJIGPNLZYLLBP-UHFFFAOYSA-N",
@@ -1612,7 +1645,8 @@
       "nrtl_b21_K": 2499.7632644777036,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.0103458224924423
+      "nrtl_rmse": 0.0103458224924423,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|JMMWKPVZQRWMSS-UHFFFAOYSA-N",
@@ -1647,7 +1681,8 @@
       "nrtl_b21_K": -7439.657365890886,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01820351553461578
+      "nrtl_rmse": 0.01820351553461578,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|OKKJLVBELUTLKV-UHFFFAOYSA-N",
@@ -1682,7 +1717,8 @@
       "nrtl_b21_K": 75.63751717641021,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04180350685646054
+      "nrtl_rmse": 0.04180350685646054,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|YKYONYBAUNKHLG-UHFFFAOYSA-N",
@@ -1717,7 +1753,8 @@
       "nrtl_b21_K": -9395.530553307957,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.011897991084045746
+      "nrtl_rmse": 0.011897991084045746,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|ZMXDDKWLCZADIW-UHFFFAOYSA-N",
@@ -1752,7 +1789,8 @@
       "nrtl_b21_K": -2230.4416032928502,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.016883147004955683
+      "nrtl_rmse": 0.016883147004955683,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::BZLVMXJERCGZMT-UHFFFAOYSA-N|MSXVEPNJUHWQHW-UHFFFAOYSA-N",
@@ -1787,7 +1825,8 @@
       "nrtl_b21_K": -1770.081409212255,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.021006569010204455
+      "nrtl_rmse": 0.021006569010204455,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::CATSNJVOTSVZJV-UHFFFAOYSA-N|DIOQZVSQGTUSAI-UHFFFAOYSA-N",
@@ -1822,7 +1861,8 @@
       "nrtl_b21_K": -2235.8947093410766,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.0470749368236998
+      "nrtl_rmse": 0.0470749368236998,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::CRPUJAZIXJMDBK-UHFFFAOYSA-N|HFPZCAJZSCWRBC-UHFFFAOYSA-N",
@@ -1857,7 +1897,8 @@
       "nrtl_b21_K": 9394.68815785997,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.011369330632028746
+      "nrtl_rmse": 0.011369330632028746,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::CSCPPACGZOOCGX-UHFFFAOYSA-N|IEJIGPNLZYLLBP-UHFFFAOYSA-N",
@@ -1892,7 +1933,8 @@
       "nrtl_b21_K": 588.0844770649076,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.020642095936004464
+      "nrtl_rmse": 0.020642095936004464,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::CSCPPACGZOOCGX-UHFFFAOYSA-N|LFQSCWFLJHTTHZ-UHFFFAOYSA-N",
@@ -1927,7 +1969,8 @@
       "nrtl_b21_K": -1258.4569751487404,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02041253099641851
+      "nrtl_rmse": 0.02041253099641851,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::CSCPPACGZOOCGX-UHFFFAOYSA-N|VMOWKUTXPNPTEN-UHFFFAOYSA-N",
@@ -1962,7 +2005,8 @@
       "nrtl_b21_K": 247.40317302543244,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.012586177500863781
+      "nrtl_rmse": 0.012586177500863781,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::CTQNGGLPUBDAKN-UHFFFAOYSA-N|OIFBSDVPJOWBCH-UHFFFAOYSA-N",
@@ -1997,7 +2041,8 @@
       "nrtl_b21_K": 5376.6874989681255,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.028984158093495322
+      "nrtl_rmse": 0.028984158093495322,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DIOQZVSQGTUSAI-UHFFFAOYSA-N|IEJIGPNLZYLLBP-UHFFFAOYSA-N",
@@ -2032,7 +2077,8 @@
       "nrtl_b21_K": -3263.0034012640344,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04451552238858223
+      "nrtl_rmse": 0.04451552238858223,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DIOQZVSQGTUSAI-UHFFFAOYSA-N|NMJJFJNHVMGPGM-UHFFFAOYSA-N",
@@ -2067,7 +2113,8 @@
       "nrtl_b21_K": 4800.134949771001,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.026000856217930374
+      "nrtl_rmse": 0.026000856217930374,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DIOQZVSQGTUSAI-UHFFFAOYSA-N|YKYONYBAUNKHLG-UHFFFAOYSA-N",
@@ -2102,7 +2149,8 @@
       "nrtl_b21_K": 2172.950384057225,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04644433406902589
+      "nrtl_rmse": 0.04644433406902589,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|DKPFZGUDAPQIHT-UHFFFAOYSA-N",
@@ -2137,7 +2185,8 @@
       "nrtl_b21_K": -3402.0709867045402,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.008615518048401636
+      "nrtl_rmse": 0.008615518048401636,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|FKRCODPIKNYEAC-UHFFFAOYSA-N",
@@ -2172,7 +2221,8 @@
       "nrtl_b21_K": -8543.559169221562,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.005657269842061612
+      "nrtl_rmse": 0.005657269842061612,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|HUAZGNHGCJGYNP-UHFFFAOYSA-N",
@@ -2207,7 +2257,8 @@
       "nrtl_b21_K": -3155.7741284100975,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.014546947895520993
+      "nrtl_rmse": 0.014546947895520993,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|KFNNIILCVOLYIR-UHFFFAOYSA-N",
@@ -2242,7 +2293,8 @@
       "nrtl_b21_K": 2092.029518031807,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02012656208783528
+      "nrtl_rmse": 0.02012656208783528,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|KXKVLQRXCPHEJC-UHFFFAOYSA-N",
@@ -2277,7 +2329,8 @@
       "nrtl_b21_K": 2749.0515966529265,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.006690727007677367
+      "nrtl_rmse": 0.006690727007677367,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|MCSINKKTEDDPNK-UHFFFAOYSA-N",
@@ -2312,7 +2365,8 @@
       "nrtl_b21_K": -6834.9562761923435,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.015286093774848073
+      "nrtl_rmse": 0.015286093774848073,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|NMJJFJNHVMGPGM-UHFFFAOYSA-N",
@@ -2347,7 +2401,8 @@
       "nrtl_b21_K": -6465.194030927196,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.007511216953124295
+      "nrtl_rmse": 0.007511216953124295,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|OBNCKNCVKJNDBV-UHFFFAOYSA-N",
@@ -2382,7 +2437,8 @@
       "nrtl_b21_K": -5405.809204087097,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.010300758974449192
+      "nrtl_rmse": 0.010300758974449192,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|RJUFJBKOKNCXHH-UHFFFAOYSA-N",
@@ -2417,7 +2473,8 @@
       "nrtl_b21_K": 9047.481468014055,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.016086935579438324
+      "nrtl_rmse": 0.016086935579438324,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|TZIHFWKZFHZASV-UHFFFAOYSA-N",
@@ -2452,7 +2509,8 @@
       "nrtl_b21_K": 128.6616245942789,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.011318452466808635
+      "nrtl_rmse": 0.011318452466808635,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|UUIQMZJEGPQKFD-UHFFFAOYSA-N",
@@ -2487,7 +2545,8 @@
       "nrtl_b21_K": 3509.624688396481,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.007649583353830853
+      "nrtl_rmse": 0.007649583353830853,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|WBJINCZRORDGAQ-UHFFFAOYSA-N",
@@ -2522,7 +2581,8 @@
       "nrtl_b21_K": -1180.0943963617858,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.006127226673543536
+      "nrtl_rmse": 0.006127226673543536,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|XEKOWRVHYACXOJ-UHFFFAOYSA-N",
@@ -2557,7 +2617,8 @@
       "nrtl_b21_K": -2572.816010459039,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.005094594194736342
+      "nrtl_rmse": 0.005094594194736342,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKGAVHZHDRPRBM-UHFFFAOYSA-N|YKYONYBAUNKHLG-UHFFFAOYSA-N",
@@ -2592,7 +2653,8 @@
       "nrtl_b21_K": -8566.581829561623,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01478467184081455
+      "nrtl_rmse": 0.01478467184081455,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::DKMROQRQHGEIOW-UHFFFAOYSA-N|YEJRWHAVMIAJKC-UHFFFAOYSA-N",
@@ -2627,7 +2689,8 @@
       "nrtl_b21_K": -6003.50316156304,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.044797344174975606
+      "nrtl_rmse": 0.044797344174975606,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKPFZGUDAPQIHT-UHFFFAOYSA-N|LFQSCWFLJHTTHZ-UHFFFAOYSA-N",
@@ -2662,7 +2725,8 @@
       "nrtl_b21_K": 4108.964511291082,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02697298397353327
+      "nrtl_rmse": 0.02697298397353327,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKPFZGUDAPQIHT-UHFFFAOYSA-N|LRHPLDYGYMQRHN-UHFFFAOYSA-N",
@@ -2697,7 +2761,8 @@
       "nrtl_b21_K": -9782.145115302008,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.022271063528714437
+      "nrtl_rmse": 0.022271063528714437,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::DKPFZGUDAPQIHT-UHFFFAOYSA-N|OKKJLVBELUTLKV-UHFFFAOYSA-N",
@@ -2732,7 +2797,8 @@
       "nrtl_b21_K": 5830.995882290734,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03199486275761734
+      "nrtl_rmse": 0.03199486275761734,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DKPFZGUDAPQIHT-UHFFFAOYSA-N|RDOXTESZEPMUJZ-UHFFFAOYSA-N",
@@ -2767,7 +2833,8 @@
       "nrtl_b21_K": -1656.5967917084674,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.010809889368172051
+      "nrtl_rmse": 0.010809889368172051,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::DNIAPMSPPWPWGF-UHFFFAOYSA-N|LYCAIKOWRPUZTN-UHFFFAOYSA-N",
@@ -2802,7 +2869,8 @@
       "nrtl_b21_K": -6603.382024527382,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.020813486205469033
+      "nrtl_rmse": 0.020813486205469033,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::FKRCODPIKNYEAC-UHFFFAOYSA-N|OFBQJSOFQDEBGM-UHFFFAOYSA-N",
@@ -2837,7 +2905,8 @@
       "nrtl_b21_K": 3462.476078587201,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01812246530231516
+      "nrtl_rmse": 0.01812246530231516,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::FKRCODPIKNYEAC-UHFFFAOYSA-N|TVMXDCGIABBOFY-UHFFFAOYSA-N",
@@ -2872,7 +2941,8 @@
       "nrtl_b21_K": -7174.3375542797185,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.029912260227470535
+      "nrtl_rmse": 0.029912260227470535,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::FVSKHRXBFJPNKK-UHFFFAOYSA-N|HNBDRPTVWVGKBR-UHFFFAOYSA-N",
@@ -2907,7 +2977,8 @@
       "nrtl_b21_K": -9078.538391017748,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.025824836546728475
+      "nrtl_rmse": 0.025824836546728475,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::FVSKHRXBFJPNKK-UHFFFAOYSA-N|NUKZAGXMHTUAFE-UHFFFAOYSA-N",
@@ -2942,7 +3013,8 @@
       "nrtl_b21_K": -443.0991722512063,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.018754461596558924
+      "nrtl_rmse": 0.018754461596558924,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::FVSKHRXBFJPNKK-UHFFFAOYSA-N|UUIQMZJEGPQKFD-UHFFFAOYSA-N",
@@ -2977,7 +3049,8 @@
       "nrtl_b21_K": -8382.131040229802,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01725883054607077
+      "nrtl_rmse": 0.01725883054607077,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::GDOPTJXRTPNYNR-UHFFFAOYSA-N|XTHFKEDIFFGKHM-UHFFFAOYSA-N",
@@ -3012,7 +3085,8 @@
       "nrtl_b21_K": -4961.038447120929,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.00843239665856397
+      "nrtl_rmse": 0.00843239665856397,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::GJRQTCIYDGXPES-UHFFFAOYSA-N|IAZDPXIOMUYVGZ-UHFFFAOYSA-N",
@@ -3047,7 +3121,8 @@
       "nrtl_b21_K": 16.64902507761028,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.014821231467935342
+      "nrtl_rmse": 0.014821231467935342,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::HCFAJYNVAYBARA-UHFFFAOYSA-N|TVMXDCGIABBOFY-UHFFFAOYSA-N",
@@ -3082,7 +3157,8 @@
       "nrtl_b21_K": -4617.260914339414,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02189113147650922
+      "nrtl_rmse": 0.02189113147650922,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::HEDRZPFGACZZDS-UHFFFAOYSA-N|OKKJLVBELUTLKV-UHFFFAOYSA-N",
@@ -3117,7 +3193,8 @@
       "nrtl_b21_K": 95.28777334006912,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01706040045296906
+      "nrtl_rmse": 0.01706040045296906,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::HGCIXCUEYOPUTN-UHFFFAOYSA-N|NTIZESTWPVYFNL-UHFFFAOYSA-N",
@@ -3152,7 +3229,8 @@
       "nrtl_b21_K": -277.208393181713,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.007188978164063837
+      "nrtl_rmse": 0.007188978164063837,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::HGCIXCUEYOPUTN-UHFFFAOYSA-N|OIFBSDVPJOWBCH-UHFFFAOYSA-N",
@@ -3187,7 +3265,8 @@
       "nrtl_b21_K": -1905.6963183511039,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.021881294181062955
+      "nrtl_rmse": 0.021881294181062955,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::HGCIXCUEYOPUTN-UHFFFAOYSA-N|XDTMQSROBMDMFD-UHFFFAOYSA-N",
@@ -3222,7 +3301,8 @@
       "nrtl_b21_K": 8032.859268154495,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.007852434387408201
+      "nrtl_rmse": 0.007852434387408201,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::HGCIXCUEYOPUTN-UHFFFAOYSA-N|XNWFRZJHXBZDAG-UHFFFAOYSA-N",
@@ -3257,7 +3337,8 @@
       "nrtl_b21_K": 1025.0416401577736,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.025290664257489003
+      "nrtl_rmse": 0.025290664257489003,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::HGCIXCUEYOPUTN-UHFFFAOYSA-N|YNAVUWVOSKDBBP-UHFFFAOYSA-N",
@@ -3292,7 +3373,8 @@
       "nrtl_b21_K": -2914.1589833928188,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01650450780661722
+      "nrtl_rmse": 0.01650450780661722,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::HNBDRPTVWVGKBR-UHFFFAOYSA-N|IMNFDUFMRHMDMM-UHFFFAOYSA-N",
@@ -3327,7 +3409,8 @@
       "nrtl_b21_K": -7140.426683526985,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.030502963537220273
+      "nrtl_rmse": 0.030502963537220273,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::HNBDRPTVWVGKBR-UHFFFAOYSA-N|WEVYAHXRMPXWCK-UHFFFAOYSA-N",
@@ -3362,7 +3445,8 @@
       "nrtl_b21_K": 3688.740049558622,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.049864054312597675
+      "nrtl_rmse": 0.049864054312597675,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IAZDPXIOMUYVGZ-UHFFFAOYSA-N|PHTQWCKDNZKARW-UHFFFAOYSA-N",
@@ -3397,7 +3481,8 @@
       "nrtl_b21_K": 533.7958618806077,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01551111649331867
+      "nrtl_rmse": 0.01551111649331867,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IAZDPXIOMUYVGZ-UHFFFAOYSA-N|ZMXDDKWLCZADIW-UHFFFAOYSA-N",
@@ -3432,7 +3517,8 @@
       "nrtl_b21_K": -4801.0727558840645,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03230519667988906
+      "nrtl_rmse": 0.03230519667988906,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IAZDPXIOMUYVGZ-UHFFFAOYSA-N|ZXEKIIBDNHEJCQ-UHFFFAOYSA-N",
@@ -3467,7 +3553,8 @@
       "nrtl_b21_K": -1726.221283689935,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.009747229241832954
+      "nrtl_rmse": 0.009747229241832954,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IEJIGPNLZYLLBP-UHFFFAOYSA-N|KFZMGEQAYNKOFK-UHFFFAOYSA-N",
@@ -3502,7 +3589,8 @@
       "nrtl_b21_K": 7069.072474459886,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03432531540929021
+      "nrtl_rmse": 0.03432531540929021,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IEJIGPNLZYLLBP-UHFFFAOYSA-N|OKKJLVBELUTLKV-UHFFFAOYSA-N",
@@ -3537,7 +3625,8 @@
       "nrtl_b21_K": 4590.612638641826,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.027839385073803194
+      "nrtl_rmse": 0.027839385073803194,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IEJIGPNLZYLLBP-UHFFFAOYSA-N|XNLICIUVMPYHGG-UHFFFAOYSA-N",
@@ -3572,7 +3661,8 @@
       "nrtl_b21_K": -5585.778884958325,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.026068809331119984
+      "nrtl_rmse": 0.026068809331119984,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IEJIGPNLZYLLBP-UHFFFAOYSA-N|ZWEHNKRNPOVVGH-UHFFFAOYSA-N",
@@ -3607,7 +3697,8 @@
       "nrtl_b21_K": 4557.297357856737,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.012126984270776235
+      "nrtl_rmse": 0.012126984270776235,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IMNFDUFMRHMDMM-UHFFFAOYSA-N|KFNNIILCVOLYIR-UHFFFAOYSA-N",
@@ -3642,7 +3733,8 @@
       "nrtl_b21_K": 6881.424516286802,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.0248727456403113
+      "nrtl_rmse": 0.0248727456403113,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IMNFDUFMRHMDMM-UHFFFAOYSA-N|LRHPLDYGYMQRHN-UHFFFAOYSA-N",
@@ -3677,7 +3769,8 @@
       "nrtl_b21_K": 40.65471246082247,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03785323295783473
+      "nrtl_rmse": 0.03785323295783473,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IMNFDUFMRHMDMM-UHFFFAOYSA-N|NMJJFJNHVMGPGM-UHFFFAOYSA-N",
@@ -3712,7 +3805,8 @@
       "nrtl_b21_K": -8626.602170215287,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.015108588318353594
+      "nrtl_rmse": 0.015108588318353594,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IMNFDUFMRHMDMM-UHFFFAOYSA-N|OBNCKNCVKJNDBV-UHFFFAOYSA-N",
@@ -3747,7 +3841,8 @@
       "nrtl_b21_K": -6612.8592305184575,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.010897789024638943
+      "nrtl_rmse": 0.010897789024638943,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IMNFDUFMRHMDMM-UHFFFAOYSA-N|POLCUAVZOMRGSN-UHFFFAOYSA-N",
@@ -3782,7 +3877,8 @@
       "nrtl_b21_K": -8288.415263995272,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.011435150107916901
+      "nrtl_rmse": 0.011435150107916901,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::IMNFDUFMRHMDMM-UHFFFAOYSA-N|PZHIWRCQKBBTOW-UHFFFAOYSA-N",
@@ -3817,7 +3913,8 @@
       "nrtl_b21_K": -4003.3177886342196,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.0068611147780420975
+      "nrtl_rmse": 0.0068611147780420975,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IMNFDUFMRHMDMM-UHFFFAOYSA-N|RJUFJBKOKNCXHH-UHFFFAOYSA-N",
@@ -3852,7 +3949,8 @@
       "nrtl_b21_K": 9149.550959942488,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04169590212023644
+      "nrtl_rmse": 0.04169590212023644,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::IMNFDUFMRHMDMM-UHFFFAOYSA-N|UUIQMZJEGPQKFD-UHFFFAOYSA-N",
@@ -3887,7 +3985,8 @@
       "nrtl_b21_K": -2355.8591202181537,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.026859737779240417
+      "nrtl_rmse": 0.026859737779240417,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IMNFDUFMRHMDMM-UHFFFAOYSA-N|WBJINCZRORDGAQ-UHFFFAOYSA-N",
@@ -3922,7 +4021,8 @@
       "nrtl_b21_K": 3500.0965215514457,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.020341271630723266
+      "nrtl_rmse": 0.020341271630723266,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IMNFDUFMRHMDMM-UHFFFAOYSA-N|XEKOWRVHYACXOJ-UHFFFAOYSA-N",
@@ -3957,7 +4057,8 @@
       "nrtl_b21_K": 4596.78531279895,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.024071537964804882
+      "nrtl_rmse": 0.024071537964804882,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IVSZLXZYQVIEFR-UHFFFAOYSA-N|OIFBSDVPJOWBCH-UHFFFAOYSA-N",
@@ -3992,7 +4093,8 @@
       "nrtl_b21_K": 3365.6085698637285,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.025040373244018452
+      "nrtl_rmse": 0.025040373244018452,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::IVSZLXZYQVIEFR-UHFFFAOYSA-N|PPBRXRYQALVLMV-UHFFFAOYSA-N",
@@ -4027,7 +4129,8 @@
       "nrtl_b21_K": 5310.511578268943,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.018389282584723558
+      "nrtl_rmse": 0.018389282584723558,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::IVSZLXZYQVIEFR-UHFFFAOYSA-N|QPRQEDXDYOZYLA-UHFFFAOYSA-N",
@@ -4062,7 +4165,8 @@
       "nrtl_b21_K": 9999.999999999998,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03188708436877435
+      "nrtl_rmse": 0.03188708436877435,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::JJNQHLLBFBGKEL-UHFFFAOYSA-N|LFQSCWFLJHTTHZ-UHFFFAOYSA-N",
@@ -4097,7 +4201,8 @@
       "nrtl_b21_K": 1536.7830649434613,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01847715450615396
+      "nrtl_rmse": 0.01847715450615396,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::JJNQHLLBFBGKEL-UHFFFAOYSA-N|OKKJLVBELUTLKV-UHFFFAOYSA-N",
@@ -4132,7 +4237,8 @@
       "nrtl_b21_K": 4647.218036384775,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04775354904284339
+      "nrtl_rmse": 0.04775354904284339,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::JMMWKPVZQRWMSS-UHFFFAOYSA-N|KFZMGEQAYNKOFK-UHFFFAOYSA-N",
@@ -4167,7 +4273,8 @@
       "nrtl_b21_K": 8893.441676817574,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04390019366520441
+      "nrtl_rmse": 0.04390019366520441,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::JMMWKPVZQRWMSS-UHFFFAOYSA-N|LRHPLDYGYMQRHN-UHFFFAOYSA-N",
@@ -4202,7 +4309,8 @@
       "nrtl_b21_K": -4641.468965247399,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04496728988817793
+      "nrtl_rmse": 0.04496728988817793,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::JYVLIDXNZAXMDK-UHFFFAOYSA-N|LIKMAJRDDDTEIG-UHFFFAOYSA-N",
@@ -4237,7 +4345,8 @@
       "nrtl_b21_K": -936.9328988934899,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.027357339775371893
+      "nrtl_rmse": 0.027357339775371893,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::JYVLIDXNZAXMDK-UHFFFAOYSA-N|VLKZOEOYAKHREP-UHFFFAOYSA-N",
@@ -4272,7 +4381,8 @@
       "nrtl_b21_K": 3104.9030937557313,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.019386747050191038
+      "nrtl_rmse": 0.019386747050191038,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::KFNNIILCVOLYIR-UHFFFAOYSA-N|OFBQJSOFQDEBGM-UHFFFAOYSA-N",
@@ -4307,7 +4417,8 @@
       "nrtl_b21_K": 88.82108371162744,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.012058126588544013
+      "nrtl_rmse": 0.012058126588544013,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::KFNNIILCVOLYIR-UHFFFAOYSA-N|TVMXDCGIABBOFY-UHFFFAOYSA-N",
@@ -4342,7 +4453,8 @@
       "nrtl_b21_K": -2220.4004229066068,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.019645633887369136
+      "nrtl_rmse": 0.019645633887369136,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::KFNNIILCVOLYIR-UHFFFAOYSA-N|VLKZOEOYAKHREP-UHFFFAOYSA-N",
@@ -4377,7 +4489,8 @@
       "nrtl_b21_K": -57.94766720430073,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.011760599009808526
+      "nrtl_rmse": 0.011760599009808526,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::KFZMGEQAYNKOFK-UHFFFAOYSA-N|LRHPLDYGYMQRHN-UHFFFAOYSA-N",
@@ -4412,7 +4525,8 @@
       "nrtl_b21_K": -6093.449125749728,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.012203230873774696
+      "nrtl_rmse": 0.012203230873774696,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::KFZMGEQAYNKOFK-UHFFFAOYSA-N|NHTMVDHEPJAVLT-UHFFFAOYSA-N",
@@ -4447,7 +4561,8 @@
       "nrtl_b21_K": -930.2754464870019,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.021691783275234057
+      "nrtl_rmse": 0.021691783275234057,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::KFZMGEQAYNKOFK-UHFFFAOYSA-N|ZAFNJMIOTHYJRJ-UHFFFAOYSA-N",
@@ -4482,7 +4597,8 @@
       "nrtl_b21_K": 8832.849948308722,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.016741084494785074
+      "nrtl_rmse": 0.016741084494785074,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::KXKVLQRXCPHEJC-UHFFFAOYSA-N|OKKJLVBELUTLKV-UHFFFAOYSA-N",
@@ -4517,7 +4633,8 @@
       "nrtl_b21_K": 1124.8753917079541,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01121136078205217
+      "nrtl_rmse": 0.01121136078205217,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LFQSCWFLJHTTHZ-UHFFFAOYSA-N|OIFBSDVPJOWBCH-UHFFFAOYSA-N",
@@ -4552,7 +4669,8 @@
       "nrtl_b21_K": 1939.9388892660113,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03439208304349227
+      "nrtl_rmse": 0.03439208304349227,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LFQSCWFLJHTTHZ-UHFFFAOYSA-N|UAEPNZWRGJTJPN-UHFFFAOYSA-N",
@@ -4587,7 +4705,8 @@
       "nrtl_b21_K": 2501.4461658671707,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.032891121677447656
+      "nrtl_rmse": 0.032891121677447656,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::LFQSCWFLJHTTHZ-UHFFFAOYSA-N|URLKBWYHVLBVBO-UHFFFAOYSA-N",
@@ -4622,7 +4741,8 @@
       "nrtl_b21_K": 818.0563700309654,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.038865557323000156
+      "nrtl_rmse": 0.038865557323000156,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LFQSCWFLJHTTHZ-UHFFFAOYSA-N|WQOXQRCZOLPYPM-UHFFFAOYSA-N",
@@ -4657,7 +4777,8 @@
       "nrtl_b21_K": -7690.502588573995,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02404891383197579
+      "nrtl_rmse": 0.02404891383197579,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::LFQSCWFLJHTTHZ-UHFFFAOYSA-N|ZXEKIIBDNHEJCQ-UHFFFAOYSA-N",
@@ -4692,7 +4813,8 @@
       "nrtl_b21_K": -2796.168340584295,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01434840099319169
+      "nrtl_rmse": 0.01434840099319169,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LIKMAJRDDDTEIG-UHFFFAOYSA-N|OIFBSDVPJOWBCH-UHFFFAOYSA-N",
@@ -4727,7 +4849,8 @@
       "nrtl_b21_K": -677.9152338944328,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02437906052528596
+      "nrtl_rmse": 0.02437906052528596,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LIKMAJRDDDTEIG-UHFFFAOYSA-N|VLKZOEOYAKHREP-UHFFFAOYSA-N",
@@ -4762,7 +4885,8 @@
       "nrtl_b21_K": -7701.04810492841,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01702627840794951
+      "nrtl_rmse": 0.01702627840794951,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::LRHPLDYGYMQRHN-UHFFFAOYSA-N|NHTMVDHEPJAVLT-UHFFFAOYSA-N",
@@ -4797,7 +4921,8 @@
       "nrtl_b21_K": -3710.792635491327,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.027965393949797798
+      "nrtl_rmse": 0.027965393949797798,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LRHPLDYGYMQRHN-UHFFFAOYSA-N|OIFBSDVPJOWBCH-UHFFFAOYSA-N",
@@ -4832,7 +4957,8 @@
       "nrtl_b21_K": 4719.373129784003,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.008542471890366131
+      "nrtl_rmse": 0.008542471890366131,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LRHPLDYGYMQRHN-UHFFFAOYSA-N|WQOXQRCZOLPYPM-UHFFFAOYSA-N",
@@ -4867,7 +4993,8 @@
       "nrtl_b21_K": -3008.702480802179,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.009689145596159575
+      "nrtl_rmse": 0.009689145596159575,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LVTYICIALWPMFW-UHFFFAOYSA-N|NXXYKOUNUYWIHA-UHFFFAOYSA-N",
@@ -4902,7 +5029,8 @@
       "nrtl_b21_K": -486.0204197948985,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.030118017121271955
+      "nrtl_rmse": 0.030118017121271955,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LVTYICIALWPMFW-UHFFFAOYSA-N|RLSSMJSEOOYNOY-UHFFFAOYSA-N",
@@ -4937,7 +5065,8 @@
       "nrtl_b21_K": -7169.661650057951,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.032387894464136695
+      "nrtl_rmse": 0.032387894464136695,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LYCAIKOWRPUZTN-UHFFFAOYSA-N|PUPZLCDOIYMWBV-UHFFFAOYSA-N",
@@ -4972,7 +5101,8 @@
       "nrtl_b21_K": -5045.630192673927,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.015559681072295072
+      "nrtl_rmse": 0.015559681072295072,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LYCAIKOWRPUZTN-UHFFFAOYSA-N|XLYOFNOQVPJJNP-UHFFFAOYSA-N",
@@ -5007,7 +5137,8 @@
       "nrtl_b21_K": -1787.8301203898623,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.00907508558649401
+      "nrtl_rmse": 0.00907508558649401,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::LZCLXQDLBQLTDK-BYPYZUCNSA-N|PHTQWCKDNZKARW-UHFFFAOYSA-N",
@@ -5042,7 +5173,8 @@
       "nrtl_b21_K": -3014.692425577987,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.023177105180919543
+      "nrtl_rmse": 0.023177105180919543,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::NGAZZOYFWWSOGK-UHFFFAOYSA-N|TVMXDCGIABBOFY-UHFFFAOYSA-N",
@@ -5077,7 +5209,8 @@
       "nrtl_b21_K": 786.0677745076498,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03012266060318909
+      "nrtl_rmse": 0.03012266060318909,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::NMJJFJNHVMGPGM-UHFFFAOYSA-N|OFBQJSOFQDEBGM-UHFFFAOYSA-N",
@@ -5112,7 +5245,8 @@
       "nrtl_b21_K": 1491.800971965766,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.027194315976515306
+      "nrtl_rmse": 0.027194315976515306,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::NMJJFJNHVMGPGM-UHFFFAOYSA-N|TVMXDCGIABBOFY-UHFFFAOYSA-N",
@@ -5147,7 +5281,8 @@
       "nrtl_b21_K": -3513.3349815711676,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.022522974899066676
+      "nrtl_rmse": 0.022522974899066676,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::NMJJFJNHVMGPGM-UHFFFAOYSA-N|VLKZOEOYAKHREP-UHFFFAOYSA-N",
@@ -5182,7 +5317,8 @@
       "nrtl_b21_K": 1854.7533117151515,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01766819873740109
+      "nrtl_rmse": 0.01766819873740109,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::NTIZESTWPVYFNL-UHFFFAOYSA-N|VLKZOEOYAKHREP-UHFFFAOYSA-N",
@@ -5217,7 +5353,8 @@
       "nrtl_b21_K": 1920.3540112436915,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02001200893868899
+      "nrtl_rmse": 0.02001200893868899,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::NTIZESTWPVYFNL-UHFFFAOYSA-N|XDTMQSROBMDMFD-UHFFFAOYSA-N",
@@ -5252,7 +5389,8 @@
       "nrtl_b21_K": 1406.8568983375603,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01065375564546575
+      "nrtl_rmse": 0.01065375564546575,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::NUKZAGXMHTUAFE-UHFFFAOYSA-N|WEVYAHXRMPXWCK-UHFFFAOYSA-N",
@@ -5287,7 +5425,8 @@
       "nrtl_b21_K": 3288.5162170475614,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02303377871530132
+      "nrtl_rmse": 0.02303377871530132,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OBNCKNCVKJNDBV-UHFFFAOYSA-N|VLKZOEOYAKHREP-UHFFFAOYSA-N",
@@ -5322,7 +5461,8 @@
       "nrtl_b21_K": 724.6276876717579,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.021311856792628085
+      "nrtl_rmse": 0.021311856792628085,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OFBQJSOFQDEBGM-UHFFFAOYSA-N|RJUFJBKOKNCXHH-UHFFFAOYSA-N",
@@ -5357,7 +5497,8 @@
       "nrtl_b21_K": -1410.763640587995,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.015132268454139997
+      "nrtl_rmse": 0.015132268454139997,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OFBQJSOFQDEBGM-UHFFFAOYSA-N|TZIHFWKZFHZASV-UHFFFAOYSA-N",
@@ -5392,7 +5533,8 @@
       "nrtl_b21_K": -317.9707822640667,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.025414732551669896
+      "nrtl_rmse": 0.025414732551669896,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OFBQJSOFQDEBGM-UHFFFAOYSA-N|WBJINCZRORDGAQ-UHFFFAOYSA-N",
@@ -5427,7 +5569,8 @@
       "nrtl_b21_K": -3264.639508582631,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02082439428490755
+      "nrtl_rmse": 0.02082439428490755,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OIFBSDVPJOWBCH-UHFFFAOYSA-N|UAEPNZWRGJTJPN-UHFFFAOYSA-N",
@@ -5462,7 +5605,8 @@
       "nrtl_b21_K": -4662.871907740085,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.028258105836470666
+      "nrtl_rmse": 0.028258105836470666,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OIFBSDVPJOWBCH-UHFFFAOYSA-N|VLKZOEOYAKHREP-UHFFFAOYSA-N",
@@ -5497,7 +5641,8 @@
       "nrtl_b21_K": 2409.7552016639256,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.024206542492962085
+      "nrtl_rmse": 0.024206542492962085,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OIFBSDVPJOWBCH-UHFFFAOYSA-N|XDTMQSROBMDMFD-UHFFFAOYSA-N",
@@ -5532,7 +5677,8 @@
       "nrtl_b21_K": 3363.6856196953004,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.015006625336485162
+      "nrtl_rmse": 0.015006625336485162,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OIFBSDVPJOWBCH-UHFFFAOYSA-N|XNLICIUVMPYHGG-UHFFFAOYSA-N",
@@ -5567,7 +5713,8 @@
       "nrtl_b21_K": -4631.47483263425,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02192658954774665
+      "nrtl_rmse": 0.02192658954774665,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OIFBSDVPJOWBCH-UHFFFAOYSA-N|YNQLUTRBYVCPMQ-UHFFFAOYSA-N",
@@ -5602,7 +5749,8 @@
       "nrtl_b21_K": -9613.24383843035,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01724547705960468
+      "nrtl_rmse": 0.01724547705960468,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::OIFBSDVPJOWBCH-UHFFFAOYSA-N|ZWEHNKRNPOVVGH-UHFFFAOYSA-N",
@@ -5637,7 +5785,8 @@
       "nrtl_b21_K": -1389.0081283491381,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.010585884181833262
+      "nrtl_rmse": 0.010585884181833262,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OKKJLVBELUTLKV-UHFFFAOYSA-N|WEVYAHXRMPXWCK-UHFFFAOYSA-N",
@@ -5672,7 +5821,8 @@
       "nrtl_b21_K": 720.8736179047588,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.024132217562604915
+      "nrtl_rmse": 0.024132217562604915,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OKKJLVBELUTLKV-UHFFFAOYSA-N|WNXJIVFYUVYPPR-UHFFFAOYSA-N",
@@ -5707,7 +5857,8 @@
       "nrtl_b21_K": -6346.063270040949,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.010576416643268678
+      "nrtl_rmse": 0.010576416643268678,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::OKKJLVBELUTLKV-UHFFFAOYSA-N|XEKOWRVHYACXOJ-UHFFFAOYSA-N",
@@ -5742,7 +5893,8 @@
       "nrtl_b21_K": 1929.335777263607,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.0205106753402787
+      "nrtl_rmse": 0.0205106753402787,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::OKKJLVBELUTLKV-UHFFFAOYSA-N|ZNQVEEAIQZEUHB-UHFFFAOYSA-N",
@@ -5777,7 +5929,8 @@
       "nrtl_b21_K": -167.9161383428361,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03557528234399368
+      "nrtl_rmse": 0.03557528234399368,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::PAAZPARNPHGIKF-UHFFFAOYSA-N|QARVLSVVCXYDNA-UHFFFAOYSA-N",
@@ -5812,7 +5965,8 @@
       "nrtl_b21_K": -1008.4217365285311,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.00941879692172602
+      "nrtl_rmse": 0.00941879692172602,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::PHTQWCKDNZKARW-UHFFFAOYSA-N|ZXEKIIBDNHEJCQ-UHFFFAOYSA-N",
@@ -5847,7 +6001,8 @@
       "nrtl_b21_K": -1185.5675794259037,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03155881532301523
+      "nrtl_rmse": 0.03155881532301523,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::POLCUAVZOMRGSN-UHFFFAOYSA-N|ZMXDDKWLCZADIW-UHFFFAOYSA-N",
@@ -5882,7 +6037,8 @@
       "nrtl_b21_K": -275.7658764286394,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.043867282959649506
+      "nrtl_rmse": 0.043867282959649506,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::PPBRXRYQALVLMV-UHFFFAOYSA-N|URLKBWYHVLBVBO-UHFFFAOYSA-N",
@@ -5917,7 +6073,8 @@
       "nrtl_b21_K": -8259.772529096954,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01500745783597217
+      "nrtl_rmse": 0.01500745783597217,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::PPBRXRYQALVLMV-UHFFFAOYSA-N|YNQLUTRBYVCPMQ-UHFFFAOYSA-N",
@@ -5952,7 +6109,8 @@
       "nrtl_b21_K": -8146.710422889338,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02331616529048648
+      "nrtl_rmse": 0.02331616529048648,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::QPRQEDXDYOZYLA-UHFFFAOYSA-N|URLKBWYHVLBVBO-UHFFFAOYSA-N",
@@ -5987,7 +6145,8 @@
       "nrtl_b21_K": -8652.072911444564,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.035170212422469066
+      "nrtl_rmse": 0.035170212422469066,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::QPRQEDXDYOZYLA-UHFFFAOYSA-N|ZXEKIIBDNHEJCQ-UHFFFAOYSA-N",
@@ -6022,7 +6181,8 @@
       "nrtl_b21_K": -1671.6509753887408,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.031345327243903126
+      "nrtl_rmse": 0.031345327243903126,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::RWGFKTVRMDUZSP-UHFFFAOYSA-N|XTXRWKRVRITETP-UHFFFAOYSA-N",
@@ -6057,7 +6217,8 @@
       "nrtl_b21_K": 4403.348123881365,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03870075442011008
+      "nrtl_rmse": 0.03870075442011008,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::SUVIGLJNEAMWEG-UHFFFAOYSA-N|YXFVVABEGXRONW-UHFFFAOYSA-N",
@@ -6092,7 +6253,8 @@
       "nrtl_b21_K": -2570.081349164442,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.012835720407341204
+      "nrtl_rmse": 0.012835720407341204,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::TVMXDCGIABBOFY-UHFFFAOYSA-N|WBJINCZRORDGAQ-UHFFFAOYSA-N",
@@ -6127,7 +6289,8 @@
       "nrtl_b21_K": 2185.869204565481,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.04725760633206891
+      "nrtl_rmse": 0.04725760633206891,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::TVMXDCGIABBOFY-UHFFFAOYSA-N|XEKOWRVHYACXOJ-UHFFFAOYSA-N",
@@ -6162,7 +6325,8 @@
       "nrtl_b21_K": 2196.071477524351,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03548795885853962
+      "nrtl_rmse": 0.03548795885853962,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::TVMXDCGIABBOFY-UHFFFAOYSA-N|YKYONYBAUNKHLG-UHFFFAOYSA-N",
@@ -6197,7 +6361,8 @@
       "nrtl_b21_K": 9587.396547329208,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.013578439541787092
+      "nrtl_rmse": 0.013578439541787092,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::UAEPNZWRGJTJPN-UHFFFAOYSA-N|XNWFRZJHXBZDAG-UHFFFAOYSA-N",
@@ -6232,7 +6397,8 @@
       "nrtl_b21_K": -205.41454369981557,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.023808418904725365
+      "nrtl_rmse": 0.023808418904725365,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::UAEPNZWRGJTJPN-UHFFFAOYSA-N|ZNQVEEAIQZEUHB-UHFFFAOYSA-N",
@@ -6267,7 +6433,8 @@
       "nrtl_b21_K": 363.6713247918126,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.015842790663759057
+      "nrtl_rmse": 0.015842790663759057,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::UHOVQNZJYSORNB-UHFFFAOYSA-N|YXFVVABEGXRONW-UHFFFAOYSA-N",
@@ -6302,7 +6469,8 @@
       "nrtl_b21_K": -1179.7576871287156,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.020250673076948555
+      "nrtl_rmse": 0.020250673076948555,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::UUIQMZJEGPQKFD-UHFFFAOYSA-N|WEVYAHXRMPXWCK-UHFFFAOYSA-N",
@@ -6337,7 +6505,8 @@
       "nrtl_b21_K": 3180.075708536622,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.016967391516889113
+      "nrtl_rmse": 0.016967391516889113,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::VLKZOEOYAKHREP-UHFFFAOYSA-N|WBJINCZRORDGAQ-UHFFFAOYSA-N",
@@ -6372,7 +6541,8 @@
       "nrtl_b21_K": 398.03360247134606,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.015957665493059082
+      "nrtl_rmse": 0.015957665493059082,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::VLKZOEOYAKHREP-UHFFFAOYSA-N|XEKOWRVHYACXOJ-UHFFFAOYSA-N",
@@ -6407,7 +6577,8 @@
       "nrtl_b21_K": -6856.079086476419,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.025696431396646586
+      "nrtl_rmse": 0.025696431396646586,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::VLKZOEOYAKHREP-UHFFFAOYSA-N|XTHFKEDIFFGKHM-UHFFFAOYSA-N",
@@ -6442,7 +6613,8 @@
       "nrtl_b21_K": 1699.082217753845,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.01872435627904173
+      "nrtl_rmse": 0.01872435627904173,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::VLKZOEOYAKHREP-UHFFFAOYSA-N|YKYONYBAUNKHLG-UHFFFAOYSA-N",
@@ -6477,7 +6649,8 @@
       "nrtl_b21_K": -1901.5302424297415,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.025410863407895393
+      "nrtl_rmse": 0.025410863407895393,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::WEVYAHXRMPXWCK-UHFFFAOYSA-N|XEKOWRVHYACXOJ-UHFFFAOYSA-N",
@@ -6512,7 +6685,8 @@
       "nrtl_b21_K": 7368.2329146615575,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.015751695357657913
+      "nrtl_rmse": 0.015751695357657913,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::WNXJIVFYUVYPPR-UHFFFAOYSA-N|XLYOFNOQVPJJNP-UHFFFAOYSA-N",
@@ -6547,7 +6721,8 @@
       "nrtl_b21_K": 1322.751747700555,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.032669161469952836
+      "nrtl_rmse": 0.032669161469952836,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::WYURNTSHIVDZCO-UHFFFAOYSA-N|XDTMQSROBMDMFD-UHFFFAOYSA-N",
@@ -6582,7 +6757,8 @@
       "nrtl_b21_K": -6440.6318897954725,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03391343258420352
+      "nrtl_rmse": 0.03391343258420352,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::XDTMQSROBMDMFD-UHFFFAOYSA-N|XNWFRZJHXBZDAG-UHFFFAOYSA-N",
@@ -6617,7 +6793,8 @@
       "nrtl_b21_K": 734.9492217315706,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02964748962488361
+      "nrtl_rmse": 0.02964748962488361,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::XDTMQSROBMDMFD-UHFFFAOYSA-N|YNAVUWVOSKDBBP-UHFFFAOYSA-N",
@@ -6652,7 +6829,8 @@
       "nrtl_b21_K": -2117.3476880625785,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02904168207977846
+      "nrtl_rmse": 0.02904168207977846,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::XEKOWRVHYACXOJ-UHFFFAOYSA-N|ZXEKIIBDNHEJCQ-UHFFFAOYSA-N",
@@ -6687,7 +6865,8 @@
       "nrtl_b21_K": -1069.4163161017887,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.006800702428205395
+      "nrtl_rmse": 0.006800702428205395,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::XLYOFNOQVPJJNP-UHFFFAOYSA-N|XNWFRZJHXBZDAG-UHFFFAOYSA-N",
@@ -6722,7 +6901,8 @@
       "nrtl_b21_K": -3577.2172095015144,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03925933254381685
+      "nrtl_rmse": 0.03925933254381685,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::XNWFRZJHXBZDAG-UHFFFAOYSA-N|ZAFNJMIOTHYJRJ-UHFFFAOYSA-N",
@@ -6757,7 +6937,8 @@
       "nrtl_b21_K": -2308.0922515346992,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03329348394982129
+      "nrtl_rmse": 0.03329348394982129,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::YBRBMKDOPFTVDT-UHFFFAOYSA-N|ZMXDDKWLCZADIW-UHFFFAOYSA-N",
@@ -6792,7 +6973,8 @@
       "nrtl_b21_K": -7638.308001038592,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.03962060048066265
+      "nrtl_rmse": 0.03962060048066265,
+      "nrtl_at_bound": true
     },
     {
       "system_id": "thermoml_2020_09_30::YTPLMLYBLZKORZ-UHFFFAOYSA-N|YXFVVABEGXRONW-UHFFFAOYSA-N",
@@ -6827,7 +7009,8 @@
       "nrtl_b21_K": -5021.087994620321,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.012888611036450486
+      "nrtl_rmse": 0.012888611036450486,
+      "nrtl_at_bound": false
     },
     {
       "system_id": "thermoml_2020_09_30::ZSIAUFGUXNUGDI-UHFFFAOYSA-N|ZXEKIIBDNHEJCQ-UHFFFAOYSA-N",
@@ -6862,7 +7045,8 @@
       "nrtl_b21_K": -4136.184167388984,
       "nrtl_alpha": 0.3,
       "nrtl_form": "temperature",
-      "nrtl_rmse": 0.02485259584702822
+      "nrtl_rmse": 0.02485259584702822,
+      "nrtl_at_bound": false
     }
   ]
 }

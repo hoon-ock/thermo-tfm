@@ -25,8 +25,11 @@ from thermotfm.process import (
     isobar,
     mccabe,
     nrtl_refit,
+    paths,
     reference,
+    reference_design,
     selection,
+    shots,
     spec,
 )
 
@@ -188,12 +191,38 @@ def test_fit_nrtl_constants_match_the_practice_baseline() -> None:
     assert nrtl_refit.TAU_B_BOUND_K == baseline.TAU_B_BOUND
 
 
-def test_fit_nrtl_refuses_an_unfittable_table() -> None:
-    with pytest.raises(ValueError, match="at least 3 rows"):
+def test_fit_nrtl_refuses_a_table_with_nothing_fittable() -> None:
+    """Every row has one coefficient missing, so nothing constrains a pair."""
+    with pytest.raises(ValueError, match="at least 1 row"):
         nrtl_refit.fit_nrtl(
             np.array([0.5, 0.6]), np.array([300.0, 300.0]),
             np.array([0.1, np.nan]), np.array([np.nan, 0.2]),
         )
+
+
+@pytest.mark.parametrize(
+    ("k", "form", "n_params"),
+    [(1, "symmetric", 1), (2, "constant", 2), (3, "constant", 2)],
+)
+def test_fit_nrtl_picks_a_form_the_data_can_identify(
+    k: int, form: str, n_params: int
+) -> None:
+    """Practice at k = 1 or 2 is the point of the ladder, not an error.
+
+    Each measurement supplies two residuals, so one tied parameter leaves a
+    degree of freedom at k = 1 where two would leave none. The form is chosen
+    from the data rather than by the caller, because four parameters fitted to
+    one measurement would produce a curve that means nothing.
+    """
+    truth = NRTLParams(a12=0.6, a21=-0.2, b12_K=0.0, b21_K=0.0, alpha=0.3)
+    x1 = np.linspace(0.2, 0.8, k)
+    T = np.full(k, 340.0)
+    g1, g2 = ln_gammas(x1, *truth.taus(T), truth.alpha)
+    fit = nrtl_refit.fit_nrtl(x1, T, g1, g2)
+    assert fit.form == form
+    assert fit.n_params == n_params
+    assert fit.dof == 2 * k - n_params
+    assert np.isfinite(fit.rmse)
 
 
 # --- separation spec -------------------------------------------------------- #
@@ -680,3 +709,350 @@ def test_every_catalogue_entry_is_a_selected_system() -> None:
         if {c.lower() for c in e.components} not in selected
     ]
     assert not missing, f"catalogued but not selected: {missing}"
+
+
+# --- the model-free reference design (step 3) ------------------------------- #
+
+
+def test_light_key_curve_reflects_the_diagram() -> None:
+    """When the light key is component 2, both axes flip. 96 of 184 systems."""
+    curve = _constant_alpha_curve(3.0)
+    same = reference_design.light_key_curve(curve, 1)
+    flipped = reference_design.light_key_curve(curve, 2)
+    assert same is curve
+    x = np.array([0.3])
+    assert flipped(x)[0] == pytest.approx(1.0 - curve(np.array([0.7]))[0])
+    # The flipped curve must still be a valid x-y diagram.
+    assert flipped(np.array([0.0]))[0] == pytest.approx(0.0)
+    assert flipped(np.array([1.0]))[0] == pytest.approx(1.0)
+
+
+def test_light_key_curve_is_its_own_inverse() -> None:
+    curve = _constant_alpha_curve(2.2)
+    twice = reference_design.light_key_curve(
+        reference_design.light_key_curve(curve, 2), 2
+    )
+    x = np.linspace(0.05, 0.95, 7)
+    assert np.allclose(twice(x), curve(x))
+
+
+def test_flipping_swaps_which_component_is_volatile() -> None:
+    """A flipped curve must put y below x: the light key is now the other one."""
+    flipped = reference_design.light_key_curve(_constant_alpha_curve(3.0), 2)
+    x = np.linspace(0.05, 0.95, 9)
+    assert np.all(flipped(x) < x)
+
+
+def test_bootstrap_design_is_tight_on_a_noiseless_curve() -> None:
+    x1, y1, T = _ideal_series(2.5)
+    ref = reference.fit_reference(x1, y1, T)
+    problem = spec.separation_spec(light_key=1, x_azeotrope_comp1=None)
+    spread = reference_design.bootstrap_design(
+        ref, problem, system_id="noiseless", n_bootstrap=15
+    )
+    assert spread.n_feasible == spread.n_total
+    assert spread.r_min_sd < 1e-9
+    assert spread.n_stages_p95 == pytest.approx(spread.n_stages_p05)
+
+
+def test_bootstrap_design_reports_an_empty_spread_rather_than_crashing() -> None:
+    """An infeasible system must give nan, not an exception: 5 of 165 are."""
+    x1 = np.linspace(0.05, 0.95, 30)
+    flat = reference.y1_from_ln_alpha(x1, np.full(x1.size, 1e-9))
+    ref = reference.fit_reference(x1, flat, np.full(x1.size, 350.0))
+    problem = spec.separation_spec(light_key=1, x_azeotrope_comp1=None)
+    spread = reference_design.bootstrap_design(
+        ref, problem, system_id="flat", n_bootstrap=5
+    )
+    assert spread.n_feasible == 0
+    assert np.isnan(spread.r_min_sd)
+
+
+def test_rk_fit_recovers_a_redlich_kister_curve_exactly() -> None:
+    """A curve generated from the same form must come back with zero residual."""
+    from thermotfm.eval.floors import rk_coupled_design
+
+    x1 = np.tile(np.linspace(0.05, 0.95, 19), 2)
+    T = np.repeat([330.0, 360.0], 19)
+    truth_a = np.array([0.8, -0.2, 0.1])
+    truth_b = np.array([40.0, -15.0, 5.0])
+    design = rk_coupled_design(x1, 2)
+    stacked_T = np.concatenate([T, T])[:, None]
+    target = np.hstack([design, design / stacked_T]) @ np.concatenate([truth_a, truth_b])
+    g1, g2 = target[: x1.size], target[x1.size :]
+
+    fit = reference_design.fit_rk_gamma(x1, T, g1, g2)
+    assert fit.rmse < 1e-9
+    model = reference_design.rk_gamma_model(fit)
+    got = model(0.37, 341.0)
+    one = rk_coupled_design(np.array([0.37]), 2)
+    want = one @ (truth_a + truth_b / 341.0)
+    assert got == pytest.approx((float(want[0]), float(want[1])), abs=1e-7)
+
+
+def test_rk_fit_is_temperature_dependent() -> None:
+    """The fix that took the cross-check from 12% disagreement to 1.0%.
+
+    A temperature-independent Redlich-Kister cannot describe data whose
+    coefficients move with T, so this asserts the fitted model actually varies
+    with temperature rather than quietly ignoring the argument.
+    """
+    from thermotfm.eval.floors import rk_coupled_design
+
+    x1 = np.tile(np.linspace(0.05, 0.95, 19), 2)
+    T = np.repeat([320.0, 380.0], 19)
+    design = rk_coupled_design(x1, 1)
+    stacked_T = np.concatenate([T, T])[:, None]
+    target = np.hstack([design, design / stacked_T]) @ np.array([0.5, 0.0, 300.0, 0.0])
+    fit = reference_design.fit_rk_gamma(x1, T, target[: x1.size], target[x1.size :])
+    model = reference_design.rk_gamma_model(fit)
+    cold, hot = model(0.5, 320.0), model(0.5, 380.0)
+    assert abs(cold[0] - hot[0]) > 1e-3, "the model ignores temperature"
+
+
+def test_rk_fit_refuses_a_series_it_cannot_carry() -> None:
+    with pytest.raises(ValueError, match="cannot carry"):
+        reference_design.fit_rk_gamma(
+            np.array([0.4, 0.5]), np.array([340.0, 341.0]),
+            np.array([0.1, 0.2]), np.array([0.2, 0.1]), orders=(4,),
+        )
+
+
+@selection_required
+def test_frozen_reference_is_consistent_with_the_selection() -> None:
+    """Step 3's frozen output must name only systems step 1 selected."""
+    path = _SELECTION_PATH.parent / "process_d2_reference.json"
+    if not path.exists():
+        pytest.skip("run experiments/build_reference_designs.py first")
+    frozen_reference = json.loads(path.read_text())
+    selected = {r["system_id"] for r in json.loads(_SELECTION_PATH.read_text())["systems"]}
+    for design in frozen_reference["designs"]:
+        assert design["system_id"] in selected
+        assert design["ref_feasible"] is True
+        assert design["ref_r_min"] is not None and design["ref_r_min"] > 0.0
+        assert design["ref_n_stages"] is not None and design["ref_n_stages"] >= 2
+
+
+# --- step 4: shot placement, the 2-D grid, and the method paths ------------- #
+
+
+def test_shot_placements_sit_where_they_say() -> None:
+    x1 = np.linspace(0.02, 0.98, 30)
+    low = shots.shot_positions(x1, 2, "onesided_low", system_id="s", seed=0, draw=0)
+    high = shots.shot_positions(x1, 2, "onesided_high", system_id="s", seed=0, draw=0)
+    mid = shots.shot_positions(x1, 1, "spread", system_id="s", seed=0, draw=0)
+    assert x1[low].max() < 0.5 and x1[high].min() > 0.5
+    assert 0.3 < x1[mid][0] < 0.7, "k=1 spread should sit near the middle"
+
+
+def test_shot_count_never_exceeds_k() -> None:
+    x1 = np.linspace(0.1, 0.9, 12)
+    for k in (0, 1, 2):
+        for placement in shots.PLACEMENTS:
+            got = shots.shot_positions(
+                x1, k, placement, system_id="s", seed=1, draw=2
+            )
+            assert got.size <= k
+            assert np.unique(got).size == got.size
+
+
+def test_shot_draws_actually_differ() -> None:
+    """The draws exist so one lucky choice of measurements is not a result.
+
+    An earlier version jittered the row index by one and produced a median of
+    3 distinct shot sets across 15 runs; drawing within a composition window
+    took that to 9.
+    """
+    x1 = np.linspace(0.02, 0.98, 40)
+    sets = {
+        tuple(shots.shot_positions(x1, 2, "spread", system_id="s", seed=0, draw=d))
+        for d in range(10)
+    }
+    assert len(sets) >= 3, f"only {len(sets)} distinct draws"
+
+
+def test_shot_positions_are_reproducible() -> None:
+    x1 = np.linspace(0.02, 0.98, 25)
+    a = shots.shot_positions(x1, 2, "spread", system_id="s", seed=3, draw=1)
+    b = shots.shot_positions(x1, 2, "spread", system_id="s", seed=3, draw=1)
+    c = shots.shot_positions(x1, 2, "spread", system_id="t", seed=3, draw=1)
+    assert np.array_equal(a, b)
+    assert not np.array_equal(a, c) or x1.size < 6
+
+
+def test_shot_positions_ignore_row_order() -> None:
+    """Shots are chosen by composition, not by how the table was stored."""
+    x1 = np.linspace(0.02, 0.98, 20)
+    shuffled_order = np.array([*range(19, -1, -1)])
+    straight = shots.shot_positions(x1, 2, "onesided_low", system_id="s", seed=0, draw=0)
+    reversed_ = shots.shot_positions(
+        x1[shuffled_order], 2, "onesided_low", system_id="s", seed=0, draw=0
+    )
+    assert np.allclose(np.sort(x1[straight]), np.sort(x1[shuffled_order][reversed_]))
+
+
+def test_condition_grid_is_a_full_rectangle_with_x_fastest() -> None:
+    from thermotfm.process.task import condition_grid
+
+    x1, T = condition_grid((300.0, 400.0), n_x=5, n_t=3)
+    assert x1.size == T.size == 15
+    assert np.allclose(x1[:5], np.linspace(0.0, 1.0, 5)), "x1 must vary fastest"
+    assert T[0] == T[4] and T[5] != T[0]
+
+
+def test_temperature_bracket_contains_both_pure_points() -> None:
+    from thermotfm.process.task import temperature_bracket
+
+    low, high = temperature_bracket(BENZENE, TOLUENE, 101325.0)
+    tb1 = bubble.pure_boiling_point(BENZENE, 101325.0)
+    tb2 = bubble.pure_boiling_point(TOLUENE, 101325.0)
+    assert low < min(tb1, tb2) and high > max(tb1, tb2)
+    # Wide below on purpose: a minimum-boiling azeotrope boils below both.
+    assert min(tb1, tb2) - low >= 20.0
+
+
+def test_gamma_from_grid_recovers_the_surface_it_was_built_from() -> None:
+    from thermotfm.process.task import condition_grid
+
+    truth = NRTLParams(a12=0.4, a21=-0.3, b12_K=150.0, b21_K=-90.0, alpha=0.3)
+    x1, T = condition_grid((330.0, 380.0), n_x=51, n_t=11)
+    g1, g2 = ln_gammas(x1, *truth.taus(T), truth.alpha)
+    model = paths.gamma_from_grid(x1, T, g1, g2)
+    want = ln_gammas(np.array([0.37]), *truth.taus(np.array([341.0])), truth.alpha)
+    got = model(0.37, 341.0)
+    assert got[0] == pytest.approx(float(want[0][0]), abs=1e-4)
+    assert got[1] == pytest.approx(float(want[1][0]), abs=1e-4)
+
+
+def test_gamma_from_grid_refuses_a_ragged_grid() -> None:
+    """A transposed or incomplete grid would silently give the wrong surface."""
+    with pytest.raises(ValueError, match="not a full rectangle"):
+        paths.gamma_from_grid(
+            np.array([0.1, 0.2, 0.3]), np.array([300.0, 310.0, 320.0]),
+            np.zeros(3), np.zeros(3),
+        )
+
+
+def test_refit_recovers_nrtl_from_a_grid() -> None:
+    from thermotfm.process.task import condition_grid
+
+    truth = NRTLParams(a12=0.4, a21=-0.3, b12_K=150.0, b21_K=-90.0, alpha=0.3)
+    x1, T = condition_grid((330.0, 380.0), n_x=51, n_t=11)
+    g1, g2 = ln_gammas(x1, *truth.taus(T), truth.alpha)
+    fit = paths.refit_grid_to_nrtl(x1, T, g1, g2)
+    assert fit.rmse < 1e-8
+    assert fit.form == "temperature"
+
+
+def test_refit_window_restricts_the_temperatures_fitted() -> None:
+    """The fix worth a test: fitting the query rectangle's corners misled it.
+
+    On one glycol pair, refitting the whole rectangle put ``R_min`` 23.6% off
+    while the same grid used directly was 0.08% off -- the refit, not the
+    prediction, was wrong, because a ``tau = a + b/T`` form extrapolated into
+    temperatures no bubble point visits.
+    """
+    from thermotfm.process.task import condition_grid
+
+    x1, T = condition_grid((300.0, 450.0), n_x=21, n_t=31)
+    g1 = np.where(T > 400.0, 99.0, 0.3)   # nonsense outside the operating band
+    g2 = np.where(T > 400.0, 99.0, 0.2)
+    windowed = paths.refit_grid_to_nrtl(x1, T, g1, g2, T_window=(330.0, 360.0))
+    whole = paths.refit_grid_to_nrtl(x1, T, g1, g2)
+    assert windowed.rmse < whole.rmse / 10.0
+    assert windowed.n_points < whole.n_points
+
+
+def test_design_path_applies_the_light_key_flip() -> None:
+    """Forgetting it is total: every design fails rather than being wrong.
+
+    With the light key as component 2, the component-1 curve has ``y < x``
+    throughout, so a design on the unflipped curve reports "no enrichment at
+    the feed" -- which is how the omission was found, on all 468 rows of a
+    validation run.
+    """
+    truth = NRTLParams(a12=0.2, a21=0.2, b12_K=0.0, b21_K=0.0, alpha=0.3)
+    gamma = bubble.nrtl_gamma_model(truth)
+    problem = spec.separation_spec(light_key=2, x_azeotrope_comp1=None)
+    # Component 1 is toluene, the heavier one, so the light key is component 2
+    # and the component-1 diagram has y < x throughout.
+    result = paths.design_path(
+        "tfm_direct", gamma=gamma, cas1=TOLUENE, cas2=BENZENE,
+        P_Pa=101325.0, problem=problem, light_key=2,
+    )
+    unflipped = mccabe.design_column(
+        bubble.isobaric_curve(gamma, TOLUENE, BENZENE, 101325.0,
+                              x1=np.linspace(0.0, 1.0, 101)).y1_of,
+        z_feed=problem.z_feed, x_distillate=problem.x_distillate,
+        x_bottoms=problem.x_bottoms, reflux_factor=problem.reflux_factor,
+    )
+    assert not unflipped.feasible and unflipped.reason == "no_enrichment_at_feed"
+    assert result.design is not None and result.design.feasible
+
+
+def test_design_path_returns_failures_rather_than_raising() -> None:
+    def broken(x1: float, T_K: float) -> tuple[float, float]:
+        return float("nan"), float("nan")
+
+    result = paths.design_path(
+        "tfm_direct", gamma=broken, cas1=BENZENE, cas2=TOLUENE, P_Pa=101325.0,
+        problem=spec.separation_spec(light_key=1, x_azeotrope_comp1=None),
+        light_key=1, n_grid=11,
+    )
+    assert result.design is None or not result.design.feasible
+
+
+def test_design_path_round_trips_a_known_nrtl_through_the_grid() -> None:
+    """The end-to-end check: grid -> refit -> curve -> design must come back.
+
+    Generating the grid from a known NRTL and running the whole step-4 path on
+    it has to reproduce the design that NRTL gives directly. On three real
+    systems this agrees to **0.000%** in ``R_min`` after the refit window was
+    added, and to 0.03-0.24% through the interpolated path.
+    """
+    from thermotfm.process.task import condition_grid, temperature_bracket
+
+    # Mild parameters on purpose: stronger ones put an azeotrope inside the
+    # spec and the design is then correctly refused, which tests nothing here.
+    truth = NRTLParams(a12=0.25, a21=0.15, b12_K=0.0, b21_K=0.0, alpha=0.3)
+    problem = spec.separation_spec(light_key=1, x_azeotrope_comp1=None)
+    bracket = temperature_bracket(BENZENE, TOLUENE, 101325.0)
+    x1, T = condition_grid(bracket, n_x=51, n_t=11)
+    g1, g2 = ln_gammas(x1, *truth.taus(T), truth.alpha)
+
+    direct = paths.design_path(
+        "tfm_direct", gamma=paths.gamma_from_grid(x1, T, g1, g2),
+        cas1=BENZENE, cas2=TOLUENE, P_Pa=101325.0, problem=problem, light_key=1,
+    )
+    fit = paths.refit_grid_to_nrtl(x1, T, g1, g2, T_window=direct.T_window)
+    refit = paths.design_path(
+        "tfm_refit", gamma=bubble.nrtl_gamma_model(fit.params),
+        cas1=BENZENE, cas2=TOLUENE, P_Pa=101325.0, problem=problem, light_key=1,
+    )
+    exact = paths.design_path(
+        "exact", gamma=bubble.nrtl_gamma_model(truth),
+        cas1=BENZENE, cas2=TOLUENE, P_Pa=101325.0, problem=problem, light_key=1,
+    )
+    assert exact.design is not None and exact.design.feasible
+    for result, tolerance in ((refit, 0.01), (direct, 0.02)):
+        assert result.design is not None and result.design.feasible
+        assert result.design.r_min == pytest.approx(
+            exact.design.r_min, rel=tolerance
+        )
+
+
+def test_score_against_reference_reports_the_azeotrope_as_a_displacement() -> None:
+    """S3.6d's open item: a location with a verdict, not a boolean."""
+    design = mccabe.design_column(
+        _constant_alpha_curve(2.5), z_feed=0.5, x_distillate=0.95,
+        x_bottoms=0.02, reflux_factor=1.5,
+    )
+    result = paths.PathResult("tfm_direct", design, 0, float("nan"), None)
+    scored = paths.score_against_reference(
+        result, {"ref_r_min": 1.0, "ref_n_stages": 12, "boot_r_min_sd": 0.05,
+                 "ref_n_azeotrope": 1, "ref_x_azeotrope": 0.8}
+    )
+    assert scored["azeotrope_verdict"] == "missed"
+    assert scored["d_r_min_in_boot_sd"] == pytest.approx(
+        (design.r_min - 1.0) / 0.05
+    )

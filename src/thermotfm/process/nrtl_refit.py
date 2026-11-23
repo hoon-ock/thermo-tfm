@@ -40,7 +40,12 @@ ALPHA = 0.3
 TAU_BOUND = 25.0
 TAU_B_BOUND_K = 1.0e4
 
-FORMS = ("temperature", "constant")
+#: Parameter forms, widest first. ``symmetric`` ties ``tau_12 = tau_21`` into
+#: one parameter, which is what a single measurement can support -- the memo's
+#: step 4 goes down to k = 1, and each measurement supplies two residuals
+#: (both coefficients), so one parameter leaves one degree of freedom there
+#: while two would leave none.
+FORMS = ("temperature", "constant", "symmetric")
 
 #: Starting points for the search. NRTL's residual surface has more than one
 #: basin -- a symmetric one near the origin, and asymmetric ones reached only
@@ -67,7 +72,13 @@ class NRTLFit:
         max_abs_resid: the worst single residual, which catches a fit that is
             good on average and wrong at one end.
         form: ``"temperature"`` for ``tau = a + b / T``, ``"constant"`` for a
-            ``T``-independent ``tau``.
+            ``T``-independent pair, ``"symmetric"`` for a single tied ``tau``.
+        n_params: how many parameters the form carries.
+        dof: residuals minus parameters. **Zero or negative is reported, not
+            refused**: current practice at small k genuinely has no degrees of
+            freedom, and that pathology is a result rather than an error -- S3.6
+            found a two-parameter NRTL on two points reaching the accuracy of
+            predicting a constant.
         n_points: rows fitted.
         success: whether the optimiser converged.
     """
@@ -76,6 +87,8 @@ class NRTLFit:
     rmse: float
     max_abs_resid: float
     form: str
+    n_params: int
+    dof: int
     n_points: int
     success: bool
 
@@ -97,10 +110,11 @@ def fit_nrtl(
         ln_gamma1: activity coefficient of component 1, log scale.
         ln_gamma2: the same for component 2.
         alpha: fixed non-randomness parameter.
-        form: ``"temperature"``, ``"constant"``, or ``None`` to choose by the
-            table's own temperature span. A ``b / T`` term fitted to rows that
-            share a temperature is unidentifiable, so the choice is made from
-            the data rather than left to the caller to get wrong.
+        form: one of :data:`FORMS`, or ``None`` to choose from what the data
+            can identify. A ``b / T`` term fitted to rows that share a
+            temperature is unidentifiable, and four parameters fitted to one
+            measurement are meaningless, so the choice is made from the data
+            rather than left to the caller to get wrong.
 
     Returns:
         The fit. ``rmse`` pools both components, so it is the residual a
@@ -112,21 +126,33 @@ def fit_nrtl(
         [np.asarray(ln_gamma1, dtype=float), np.asarray(ln_gamma2, dtype=float)]
     )
     finite = np.isfinite(target.reshape(2, -1)).all(axis=0)
-    if finite.sum() < 3:
-        raise ValueError("need at least 3 rows with both coefficients finite")
+    if finite.sum() < 1:
+        raise ValueError("need at least 1 row with both coefficients finite")
     x1, T_K = x1[finite], T_K[finite]
     target = target.reshape(2, -1)[:, finite].reshape(-1)
 
     if form is None:
-        form = "temperature" if np.ptp(T_K) > 1.0 and x1.size >= 8 else "constant"
+        # Chosen from what the data can identify, not by the caller, because a
+        # caller passing `temperature` at k = 1 would get four parameters from
+        # two residuals and a curve that means nothing. The thresholds mirror
+        # `models.baselines.nrtl_fit._choose_form`, which is the practice
+        # baseline the k-point path has to be comparable with.
+        if x1.size < 2:
+            form = "symmetric"
+        elif np.ptp(T_K) > 1.0 and x1.size >= 8:
+            form = "temperature"
+        else:
+            form = "constant"
     if form not in FORMS:
         raise ValueError(f"form must be one of {FORMS}, got {form!r}")
 
     def residual(p: np.ndarray) -> np.ndarray:
-        if form == "constant":
+        if form == "symmetric":
+            tau12 = tau21 = np.full_like(T_K, p[0])
+        elif form == "constant":
             tau12 = np.full_like(T_K, p[0])
             tau21 = np.full_like(T_K, p[1])
-        else:
+        else:  # temperature
             tau12 = p[0] + p[2] / T_K
             tau21 = p[1] + p[3] / T_K
         with np.errstate(over="ignore", invalid="ignore"):
@@ -134,7 +160,11 @@ def fit_nrtl(
         predicted = np.concatenate([g1, g2])
         return np.nan_to_num(predicted, nan=0.0, posinf=1e6, neginf=-1e6) - target
 
-    if form == "constant":
+    if form == "symmetric":
+        lo = np.full(1, -TAU_BOUND)
+        hi = np.full(1, TAU_BOUND)
+        starts = [np.array(s[:1]) for s in _STARTS]
+    elif form == "constant":
         lo = np.full(2, -TAU_BOUND)
         hi = np.full(2, TAU_BOUND)
         starts = [np.array(s[:2]) for s in _STARTS]
@@ -153,17 +183,24 @@ def fit_nrtl(
 
     assert best is not None
     final = residual(best.x)
-    if form == "constant":
-        params = NRTLParams(a12=best.x[0], a21=best.x[1], b12_K=0.0, b21_K=0.0, alpha=alpha)
+    if form == "symmetric":
+        params = NRTLParams(a12=best.x[0], a21=best.x[0], b12_K=0.0, b21_K=0.0,
+                            alpha=alpha)
+    elif form == "constant":
+        params = NRTLParams(a12=best.x[0], a21=best.x[1], b12_K=0.0, b21_K=0.0,
+                            alpha=alpha)
     else:
         params = NRTLParams(
             a12=best.x[0], a21=best.x[1], b12_K=best.x[2], b21_K=best.x[3], alpha=alpha
         )
+    n_params = int(best.x.size)
     return NRTLFit(
         params=params,
         rmse=float(np.sqrt(np.mean(final**2))),
         max_abs_resid=float(np.max(np.abs(final))),
         form=form,
+        n_params=n_params,
+        dof=int(final.size - n_params),
         n_points=int(x1.size),
         success=bool(best.success),
     )

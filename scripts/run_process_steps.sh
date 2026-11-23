@@ -2,9 +2,15 @@
 # The process-modelling pipeline, steps 1 and 2, in the two environments they
 # need (PROCESS_MODELING_MEMO section 6b).
 #
-#   bash scripts/run_process_steps.sh            # both steps
+#   bash scripts/run_process_steps.sh            # all steps, in order
 #   bash scripts/run_process_steps.sh 1          # selection only
 #   bash scripts/run_process_steps.sh 2          # design agreement only
+#   bash scripts/run_process_steps.sh 3          # reference designs only
+#   bash scripts/run_process_steps.sh 4           # step 4's dry run and build checks
+#
+# Step 4's inference does NOT run here -- it belongs on the cluster
+# (scripts/process_s4_predict.sbatch). What "4" runs is the dry run, which
+# builds every context and query and calls no model, plus the build checks.
 #
 # Step 1 runs in the frozen environment, which has the project's dependencies
 # and produced every committed Stage 2-3 number. Step 2 runs in a separate
@@ -32,6 +38,8 @@ step () { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 if [ "$WHICH" = all ] || [ "$WHICH" = 1 ]; then
   step "step 1: select and freeze the D2 systems  [frozen env]"
   "$FROZEN" experiments/select_process_systems.py
+  step "step 1b: mark the industrially significant subset  [frozen env]"
+  "$FROZEN" experiments/select_tier_a.py
 fi
 
 if [ "$WHICH" = all ] || [ "$WHICH" = 2 ]; then
@@ -43,6 +51,23 @@ if [ "$WHICH" = all ] || [ "$WHICH" = 2 ]; then
   # at the source.
   PYTHONPATH=src "$DESIGN" experiments/check_design_agreement.py 2>&1 \
     | grep -v -e DesignWarning -e RuntimeWarning -e 'warn(' -e 'return method' -e '_register'
+fi
+
+if [ "$WHICH" = all ] || [ "$WHICH" = 3 ]; then
+  [ -f data/splits/process_d2.json ] || die "step 1 has not run"
+  [ -f reports/tables/process/design_agreement.csv ] \
+    || die "step 2 has not run: the degenerate-spec exclusion comes from it"
+  step "step 3: model-free reference designs and their bootstrap  [frozen env]"
+  "$FROZEN" experiments/build_reference_designs.py
+fi
+
+if [ "$WHICH" = all ] || [ "$WHICH" = 4 ]; then
+  [ -f data/splits/process_d2_reference.json ] || die "step 3 has not run"
+  step "step 4 dry run: build every context and query, call no model  [frozen env]"
+  "$FROZEN" experiments/predict_process_curves.py \
+    --config configs/eval/process_s4.yaml --dry-run | tail -5
+  step "step 4 build checks: reproduce the defects the build exposed  [frozen env]"
+  "$FROZEN" experiments/check_process_s4_build.py
 fi
 
 step "done"

@@ -60,6 +60,7 @@ def main() -> None:
             "azeotropic": record["azeotropic"],
             "n_points": record["n_points"],
             "designable": in_designable,
+            "nrtl_at_bound": bool(record.get("nrtl_at_bound", False)),
             "n_stages": (
                 float(matched["ours_n_stages"].iloc[0]) if len(matched) else float("nan")
             ),
@@ -80,6 +81,8 @@ def main() -> None:
             ("n_catalogue_entries_unmatched", uncatalogued),
             ("n_designable", int(tier_a["designable"].sum()) if len(tier_a) else 0),
             ("n_azeotropic", int(tier_a["azeotropic"].astype(bool).sum()) if len(tier_a) else 0),
+            ("n_nrtl_at_parameter_bound",
+             int(tier_a["nrtl_at_bound"].astype(bool).sum()) if len(tier_a) else 0),
             ("n_evaluable_total", len(evaluable)),
             ("n_designable_total", len(designable)),
             ("tier_a_share_of_designable",

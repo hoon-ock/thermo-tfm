@@ -1,0 +1,228 @@
+"""Step 4b: refit, design and score, from the saved grids alone.
+
+    python experiments/score_process_designs.py --run process_s4
+
+Memo section 6b step 4, second half. Reads the activity-coefficient grids
+`predict_process_curves.py` wrote and **calls no model**: every path from here
+to a stage count is a fit, a bubble-point solve and a McCabe-Thiele
+construction, so the tables below regenerate from disk, which is what CLAUDE.md
+requires of every number in a log.
+
+Four paths per method, and the pairs that matter:
+
+* ``unifac`` versus ``nrtl_k`` is current practice with and without
+  measurements -- practice is the better of the two at each rung, as S3.6
+  defined it.
+* ``tfm_refit`` versus ``tfm_direct`` is what thermodynamic inconsistency costs
+  **at the design level**. NRTL is consistent at any parameters, so the refit
+  projects the violation out; the direct path keeps it. No property-level
+  metric in this project could price that.
+
+Writes `reports/tables/process/s4_designs.csv` (one row per method, path,
+system and configuration) and `s4_headline.csv`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+
+import numpy as np
+import pandas as pd
+
+from thermotfm.config import REPO_ROOT
+from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.process import bubble, isobar, nrtl_refit, paths, spec
+
+SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
+REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+RESULT_ROOT = REPO_ROOT / "results" / "process"
+TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
+
+CONFIG_KEYS = ["k", "placement", "seed", "draw"]
+
+
+def _spec_for(record: dict) -> spec.SeparationSpec:
+    return spec.separation_spec(
+        light_key=int(record["light_key"]),
+        x_azeotrope_comp1=record["x_azeotrope_comp1"],
+    )
+
+
+def _nrtl_k_path(
+    record: dict, series: dict, shot_rows: np.ndarray, problem: spec.SeparationSpec
+) -> paths.PathResult:
+    """Current practice with measurements: NRTL fitted to the k points.
+
+    At ``k = 0`` there is nothing to fit, and at ``k = 1`` or ``2`` the fit has
+    one or zero degrees of freedom -- which is not a defect of the baseline but
+    the reason practice is defined as the *better* of this and UNIFAC at each
+    rung. S3.6 measured the same pathology at k = 2 on D2, where a two-parameter
+    NRTL on two points reached the accuracy of predicting a constant.
+    """
+    if shot_rows.size == 0:
+        return paths.PathResult("nrtl_k", None, 0, float("nan"), "no_measurements")
+    try:
+        fit = nrtl_refit.fit_nrtl(
+            series["x1"][shot_rows], series["T_K"][shot_rows],
+            series["ln_gamma1"][shot_rows], series["ln_gamma2"][shot_rows],
+        )
+    except ValueError as error:
+        return paths.PathResult("nrtl_k", None, 0, float("nan"), str(error)[:60])
+    result = paths.design_path(
+        "nrtl_k",
+        gamma=bubble.nrtl_gamma_model(fit.params),
+        cas1=record["cas1"], cas2=record["cas2"], P_Pa=record["P_Pa"],
+        problem=problem, light_key=int(record["light_key"]),
+    )
+    return paths.PathResult(
+        "nrtl_k", result.design, result.n_curve_failed, fit.rmse, result.reason
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", default="process_s4")
+    parser.add_argument("--limit-systems", type=int, default=None)
+    args = parser.parse_args()
+
+    run_dir = RESULT_ROOT / args.run
+    grids_path = run_dir / "grids.parquet"
+    if not grids_path.exists():
+        raise SystemExit(
+            f"{grids_path.relative_to(REPO_ROOT)} not found. Run step 4a first:\n"
+            f"  python experiments/predict_process_curves.py "
+            f"--config configs/eval/{args.run}.yaml"
+        )
+
+    selection = {
+        r["system_id"]: r for r in json.loads(SELECTION_PATH.read_text())["systems"]
+    }
+    reference = {
+        d["system_id"]: d for d in json.loads(REFERENCE_PATH.read_text())["designs"]
+    }
+    grids = pd.read_parquet(grids_path)
+    shot_log = pd.read_csv(run_dir / "shots.csv")
+
+    table = d2.load()
+    base_all = table[~table["system_id"].str.endswith("_swapped")]
+    series_of: dict[str, dict] = {}
+    for sid in grids["system_id"].unique():
+        rows_of = base_all[base_all["system_id"] == sid].reset_index(drop=True)
+        found = isobar.select_isobar(rows_of)
+        assert found is not None, sid
+        idx = found.rows
+        series_of[sid] = {
+            "rows": idx,
+            "x1": rows_of["x1"].to_numpy()[idx],
+            "T_K": rows_of["T_K"].to_numpy()[idx],
+            "ln_gamma1": rows_of["ln_gamma1"].to_numpy()[idx],
+            "ln_gamma2": rows_of["ln_gamma2"].to_numpy()[idx],
+        }
+
+    systems = sorted(grids["system_id"].unique())
+    if args.limit_systems:
+        systems = systems[: args.limit_systems]
+
+    out: list[dict] = []
+    started = time.time()
+    for n_done, sid in enumerate(systems, 1):
+        record = {**selection[sid], **reference[sid]}
+        problem = _spec_for(record)
+        ref_row = paths.reference_curve_design(record)
+        series = series_of[sid]
+        here = grids[grids["system_id"] == sid]
+
+        for cfg, cfg_grid in here.groupby(CONFIG_KEYS, sort=True):
+            cfg = dict(zip(CONFIG_KEYS, cfg, strict=True))
+            match = shot_log[
+                (shot_log["system_id"] == sid)
+                & (shot_log["k"] == cfg["k"])
+                & (shot_log["placement"] == cfg["placement"])
+                & (shot_log["seed"] == cfg["seed"])
+                & (shot_log["draw"] == cfg["draw"])
+            ]
+            shot_x1 = (
+                [float(v) for v in str(match["shot_x1"].iloc[0]).split(",") if v]
+                if len(match) and isinstance(match["shot_x1"].iloc[0], str) else []
+            )
+            shot_rows = np.array(
+                [int(np.argmin(np.abs(series["x1"] - v))) for v in shot_x1], dtype=int
+            )
+
+            common = {"system_id": sid, "comp1_name": record["comp1_name"],
+                      "comp2_name": record["comp2_name"], "tier_a": record["tier_a"],
+                      "azeotropic": record["azeotropic"], **cfg,
+                      "n_target_shots": int(shot_rows.size)}
+
+            # Practice with measurements, once per configuration: it does not
+            # depend on which learner was asked.
+            out.append({**common, "method": "practice",
+                        **paths.score_against_reference(
+                            _nrtl_k_path(record, series, shot_rows, problem), ref_row)})
+
+            for method, method_grid in cfg_grid.groupby("method", sort=True):
+                wide = method_grid.pivot_table(
+                    index=["x1", "T_K"], columns="ordering", values="ln_gamma"
+                )
+                if "base" not in wide or "swapped" not in wide:
+                    continue
+                x1 = wide.index.get_level_values("x1").to_numpy()
+                T_K = wide.index.get_level_values("T_K").to_numpy()
+                g1 = wide["base"].to_numpy()
+                # The swapped ordering predicts gamma_1 of the mirrored
+                # mixture, which is gamma_2 of this one. It was queried at
+                # 1 - x1, and the pivot has already aligned it back.
+                g2 = wide["swapped"].to_numpy()
+
+                try:
+                    direct = paths.design_path(
+                        "tfm_direct", gamma=paths.gamma_from_grid(x1, T_K, g1, g2),
+                        cas1=record["cas1"], cas2=record["cas2"],
+                        P_Pa=record["P_Pa"], problem=problem,
+                        light_key=int(record["light_key"]),
+                    )
+                except ValueError as error:
+                    direct = paths.PathResult(
+                        "tfm_direct", None, 0, float("nan"), str(error)[:60])
+                out.append({**common, "method": method,
+                            **paths.score_against_reference(direct, ref_row)})
+
+                try:
+                    # The refit is windowed to the band the *direct* curve
+                    # actually spans. The query rectangle reaches tens of
+                    # kelvin past the pure boiling points on purpose, and
+                    # fitting those corners once put the refit 23.6% off in
+                    # R_min where the same grid used directly was 0.08% off.
+                    fit = paths.refit_grid_to_nrtl(
+                        x1, T_K, g1, g2, T_window=direct.T_window
+                    )
+                    refit = paths.design_path(
+                        "tfm_refit", gamma=bubble.nrtl_gamma_model(fit.params),
+                        cas1=record["cas1"], cas2=record["cas2"],
+                        P_Pa=record["P_Pa"], problem=problem,
+                        light_key=int(record["light_key"]),
+                    )
+                    rmse = fit.rmse
+                except ValueError as error:
+                    refit = paths.PathResult(
+                        "tfm_refit", None, 0, float("nan"), str(error)[:60])
+                    rmse = float("nan")
+                scored = paths.score_against_reference(refit, ref_row)
+                out.append({**common, "method": method, **scored,
+                            "refit_rmse": rmse})
+
+        print(f"  {n_done:3d}/{len(systems)}  {sid[-26:]:26s} "
+              f"{len(out):7d} rows  {(time.time() - started) / 60:5.1f} min")
+
+    designs = pd.DataFrame(out)
+    TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    designs.to_csv(TABLE_DIR / "s4_designs.csv", index=False)
+    print(f"\n{len(designs):,} rows -> "
+          f"{(TABLE_DIR / 's4_designs.csv').relative_to(REPO_ROOT)}")
+    print("\nheadline table is written by report_process_designs.py (not yet built)")
+
+
+if __name__ == "__main__":
+    main()

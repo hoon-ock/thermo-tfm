@@ -110,8 +110,8 @@ Supersedes §3 and §7 where they differ.
 |---|---|---|
 | 1. System selection **[done 2026-11-23]** | Fixed criteria, frozen to a file: isobaric, x₁ and y₁ present, wide span, enough points, a stable reference (small bootstrap spread), Psat available, full-data NRTL describes the data. **Never select on any method's score.** Selected systems are held out of the TFM's cross-system context (`pair` hold-out). Flag azeotropic and zeotropic systems | Mac |
 | 2. Design **[done 2026-11-23]** | BioSTEAM `BinaryDistillation` (McCabe–Thiele): N, feed stage, R_min, R. Own code only where BioSTEAM gives no answer (azeotrope location Δx₁) | here + Mac |
-| 3. Reference | Model-free design from the smoothed measured x–y, with bootstrap. Full-data NRTL as the reference thermodynamics for step 5 | Mac |
-| 4. Method paths | k ∈ {0, 1, 2} × placement {spread, one-sided low-x₁, one-sided high-x₁} × 3 seeds × 5 shot draws. Methods: UNIFAC, NRTL to the k points, TFM → NRTL refit, TFM direct (ablation) | Mac / cluster |
+| 3. Reference **[done 2026-11-23]** | Model-free design from the smoothed measured x–y, with bootstrap. Full-data NRTL as the reference thermodynamics for step 5 | Mac |
+| 4. Method paths **[scripts built 2026-11-23, not run]** | k ∈ {0, 1, 2} × placement {spread, one-sided low-x₁, one-sided high-x₁} × 3 seeds × 5 shot draws. Methods: UNIFAC, NRTL to the k points, TFM → NRTL refit, TFM direct (ablation) | Mac / cluster |
 | 5. Simulator check (main, not optional) | **Design, then verify**: each method's design (N, feed stage, R, boilup) run in BioSTEAM's rigorous MESH column (`MultiStageEquilibrium`) under the reference thermodynamics; score the purity actually reached against the spec | Mac |
 | 6. Report | `reports/tables/process/`, then `docs/log/` | Mac |
 
@@ -141,6 +141,38 @@ simulator, because it fixes only the ratio of the two activity coefficients.
 `docs/log/2026-11-23-process-step2-design.md`,
 `reports/tables/process/design_agreement*.csv`, `design_defects_found.csv`.
 Run both steps with `bash scripts/run_process_steps.sh`.
+
+**Step 3 done (2026-11-23).** 160 of the 165 evaluable systems have a feasible
+model-free reference design, all 33 Tier A among them, frozen as
+`data/splits/process_d2_reference.json`. The reference touches no thermodynamic
+model and **no `Psat`** -- the curve is measured `(x1, y1)` and McCabe-Thiele
+consumes only that -- so the truth the methods are scored against does not
+depend on the correlations every one of them uses. Its own `R_min` bootstrap
+spread is a median 1.5%, which is what makes a difference *indistinguishable*
+rather than small. The cross-check §2 asks for is in place: full-data NRTL
+agrees to a median 3.5% and a temperature-dependent Redlich-Kister to 1.7%, and
+both agree with it on whether there is an azeotrope (156/156 and 149/156).
+`docs/log/2026-11-23-process-step3-reference.md`,
+`reports/tables/process/reference_*.csv`.
+
+**Step 3 reversed one of step 1's recommendations and measured the cost.** The
+reference uses **every** measured point, including the k a method is shown,
+because a truth that changes with which points we happened to show a model is
+not a truth. Removing them moves `R_min` by a median 0.27%, which is 0.18x the
+reference's own bootstrap sd.
+
+**Step 4's scripts are built and checked; no model has been called** (2026-11-23).
+Two halves -- inference on the cluster (`scripts/process_s4_predict.sbatch`,
+one array task per method), then refit/design/score on the Mac with no model
+involved, so every table regenerates from disk. The query is new: a `(T, x1)`
+**rectangle**, because at fixed pressure the bubble temperature moves with
+composition and the design needs `gamma` at temperatures the solve has not
+reached yet. Planned scale, from the dry run: 33 systems x 93 configurations =
+3,069, of which 1,887 are distinct, x 7 methods x 2 orderings = **26,418
+inference calls**. The build exposed four defects, each reproduced in
+`reports/tables/process/s4_build_checks.csv`; the one worth naming is that the
+light-key flip was missing, which made **every** design fail rather than some
+look bad. `docs/log/2026-11-23-process-step4-scripts.md`.
 
 **Two things step 2 found that §6b needs to decide or carry:** the fixed
 distillate rule is undemanding for 19 systems, where the vapour leaving the

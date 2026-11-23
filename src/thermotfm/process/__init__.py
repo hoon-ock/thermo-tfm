@@ -14,10 +14,12 @@ method's score, which is what keeps the selection honest.
 
 from thermotfm.process import (
     bubble,
+    importance,
     isobar,
     mccabe,
     nrtl_refit,
     reference,
+    reference_design,
     selection,
     spec,
 )
@@ -29,10 +31,12 @@ from thermotfm.process import (
 #: Stage 2-3 number and runs the test suite.
 __all__ = [
     "bubble",
+    "importance",
     "isobar",
     "mccabe",
     "nrtl_refit",
     "reference",
+    "reference_design",
     "selection",
     "spec",
 ]

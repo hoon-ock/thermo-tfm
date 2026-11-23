@@ -311,6 +311,19 @@ def evaluate_system(
         nrtl_b21_K=fit.params.b21_K,
         nrtl_alpha=fit.params.alpha,
         nrtl_success=fit.success,
+        nrtl_dof=fit.dof,
+        # A fit that stopped on its own bound reproduces the data without
+        # identifying the parameters: `a` and `b` trade off along the boundary,
+        # so the curve is right and the numbers are arbitrary. Harmless for the
+        # selection criterion, which reads the residual -- but it matters for
+        # step 5, where these parameters *are* the reference thermodynamics the
+        # simulator runs on, and for any extrapolation beyond the fitted range.
+        nrtl_at_bound=bool(
+            max(abs(fit.params.a12), abs(fit.params.a21))
+            >= nrtl_refit.TAU_BOUND - 1e-6
+            or max(abs(fit.params.b12_K), abs(fit.params.b21_K))
+            >= nrtl_refit.TAU_B_BOUND_K - 1e-3
+        ),
     )
     if fit.rmse > MAX_NRTL_RMSE or not fit.success:
         row["exclusion_reason"] = "nrtl_misfit"
