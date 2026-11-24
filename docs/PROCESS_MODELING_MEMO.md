@@ -2,7 +2,7 @@
 
 Planning memo (user, 2026-11-20). **Not started; to be implemented later.**
 Nothing here is a result, and it quotes no numbers. Once this runs, its
-numbers go in `reports/` and a dated `docs/log/` entry, as CLAUDE.md requires.
+numbers go in `reports/` and a dated `docs/log/` entry, as CLAUDE.md requires. Just for check.
 
 ## 1. Goal
 
