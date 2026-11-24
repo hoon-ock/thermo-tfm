@@ -7,6 +7,7 @@
 #   bash scripts/run_process_steps.sh 2          # design agreement only
 #   bash scripts/run_process_steps.sh 3          # reference designs only
 #   bash scripts/run_process_steps.sh 4           # step 4's dry run and build checks
+#   bash scripts/run_process_steps.sh 4b          # score + report step 4's grids
 #   bash scripts/run_process_steps.sh 5           # step 5's MESH check of the reference
 #
 # Step 4's inference does NOT run here -- it belongs on the cluster
@@ -69,6 +70,21 @@ if [ "$WHICH" = all ] || [ "$WHICH" = 4 ]; then
     --config configs/eval/process_s4.yaml --dry-run | tail -5
   step "step 4 build checks: reproduce the defects the build exposed  [frozen env]"
   "$FROZEN" experiments/check_process_s4_build.py
+fi
+
+# Not in "all": it needs the cluster's grids, which only exist after step 4a.
+if [ "$WHICH" = 4b ]; then
+  GRIDS=results/process/process_s4/grids.parquet
+  [ -f "$GRIDS" ] || die "no $GRIDS -- step 4a runs on the cluster
+       (sbatch scripts/process_s4_predict.sbatch), then copy it back"
+  step "step 4b: refit, design and score from the saved grids  [frozen env]"
+  "$FROZEN" experiments/score_process_designs.py --run process_s4
+  step "step 4b: headline tables and the design ladder  [frozen env]"
+  "$FROZEN" experiments/report_process_designs.py
+  [ -x "$DESIGN" ] || die "no design python at $DESIGN"
+  step "step 5: the same designs in a rigorous MESH column  [design env]"
+  PYTHONPATH=src "$DESIGN" experiments/verify_process_designs.py --methods 2>&1 \
+    | grep -v -e DesignWarning -e RuntimeWarning -e 'warn(' -e 'return method' -e '_register'
 fi
 
 if [ "$WHICH" = all ] || [ "$WHICH" = 5 ]; then
