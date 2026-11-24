@@ -1056,3 +1056,139 @@ def test_score_against_reference_reports_the_azeotrope_as_a_displacement() -> No
     assert scored["d_r_min_in_boot_sd"] == pytest.approx(
         (design.r_min - 1.0) / 0.05
     )
+
+
+# --- step 5: the rigorous MESH column --------------------------------------- #
+
+
+def test_column_flows_close_the_light_key_balance() -> None:
+    """``D``, ``B`` and the boilup all follow from the spec and the reflux."""
+    from thermotfm.process import mesh
+
+    flows = mesh.column_flows(
+        reflux=1.7, z_feed=0.5, x_distillate=0.95, x_bottoms=0.02
+    )
+    assert flows.distillate + flows.bottoms == pytest.approx(1.0)
+    # Light key in = light key out.
+    assert (flows.distillate * 0.95 + flows.bottoms * 0.02) == pytest.approx(0.5)
+    # Constant molar overflow: V' = (R + 1) D, so V'/B is that over B.
+    assert flows.boilup == pytest.approx(2.7 * flows.distillate / flows.bottoms)
+
+
+def test_column_flows_scale_with_reflux() -> None:
+    from thermotfm.process import mesh
+
+    low = mesh.column_flows(reflux=1.0, z_feed=0.5, x_distillate=0.9, x_bottoms=0.02)
+    high = mesh.column_flows(reflux=4.0, z_feed=0.5, x_distillate=0.9, x_bottoms=0.02)
+    assert high.boilup > low.boilup
+    # The split is set by the spec alone and must not move with reflux.
+    assert high.distillate == pytest.approx(low.distillate)
+
+
+def test_column_flows_refuse_an_out_of_order_spec() -> None:
+    from thermotfm.process import mesh
+
+    with pytest.raises(ValueError, match="out of order"):
+        mesh.column_flows(reflux=1.5, z_feed=0.5, x_distillate=0.4, x_bottoms=0.02)
+
+
+def test_shortfall_signs_say_which_way_the_column_missed() -> None:
+    """Positive shortfall = distillate too impure; positive excess = bottoms too rich."""
+    from thermotfm.process import mesh
+
+    problem = spec.separation_spec(light_key=1, x_azeotrope_comp1=None)
+    result = mesh.MeshResult(
+        converged=True, separated=True, x_distillate=0.94, x_bottoms=0.03,
+        distillate_split=0.52, recovery=0.98, n_stages=16, feed_stage=6,
+        reason=None,
+    )
+    scored = mesh.shortfall(result, problem)
+    assert scored["distillate_shortfall"] == pytest.approx(0.95 - 0.94)
+    assert scored["bottoms_excess"] == pytest.approx(0.03 - 0.02)
+    assert scored["mesh_converged"] is True
+
+
+def test_a_column_that_only_splits_the_feed_is_flagged() -> None:
+    """``x_D = z_F`` is a failure wearing a plausible number.
+
+    The olefin-paraffin pair does exactly this: 67 stages, and the rigorous
+    column returns a distillate at the feed composition.
+    """
+    from thermotfm.process import mesh
+
+    problem = spec.separation_spec(light_key=1, x_azeotrope_comp1=None)
+    nothing = mesh.MeshResult(
+        converged=True, separated=False, x_distillate=problem.z_feed,
+        x_bottoms=problem.z_feed, distillate_split=0.5, recovery=0.5,
+        n_stages=67, feed_stage=30, reason=None,
+    )
+    scored = mesh.shortfall(nothing, problem)
+    assert scored["mesh_converged"] is True
+    assert scored["mesh_separated"] is False
+
+
+def test_shortfall_of_a_failed_run_is_nan_not_zero() -> None:
+    """A non-convergence scored as zero error would read as a perfect column."""
+    from thermotfm.process import mesh
+
+    problem = spec.separation_spec(light_key=1, x_azeotrope_comp1=None)
+    failed = mesh.MeshResult(
+        False, False, np.nan, np.nan, np.nan, np.nan, 16, 6, "boom")
+    scored = mesh.shortfall(failed, problem)
+    assert scored["mesh_converged"] is False
+    assert np.isnan(scored["distillate_shortfall"])
+    assert scored["mesh_reason"] == "boom"
+
+
+def test_simulate_design_refuses_a_column_too_short_to_be_one() -> None:
+    """No BioSTEAM needed: the guard fires before the import is used."""
+    from thermotfm.process import mesh
+
+    truth = NRTLParams(a12=0.2, a21=0.2, b12_K=0.0, b21_K=0.0, alpha=0.3)
+    result = mesh.simulate_design(
+        truth, cas_light=BENZENE, cas_heavy=TOLUENE, P_Pa=101325.0,
+        problem=spec.separation_spec(light_key=1, x_azeotrope_comp1=None),
+        n_stages=2, feed_stage=1, reflux=1.5,
+    )
+    assert not result.converged and result.reason == "fewer_than_three_stages"
+
+
+def test_simulate_design_clamps_the_feed_inside_the_column() -> None:
+    """A feed on the condenser or past the reboiler is not a column."""
+    from thermotfm.process import mesh
+
+    truth = NRTLParams(a12=0.2, a21=0.2, b12_K=0.0, b21_K=0.0, alpha=0.3)
+    result = mesh.simulate_design(
+        truth, cas_light=BENZENE, cas_heavy=TOLUENE, P_Pa=101325.0,
+        problem=spec.separation_spec(light_key=1, x_azeotrope_comp1=None),
+        n_stages=2, feed_stage=99, reflux=1.5,
+    )
+    assert 1 <= result.feed_stage <= 1
+
+
+@pytest.mark.skipif(
+    __import__("importlib.util", fromlist=["util"]).find_spec("biosteam") is None,
+    reason="biosteam lives in the separate design environment",
+)
+def test_simulate_design_reaches_near_its_spec_on_a_simple_column() -> None:
+    """The end-to-end MESH check, when the design environment is the one running.
+
+    A McCabe-Thiele design never reaches its spec exactly -- constant molar
+    overflow against a real energy balance -- so this asserts it lands close,
+    not on it. Measured on benzene-toluene: 0.941 against a 0.95 spec, and
+    adding stages approaches 0.945 rather than 0.95.
+    """
+    from thermotfm.process import mesh
+
+    truth = NRTLParams(a12=-3.8978, a21=4.151, b12_K=1162.18, b21_K=-1179.76,
+                       alpha=0.3)
+    problem = spec.separation_spec(light_key=1, x_azeotrope_comp1=None)
+    result = mesh.simulate_design(
+        truth, cas_light=BENZENE, cas_heavy=TOLUENE, P_Pa=101300.0,
+        problem=problem, n_stages=16, feed_stage=6, reflux=1.5 * 1.1325,
+    )
+    assert result.converged, result.reason
+    assert result.x_distillate == pytest.approx(problem.x_distillate, abs=0.03)
+    assert result.x_bottoms < problem.z_feed
+    assert 0.0 < result.distillate_split < 1.0
+    assert result.separated, "the column must actually separate something"

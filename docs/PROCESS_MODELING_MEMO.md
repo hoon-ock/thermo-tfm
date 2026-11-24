@@ -112,7 +112,7 @@ Supersedes §3 and §7 where they differ.
 | 2. Design **[done 2026-11-23]** | BioSTEAM `BinaryDistillation` (McCabe–Thiele): N, feed stage, R_min, R. Own code only where BioSTEAM gives no answer (azeotrope location Δx₁) | here + Mac |
 | 3. Reference **[done 2026-11-23]** | Model-free design from the smoothed measured x–y, with bootstrap. Full-data NRTL as the reference thermodynamics for step 5 | Mac |
 | 4. Method paths **[scripts built 2026-11-23, not run]** | k ∈ {0, 1, 2} × placement {spread, one-sided low-x₁, one-sided high-x₁} × 3 seeds × 5 shot draws. Methods: UNIFAC, NRTL to the k points, TFM → NRTL refit, TFM direct (ablation) | Mac / cluster |
-| 5. Simulator check (main, not optional) | **Design, then verify**: each method's design (N, feed stage, R, boilup) run in BioSTEAM's rigorous MESH column (`MultiStageEquilibrium`) under the reference thermodynamics; score the purity actually reached against the spec | Mac |
+| 5. Simulator check (main, not optional) **[scripts built 2026-11-24; reference verified, methods pending step 4]** | **Design, then verify**: each method's design (N, feed stage, R, boilup) run in BioSTEAM's rigorous MESH column (`MultiStageEquilibrium`) under the reference thermodynamics; score the purity actually reached against the spec | Mac |
 | 6. Report | `reports/tables/process/`, then `docs/log/` | Mac |
 
 Aspen and DWSIM are dropped (user, 2026-11-23).
@@ -173,6 +173,20 @@ inference calls**. The build exposed four defects, each reproduced in
 `reports/tables/process/s4_build_checks.csv`; the one worth naming is that the
 light-key flip was missing, which made **every** design fail rather than some
 look bad. `docs/log/2026-11-23-process-step4-scripts.md`.
+
+**Step 5's scripts are built and the reference designs are verified**
+(2026-11-24). 159 of 160 reference designs converge in
+`MultiStageEquilibrium`, including **43 of 43 azeotropic** -- both cases the
+API check above lists as untested. The constant-molar-overflow gap is **not a
+systematic deficit**: the distillate misses its spec by a median +0.0037, by
+0.0105 in absolute value, and **69 of 159 overshoot**. So it is per-system
+scatter of about one mole per cent, which is the resolution limit of the purity
+metric and is subtracted per system. Two Tier A designs are pathological and
+flagged rather than dropped: cyclohexene + cyclohexane needs 199 stages and is
+the only non-convergence, and 1-hexene + hexane returns a distillate at the
+feed composition. 0.5 minutes for 160 columns, so simulating step 4's designs
+is affordable. `docs/log/2026-11-24-process-step5-mesh.md`,
+`reports/tables/process/mesh_*.csv`.
 
 **Two things step 2 found that §6b needs to decide or carry:** the fixed
 distillate rule is undemanding for 19 systems, where the vapour leaving the

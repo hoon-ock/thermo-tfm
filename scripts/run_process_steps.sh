@@ -7,6 +7,7 @@
 #   bash scripts/run_process_steps.sh 2          # design agreement only
 #   bash scripts/run_process_steps.sh 3          # reference designs only
 #   bash scripts/run_process_steps.sh 4           # step 4's dry run and build checks
+#   bash scripts/run_process_steps.sh 5           # step 5's MESH check of the reference
 #
 # Step 4's inference does NOT run here -- it belongs on the cluster
 # (scripts/process_s4_predict.sbatch). What "4" runs is the dry run, which
@@ -68,6 +69,16 @@ if [ "$WHICH" = all ] || [ "$WHICH" = 4 ]; then
     --config configs/eval/process_s4.yaml --dry-run | tail -5
   step "step 4 build checks: reproduce the defects the build exposed  [frozen env]"
   "$FROZEN" experiments/check_process_s4_build.py
+fi
+
+if [ "$WHICH" = all ] || [ "$WHICH" = 5 ]; then
+  [ -x "$DESIGN" ] || die "no design python at $DESIGN -- see the header"
+  [ -f data/splits/process_d2_reference.json ] || die "step 3 has not run"
+  step "step 5: run the reference designs in a rigorous MESH column  [design env]"
+  # Only the reference designs here. Adding --methods simulates step 4's
+  # designs too, which needs step 4 to have run on the cluster first.
+  PYTHONPATH=src "$DESIGN" experiments/verify_process_designs.py 2>&1 \
+    | grep -v -e DesignWarning -e RuntimeWarning -e 'warn(' -e 'return method' -e '_register'
 fi
 
 step "done"
