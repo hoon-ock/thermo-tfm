@@ -1192,3 +1192,60 @@ def test_simulate_design_reaches_near_its_spec_on_a_simple_column() -> None:
     assert result.x_bottoms < problem.z_feed
     assert 0.0 < result.distillate_split < 1.0
     assert result.separated, "the column must actually separate something"
+
+
+# --- the design's sensitivity to a wrong curve ------------------------------ #
+
+
+def _sensitivity_module():
+    import importlib.util
+
+    path = pathlib.Path(__file__).resolve().parents[1] / "experiments" \
+        / "report_design_sensitivity.py"
+    spec_ = importlib.util.spec_from_file_location("report_design_sensitivity", path)
+    module = importlib.util.module_from_spec(spec_)
+    sys.modules["report_design_sensitivity"] = module
+    spec_.loader.exec_module(module)
+    return module
+
+
+def test_bending_a_curve_leaves_the_azeotrope_where_it_was() -> None:
+    """The stated limitation of the sensitivity probe, asserted rather than claimed.
+
+    Scaling ``ln alpha`` cannot move its zero crossing, so the probe changes
+    how hard the separation is and not where the wall is. A real prediction
+    moves both, which is why the azeotrope verdict is scored separately.
+    """
+    sens = _sensitivity_module()
+    x1 = np.linspace(0.05, 0.95, 40)
+    ln_alpha = 1.4 * (0.7 - x1)
+    ref = reference.fit_reference(
+        x1, reference.y1_from_ln_alpha(x1, ln_alpha), np.full(x1.size, 350.0)
+    )
+    for bend in (-0.2, 0.0, 0.2):
+        found = mccabe.azeotropes(sens.bent_curve(ref, 1, bend))
+        assert found == pytest.approx([0.7], abs=1e-5), f"moved at bend {bend}"
+
+
+def test_bending_scales_the_separation_difficulty() -> None:
+    """A positive bend must make every point easier, a negative one harder."""
+    sens = _sensitivity_module()
+    x1 = np.linspace(0.05, 0.95, 30)
+    ref = reference.fit_reference(
+        x1, _constant_alpha_curve(2.2)(x1), np.full(x1.size, 350.0)
+    )
+    probe = np.linspace(0.1, 0.9, 9)
+    easier = sens.bent_curve(ref, 1, 0.10)(probe)
+    truth = sens.bent_curve(ref, 1, 0.0)(probe)
+    harder = sens.bent_curve(ref, 1, -0.10)(probe)
+    assert np.all(easier > truth) and np.all(truth > harder)
+
+
+def test_bending_respects_the_light_key_flip() -> None:
+    sens = _sensitivity_module()
+    x1 = np.linspace(0.05, 0.95, 30)
+    ref = reference.fit_reference(
+        x1, _constant_alpha_curve(2.2)(x1), np.full(x1.size, 350.0)
+    )
+    flipped = sens.bent_curve(ref, 2, 0.0)(np.array([0.3]))[0]
+    assert flipped == pytest.approx(1.0 - ref.y1(np.array([0.7]))[0])
