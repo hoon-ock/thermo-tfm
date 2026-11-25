@@ -264,3 +264,44 @@ def test_azeotrope_reports_the_shift_when_one_matched() -> None:
     out = REPORT.azeotrope(frame)
     matched = out[out["azeotrope_verdict"].eq("matched")]
     assert matched["matched_shift_median"].iloc[0] == pytest.approx(0.04)
+
+
+def test_practice_is_a_method_not_a_per_system_oracle() -> None:
+    """Practice must be the better *method* at a rung, never the better answer.
+
+    Built so the two differ by construction: UNIFAC wins on A and the k-point
+    fit wins on B, by the same margin. A per-system minimum would hand practice
+    0.02 on both — a baseline no practitioner can deploy, because choosing per
+    mixture requires already knowing the answer. Taking the better method whole
+    gives 0.10 either way.
+    """
+    rows = []
+    for seed in (0, 1, 2):
+        rows += [
+            _design("A", "unifac", "tfm_refit", seed=seed, rel_r_min=0.02),
+            _design("A", "practice", "nrtl_k", seed=seed, rel_r_min=0.10),
+            _design("B", "unifac", "tfm_refit", seed=seed, rel_r_min=0.10),
+            _design("B", "practice", "nrtl_k", seed=seed, rel_r_min=0.02),
+            _design("A", "m", "tfm_refit", seed=seed, rel_r_min=0.05),
+            _design("B", "m", "tfm_refit", seed=seed, rel_r_min=0.05),
+        ]
+    head = REPORT.headline(pd.DataFrame(rows))
+    row = head[head["method"].eq("m")].iloc[0]
+    assert row["practice_rel_r_min"] == pytest.approx(0.06), (
+        "a per-system oracle would give 0.02; the better method gives 0.06"
+    )
+    assert row["beats_practice"], "0.05 beats either deployable half's 0.06"
+
+
+def test_headline_records_which_half_of_practice_was_the_baseline() -> None:
+    rows = []
+    for seed in (0, 1, 2):
+        for s in ("A", "B"):
+            rows += [
+                _design(s, "unifac", "tfm_refit", seed=seed, rel_r_min=0.30),
+                _design(s, "practice", "nrtl_k", seed=seed, rel_r_min=0.05),
+                _design(s, "m", "tfm_refit", seed=seed, rel_r_min=0.10),
+            ]
+    head = REPORT.headline(pd.DataFrame(rows))
+    assert head["practice_half"].iloc[0] == "practice/nrtl_k"
+    assert head["practice_rel_r_min"].iloc[0] == pytest.approx(0.05)

@@ -171,17 +171,57 @@ def feasibility(designs: pd.DataFrame) -> pd.DataFrame:
     return out.merge(top, on=CELL, how="left")
 
 
-def _practice_column(designs: pd.DataFrame) -> pd.DataFrame:
-    """Per (k, placement, seed, system): practice's error, the better of its two."""
+def _practice_column(designs: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Practice's per-system error, and which of its two halves was used.
+
+    **The better of the two is chosen per rung, not per system.** Taking the
+    per-system minimum of UNIFAC and the k-point NRTL fit would be an oracle:
+    it picks, for each mixture separately, whichever happened to come out
+    ahead -- a choice no practitioner can make in advance, and one that makes
+    the baseline unbeatable by construction. On the spread placement at k = 2
+    the oracle form put practice at 0.025 where its better actual half is
+    0.071, nearly three times stronger than anything a person could deploy.
+
+    So the rule here is the one the property-level ladder used: compare the two
+    halves by their median over systems at that rung, take the better **method**
+    whole, and pair against its per-system values. At k = 0 only UNIFAC is
+    defined, which is the point of that rung.
+    """
     mask = pd.Series(False, index=designs.index)
     for method, path in PRACTICE:
         mask |= designs["method"].eq(method) & designs["path"].eq(path)
     prac = designs[mask & designs["feasible"].astype(bool)].copy()
+    if prac.empty:
+        return pd.DataFrame(), pd.DataFrame()
     prac["abs_rel_r_min"] = _abs(prac, PRIMARY)
-    return (
-        prac.groupby(["k", "placement", "seed", "system_id"], dropna=False)
-        .agg(practice_abs_rel_r_min=("abs_rel_r_min", "min"))
+    prac["half"] = prac["method"] + "/" + prac["path"]
+
+    # Rank the halves at each rung by median over systems, averaged over seeds.
+    per_seed = (
+        _per_system(prac, ["k", "placement", "half"], {"abs_rel_r_min": "abs_rel_r_min"})
+        .groupby(["k", "placement", "half", "seed"], dropna=False)
+        .agg(median=("abs_rel_r_min", "median"))
         .reset_index()
+    )
+    ranked = (
+        per_seed.groupby(["k", "placement", "half"], dropna=False)
+        .agg(score=("median", "mean"), n_seeds=("seed", "nunique"))
+        .reset_index()
+        .sort_values(["k", "placement", "score"])
+    )
+    chosen = ranked.groupby(["k", "placement"], dropna=False).first().reset_index()
+    chosen = chosen.rename(columns={"half": "practice_half",
+                                    "score": "practice_score"})
+
+    column = prac.merge(
+        chosen[["k", "placement", "practice_half"]], on=["k", "placement"], how="inner"
+    )
+    column = column[column["half"].eq(column["practice_half"])]
+    return (
+        column.groupby(["k", "placement", "seed", "system_id"], dropna=False)
+        .agg(practice_abs_rel_r_min=("abs_rel_r_min", "min"))
+        .reset_index(),
+        chosen[["k", "placement", "practice_half", "practice_score"]],
     )
 
 
@@ -193,7 +233,7 @@ def headline(designs: pd.DataFrame) -> pd.DataFrame:
     being feasible on a different, easier subset. The unpaired column is kept
     beside it, and a gap between the two is selection rather than skill.
     """
-    practice = _practice_column(designs)
+    practice, chosen = _practice_column(designs)
     if practice.empty:
         return pd.DataFrame()
 
@@ -246,7 +286,13 @@ def headline(designs: pd.DataFrame) -> pd.DataFrame:
             "n_designs_unpaired": int(len(unpaired)),
             "n_designs_paired": int(len(group)),
         })
-    return pd.DataFrame(rows).sort_values(["placement", "k", "method", "path"])
+    out = pd.DataFrame(rows)
+    if out.empty:
+        return out
+    # Record which half of practice the cell was measured against, so a reader
+    # can see whether UNIFAC or the k-point fit was the one to beat.
+    out = out.merge(chosen, on=["k", "placement"], how="left")
+    return out.sort_values(["placement", "k", "method", "path"])
 
 
 def crossover(head: pd.DataFrame) -> pd.DataFrame:
@@ -332,42 +378,182 @@ def azeotrope(designs: pd.DataFrame) -> pd.DataFrame:
     return counts.merge(shifts, on=CELL, how="left")
 
 
-def ladder_figure(cells: pd.DataFrame, name: str = "s4_design_ladder.png") -> None:
-    """Design error against k, one panel per shot placement."""
+#: Drawn in every figure as the line to beat, not as a competitor.
+PRACTICE_COLOUR = "#222222"
+
+#: Left out of the line figures. The constant predictor is the floor -- it is
+#: there so a "win" means something, and plotting it only costs a colour.
+FIGURE_SKIP = ("constant",)
+
+
+def _setup():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     from thermotfm.reports import figures
 
-    placements = sorted(cells["placement"].dropna().unique())
-    if not placements:
-        return
-    fig, axes = plt.subplots(
-        1, len(placements), figsize=(4.2 * len(placements), 3.6), sharey=True
-    )
-    axes = np.atleast_1d(axes)
-    for ax, placement in zip(axes, placements, strict=True):
-        here = cells[cells["placement"].eq(placement)]
-        for (method, path), group in here.groupby(["method", "path"], sort=True):
-            group = group.sort_values("k")
-            style = "-" if path == "tfm_refit" else "--"
-            ax.errorbar(
-                group["k"], group["rel_r_min_mean"], yerr=group["rel_r_min_std"],
-                marker="o", markersize=3, linestyle=style, linewidth=1.2,
-                color=figures._color(method), capsize=2,
-                label=f"{figures.method_label(method)} {path.replace('tfm_', '')}",
-            )
-        ax.set_title(placement)
-        ax.set_xlabel("measurements on the target mixture, k")
-        ax.set_yscale("log")
-    axes[0].set_ylabel(r"$|\Delta R_{min}| / R_{min}$ (median over systems)")
-    axes[-1].legend(fontsize=6, ncol=1, frameon=False, loc="best")
-    fig.tight_layout()
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    fig.savefig(FIGURE_DIR / name, dpi=200)
-    plt.close(fig)
+    return plt, figures
+
+
+def _save(fig, name: str) -> None:
+    fig.savefig(FIGURE_DIR / name, dpi=200, bbox_inches="tight")
     print(f"  figure -> {(FIGURE_DIR / name).relative_to(REPO_ROOT)}")
+
+
+def ladder_figure(cells: pd.DataFrame, head: pd.DataFrame, suffix: str) -> None:
+    """Design error against k: rows are the two paths, columns the placements."""
+    plt, figures = _setup()
+
+    placements = [p for p in ("spread", "onesided_low", "onesided_high")
+                  if p in set(cells["placement"])]
+    paths_here = [p for p in ("tfm_direct", "tfm_refit") if p in set(cells["path"])]
+    if not placements or not paths_here:
+        return
+
+    practice = (
+        head.groupby(["placement", "k"], as_index=False)["practice_rel_r_min"]
+        .first()
+    ) if not head.empty else pd.DataFrame()
+
+    fig, axes = plt.subplots(
+        len(paths_here), len(placements),
+        figsize=(3.6 * len(placements) + 1.6, 3.1 * len(paths_here)),
+        sharey=True, sharex=True, squeeze=False,
+    )
+    handles: dict[str, object] = {}
+    for row, path in enumerate(paths_here):
+        for col, placement in enumerate(placements):
+            ax = axes[row][col]
+            here = cells[cells["placement"].eq(placement) & cells["path"].eq(path)]
+            for method, group in here.groupby("method", sort=True):
+                if method in FIGURE_SKIP or method == "practice":
+                    continue
+                group = group.sort_values("k")
+                line = ax.errorbar(
+                    group["k"], group["rel_r_min_mean"], yerr=group["rel_r_min_std"],
+                    marker="o", markersize=4, linewidth=1.5, capsize=2,
+                    color=figures._color(method),
+                )
+                handles.setdefault(figures.method_label(method), line)
+            if len(practice):
+                pr = practice[practice["placement"].eq(placement)].sort_values("k")
+                line = ax.plot(pr["k"], pr["practice_rel_r_min"], "--",
+                               color=PRACTICE_COLOUR, lw=2, zorder=1)[0]
+                handles.setdefault("current practice", line)
+            ax.set_yscale("log")
+            ax.set_xticks(sorted(cells["k"].unique()))
+            ax.grid(axis="y", color="#e8e8e8", lw=0.6)
+            ax.set_axisbelow(True)
+            if row == 0:
+                ax.set_title(placement.replace("_", " "), fontsize=11)
+            if col == 0:
+                ax.set_ylabel(f"{path.replace('tfm_', '')}\n"
+                              r"$|\Delta R_{min}|/R_{min}$", fontsize=10)
+
+
+    fig.legend(handles.values(), handles.keys(), fontsize=8, frameon=False,
+               loc="center left", bbox_to_anchor=(0.99, 0.5))
+    # One shared label: three copies collided along the bottom.
+    fig.supxlabel("measurements on the target mixture, k", fontsize=10)
+    fig.suptitle("Design error against the number of measurements\n"
+                 "below the dashed line is better than current practice",
+                 fontsize=12)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    _save(fig, f"s4_ladder_{suffix}.png")
+
+
+def versus_practice_figure(head: pd.DataFrame, suffix: str) -> None:
+    """Every cell's margin over practice, with the seed scatter it must clear."""
+    plt, figures = _setup()
+    if head.empty:
+        return
+
+    paths_here = [p for p in ("tfm_direct", "tfm_refit") if p in set(head["path"])]
+    cells = (
+        head[["placement", "k"]].drop_duplicates()
+        .sort_values(["placement", "k"], ascending=[True, False])
+    )
+    labels = [f"{r.placement.replace('_', ' ')}  k={int(r.k)}"
+              for r in cells.itertuples()]
+    index = {(r.placement, r.k): i for i, r in enumerate(cells.itertuples())}
+
+    fig, axes = plt.subplots(1, len(paths_here),
+                             figsize=(5.4 * len(paths_here) + 1.4, 4.4),
+                             sharey=True, squeeze=False)
+    handles: dict[str, object] = {}
+    for col, path in enumerate(paths_here):
+        ax = axes[0][col]
+        here = head[head["path"].eq(path)]
+        methods = sorted(m for m in here["method"].unique() if m not in FIGURE_SKIP)
+        offsets = np.linspace(-0.3, 0.3, max(len(methods), 1))
+        for offset, method in zip(offsets, methods, strict=True):
+            rows = here[here["method"].eq(method)]
+            ys = [index[(r.placement, r.k)] + offset for r in rows.itertuples()]
+            bar = ax.errorbar(
+                rows["delta"], ys, xerr=rows["seed_scatter"], fmt="o",
+                markersize=5, capsize=2, lw=1.2,
+                color=figures._color(method),
+            )
+            handles.setdefault(figures.method_label(method), bar)
+        ax.axvline(0.0, color=PRACTICE_COLOUR, lw=1.8)
+        ax.axvspan(ax.get_xlim()[0], 0.0, color="#1baf7a", alpha=0.07)
+        ax.set_yticks(range(len(labels)))
+        ax.set_yticklabels(labels, fontsize=9)
+        ax.set_xlabel(r"$|\Delta R_{min}|/R_{min}$  minus practice's")
+        ax.set_title(path.replace("tfm_", ""), fontsize=11)
+        ax.grid(axis="x", color="#e8e8e8", lw=0.6)
+        ax.set_axisbelow(True)
+    # Top-left: the only corner with neither data nor tick labels in it.
+    axes[0][0].text(0.02, 0.97, "← better than practice",
+                    transform=axes[0][0].transAxes, fontsize=9,
+                    color="#0d7a52", va="top")
+
+    fig.legend(handles.values(), handles.keys(), fontsize=8, frameon=False,
+               loc="center left", bbox_to_anchor=(0.99, 0.5))
+    fig.suptitle("Margin over current practice, with the seed scatter it must clear",
+                 fontsize=12)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    _save(fig, f"s4_vs_practice_{suffix}.png")
+
+
+def refit_figure(pairs: pd.DataFrame, suffix: str) -> None:
+    """Refitting a prediction to NRTL, against using it directly."""
+    plt, figures = _setup()
+    if pairs.empty:
+        return
+
+    fig, ax = plt.subplots(figsize=(6.2, 5.6))
+    for method, group in pairs.groupby("method", sort=True):
+        if method in FIGURE_SKIP:
+            continue
+        ax.scatter(group["direct_median"], group["refit_median"],
+                   s=38, color=figures._color(method), alpha=0.85,
+                   edgecolor="white", linewidth=0.6,
+                   label=figures.method_label(method))
+    lo = float(min(pairs["direct_median"].min(), pairs["refit_median"].min())) * 0.8
+    hi = float(max(pairs["direct_median"].max(), pairs["refit_median"].max())) * 1.2
+    ax.plot([lo, hi], [lo, hi], "-", color=PRACTICE_COLOUR, lw=1.2)
+    ax.fill_between([lo, hi], [lo, hi], hi, color="#e34948", alpha=0.06)
+    ax.text(0.04, 0.95, "refitting to NRTL makes it worse",
+            transform=ax.transAxes, fontsize=9, color="#a8322f", va="top")
+    ax.text(0.45, 0.06, "refitting helps", transform=ax.transAxes,
+            fontsize=9, color="#0d7a52")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(lo, hi)
+    ax.set_ylim(lo, hi)
+    ax.set_xlabel(r"used directly:  $|\Delta R_{min}|/R_{min}$")
+    ax.set_ylabel(r"refitted to NRTL:  $|\Delta R_{min}|/R_{min}$")
+    ax.set_title("What the simulator interface costs\n"
+                 "one point per method, rung and placement; paired on the same "
+                 "prediction", fontsize=11)
+    ax.grid(color="#ececec", lw=0.6)
+    ax.set_axisbelow(True)
+    ax.legend(fontsize=8, frameon=False, loc="lower right")
+    fig.tight_layout()
+    _save(fig, f"s4_refit_vs_direct_{suffix}.png")
 
 
 def main() -> None:
@@ -416,7 +602,10 @@ def main() -> None:
         print(f"  {name:28s} {len(frame):6d} rows")
 
     if not args.no_figure:
-        ladder_figure(cells, name=f"s4_design_ladder_{suffix}.png")
+        ladder_figure(cells, head, suffix)
+        versus_practice_figure(head, suffix)
+        refit_figure(tables.get(f"s4_refit_vs_direct_{suffix}.csv", pd.DataFrame()),
+                     suffix)
 
     if not head.empty:
         print("\nwins over practice, counting only those that clear the seed scatter:")

@@ -27,8 +27,11 @@ filename lets a small run silently overwrite a large one.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import numpy as np
 import pandas as pd
@@ -43,6 +46,39 @@ RESULT_ROOT = REPO_ROOT / "results" / "process"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 
 CONFIG_KEYS = ["k", "placement", "seed", "draw"]
+
+#: Default worker count. Two cores are left for the rest of the machine, and
+#: the work is one independent column design after another, so it scales until
+#: it runs out of cores.
+DEFAULT_JOBS = max(1, min(6, (os.cpu_count() or 2) - 2))
+
+
+def _checkpoint_path(designs_dir, index: int, system_id: str):
+    """One file per system. Its name has to survive a filesystem.
+
+    A D2 ``system_id`` carries ``::`` and ``|``, so it is hashed rather than
+    used directly; the readable index keeps the directory sortable and the id
+    itself is a column inside the file.
+    """
+    digest = hashlib.sha1(system_id.encode()).hexdigest()[:10]
+    return designs_dir / f"{index:03d}_{digest}.csv"
+
+
+def _score_one_system(payload: dict) -> str:
+    """Score every configuration of one system and write its checkpoint.
+
+    Runs in a worker process, so it returns a short status string rather than
+    a frame -- the rows go straight to disk. **That is the point**: a three-hour
+    run that writes only at the end loses everything to one interruption, and
+    this one is resumable to the last completed system.
+    """
+    path = payload["path"]
+    rows = _score_system(
+        payload["record"], payload["series"], payload["grids"], payload["shots"]
+    )
+    frame = pd.DataFrame(rows)
+    frame.to_csv(path, index=False)
+    return f"{payload['label']}  {len(frame)} rows"
 
 
 def _spec_for(record: dict) -> spec.SeparationSpec:
@@ -83,10 +119,92 @@ def _nrtl_k_path(
     )
 
 
+def _score_system(record: dict, series: dict, here: pd.DataFrame,
+                  shot_log: pd.DataFrame) -> list[dict]:
+    """Every configuration of one system, scored against its reference."""
+    sid = record["system_id"]
+    problem = _spec_for(record)
+    ref_row = paths.reference_curve_design(record)
+    out: list[dict] = []
+
+    for cfg, cfg_grid in here.groupby(CONFIG_KEYS, sort=True):
+        cfg = dict(zip(CONFIG_KEYS, cfg, strict=True))
+        match = shot_log[
+            (shot_log["k"] == cfg["k"])
+            & (shot_log["placement"] == cfg["placement"])
+            & (shot_log["seed"] == cfg["seed"])
+            & (shot_log["draw"] == cfg["draw"])
+        ]
+        shot_x1 = (
+            [float(v) for v in str(match["shot_x1"].iloc[0]).split(",") if v]
+            if len(match) and isinstance(match["shot_x1"].iloc[0], str) else []
+        )
+        shot_rows = np.array(
+            [int(np.argmin(np.abs(series["x1"] - v))) for v in shot_x1], dtype=int
+        )
+
+        common = {"system_id": sid, "comp1_name": record["comp1_name"],
+                  "comp2_name": record["comp2_name"], "tier_a": record["tier_a"],
+                  "azeotropic": record["azeotropic"], **cfg,
+                  "n_target_shots": int(shot_rows.size)}
+
+        out.append({**common, "method": "practice",
+                    **paths.score_against_reference(
+                        _nrtl_k_path(record, series, shot_rows, problem), ref_row)})
+
+        for method, method_grid in cfg_grid.groupby("method", sort=True):
+            wide = method_grid.pivot_table(
+                index=["x1", "T_K"], columns="ordering", values="ln_gamma"
+            )
+            if "base" not in wide or "swapped" not in wide:
+                continue
+            x1 = wide.index.get_level_values("x1").to_numpy()
+            T_K = wide.index.get_level_values("T_K").to_numpy()
+            g1 = wide["base"].to_numpy()
+            g2 = wide["swapped"].to_numpy()
+
+            try:
+                direct = paths.design_path(
+                    "tfm_direct", gamma=paths.gamma_from_grid(x1, T_K, g1, g2),
+                    cas1=record["cas1"], cas2=record["cas2"],
+                    P_Pa=record["P_Pa"], problem=problem,
+                    light_key=int(record["light_key"]),
+                )
+            except ValueError as error:
+                direct = paths.PathResult(
+                    "tfm_direct", None, 0, float("nan"), str(error)[:60])
+            out.append({**common, "method": method,
+                        **paths.score_against_reference(direct, ref_row)})
+
+            try:
+                fit = paths.refit_grid_to_nrtl(
+                    x1, T_K, g1, g2, T_window=direct.T_window
+                )
+                refit = paths.design_path(
+                    "tfm_refit", gamma=bubble.nrtl_gamma_model(fit.params),
+                    cas1=record["cas1"], cas2=record["cas2"],
+                    P_Pa=record["P_Pa"], problem=problem,
+                    light_key=int(record["light_key"]),
+                )
+                rmse = fit.rmse
+            except ValueError as error:
+                refit = paths.PathResult(
+                    "tfm_refit", None, 0, float("nan"), str(error)[:60])
+                rmse = float("nan")
+            out.append({**common, "method": method,
+                        **paths.score_against_reference(refit, ref_row),
+                        "refit_rmse": rmse})
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", default="process_s4")
     parser.add_argument("--limit-systems", type=int, default=None)
+    parser.add_argument("--jobs", type=int, default=DEFAULT_JOBS,
+                        help="worker processes; the systems are independent")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="rescore systems that already have a checkpoint")
     args = parser.parse_args()
 
     run_dir = RESULT_ROOT / args.run
@@ -151,96 +269,48 @@ def main() -> None:
     if args.limit_systems:
         systems = systems[: args.limit_systems]
 
-    out: list[dict] = []
-    started = time.time()
-    for n_done, sid in enumerate(systems, 1):
-        record = {**selection[sid], **reference[sid]}
-        problem = _spec_for(record)
-        ref_row = paths.reference_curve_design(record)
-        series = series_of[sid]
+    designs_dir = run_dir / "designs"
+    designs_dir.mkdir(parents=True, exist_ok=True)
+
+    work = []
+    for index, sid in enumerate(systems):
+        path = _checkpoint_path(designs_dir, index, sid)
+        if path.exists() and not args.overwrite:
+            continue
         here = grids[grids["system_id"] == sid]
+        work.append({
+            "path": path,
+            "label": sid[-26:],
+            "record": {**selection[sid], **reference[sid]},
+            "series": series_of[sid],
+            "grids": here,
+            "shots": shot_log[shot_log["system_id"] == sid],
+        })
 
-        for cfg, cfg_grid in here.groupby(CONFIG_KEYS, sort=True):
-            cfg = dict(zip(CONFIG_KEYS, cfg, strict=True))
-            match = shot_log[
-                (shot_log["system_id"] == sid)
-                & (shot_log["k"] == cfg["k"])
-                & (shot_log["placement"] == cfg["placement"])
-                & (shot_log["seed"] == cfg["seed"])
-                & (shot_log["draw"] == cfg["draw"])
-            ]
-            shot_x1 = (
-                [float(v) for v in str(match["shot_x1"].iloc[0]).split(",") if v]
-                if len(match) and isinstance(match["shot_x1"].iloc[0], str) else []
-            )
-            shot_rows = np.array(
-                [int(np.argmin(np.abs(series["x1"] - v))) for v in shot_x1], dtype=int
-            )
+    done_already = len(systems) - len(work)
+    if done_already:
+        print(f"  resuming: {done_already} system(s) already checkpointed")
+    print(f"  scoring {len(work)} system(s) on {args.jobs} worker(s)")
 
-            common = {"system_id": sid, "comp1_name": record["comp1_name"],
-                      "comp2_name": record["comp2_name"], "tier_a": record["tier_a"],
-                      "azeotropic": record["azeotropic"], **cfg,
-                      "n_target_shots": int(shot_rows.size)}
+    started = time.time()
+    if work:
+        if args.jobs == 1:
+            for n_done, payload in enumerate(work, 1):
+                print(f"  {n_done:3d}/{len(work)}  {_score_one_system(payload)}  "
+                      f"{(time.time() - started) / 60:5.1f} min")
+        else:
+            with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+                futures = {pool.submit(_score_one_system, p): p for p in work}
+                for n_done, future in enumerate(as_completed(futures), 1):
+                    print(f"  {n_done:3d}/{len(work)}  {future.result()}  "
+                          f"{(time.time() - started) / 60:5.1f} min")
 
-            # Practice with measurements, once per configuration: it does not
-            # depend on which learner was asked.
-            out.append({**common, "method": "practice",
-                        **paths.score_against_reference(
-                            _nrtl_k_path(record, series, shot_rows, problem), ref_row)})
-
-            for method, method_grid in cfg_grid.groupby("method", sort=True):
-                wide = method_grid.pivot_table(
-                    index=["x1", "T_K"], columns="ordering", values="ln_gamma"
-                )
-                if "base" not in wide or "swapped" not in wide:
-                    continue
-                x1 = wide.index.get_level_values("x1").to_numpy()
-                T_K = wide.index.get_level_values("T_K").to_numpy()
-                g1 = wide["base"].to_numpy()
-                # The swapped ordering predicts gamma_1 of the mirrored
-                # mixture, which is gamma_2 of this one. It was queried at
-                # 1 - x1, and the pivot has already aligned it back.
-                g2 = wide["swapped"].to_numpy()
-
-                try:
-                    direct = paths.design_path(
-                        "tfm_direct", gamma=paths.gamma_from_grid(x1, T_K, g1, g2),
-                        cas1=record["cas1"], cas2=record["cas2"],
-                        P_Pa=record["P_Pa"], problem=problem,
-                        light_key=int(record["light_key"]),
-                    )
-                except ValueError as error:
-                    direct = paths.PathResult(
-                        "tfm_direct", None, 0, float("nan"), str(error)[:60])
-                out.append({**common, "method": method,
-                            **paths.score_against_reference(direct, ref_row)})
-
-                try:
-                    # The refit is windowed to the band the *direct* curve
-                    # actually spans. The query rectangle reaches tens of
-                    # kelvin past the pure boiling points on purpose, and
-                    # fitting those corners once put the refit 23.6% off in
-                    # R_min where the same grid used directly was 0.08% off.
-                    fit = paths.refit_grid_to_nrtl(
-                        x1, T_K, g1, g2, T_window=direct.T_window
-                    )
-                    refit = paths.design_path(
-                        "tfm_refit", gamma=bubble.nrtl_gamma_model(fit.params),
-                        cas1=record["cas1"], cas2=record["cas2"],
-                        P_Pa=record["P_Pa"], problem=problem,
-                        light_key=int(record["light_key"]),
-                    )
-                    rmse = fit.rmse
-                except ValueError as error:
-                    refit = paths.PathResult(
-                        "tfm_refit", None, 0, float("nan"), str(error)[:60])
-                    rmse = float("nan")
-                scored = paths.score_against_reference(refit, ref_row)
-                out.append({**common, "method": method, **scored,
-                            "refit_rmse": rmse})
-
-        print(f"  {n_done:3d}/{len(systems)}  {sid[-26:]:26s} "
-              f"{len(out):7d} rows  {(time.time() - started) / 60:5.1f} min")
+    parts = []
+    for index, sid in enumerate(systems):
+        path = _checkpoint_path(designs_dir, index, sid)
+        if path.exists():
+            parts.append(pd.read_csv(path))
+    out = pd.concat(parts, ignore_index=True).to_dict("records") if parts else []
 
     designs = pd.DataFrame(out)
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
