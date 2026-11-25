@@ -90,12 +90,18 @@ def main() -> None:
     args = parser.parse_args()
 
     run_dir = RESULT_ROOT / args.run
-    grids_path = run_dir / "grids.parquet"
-    if not grids_path.exists():
+    # One file per method: the array job runs them as separate tasks. Globbed
+    # rather than assumed, and the methods found are printed, so a task that
+    # died shows up as a missing method instead of a quietly smaller table.
+    grid_paths = sorted(run_dir.glob("grids_*.parquet"))
+    legacy = run_dir / "grids.parquet"
+    if legacy.exists():
+        grid_paths.append(legacy)
+    if not grid_paths:
         raise SystemExit(
-            f"{grids_path.relative_to(REPO_ROOT)} not found. Run step 4a first:\n"
-            f"  python experiments/predict_process_curves.py "
-            f"--config configs/eval/{args.run}.yaml"
+            f"no grids_*.parquet in {run_dir.relative_to(REPO_ROOT)}. "
+            "Run step 4a first:\n"
+            f"  sbatch scripts/process_s4_predict.sbatch   (cluster)"
         )
 
     selection = {
@@ -104,7 +110,14 @@ def main() -> None:
     reference = {
         d["system_id"]: d for d in json.loads(REFERENCE_PATH.read_text())["designs"]
     }
-    grids = pd.read_parquet(grids_path)
+    grids = pd.concat([pd.read_parquet(p) for p in grid_paths], ignore_index=True)
+    found = sorted(grids["method"].unique())
+    print(f"{len(grid_paths)} grid file(s), {len(grids):,} rows, "
+          f"methods: {found}")
+    expected = json.loads((run_dir / "config.json").read_text()).get("methods", [])
+    missing = [m["name"] for m in expected if m.get("name") not in set(found)]
+    if missing:
+        print(f"  WARNING missing from the run: {missing}")
     shot_log = pd.read_csv(run_dir / "shots.csv")
 
     table = d2.load()

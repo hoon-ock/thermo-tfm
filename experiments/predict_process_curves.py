@@ -311,9 +311,17 @@ def main() -> None:
         print(f"plan  -> reports/tables/process/s4_plan_{run_name}.csv")
         return
     frame = pd.DataFrame(rows)
-    frame.to_parquet(out_dir / "grids.parquet", index=False)
-    print(f"\n{len(frame):,} grid rows -> "
-          f"{(out_dir / 'grids.parquet').relative_to(REPO_ROOT)}")
+    # **Named after the methods this task ran.** The array job runs one method
+    # per task, all sharing a run name, so a single `grids.parquet` meant seven
+    # tasks overwriting one file and only the last finisher surviving -- which
+    # is what happened on the first submission: six of seven methods were lost
+    # silently, every task reporting COMPLETED. It is the same mistake the
+    # first S3.4 eval made, and the warning was in this script's sbatch header
+    # without the fix being in the script.
+    stem = "grids_" + "-".join(label for label, _ in methods)
+    path = out_dir / f"{stem}.parquet"
+    frame.to_parquet(path, index=False)
+    print(f"\n{len(frame):,} grid rows -> {path.relative_to(REPO_ROOT)}")
 
 
 if __name__ == "__main__":

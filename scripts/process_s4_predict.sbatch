@@ -10,11 +10,16 @@
 # Step 4a of the process-modelling comparison: the activity-coefficient grids
 # the column designs are built from (PROCESS_MODELING_MEMO section 6b).
 #
-# ONE ARRAY TASK PER METHOD. The methods are independent -- each one answers
-# the same queries from the same context -- so splitting by method gives seven
-# equal shards and, more importantly, one output directory per task. A shared
-# directory would have concurrent tasks overwrite each other's parquet, which
-# is the mistake the first S3.4 attempt made with its eval array.
+# ONE ARRAY TASK PER METHOD, AND ONE PARQUET PER METHOD. The methods are
+# independent -- each answers the same queries from the same context -- so
+# splitting by method gives seven equal shards.
+#
+# The first submission lost six of the seven: every task wrote
+# `results/process/process_s4/grids.parquet`, so each overwrote the one before
+# and only the last finisher (tabpfn) survived, with all seven tasks reporting
+# COMPLETED. `predict_process_curves.py` now writes `grids_<method>.parquet`
+# and `score_process_designs.py` globs them, so a task that dies shows up as a
+# missing method rather than a quietly smaller table.
 #
 # Scale, measured from `--dry-run` on the 33 industrially named systems:
 #
