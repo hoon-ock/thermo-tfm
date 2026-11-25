@@ -48,6 +48,17 @@ OUTPUT_ROOT = REPO_ROOT / "results" / "process"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 
 
+def _plain(value):
+    """Recursively turn `Config` mappings into plain dicts for serialisation."""
+    from collections.abc import Mapping
+
+    if isinstance(value, Mapping):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return value
+
+
 def _configurations(ks, placements, seeds, draws) -> list[dict]:
     """Every (k, placement, seed, draw) to run.
 
@@ -309,7 +320,12 @@ def main() -> None:
         _plan_table(shots_frame, methods, configurations, task, duplicates).to_csv(
             TABLE_DIR / f"s4_plan_{run_name}.csv", index=False
         )
-    (out_dir / "config.json").write_text(json.dumps(config, indent=2, default=str) + "\n")
+    # `Config` is a Mapping, not a dict, and `default=str` quietly turned the
+    # whole object into one JSON *string* -- which made the saved config
+    # unreadable and crashed the scorer's missing-method check. Unwrap it.
+    (out_dir / "config.json").write_text(
+        json.dumps(_plain(config), indent=2, default=str) + "\n"
+    )
     if args.dry_run:
         print(f"\nDRY RUN: {done:,} distinct configurations built, no model called.")
         print(f"  {duplicates:,} dropped as duplicate shot sets within a seed")

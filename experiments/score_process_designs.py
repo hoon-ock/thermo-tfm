@@ -114,8 +114,19 @@ def main() -> None:
     found = sorted(grids["method"].unique())
     print(f"{len(grid_paths)} grid file(s), {len(grids):,} rows, "
           f"methods: {found}")
-    expected = json.loads((run_dir / "config.json").read_text()).get("methods", [])
-    missing = [m["name"] for m in expected if m.get("name") not in set(found)]
+    # A reporting nicety must not be able to stop the scoring. An early run
+    # wrote `config.json` as a quoted string rather than an object, and this
+    # check took the whole job down on an AttributeError after it had already
+    # read 14.8 million rows.
+    try:
+        expected = json.loads((run_dir / "config.json").read_text())["methods"]
+        missing = [
+            m["name"] for m in expected
+            if isinstance(m, dict) and m.get("name") not in set(found)
+        ]
+    except Exception as error:
+        print(f"  (could not read the run's method list: {type(error).__name__})")
+        missing = []
     if missing:
         print(f"  WARNING missing from the run: {missing}")
     shot_log = pd.read_csv(run_dir / "shots.csv")
