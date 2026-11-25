@@ -8,6 +8,7 @@ exposed.
 Code: `src/thermotfm/process/{shots,task,paths}.py`,
 `experiments/predict_process_curves.py`, `experiments/score_process_designs.py`,
 `configs/eval/process_s4.yaml`, `scripts/process_s4_predict.sbatch`, 18 tests.
+Planned scale in `reports/tables/process/s4_plan_process_s4.csv`.
 
 ## 1. Two halves, and why
 

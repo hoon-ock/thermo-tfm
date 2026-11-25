@@ -18,8 +18,10 @@ Four paths per method, and the pairs that matter:
   projects the violation out; the direct path keeps it. No property-level
   metric in this project could price that.
 
-Writes `reports/tables/process/s4_designs.csv` (one row per method, path,
-system and configuration) and `s4_headline.csv`.
+Writes `reports/tables/process/s4_designs_<run>.csv`, one row per method, path,
+system and configuration. The run name is in the filename because more than one
+run exists -- the Tier A set, the full set, and any wiring check -- and a shared
+filename lets a small run silently overwrite a large one.
 """
 
 from __future__ import annotations
@@ -218,10 +220,11 @@ def main() -> None:
 
     designs = pd.DataFrame(out)
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    designs.to_csv(TABLE_DIR / "s4_designs.csv", index=False)
-    print(f"\n{len(designs):,} rows -> "
-          f"{(TABLE_DIR / 's4_designs.csv').relative_to(REPO_ROOT)}")
-    print("\nheadline table is written by report_process_designs.py (not yet built)")
+    out_path = TABLE_DIR / f"s4_designs_{args.run}.csv"
+    designs.to_csv(out_path, index=False)
+    print(f"\n{len(designs):,} rows -> {out_path.relative_to(REPO_ROOT)}")
+    print(f"\nheadline tables:  python experiments/report_process_designs.py "
+          f"--run {args.run}")
 
 
 if __name__ == "__main__":

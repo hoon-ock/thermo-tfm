@@ -296,14 +296,19 @@ def main() -> None:
     # check that the placements place what they claim and that the draws are
     # not mostly repeats, and `results/` is not in git.
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    # Named after the run. An unnamed `s4_plan.csv` was silently overwritten
+    # by a two-system wiring check, and the committed artifact then disagreed
+    # with the log that quoted it -- which is the exact failure CLAUDE.md's
+    # "every number must exist in a committed file" rule exists to prevent.
     _plan_table(shots_frame, methods, configurations, task, duplicates).to_csv(
-        TABLE_DIR / "s4_plan.csv", index=False
+        TABLE_DIR / f"s4_plan_{run_name}.csv", index=False
     )
     (out_dir / "config.json").write_text(json.dumps(config, indent=2, default=str) + "\n")
     if args.dry_run:
         print(f"\nDRY RUN: {done:,} distinct configurations built, no model called.")
         print(f"  {duplicates:,} dropped as duplicate shot sets within a seed")
         print(f"shots -> {(out_dir / 'shots.csv').relative_to(REPO_ROOT)}")
+        print(f"plan  -> reports/tables/process/s4_plan_{run_name}.csv")
         return
     frame = pd.DataFrame(rows)
     frame.to_parquet(out_dir / "grids.parquet", index=False)

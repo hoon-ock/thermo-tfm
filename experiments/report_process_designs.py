@@ -2,7 +2,8 @@
 
     python experiments/report_process_designs.py
 
-Reads `reports/tables/process/s4_designs.csv` -- step 4b's per-design scores --
+Reads `reports/tables/process/s4_designs_<run>.csv` -- step 4b's per-design
+scores --
 and, if step 5 has run with ``--methods``, `mesh_methods.csv`. Calls no model
 and solves no column: this is aggregation only, so the tables regenerate from
 disk, which is what CLAUDE.md requires of every number in a log.
@@ -44,6 +45,7 @@ feasible. Where the two differ, the gap is selection, not skill.
 from __future__ import annotations
 
 import argparse
+import pathlib
 
 import numpy as np
 import pandas as pd
@@ -370,26 +372,40 @@ def ladder_figure(cells: pd.DataFrame, name: str = "s4_design_ladder.png") -> No
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--designs", default=str(TABLE_DIR / "s4_designs.csv"))
+    parser.add_argument("--run", default="process_s4",
+                        help="which step-4 run to report on")
+    parser.add_argument("--designs", default=None,
+                        help="read this file instead of the run's own table")
     parser.add_argument("--no-figure", action="store_true")
     args = parser.parse_args()
 
-    path = REPO_ROOT / args.designs if not args.designs.startswith("/") else args.designs
+    path = (
+        pathlib.Path(args.designs) if args.designs
+        else TABLE_DIR / f"s4_designs_{args.run}.csv"
+    )
+    if not path.is_absolute():
+        path = REPO_ROOT / path
+    if not path.exists():
+        raise SystemExit(
+            f"{path} not found. Score a run first:\n"
+            f"  python experiments/score_process_designs.py --run {args.run}"
+        )
     designs = pd.read_csv(path)
     if designs.empty:
         raise SystemExit(f"{path} is empty")
 
     cells = by_cell(designs)
     head = headline(designs)
+    suffix = args.run
     tables = {
-        "s4_by_cell.csv": cells,
-        "s4_feasibility.csv": feasibility(designs),
-        "s4_refit_vs_direct.csv": refit_vs_direct(designs),
-        "s4_azeotrope.csv": azeotrope(designs),
+        f"s4_by_cell_{suffix}.csv": cells,
+        f"s4_feasibility_{suffix}.csv": feasibility(designs),
+        f"s4_refit_vs_direct_{suffix}.csv": refit_vs_direct(designs),
+        f"s4_azeotrope_{suffix}.csv": azeotrope(designs),
     }
     if not head.empty:
-        tables["s4_headline.csv"] = head
-        tables["s4_crossover.csv"] = crossover(head)
+        tables[f"s4_headline_{suffix}.csv"] = head
+        tables[f"s4_crossover_{suffix}.csv"] = crossover(head)
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     for name, frame in tables.items():
@@ -400,7 +416,7 @@ def main() -> None:
         print(f"  {name:28s} {len(frame):6d} rows")
 
     if not args.no_figure:
-        ladder_figure(cells)
+        ladder_figure(cells, name=f"s4_design_ladder_{suffix}.png")
 
     if not head.empty:
         print("\nwins over practice, counting only those that clear the seed scatter:")

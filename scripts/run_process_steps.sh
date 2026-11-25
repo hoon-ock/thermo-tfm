@@ -80,7 +80,7 @@ if [ "$WHICH" = 4b ]; then
   step "step 4b: refit, design and score from the saved grids  [frozen env]"
   "$FROZEN" experiments/score_process_designs.py --run process_s4
   step "step 4b: headline tables and the design ladder  [frozen env]"
-  "$FROZEN" experiments/report_process_designs.py
+  "$FROZEN" experiments/report_process_designs.py --run process_s4
   [ -x "$DESIGN" ] || die "no design python at $DESIGN"
   step "step 5: the same designs in a rigorous MESH column  [design env]"
   PYTHONPATH=src "$DESIGN" experiments/verify_process_designs.py --methods 2>&1 \
