@@ -111,7 +111,9 @@ def test_every_drawn_curve_has_a_colour_and_a_label(demo):
         assert colour.startswith("#") and width > 0 and style
         assert demo.label_for(method, k)
     assert demo.label_for("reference", 0) == "reference (measured)"
-    assert demo.label_for("tabpfn", 2) == "tabpfn k=2"
+    # The display name, not the key: panel (d) and the aggregate figures draw
+    # the same methods, and a reader moving between them should meet one name.
+    assert demo.label_for("tabpfn", 2) == "TabPFN k=2"
 
 
 def test_shot_compositions_reads_the_matching_draw_only(demo):

@@ -217,9 +217,24 @@ def _practice_column(designs: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]
         chosen[["k", "placement", "practice_half"]], on=["k", "placement"], how="inner"
     )
     column = column[column["half"].eq(column["practice_half"])]
+    # **Median over draws, not minimum** (user, 2026-11-26). A draw is one way
+    # of choosing which k points were measured, and a system contributes
+    # several. Every method's draws are reduced by `_per_system`'s median, so
+    # a minimum here handed practice the luckiest draw of five on each system
+    # separately while the method it is paired against got its typical one --
+    # the same oracle this function's docstring rejects for halves, surviving
+    # one level down. Nobody measures five pairs of points and keeps the pair
+    # that happened to design the best column; knowing which pair that was
+    # requires the answer.
+    #
+    # It bit one cell. UNIFAC does not read the measurements, so its value is
+    # identical across draws (range exactly 0) and the six cells where it is
+    # practice do not move. At `spread, k = 2`, where practice is the k-point
+    # NRTL fit, the fit varies by up to 5.37 between draws of one system and
+    # practice goes 0.0322 -> 0.0711.
     return (
         column.groupby(["k", "placement", "seed", "system_id"], dropna=False)
-        .agg(practice_abs_rel_r_min=("abs_rel_r_min", "min"))
+        .agg(practice_abs_rel_r_min=("abs_rel_r_min", "median"))
         .reset_index(),
         chosen[["k", "placement", "practice_half", "practice_score"]],
     )
@@ -381,9 +396,23 @@ def azeotrope(designs: pd.DataFrame) -> pd.DataFrame:
 #: Drawn in every figure as the line to beat, not as a competitor.
 PRACTICE_COLOUR = "#222222"
 
-#: Left out of the line figures. The constant predictor is the floor -- it is
-#: there so a "win" means something, and plotting it only costs a colour.
-FIGURE_SKIP = ("constant",)
+#: Measured and tabulated, but not drawn (user, 2026-11-26). Both stay in
+#: every table here -- what is dropped is the line, not the row, as
+#: `report_balance.py` puts it.
+#:
+#: `constant` predicts the dataset mean: it is the floor a "win" is read
+#: against, and on an error axis it sits above everything else and sets the
+#: scale the real methods are then squeezed into. `fb_three` is this
+#: project's own toy TFM under the thermodynamic prior; it travels the wrong
+#: way on these axes and stretches the range the released models are read in,
+#: and it has its own figures in the prior ablations and the
+#: continued-pretraining run.
+FIGURE_SKIP = ("constant", "fb_three")
+
+#: Methods that read no measurement of the target mixture, so they are flat by
+#: construction. Drawn dashed and listed last, as `report_balance.py` draws its
+#: instruments: a line that cannot move is not a competitor on a k axis.
+INSTRUMENTS = ("unifac",)
 
 
 def _setup():
@@ -402,8 +431,79 @@ def _save(fig, name: str) -> None:
     print(f"  figure -> {(FIGURE_DIR / name).relative_to(REPO_ROOT)}")
 
 
+def _methods_in(frame: pd.DataFrame) -> list[str]:
+    """The drawable methods present, in the project's canonical order."""
+    from thermotfm.reports import figures
+
+    present = (m for m in frame["method"].unique()
+               if m not in FIGURE_SKIP and m != "practice")
+    return figures.order_methods(present)
+
+
+def _method_handles(plt, figures, methods: list[str], *, lw: float = 1.8,
+                    ms: float = 5.0) -> list:
+    """Legend entries built by hand, in `methods` order.
+
+    Harvested handles come out in drawing order, which a panel missing a
+    method quietly reorders; built here, the legend is the same list in every
+    panel of every figure in this family.
+    """
+    handles = []
+    for method in methods:
+        flat = method in INSTRUMENTS
+        handles.append(plt.Line2D(
+            [], [], color=figures._color(method), marker=figures._style(method)[1],
+            ls=(0, (4, 2)) if flat else "-", lw=lw * (0.75 if flat else 1.0),
+            ms=ms, label=figures.method_label(method),
+        ))
+    return handles
+
+
+def _bottom_legend(fig, handles, *, y: float = 0.0) -> None:
+    """One row under the panels, the form `report_balance.py` settled on.
+
+    `ncol` follows the entry count rather than being typed, so adding or
+    dropping a method cannot silently wrap the row.
+    """
+    fig.legend(handles=handles, frameon=False, ncol=len(handles),
+               loc="lower center", bbox_to_anchor=(0.5, y))
+
+
+def _share_k0(frame: pd.DataFrame, placements: list[str]) -> pd.DataFrame:
+    """Copy the `k = 0` rung into every placement panel.
+
+    `k = 0` has no shots, so a placement does not apply to it, and
+    `predict_process_curves._configurations` emits it **once** -- under
+    `spread`, because a name was needed -- rather than once per placement:
+    storing the same prediction three times would understate a rung's seed
+    scatter. That is right for the tables and wrong for this figure, where it
+    leaves the two one-sided panels with no starting point and makes `spread`
+    look like it was measured on a ladder one rung longer.
+
+    So the rung is shared at drawing time only, exactly as
+    `report_balance.load` shares its rule-free rung. Nothing is recomputed and
+    no row is added to a table.
+    """
+    if frame.empty or 0 not in set(frame["k"]):
+        return frame
+    at_zero = frame[frame["k"].eq(0)]
+    copies = [frame] + [
+        at_zero.assign(placement=placement) for placement in placements
+        if placement not in set(at_zero["placement"])
+    ]
+    return pd.concat(copies, ignore_index=True)
+
+
 def ladder_figure(cells: pd.DataFrame, head: pd.DataFrame, suffix: str) -> None:
-    """Design error against k: rows are the two paths, columns the placements."""
+    """Design error against k: rows are the two paths, columns the placements.
+
+    The dashed line is **the k-point NRTL fit, not "current practice"** (user,
+    2026-11-26). Practice is the better of that and UNIFAC chosen per rung, so
+    a single dashed line labelled "practice" switched identity between rungs
+    and could not be read against the UNIFAC line drawn in the same panel.
+    Both halves are now drawn as themselves: NRTL dashed, UNIFAC as its own
+    method line. `s4_vs_practice` is where practice-as-defined is the baseline.
+    """
     plt, figures = _setup()
 
     placements = [p for p in ("spread", "onesided_low", "onesided_high")
@@ -412,36 +512,45 @@ def ladder_figure(cells: pd.DataFrame, head: pd.DataFrame, suffix: str) -> None:
     if not placements or not paths_here:
         return
 
-    practice = (
-        head.groupby(["placement", "k"], as_index=False)["practice_rel_r_min"]
-        .first()
-    ) if not head.empty else pd.DataFrame()
+    # The k-point NRTL fit lives under its own method name and path, and is
+    # dropped from `paths_here` above, so it is pulled out here rather than
+    # drawn as one of the method lines.
+    nrtl = cells[cells["method"].eq("practice") & cells["path"].eq("nrtl_k")]
+    cells = _share_k0(cells, placements)
 
     fig, axes = plt.subplots(
         len(paths_here), len(placements),
         figsize=(3.6 * len(placements) + 1.6, 3.1 * len(paths_here)),
         sharey=True, sharex=True, squeeze=False,
     )
-    handles: dict[str, object] = {}
+    methods = _methods_in(cells)
+    drew_nrtl = False
     for row, path in enumerate(paths_here):
         for col, placement in enumerate(placements):
             ax = axes[row][col]
             here = cells[cells["placement"].eq(placement) & cells["path"].eq(path)]
-            for method, group in here.groupby("method", sort=True):
-                if method in FIGURE_SKIP or method == "practice":
+            for method in methods:
+                group = here[here["method"].eq(method)].sort_values("k")
+                if group.empty:
                     continue
-                group = group.sort_values("k")
-                line = ax.errorbar(
+                flat = method in INSTRUMENTS
+                ax.errorbar(
                     group["k"], group["rel_r_min_mean"], yerr=group["rel_r_min_std"],
-                    marker="o", markersize=4, linewidth=1.5, capsize=2,
+                    marker=figures._style(method)[1], markersize=4.5,
+                    linewidth=1.3 if flat else 1.8, capsize=2,
+                    ls=(0, (4, 2)) if flat else "-",
+                    alpha=0.75 if flat else 1.0,
                     color=figures._color(method),
                 )
-                handles.setdefault(figures.method_label(method), line)
-            if len(practice):
-                pr = practice[practice["placement"].eq(placement)].sort_values("k")
-                line = ax.plot(pr["k"], pr["practice_rel_r_min"], "--",
-                               color=PRACTICE_COLOUR, lw=2, zorder=1)[0]
-                handles.setdefault("current practice", line)
+            here_nrtl = nrtl[nrtl["placement"].eq(placement)].sort_values("k")
+            if len(here_nrtl):
+                ax.errorbar(
+                    here_nrtl["k"], here_nrtl["rel_r_min_mean"],
+                    yerr=here_nrtl["rel_r_min_std"], ls="--", marker="X",
+                    markersize=5, color=PRACTICE_COLOUR, lw=2, capsize=2,
+                    zorder=4,
+                )
+                drew_nrtl = True
             ax.set_yscale("log")
             ax.set_xticks(sorted(cells["k"].unique()))
             ax.grid(axis="y", color="#e8e8e8", lw=0.6)
@@ -453,14 +562,28 @@ def ladder_figure(cells: pd.DataFrame, head: pd.DataFrame, suffix: str) -> None:
                               r"$|\Delta R_{min}|/R_{min}$", fontsize=10)
 
 
-    fig.legend(handles.values(), handles.keys(), fontsize=8, frameon=False,
-               loc="center left", bbox_to_anchor=(0.99, 0.5))
-    # One shared label: three copies collided along the bottom.
-    fig.supxlabel("measurements on the target mixture, k", fontsize=10)
+    handles = _method_handles(plt, figures, methods)
+    if drew_nrtl:
+        handles.append(plt.Line2D([], [], color=PRACTICE_COLOUR, ls="--", lw=2,
+                                  marker="X", ms=5,
+                                  label=figures.method_label("nrtl_fit_target")))
     fig.suptitle("Design error against the number of measurements\n"
-                 "below the dashed line is better than current practice",
+                 "the two baselines are drawn as themselves: NRTL fitted to "
+                 "the k points (dashed) and UNIFAC, which reads none",
                  fontsize=12)
-    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    # The strip under the panels holds two things, so they are placed rather
+    # than left to default: the shared x label first -- three per-panel copies
+    # collided -- and the legend below it.
+    fig.tight_layout(rect=(0, 0.14, 1, 0.93))
+    fig.supxlabel("measurements on the target mixture, k", fontsize=10, y=0.085)
+    if 0 in set(cells["k"]) and len(placements) > 1:
+        # Said on the page rather than left to be inferred: three identical
+        # points at k = 0 otherwise read as three measurements that agreed.
+        fig.text(0.5, 0.125,
+                 "k = 0 has no measurements to place, so the three panels "
+                 "share one rung there",
+                 ha="center", fontsize=8.5, color="#555555")
+    _bottom_legend(fig, handles, y=0.0)
     _save(fig, f"s4_ladder_{suffix}.png")
 
 
@@ -472,36 +595,74 @@ def versus_practice_figure(head: pd.DataFrame, suffix: str) -> None:
 
     paths_here = [p for p in ("tfm_direct", "tfm_refit") if p in set(head["path"])]
     cells = (
-        head[["placement", "k"]].drop_duplicates()
+        head[["placement", "k", "practice_half"]].drop_duplicates()
         .sort_values(["placement", "k"], ascending=[True, False])
     )
-    labels = [f"{r.placement.replace('_', ' ')}  k={int(r.k)}"
-              for r in cells.itertuples()]
+    # **Each row names the baseline it was measured against.** Practice is the
+    # better of its two halves chosen per rung, so the zero of this axis is
+    # UNIFAC on six rows and the k-point NRTL fit on one -- and without that
+    # on the page, the one row where it switches reads as every method
+    # behaving oddly at that rung. It is most visible in UNIFAC, which is
+    # *inside* practice on the other six rows and so sits at +0.002 there and
+    # at +0.026 here, with its own error identical (0.0916) at all seven.
+    half_name = {"unifac/tfm_refit": "vs UNIFAC",
+                 "practice/nrtl_k": "vs NRTL fit"}
+    labels = [
+        # `k = 0` is stored under `spread` because the generator needed a
+        # name for it, not because it was placed there; see `_share_k0`.
+        ("all placements  k=0" if int(r.k) == 0
+         else f"{r.placement.replace('_', ' ')}  k={int(r.k)}")
+        + "   " + half_name.get(r.practice_half, str(r.practice_half))
+        for r in cells.itertuples()
+    ]
     index = {(r.placement, r.k): i for i, r in enumerate(cells.itertuples())}
+    switches = cells["practice_half"].nunique() > 1
 
     fig, axes = plt.subplots(1, len(paths_here),
                              figsize=(5.4 * len(paths_here) + 1.4, 4.4),
                              sharey=True, squeeze=False)
-    handles: dict[str, object] = {}
+    methods = _methods_in(head)
     for col, path in enumerate(paths_here):
         ax = axes[0][col]
         here = head[head["path"].eq(path)]
-        methods = sorted(m for m in here["method"].unique() if m not in FIGURE_SKIP)
-        offsets = np.linspace(-0.3, 0.3, max(len(methods), 1))
-        for offset, method in zip(offsets, methods, strict=True):
+        # The same offsets in both panels, so a method sits at one height
+        # whichever panel a reader is in -- `refit` has one method fewer.
+        offsets = dict(zip(methods, np.linspace(-0.3, 0.3, max(len(methods), 1)),
+                           strict=True))
+        for method in methods:
             rows = here[here["method"].eq(method)]
-            ys = [index[(r.placement, r.k)] + offset for r in rows.itertuples()]
-            bar = ax.errorbar(
-                rows["delta"], ys, xerr=rows["seed_scatter"], fmt="o",
+            if rows.empty:
+                continue
+            ys = [index[(r.placement, r.k)] + offsets[method]
+                  for r in rows.itertuples()]
+            ax.errorbar(
+                rows["delta"], ys, xerr=rows["seed_scatter"],
+                fmt=figures._style(method)[1],
                 markersize=5, capsize=2, lw=1.2,
                 color=figures._color(method),
             )
-            handles.setdefault(figures.method_label(method), bar)
         ax.axvline(0.0, color=PRACTICE_COLOUR, lw=1.8)
         ax.axvspan(ax.get_xlim()[0], 0.0, color="#1baf7a", alpha=0.07)
         ax.set_yticks(range(len(labels)))
-        ax.set_yticklabels(labels, fontsize=9)
-        ax.set_xlabel(r"$|\Delta R_{min}|/R_{min}$  minus practice's")
+        ax.set_yticklabels(labels, fontsize=8.5)
+        # A blank row above the first cell, so the "better than practice" note
+        # has somewhere to sit: at k = 0 UNIFAC's marker is on the zero line,
+        # which is exactly where the note would otherwise be written.
+        ax.set_ylim(len(labels) - 0.5, -1.1)
+        # Both terms are errors against the measured reference, and the axis
+        # says so (user, 2026-11-26). Practice sitting at this axis's zero
+        # reads as practice being the right answer; it is not. The reference
+        # is the model-free x-y curve fitted to the measurements
+        # (`process.reference`), every method here is scored against it, and
+        # UNIFAC's own error against it is 9.2% at the median -- 3.1x the
+        # reference's own bootstrap spread, so `s4_by_cell` marks it
+        # `indistinguishable_from_reference` False.
+        ax.set_xlabel(
+            r"$|\Delta R_{min}|/R_{min}$  minus practice's"
+            "\nboth are errors against the measured reference, not against "
+            "practice",
+            fontsize=10,
+        )
         ax.set_title(path.replace("tfm_", ""), fontsize=11)
         ax.grid(axis="x", color="#e8e8e8", lw=0.6)
         ax.set_axisbelow(True)
@@ -510,11 +671,12 @@ def versus_practice_figure(head: pd.DataFrame, suffix: str) -> None:
                     transform=axes[0][0].transAxes, fontsize=9,
                     color="#0d7a52", va="top")
 
-    fig.legend(handles.values(), handles.keys(), fontsize=8, frameon=False,
-               loc="center left", bbox_to_anchor=(0.99, 0.5))
-    fig.suptitle("Margin over current practice, with the seed scatter it must clear",
+    fig.suptitle("Margin over current practice, with the seed scatter it must clear"
+                 + ("\nthe baseline is the better half at each rung, and each "
+                    "row says which half that was" if switches else ""),
                  fontsize=12)
-    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    fig.tight_layout(rect=(0, 0.1, 1, 0.93))
+    _bottom_legend(fig, _method_handles(plt, figures, methods), y=0.0)
     _save(fig, f"s4_vs_practice_{suffix}.png")
 
 
@@ -525,11 +687,14 @@ def refit_figure(pairs: pd.DataFrame, suffix: str) -> None:
         return
 
     fig, ax = plt.subplots(figsize=(6.2, 5.6))
-    for method, group in pairs.groupby("method", sort=True):
-        if method in FIGURE_SKIP:
+    methods = _methods_in(pairs)
+    for method in methods:
+        group = pairs[pairs["method"].eq(method)]
+        if group.empty:
             continue
         ax.scatter(group["direct_median"], group["refit_median"],
-                   s=38, color=figures._color(method), alpha=0.85,
+                   s=38, marker=figures._style(method)[1],
+                   color=figures._color(method), alpha=0.85,
                    edgecolor="white", linewidth=0.6,
                    label=figures.method_label(method))
     lo = float(min(pairs["direct_median"].min(), pairs["refit_median"].min())) * 0.8

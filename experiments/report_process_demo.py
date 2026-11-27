@@ -57,6 +57,7 @@ import matplotlib.pyplot as plt
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import d2_thermoml as d2
 from thermotfm.process import bubble, isobar, mccabe, paths, reference, spec
+from thermotfm.reports import figures
 
 SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
 REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
@@ -81,11 +82,27 @@ CURVES = (
     ("tabpfn", 1, "#1D7A5F", "-", 2.0),
 )
 
-LADDER_COLOURS = {
-    "tabpfn": "#2E6FA7", "tabicl": "#1D7A5F", "causilo": "#8C5AA8",
-    "tabdpt": "#C25E00", "fb_three": "#A03050", "unifac": "#B5651D",
-    "practice": "#111111",
-}
+#: Panel (d) draws methods, so it takes the project's colours and names from
+#: `thermotfm.reports.figures` rather than a second table here -- a local copy
+#: is one more thing that can disagree with every other figure, and it did:
+#: TabPFN was blue here and green in the balance ladder.
+LADDER_COLOUR = figures._color
+LADDER_ORDER = figures.order_methods
+
+#: Not drawn in panel (d), for the reasons `report_process_designs.py` gives
+#: at `FIGURE_SKIP` (user, 2026-11-26). Their rows are still written to
+#: `s4_demo_<run>.csv` with `drawn_in_figure` False, so the ladder behind the
+#: panel stays complete.
+LADDER_SKIP = ("constant", "fb_three")
+
+#: The rung whose context is marked on panels (a) and (b). It is the rung the
+#: second TFM curve was predicted at, so the marks and the curve are the same
+#: experiment; `shots` is read for this k in `main`.
+SHOT_K = 1
+
+#: One colour for everything that marks the context, so the dotted line and
+#: the rings read as one thing.
+SHOT_COLOUR = "#1D7A5F"
 
 
 def label_for(method: str, k: int) -> str:
@@ -93,7 +110,20 @@ def label_for(method: str, k: int) -> str:
         return "reference (measured)"
     if method == "unifac":
         return "UNIFAC (practice, k=0)"
-    return f"{method} k={k}"
+    return f"{figures.method_label(method)} k={k}"
+
+
+def shot_rows_for(obs: dict, shots: list[float]) -> np.ndarray:
+    """Which measured rows the k shots are, by the scorer's own rule.
+
+    ``score_process_designs`` resolves a shot composition to a measured row
+    with ``argmin|x1 - v|``; the same rule here is what makes the marked
+    points the ones the model was actually given rather than the ones nearest
+    on the page.
+    """
+    if not shots:
+        return np.empty(0, dtype=int)
+    return np.array([int(np.argmin(np.abs(obs["x1"] - v))) for v in shots], dtype=int)
 
 
 def series_of(table: pd.DataFrame, system_id: str) -> dict:
@@ -201,10 +231,32 @@ def demo_figure(record: dict, obs: dict, ref: reference.XYReference,
         ax.plot(inner, g[:, 0], style, color=colour, lw=width,
                 label=label_for(method, k))
         ax.plot(inner, g[:, 1], style, color=colour, lw=width, alpha=0.45)
+    # **The measurements the model was given, marked on the data itself.**
+    # One shot is one experiment and it enters the context as *both*
+    # coefficients -- the swapped table stores the mirrored row, see
+    # `process.task.build_query` -- so both the circle and the square at that
+    # composition are filled, not just the one the curve is named after.
+    shot_rows = shot_rows_for(obs, shots)
     for x in shots:
-        ax.axvline(x, color="#1D7A5F", lw=1.0, ls=":", alpha=0.9)
-    if shots:
-        ax.plot([], [], ":", color="#1D7A5F", lw=1.0, label="measurement in context")
+        ax.axvline(x, color=SHOT_COLOUR, lw=1.0, ls=":", alpha=0.9)
+    if shot_rows.size:
+        ax.plot(obs["x1"][shot_rows], obs["ln_gamma1"][shot_rows], "o", ms=8,
+                mfc="none", mec=SHOT_COLOUR, mew=2.0, zorder=6)
+        ax.plot(obs["x1"][shot_rows], obs["ln_gamma2"][shot_rows], "s", ms=8,
+                mfc="none", mec=SHOT_COLOUR, mew=2.0, zorder=6)
+        ax.plot([], [], "o", ms=8, mfc="none", mec=SHOT_COLOUR, mew=2.0,
+                label=f"given to the TFM (k={SHOT_K}; both $\\gamma$)")
+        for row in shot_rows:
+            rows.append({
+                "system_id": record["system_id"],
+                "comp1_name": record["comp1_name"],
+                "comp2_name": record["comp2_name"],
+                "panel": "a_context", "method": "context", "k": SHOT_K,
+                "seed": seed, "drawn_in_figure": True,
+                "shot_x1": float(obs["x1"][row]),
+                "shot_ln_gamma1": float(obs["ln_gamma1"][row]),
+                "shot_ln_gamma2": float(obs["ln_gamma2"][row]),
+            })
     ax.set_xlabel(f"$x_1$ ({record['comp1_name']})")
     ax.set_ylabel("$\\ln\\gamma$")
     ax.set_title("(a) what the TFM predicts: two activity coefficients",
@@ -228,6 +280,14 @@ def demo_figure(record: dict, obs: dict, ref: reference.XYReference,
             y_lk = spec.light_key_curve(got[0].y1_of, lk)(inner)
         ax.plot(inner, reference.ln_alpha_measured(inner, y_lk), style,
                 color=colour, lw=width, label=label_for(method, k))
+    if shot_rows.size:
+        # The same experiment, in the space the design is sensitive in. One
+        # point here rather than two: `ln alpha` is the *difference* of the
+        # two coefficients, so the pair collapses to one number.
+        ax.plot(x_lk_obs[shot_rows],
+                reference.ln_alpha_measured(x_lk_obs, y_lk_obs)[shot_rows],
+                "o", ms=8, mfc="none", mec=SHOT_COLOUR, mew=2.0, zorder=6,
+                label=f"given to the TFM (k={SHOT_K})")
     ax.axhline(0.0, color="#999999", lw=1.0)
     if problem.x_azeotrope is not None:
         ax.axvline(problem.x_azeotrope, color="#A03050", lw=1.2, ls="--")
@@ -315,15 +375,42 @@ def demo_figure(record: dict, obs: dict, ref: reference.XYReference,
 
     # (d) this system against the aggregate --------------------------------
     ax = axes[1, 1]
-    for method, sub in ladder.groupby("method"):
+    for method in LADDER_ORDER(ladder["method"].unique()):
+        sub = ladder[ladder["method"].eq(method)]
         agg = sub.groupby("k")["abs_rel"].median()
         if agg.empty:
             continue
-        ax.plot(agg.index, agg.to_numpy(), marker="o",
-                color=LADDER_COLOURS.get(method, "#888888"),
-                lw=2.2 if method == "practice" else 1.5,
-                ls="--" if method == "practice" else "-",
-                ms=5, label=method, zorder=3 if method == "practice" else 2)
+        drawn = method not in LADDER_SKIP
+        practice = method == "practice"
+        if not drawn:
+            # The rows are still recorded below; only the line is dropped.
+            for k_val, value in agg.items():
+                rows.append({
+                    "system_id": record["system_id"],
+                    "comp1_name": record["comp1_name"],
+                    "comp2_name": record["comp2_name"],
+                    "panel": "d", "method": method, "k": int(k_val),
+                    "seed": -1, "abs_rel_r_min": float(value),
+                    "drawn_in_figure": False,
+                })
+            continue
+        ax.plot(agg.index, agg.to_numpy(),
+                marker=figures._style(method)[1],
+                color="#111111" if practice else LADDER_COLOUR(method),
+                lw=2.2 if practice else 1.5,
+                ls="--" if practice else figures._style(method)[0],
+                ms=5,
+                # **Not "current practice".** In `s4_designs_<run>.csv` the
+                # method named `practice` is one half of it -- NRTL fitted to
+                # the k measurements, path `nrtl_k`. The headline's practice
+                # is the better of that and UNIFAC, chosen per rung, and on
+                # this panel UNIFAC is the other line. Calling this one
+                # "practice" would show a baseline beaten that was never
+                # deployed: on methyl acetate + methanol the k-point fit is
+                # 0.215 at k = 1 where UNIFAC is 0.042.
+                label="NRTL fit (k points)" if practice
+                else figures.method_label(method),
+                zorder=3 if practice else 2)
         for k_val, value in agg.items():
             rows.append({
                 "system_id": record["system_id"],
@@ -331,6 +418,7 @@ def demo_figure(record: dict, obs: dict, ref: reference.XYReference,
                 "comp2_name": record["comp2_name"],
                 "panel": "d", "method": method, "k": int(k_val),
                 "seed": -1, "abs_rel_r_min": float(value),
+                "drawn_in_figure": True,
             })
     ax.set_yscale("log")
     ax.set_xticks(sorted(ladder["k"].unique()))
@@ -339,6 +427,11 @@ def demo_figure(record: dict, obs: dict, ref: reference.XYReference,
     ax.set_title("(d) this system's own ladder (curves used directly)",
                  fontsize=10, loc="left")
     ax.legend(fontsize=7.4, ncol=2)
+    # Headroom for the legend. It sits in the corner the worst method's line
+    # climbs into, and a legend drawn over a line is a line a reader cannot
+    # check against the table.
+    lo, hi = ax.get_ylim()
+    ax.set_ylim(lo, hi * 3.0)
     ax.grid(alpha=0.25, which="both")
 
     fig.tight_layout(rect=(0, 0, 1, 0.965))
@@ -451,7 +544,7 @@ def main() -> None:
             if got is not None:
                 solved[(method, k)] = got
         shots = shot_compositions(
-            shot_log[shot_log["system_id"] == sid], k=1,
+            shot_log[shot_log["system_id"] == sid], k=SHOT_K,
             placement=args.placement, seed=args.seed, draw=args.draw,
         )
         ladder = designs[
