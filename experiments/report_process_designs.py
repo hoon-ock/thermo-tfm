@@ -76,6 +76,63 @@ def _abs(frame: pd.DataFrame, column: str) -> pd.Series:
     return frame[column].abs()
 
 
+def _scored(designs: pd.DataFrame) -> pd.DataFrame:
+    """Rows with an ``R_min`` to compare, which is not the same as feasible.
+
+    A curve whose vapour at the feed already meets the distillate spec has
+    ``R_min = 0``: no column is stepped, so there is no stage count, but the
+    reflux **is** a prediction and a badly wrong one where the reference needs
+    some. Keying the accuracy tables on `feasible` dropped those rows and left
+    them visible only as an infeasible rate -- a rate neither UNIFAC nor the
+    constant predictor ever pays, because neither produces a curve steep
+    enough to trigger it, while every learned method does. 571 of this run's
+    2,713 infeasible rows were that case.
+
+    `feasibility` still counts by `feasible`; it is the accuracy tables that
+    move here.
+    """
+    return designs[designs["rel_r_min"].notna()].copy()
+
+
+def _expand_draws(frame: pd.DataFrame) -> pd.DataFrame:
+    """One row per **requested** draw, from the deduplicated stored rows.
+
+    `predict_process_curves` drops a draw that lands on the same measurements
+    as an earlier one in the same seed, and `score_process_designs` records
+    how many requested draws each stored row therefore stands for. Without
+    this expansion every statistic below is taken over *distinct shot sets*
+    rather than over the distribution a practitioner samples from, and the
+    collapse is worst exactly where a system was measured sparsely near the
+    target composition -- 38.5% of requested draws in this run.
+    """
+    if "draws_represented" not in frame:
+        raise KeyError(
+            "the designs table has no `draws_represented` column; rescore with "
+            "`experiments/score_process_designs.py --overwrite` so the draw "
+            "weights deduplication removed can be restored"
+        )
+    out = frame.copy()
+    out["draw_requested"] = out["draws_represented"].astype(str).str.split(",")
+    out = out.explode("draw_requested", ignore_index=True)
+    out["draw_requested"] = out["draw_requested"].astype(int)
+    return out
+
+
+#: What the *spread* varies over: one seed and one **requested** draw. Both
+#: are luck a practitioner is subject to -- which measurements were taken, and
+#: which other mixtures were in the context -- and the draw is the larger of
+#: the two at k of 1 or 2.
+REPLICATE = ["seed", "draw_requested"]
+
+#: Methods the common-subset column is intersected over: the ones the ladder
+#: figure draws. Intersecting over *every* method would let whichever is least
+#: often feasible (`fb_three`, down to 26 of 33 systems) set the comparison for
+#: lines the figure does not show.
+COMMON_OVER = (("tabpfn", "tfm_direct"), ("tabicl", "tfm_direct"),
+               ("causilo", "tfm_direct"), ("tabdpt", "tfm_direct"),
+               ("unifac", "tfm_direct"), ("practice", "nrtl_k"))
+
+
 def _per_system(frame: pd.DataFrame, keys: list[str], columns: dict[str, str]):
     """One row per (cell, seed, **system**), reducing a system's draws first.
 
@@ -89,6 +146,10 @@ def _per_system(frame: pd.DataFrame, keys: list[str], columns: dict[str, str]):
     that: nine draws of one system at 0.01 and one draw of another at 0.91 gave
     0.01, where the median over systems is 0.46. CLAUDE.md records three
     earlier errors of the same shape.
+
+    It runs on draw-**expanded** rows since 2026-11-27, so the median inside a
+    system is over the draws that were requested rather than over the distinct
+    shot sets deduplication left behind.
     """
     return (
         frame.groupby([*keys, "seed", "system_id"], dropna=False)
@@ -97,21 +158,124 @@ def _per_system(frame: pd.DataFrame, keys: list[str], columns: dict[str, str]):
     )
 
 
+def _balanced(frame: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+    """Rows restricted to systems scored in **every** replicate of their cell.
+
+    The population a spread is taken over has to be the same in every
+    replicate, or what moves between replicates is partly which systems were
+    in them. Costs 2 to 8 of the 33 systems per cell here; `n_systems_spread`
+    records it, and the central value above keeps all of them.
+    """
+    if frame.empty:
+        return frame
+    reps = (
+        frame.groupby(keys, dropna=False)[REPLICATE]
+        .apply(lambda f: f.drop_duplicates().shape[0])
+        .rename("n_replicates")
+    )
+    seen = (
+        frame.groupby([*keys, "system_id"], dropna=False)[REPLICATE]
+        .apply(lambda f: f.drop_duplicates().shape[0])
+        .rename("seen")
+        .reset_index()
+        .merge(reps.reset_index(), on=keys, how="left")
+    )
+    keep = seen[seen["seen"] >= seen["n_replicates"]][[*keys, "system_id"]]
+    return frame.merge(keep, on=[*keys, "system_id"], how="inner")
+
+
+def _replicate_spread(frame: pd.DataFrame, keys: list[str],
+                      column: str) -> pd.DataFrame:
+    """Median over a fixed system set per replicate, then std over replicates.
+
+    **The honesty column of this step** (user, 2026-11-27). The spread used to
+    be taken over seeds alone, after each system's draws had been reduced by a
+    median -- so the shot luck the draws exist to measure was averaged away
+    before it could reach the error bar, and on the k = 1 rung that left
+    `nrtl_k` at a seed std of exactly 0.000000 while 13 of its 33 systems did
+    move with the seed. A median over systems is a rank statistic and did not
+    notice.
+    """
+    balanced = _balanced(frame, keys)
+    if balanced.empty:
+        return pd.DataFrame(columns=[*keys, "spread_std", "n_systems_spread"])
+    per_replicate = (
+        balanced.groupby([*keys, *REPLICATE], dropna=False)
+        .agg(value=(column, "median"), n_systems=("system_id", "nunique"))
+        .reset_index()
+    )
+    # **Why a spread can still be exactly zero**, and it is not always the
+    # method being deterministic. A median over systems is a rank statistic:
+    # it only takes values the systems attain, so it can sit still while most
+    # of them move. `nrtl_k` at k = 1 on the spread placement is that case --
+    # 13 of its 33 systems change between replicates and the median does not.
+    # Counted rather than smoothed over, so a reader can tell that apart from
+    # UNIFAC, which does not read the measurements and genuinely cannot move.
+    moving = (
+        balanced.groupby([*keys, "system_id"], dropna=False)[column]
+        .agg(lambda v: float(v.max() - v.min()) > 1e-12)
+        .rename("moves")
+        .reset_index()
+        .groupby(keys, dropna=False)
+        .agg(n_systems_moving=("moves", "sum"))
+        .reset_index()
+    )
+    return (
+        per_replicate.groupby(keys, dropna=False)
+        .agg(spread_std=("value", "std"),
+             n_replicates=("value", "size"),
+             n_systems_spread=("n_systems", "max"))
+        .reset_index()
+        .fillna({"spread_std": 0.0})
+        .merge(moving, on=keys, how="left")
+    )
+
+
+def _common_systems(scored: pd.DataFrame) -> pd.DataFrame:
+    """Systems every method in :data:`COMMON_OVER` scored, per rung and seed.
+
+    Without this the ladder's points rest on different mixtures -- 26 to 33 of
+    the 33, depending on method and cell -- and a method that declined the
+    hard ones sat lower for declining them. The headline table is paired
+    against practice and so was never exposed; the ladder was.
+    """
+    wanted = pd.MultiIndex.from_tuples(COMMON_OVER)
+    present = scored[
+        pd.MultiIndex.from_arrays([scored["method"], scored["path"]]).isin(wanted)
+    ]
+    if present.empty:
+        return pd.DataFrame(columns=["k", "placement", "seed", "system_id"])
+    rung = ["k", "placement", "seed"]
+    counts = (
+        present.groupby([*rung, "system_id"], dropna=False)
+        .agg(n_methods=("method", "nunique"))
+        .reset_index()
+    )
+    want = present.groupby(rung, dropna=False)["method"].nunique().rename("n_wanted")
+    counts = counts.merge(want.reset_index(), on=rung, how="left")
+    keep = counts[counts["n_methods"] >= counts["n_wanted"]]
+    return keep[[*rung, "system_id"]]
+
+
 def by_cell(designs: pd.DataFrame) -> pd.DataFrame:
-    """Median over systems within a seed, then mean and std over seeds."""
-    feasible = designs[designs["feasible"].astype(bool)].copy()
-    feasible["abs_rel_r_min"] = _abs(feasible, "rel_r_min")
-    feasible["abs_d_n_stages"] = _abs(feasible, "d_n_stages")
-    feasible["abs_in_boot_sd"] = _abs(feasible, "d_r_min_in_boot_sd")
+    """Median over systems within a seed, then mean over seeds.
+
+    The spread beside it is **not** taken the same way: see
+    :func:`_replicate_spread`.
+    """
+    scored = _expand_draws(_scored(designs))
+    scored["abs_rel_r_min"] = _abs(scored, "rel_r_min")
+    scored["abs_d_n_stages"] = _abs(scored, "d_n_stages")
+    scored["abs_in_boot_sd"] = _abs(scored, "d_r_min_in_boot_sd")
 
     # Draws first, then systems, then seeds. See `_per_system`.
-    per_system = _per_system(feasible, CELL, {
+    per_system = _per_system(scored, CELL, {
         "abs_rel_r_min": "abs_rel_r_min",
         "abs_d_n_stages": "abs_d_n_stages",
         "abs_in_boot_sd": "abs_in_boot_sd",
     })
     counts = (
-        feasible.groupby([*CELL, "seed"], dropna=False)
+        scored.groupby([*CELL, "seed"], dropna=False)
         .agg(n_designs=("system_id", "size"))
         .reset_index()
     )
@@ -130,7 +294,7 @@ def by_cell(designs: pd.DataFrame) -> pd.DataFrame:
         per_seed.groupby(CELL, dropna=False)
         .agg(
             rel_r_min_mean=("median_abs_rel_r_min", "mean"),
-            rel_r_min_std=("median_abs_rel_r_min", "std"),
+            rel_r_min_seed_std=("median_abs_rel_r_min", "std"),
             d_n_stages_mean=("median_abs_d_n_stages", "mean"),
             in_boot_sd_mean=("median_abs_in_boot_sd", "mean"),
             n_seeds=("seed", "nunique"),
@@ -139,7 +303,43 @@ def by_cell(designs: pd.DataFrame) -> pd.DataFrame:
         )
         .reset_index()
     )
+    out["rel_r_min_seed_std"] = out["rel_r_min_seed_std"].fillna(0.0)
+
+    spread = _replicate_spread(scored, CELL, "abs_rel_r_min")
+    out = out.merge(
+        spread.rename(columns={"spread_std": "rel_r_min_std"})
+        [[*CELL, "rel_r_min_std", "n_replicates", "n_systems_spread",
+          "n_systems_moving"]],
+        on=CELL, how="left",
+    )
     out["rel_r_min_std"] = out["rel_r_min_std"].fillna(0.0)
+
+    # The same two statistics on the subset every drawn method scored, which
+    # is what the ladder figure plots. See `_common_systems`.
+    common = scored.merge(
+        _common_systems(scored), on=["k", "placement", "seed", "system_id"],
+        how="inner",
+    )
+    if not common.empty:
+        common_seed = (
+            _per_system(common, CELL, {"abs_rel_r_min": "abs_rel_r_min"})
+            .groupby([*CELL, "seed"], dropna=False)
+            .agg(median=("abs_rel_r_min", "median"),
+                 n_systems=("system_id", "nunique"))
+            .reset_index()
+            .groupby(CELL, dropna=False)
+            .agg(rel_r_min_common_mean=("median", "mean"),
+                 n_systems_common=("n_systems", "max"))
+            .reset_index()
+        )
+        out = out.merge(common_seed, on=CELL, how="left").merge(
+            _replicate_spread(common, CELL, "abs_rel_r_min")
+            .rename(columns={"spread_std": "rel_r_min_common_std"})
+            [[*CELL, "rel_r_min_common_std"]],
+            on=CELL, how="left",
+        )
+        out["rel_r_min_common_std"] = out["rel_r_min_common_std"].fillna(0.0)
+
     # Within the reference's own uncertainty is the honest reading of "as good
     # as the truth"; step 3 put that spread at a median 1.5% of R_min.
     out["indistinguishable_from_reference"] = out["in_boot_sd_mean"] <= 1.0
@@ -154,6 +354,23 @@ def feasibility(designs: pd.DataFrame) -> pd.DataFrame:
         n_feasible=("feasible", lambda s: int(s.astype(bool).sum())),
     ).reset_index()
     out["infeasible_rate"] = 1.0 - out["n_feasible"] / out["n_attempted"]
+    # **Two different things were being counted as one** (user, 2026-11-27).
+    # `feed_vapour_meets_distillate_spec` is not a method failing to produce
+    # thermodynamics; it is a curve steep enough that the vapour at the feed
+    # already clears the distillate spec, so `R_min = 0` and no column is
+    # stepped. BioSTEAM designs those systems. It is scored as the error it is
+    # -- see `_scored` -- and it is pulled out of the failure rate here,
+    # because only the learned methods ever trigger it and leaving it in made
+    # their rate look worse for predicting a steeper curve.
+    degenerate = (
+        designs[designs["reason"].eq(DEGENERATE_REASON)]
+        .groupby(CELL, dropna=False)
+        .size().rename("n_degenerate").reset_index()
+    )
+    out = out.merge(degenerate, on=CELL, how="left")
+    out["n_degenerate"] = out["n_degenerate"].fillna(0).astype(int)
+    out["n_failed"] = out["n_attempted"] - out["n_feasible"] - out["n_degenerate"]
+    out["failure_rate"] = out["n_failed"] / out["n_attempted"]
     reasons = (
         designs[~designs["feasible"].astype(bool)]
         .groupby([*CELL, "reason"], dropna=False)
@@ -190,7 +407,7 @@ def _practice_column(designs: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]
     mask = pd.Series(False, index=designs.index)
     for method, path in PRACTICE:
         mask |= designs["method"].eq(method) & designs["path"].eq(path)
-    prac = designs[mask & designs["feasible"].astype(bool)].copy()
+    prac = _expand_draws(_scored(designs[mask])).copy()
     if prac.empty:
         return pd.DataFrame(), pd.DataFrame()
     prac["abs_rel_r_min"] = _abs(prac, PRIMARY)
@@ -233,7 +450,7 @@ def _practice_column(designs: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]
     # NRTL fit, the fit varies by up to 5.37 between draws of one system and
     # practice goes 0.0322 -> 0.0711.
     return (
-        column.groupby(["k", "placement", "seed", "system_id"], dropna=False)
+        column.groupby(["k", "placement", *REPLICATE, "system_id"], dropna=False)
         .agg(practice_abs_rel_r_min=("abs_rel_r_min", "median"))
         .reset_index(),
         chosen[["k", "placement", "practice_half", "practice_score"]],
@@ -252,7 +469,7 @@ def headline(designs: pd.DataFrame) -> pd.DataFrame:
     if practice.empty:
         return pd.DataFrame()
 
-    feasible = designs[designs["feasible"].astype(bool)].copy()
+    feasible = _expand_draws(_scored(designs))
     feasible["abs_rel_r_min"] = _abs(feasible, PRIMARY)
     is_practice = pd.Series(False, index=feasible.index)
     for method, path in PRACTICE:
@@ -260,7 +477,7 @@ def headline(designs: pd.DataFrame) -> pd.DataFrame:
     proposals = feasible[~is_practice & ~feasible["method"].isin(FLOOR)]
 
     merged = proposals.merge(
-        practice, on=["k", "placement", "seed", "system_id"], how="left"
+        practice, on=["k", "placement", *REPLICATE, "system_id"], how="left"
     )
     paired = merged[merged["practice_abs_rel_r_min"].notna()]
 
@@ -273,6 +490,7 @@ def headline(designs: pd.DataFrame) -> pd.DataFrame:
             "abs_rel_r_min": "abs_rel_r_min",
             "practice_abs_rel_r_min": "practice_abs_rel_r_min",
         })
+        group = group.copy()
         per_seed = per_system.groupby("seed").agg(
             method_median=("abs_rel_r_min", "median"),
             practice_median=("practice_abs_rel_r_min", "median"),
@@ -280,9 +498,17 @@ def headline(designs: pd.DataFrame) -> pd.DataFrame:
         )
         method_mean = float(per_seed["method_median"].mean())
         practice_mean = float(per_seed["practice_median"].mean())
+        # The spread is over replicates, not seeds, and on a system set that
+        # does not move between them. See `_replicate_spread`.
+        balanced = _balanced(group, CELL)
+        per_replicate = balanced.groupby(REPLICATE).agg(
+            method_median=("abs_rel_r_min", "median"),
+            practice_median=("practice_abs_rel_r_min", "median"),
+            n_systems=("system_id", "nunique"),
+        )
         scatter = max(
-            float(per_seed["method_median"].std(ddof=1) or 0.0),
-            float(per_seed["practice_median"].std(ddof=1) or 0.0),
+            float(per_replicate["method_median"].std(ddof=1) or 0.0),
+            float(per_replicate["practice_median"].std(ddof=1) or 0.0),
         )
         delta = method_mean - practice_mean
         unpaired = merged[
@@ -295,9 +521,16 @@ def headline(designs: pd.DataFrame) -> pd.DataFrame:
             "practice_rel_r_min": practice_mean,
             "delta": delta,
             "beats_practice": bool(delta < 0),
-            "seed_scatter": scatter,
-            "clears_seed_scatter": bool(abs(delta) > scatter) if scatter else False,
+            # Named for what it varies over. The property-level steps call
+            # their honesty column `seed_scatter` because a seed is all they
+            # vary; here a replicate is (seed, draw), and calling draw luck a
+            # seed would be the wrong word for the larger of the two.
+            "replicate_scatter": scatter,
+            "clears_replicate_scatter": bool(abs(delta) > scatter) if scatter else False,
             "n_systems_paired": int(per_seed["n_systems"].max()),
+            "n_systems_spread": int(per_replicate["n_systems"].max())
+            if len(per_replicate) else 0,
+            "n_replicates": int(len(per_replicate)),
             "n_designs_unpaired": int(len(unpaired)),
             "n_designs_paired": int(len(group)),
         })
@@ -323,7 +556,7 @@ def crossover(head: pd.DataFrame) -> pd.DataFrame:
         group = group.sort_values("k")
         ks = group["k"].tolist()
         wins = group["beats_practice"].tolist()
-        clears = group["clears_seed_scatter"].tolist()
+        clears = group["clears_replicate_scatter"].tolist()
         rows.append({
             "placement": placement, "method": method, "path": path,
             "n_rungs": len(ks),
@@ -347,7 +580,13 @@ def refit_vs_direct(designs: pd.DataFrame) -> pd.DataFrame:
     compared on exactly the same prediction. A ratio over separate medians
     would mix in the systems where only one path was feasible.
     """
-    feasible = designs[designs["feasible"].astype(bool)].copy()
+    # Scored rather than feasible, like the rest of the accuracy tables: a
+    # path whose curve is steep enough to make `R_min = 0` has still priced
+    # the interface, and dropping it would compare the two paths on the
+    # subset where neither was degenerate. The pairing is on the **stored**
+    # draw, which is where the two paths meet; no expansion is needed because
+    # a ratio of two paths of the same draw does not weight anything.
+    feasible = _scored(designs)
     feasible["abs_rel_r_min"] = _abs(feasible, PRIMARY)
     keys = ["method", "system_id", "k", "placement", "seed", "draw"]
     wide = feasible.pivot_table(
@@ -396,6 +635,15 @@ def azeotrope(designs: pd.DataFrame) -> pd.DataFrame:
 #: Drawn in every figure as the line to beat, not as a competitor.
 PRACTICE_COLOUR = "#222222"
 
+#: **The ladder draws the common-subset column** (user, 2026-11-27). Every
+#: other column is each method's own feasible set, which ran 26 to 33 of the
+#: 33 systems depending on method and cell -- so a method that declined the
+#: hard mixtures sat lower for declining them. `by_cell` intersects over the
+#: methods this figure draws (`COMMON_OVER`); the per-method column stays in
+#: the table beside it.
+LADDER_VALUE = "rel_r_min_common_mean"
+LADDER_ERROR = "rel_r_min_common_std"
+
 #: Measured and tabulated, but not drawn (user, 2026-11-26). Both stay in
 #: every table here -- what is dropped is the line, not the row, as
 #: `report_balance.py` puts it.
@@ -408,6 +656,11 @@ PRACTICE_COLOUR = "#222222"
 #: and it has its own figures in the prior ablations and the
 #: continued-pretraining run.
 FIGURE_SKIP = ("constant", "fb_three")
+
+#: Not a failure: the curve is steep enough that the vapour leaving the feed
+#: already meets the distillate spec, so ``R_min = 0``. Scored as the error it
+#: is and excluded from the failure rate. See `_scored` and `feasibility`.
+DEGENERATE_REASON = "feed_vapour_meets_distillate_spec"
 
 #: Methods that read no measurement of the target mixture, so they are flat by
 #: construction. Drawn dashed and listed last, as `report_balance.py` draws its
@@ -535,7 +788,7 @@ def ladder_figure(cells: pd.DataFrame, head: pd.DataFrame, suffix: str) -> None:
                     continue
                 flat = method in INSTRUMENTS
                 ax.errorbar(
-                    group["k"], group["rel_r_min_mean"], yerr=group["rel_r_min_std"],
+                    group["k"], group[LADDER_VALUE], yerr=group[LADDER_ERROR],
                     marker=figures._style(method)[1], markersize=4.5,
                     linewidth=1.3 if flat else 1.8, capsize=2,
                     ls=(0, (4, 2)) if flat else "-",
@@ -545,8 +798,8 @@ def ladder_figure(cells: pd.DataFrame, head: pd.DataFrame, suffix: str) -> None:
             here_nrtl = nrtl[nrtl["placement"].eq(placement)].sort_values("k")
             if len(here_nrtl):
                 ax.errorbar(
-                    here_nrtl["k"], here_nrtl["rel_r_min_mean"],
-                    yerr=here_nrtl["rel_r_min_std"], ls="--", marker="X",
+                    here_nrtl["k"], here_nrtl[LADDER_VALUE],
+                    yerr=here_nrtl[LADDER_ERROR], ls="--", marker="X",
                     markersize=5, color=PRACTICE_COLOUR, lw=2, capsize=2,
                     zorder=4,
                 )
@@ -576,19 +829,30 @@ def ladder_figure(cells: pd.DataFrame, head: pd.DataFrame, suffix: str) -> None:
     # collided -- and the legend below it.
     fig.tight_layout(rect=(0, 0.14, 1, 0.93))
     fig.supxlabel("measurements on the target mixture, k", fontsize=10, y=0.085)
+    notes = []
     if 0 in set(cells["k"]) and len(placements) > 1:
         # Said on the page rather than left to be inferred: three identical
         # points at k = 0 otherwise read as three measurements that agreed.
-        fig.text(0.5, 0.125,
-                 "k = 0 has no measurements to place, so the three panels "
-                 "share one rung there",
-                 ha="center", fontsize=8.5, color="#555555")
+        notes.append("k = 0 has no measurements to place, so the three panels "
+                     "share one rung there")
+    if "n_systems_common" in cells:
+        n = cells["n_systems_common"].dropna()
+        if len(n):
+            lo, hi = int(n.min()), int(n.max())
+            span = f"{lo}" if lo == hi else f"{lo}-{hi}"
+            notes.append(
+                f"every point is the same {span} mixtures, scored by all of "
+                "these methods at that rung"
+            )
+    if notes:
+        fig.text(0.5, 0.125, ";  ".join(notes), ha="center", fontsize=8.5,
+                 color="#555555")
     _bottom_legend(fig, handles, y=0.0)
     _save(fig, f"s4_ladder_{suffix}.png")
 
 
 def versus_practice_figure(head: pd.DataFrame, suffix: str) -> None:
-    """Every cell's margin over practice, with the seed scatter it must clear."""
+    """Every cell's margin over practice, with the replicate scatter it must clear."""
     plt, figures = _setup()
     if head.empty:
         return
@@ -636,7 +900,7 @@ def versus_practice_figure(head: pd.DataFrame, suffix: str) -> None:
             ys = [index[(r.placement, r.k)] + offsets[method]
                   for r in rows.itertuples()]
             ax.errorbar(
-                rows["delta"], ys, xerr=rows["seed_scatter"],
+                rows["delta"], ys, xerr=rows["replicate_scatter"],
                 fmt=figures._style(method)[1],
                 markersize=5, capsize=2, lw=1.2,
                 color=figures._color(method),
@@ -671,7 +935,7 @@ def versus_practice_figure(head: pd.DataFrame, suffix: str) -> None:
                     transform=axes[0][0].transAxes, fontsize=9,
                     color="#0d7a52", va="top")
 
-    fig.suptitle("Margin over current practice, with the seed scatter it must clear"
+    fig.suptitle("Margin over current practice, with the replicate scatter it must clear"
                  + ("\nthe baseline is the better half at each rung, and each "
                     "row says which half that was" if switches else ""),
                  fontsize=12)
@@ -774,11 +1038,11 @@ def main() -> None:
 
     if not head.empty:
         print("\nwins over practice, counting only those that clear the seed scatter:")
-        won = head[head["beats_practice"] & head["clears_seed_scatter"]]
+        won = head[head["beats_practice"] & head["clears_replicate_scatter"]]
         total = len(head)
         print(f"  {len(won)} of {total} cells")
         for (method, pth), g in head.groupby(["method", "path"], sort=True):
-            clean = int((g["beats_practice"] & g["clears_seed_scatter"]).sum())
+            clean = int((g["beats_practice"] & g["clears_replicate_scatter"]).sum())
             print(f"    {method:16s} {pth:11s} {clean:2d} of {len(g):2d}")
 
 

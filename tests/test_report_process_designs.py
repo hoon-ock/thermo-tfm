@@ -48,6 +48,10 @@ def _design(system_id, method, path, *, k=2, placement="spread", seed=0, draw=0,
         "system_id": system_id, "comp1_name": "a", "comp2_name": "b",
         "tier_a": True, "azeotropic": False, "k": k, "placement": placement,
         "seed": seed, "draw": draw, "n_target_shots": k, "method": method,
+        # One stored draw standing for one requested draw. The real table
+        # records more where deduplication collapsed repeats; the report
+        # expands on this column before any statistic.
+        "draw_multiplicity": 1, "draws_represented": str(draw),
         "path": path, "feasible": feasible, "reason": reason,
         "ref_r_min": 1.0, "ref_n_stages": 12, "boot_r_min_sd": 0.02,
         "r_min": 1.0 + rel_r_min if feasible else np.nan,
@@ -128,11 +132,16 @@ def test_headline_counts_a_clear_win() -> None:
     head = REPORT.headline(_ladder(0.02, 0.20))
     assert len(head) == 3
     assert head["beats_practice"].all()
-    assert head["clears_seed_scatter"].all()
+    assert head["clears_replicate_scatter"].all()
 
 
-def test_headline_refuses_a_win_inside_the_seed_scatter() -> None:
-    """The honesty column. A gap smaller than the seed std is not a result."""
+def test_headline_refuses_a_win_inside_the_replicate_scatter() -> None:
+    """The honesty column. A gap smaller than the replicate std is not a result.
+
+    The replicate is (seed, draw) since 2026-11-27, so the jitter here is
+    applied per seed and every system carries the same single draw -- the
+    spread then has three replicates, as it did when it was a seed std.
+    """
     rows = []
     for k in (0, 1, 2):
         for seed, jitter in ((0, -0.03), (1, 0.0), (2, 0.03)):
@@ -143,7 +152,110 @@ def test_headline_refuses_a_win_inside_the_seed_scatter() -> None:
                                     rel_r_min=0.199 + jitter))
     head = REPORT.headline(pd.DataFrame(rows))
     assert head["beats_practice"].all(), "it does win on the mean"
-    assert not head["clears_seed_scatter"].any(), "but by less than the scatter"
+    assert not head["clears_replicate_scatter"].any(), "but by less than the scatter"
+
+
+def test_a_degenerate_reflux_is_scored_not_dropped() -> None:
+    """``R_min = 0`` is a prediction, and a wrong one where the reference is not.
+
+    `feed_vapour_meets_distillate_spec` is infeasible -- no column is stepped
+    -- but the construction did determine the reflux, so the row belongs in
+    the accuracy comparison. Keying it on `feasible` hid 571 of this run's
+    rows there and showed them only as an infeasible rate, which neither
+    UNIFAC nor the constant predictor ever pays.
+    """
+    rows = []
+    for seed in (0, 1, 2):
+        rows.append(_design("A", "m", "tfm_direct", seed=seed, rel_r_min=0.05))
+        degenerate = _design("B", "m", "tfm_direct", seed=seed, feasible=False,
+                             reason=REPORT.DEGENERATE_REASON)
+        degenerate["r_min"] = 0.0
+        degenerate["rel_r_min"] = -1.0
+        rows.append(degenerate)
+    frame = pd.DataFrame(rows)
+
+    cells = REPORT.by_cell(frame)
+    assert cells["n_systems"].iloc[0] == 2, "the degenerate system is scored"
+    assert cells["rel_r_min_mean"].iloc[0] == pytest.approx(0.525)
+
+    rate = REPORT.feasibility(frame)
+    assert rate["n_degenerate"].iloc[0] == 3
+    assert rate["n_failed"].iloc[0] == 0, "not a failure of the thermodynamics"
+    assert rate["failure_rate"].iloc[0] == pytest.approx(0.0)
+    assert rate["infeasible_rate"].iloc[0] == pytest.approx(0.5), "still counted"
+
+
+def test_draw_weights_are_restored_before_any_statistic() -> None:
+    """A stored draw standing for three must count three times.
+
+    `predict_process_curves` drops a draw that lands on the same measurements
+    as an earlier one, so the stored rows are distinct *shot sets* rather than
+    a sample of the draw distribution. Here system A's lucky set was drawn
+    once and its unlucky one four times; without the weights the median inside
+    A is 0.30, with them it is 0.50.
+    """
+    lucky = _design("A", "m", "tfm_refit", draw=0, rel_r_min=0.10)
+    lucky["draw_multiplicity"], lucky["draws_represented"] = 1, "0"
+    unlucky = _design("A", "m", "tfm_refit", draw=1, rel_r_min=0.50)
+    unlucky["draw_multiplicity"], unlucky["draws_represented"] = 4, "1,2,3,4"
+    cells = REPORT.by_cell(pd.DataFrame([lucky, unlucky]))
+    assert cells["rel_r_min_mean"].iloc[0] == pytest.approx(0.50)
+
+
+def test_the_spread_sees_shot_luck_not_only_the_seed() -> None:
+    """A method whose error depends on which points it got must show a spread.
+
+    Three seeds that happen to draw the same measurements give a seed std of
+    exactly zero however much the draws differ, because each system's draws
+    were reduced by a median before the seeds were compared. That is what
+    `nrtl_k` reported at k = 1.
+    """
+    rows = []
+    for seed in (0, 1, 2):
+        for draw, err in enumerate((0.10, 0.50)):
+            row = _design("A", "m", "tfm_refit", seed=seed, draw=draw,
+                          rel_r_min=err)
+            rows.append(row)
+            other = _design("B", "m", "tfm_refit", seed=seed, draw=draw,
+                            rel_r_min=err)
+            rows.append(other)
+    cells = REPORT.by_cell(pd.DataFrame(rows))
+    assert cells["rel_r_min_seed_std"].iloc[0] == pytest.approx(0.0), (
+        "the seeds are identical by construction"
+    )
+    assert cells["rel_r_min_std"].iloc[0] > 0.1, (
+        "but the two draws are not, and that is the luck being measured"
+    )
+    assert cells["n_systems_spread"].iloc[0] == 2
+
+
+def test_the_common_column_is_the_same_systems_for_every_drawn_method() -> None:
+    """The ladder's points must rest on one set of mixtures.
+
+    TabDPT declines system C; without the common subset it is scored on the
+    two easy ones and sits below TabPFN for declining the hard one.
+    """
+    rows = []
+    for seed in (0, 1, 2):
+        for name, err in (("A", 0.10), ("B", 0.90), ("C", 0.90)):
+            for method, _ in REPORT.COMMON_OVER:
+                path = "nrtl_k" if method == "practice" else "tfm_direct"
+                ok = not (method == "tabdpt" and name == "C")
+                rows.append(_design(name, method, path, k=1, seed=seed,
+                                    rel_r_min=err, feasible=ok,
+                                    reason=None if ok else "stepping_pinched"))
+    cells = REPORT.by_cell(pd.DataFrame(rows))
+    tabdpt = cells[cells["method"].eq("tabdpt")].iloc[0]
+    tabpfn = cells[cells["method"].eq("tabpfn")].iloc[0]
+    assert tabdpt["rel_r_min_mean"] < tabpfn["rel_r_min_mean"], (
+        "its own feasible set is the easy two"
+    )
+    assert tabdpt["rel_r_min_mean"] == pytest.approx(0.50)
+    assert tabpfn["rel_r_min_mean"] == pytest.approx(0.90)
+    assert tabdpt["n_systems_common"] == tabpfn["n_systems_common"] == 2
+    assert tabdpt["rel_r_min_common_mean"] == pytest.approx(
+        tabpfn["rel_r_min_common_mean"]
+    )
 
 
 def test_headline_pairs_practice_on_the_methods_own_systems() -> None:

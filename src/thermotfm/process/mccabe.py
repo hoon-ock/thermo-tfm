@@ -153,10 +153,13 @@ def minimum_reflux(
         return float("inf"), float("inf"), "no_enrichment_at_feed"
     if y_star >= x_distillate:
         # The vapour leaving the feed already meets the distillate spec, so the
-        # rectifying pinch is not binding and R_min is zero. Reported as its
-        # own outcome rather than designed, because a zero-reflux column is not
-        # the design the spec intends and a stage count for it would not be
-        # comparable with the rest.
+        # rectifying pinch is not binding and R_min is zero. No stage count is
+        # reported -- a zero-reflux column is a flash, and its stages would not
+        # be comparable with the rest -- but **`R_min = 0` is a prediction, not
+        # a missing value**, and `design_column` carries it out so the scorer
+        # can charge it as the error it is. A method that says a separation
+        # needs no reflux where the reference needs some is 100% under, and
+        # dropping the row hid that in the feasibility column instead.
         return 0.0, 0.0, "feed_vapour_meets_distillate_spec"
     q_line = (x_distillate - y_star) / (y_star - z_feed)
 
@@ -188,7 +191,9 @@ class ColumnDesign:
             Ours, not BioSTEAM's, and labelled separately for that reason.
         feed_stage: stage, counted from the top, where the composition crosses
             the feed. BioSTEAM's "Theoretical feed stage".
-        r_min: minimum reflux ratio, from the q-line construction.
+        r_min: minimum reflux ratio, from the q-line construction. Present
+            on an infeasible design only when the failure itself fixed it --
+            see `feed_vapour_meets_distillate_spec` in :func:`minimum_reflux`.
         r_min_tangent: the tangent-pinch minimum over the rectifying section.
             Equal to ``r_min`` for a well-behaved curve and larger where the
             curve is S-shaped.
@@ -244,9 +249,17 @@ def design_column(
     """
     found = tuple(azeotropes(y1_of))
 
-    def fail(reason: str) -> ColumnDesign:
-        return ColumnDesign(None, None, None, None, None, None, False, None,
-                            False, reason, found)
+    def fail(reason: str, *, r_min: float | None = None,
+             r_min_tangent: float | None = None) -> ColumnDesign:
+        """No design. `r_min` is carried when the failure still determines it.
+
+        `feasible` stays False either way -- nothing downstream may count
+        stages for these -- but a reflux the construction *did* compute is a
+        number the scorer can use, and withholding it would silently remove
+        the row from the accuracy comparison.
+        """
+        return ColumnDesign(None, None, None, None, r_min, r_min_tangent,
+                            False, None, False, reason, found)
 
     if not x_bottoms < z_feed < x_distillate:
         return fail("spec_not_ordered")
@@ -260,7 +273,15 @@ def design_column(
         y1_of, z_feed=z_feed, x_distillate=x_distillate
     )
     if reflux_reason is not None:
-        return fail(reflux_reason)
+        # `feed_vapour_meets_distillate_spec` is the one failure with a
+        # determinate reflux: the construction found R_min = 0 rather than
+        # failing to find it. The other two mean the curve gave no answer.
+        determinate = reflux_reason == "feed_vapour_meets_distillate_spec"
+        return fail(
+            reflux_reason,
+            r_min=r_min if determinate else None,
+            r_min_tangent=r_min_tangent if determinate else None,
+        )
     if not np.isfinite(r_min) or r_min <= 0.0:
         return fail("no_finite_minimum_reflux")
     reflux = float(reflux_factor) * r_min

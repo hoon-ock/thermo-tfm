@@ -242,7 +242,19 @@ def score_against_reference(
         "boot_r_min_sd": reference_row.get("boot_r_min_sd"),
     }
     design = result.design
-    if design is None or not design.feasible:
+    if design is None:
+        return out
+    # **An infeasible design can still have scored its reflux.** A curve whose
+    # vapour at the feed already meets the distillate spec has `R_min = 0`,
+    # which is a prediction and a wrong one; gating the whole block on
+    # `feasible` dropped those configurations out of the accuracy comparison
+    # and left them visible only as an infeasible rate. `n_stages` and the
+    # rest stay out, because no column was stepped.
+    if not design.feasible:
+        if design.r_min is None:
+            return out
+        out.update(r_min=design.r_min, r_min_tangent=design.r_min_tangent)
+        out.update(_r_min_errors(design.r_min, reference_row))
         return out
 
     out.update(
@@ -254,14 +266,7 @@ def score_against_reference(
         n_azeotrope=len(design.x_azeotrope),
         x_azeotrope=design.x_azeotrope[0] if len(design.x_azeotrope) == 1 else np.nan,
     )
-    ref_r = reference_row.get("ref_r_min")
-    if ref_r:
-        out["d_r_min"] = design.r_min - ref_r
-        out["rel_r_min"] = (design.r_min - ref_r) / ref_r
-        sd = reference_row.get("boot_r_min_sd")
-        out["d_r_min_in_boot_sd"] = (
-            (design.r_min - ref_r) / sd if sd and np.isfinite(sd) and sd > 0 else np.nan
-        )
+    out.update(_r_min_errors(design.r_min, reference_row))
     ref_n = reference_row.get("ref_n_stages")
     if ref_n:
         out["d_n_stages"] = design.n_stages - ref_n
@@ -284,6 +289,21 @@ def score_against_reference(
     else:
         out["azeotrope_verdict"] = "both_zeotropic"
     return out
+
+
+def _r_min_errors(r_min: float, reference_row: dict) -> dict:
+    """The three ``R_min`` error columns, for a design that has a reflux."""
+    ref_r = reference_row.get("ref_r_min")
+    if not ref_r or not np.isfinite(ref_r):
+        return {}
+    sd = reference_row.get("boot_r_min_sd")
+    return {
+        "d_r_min": r_min - ref_r,
+        "rel_r_min": (r_min - ref_r) / ref_r,
+        "d_r_min_in_boot_sd": (
+            (r_min - ref_r) / sd if sd and np.isfinite(sd) and sd > 0 else np.nan
+        ),
+    }
 
 
 def reference_curve_design(

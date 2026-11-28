@@ -551,7 +551,11 @@ def main() -> None:
             (designs["system_id"] == sid)
             & (designs["placement"] == args.placement)
             & (designs["path"].isin(["tfm_direct", "nrtl_k"]))
-            & designs["feasible"].astype(bool)
+            # Scored, not feasible -- the same rule the aggregate tables use
+            # since 2026-11-27. A curve steep enough that the vapour at the
+            # feed already meets the distillate spec has `R_min = 0` and no
+            # stage count, and that is an error to draw rather than a row to
+            # drop.
             & designs["rel_r_min"].notna()
         ].copy()
         ladder["abs_rel"] = ladder["rel_r_min"].abs()

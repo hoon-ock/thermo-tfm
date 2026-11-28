@@ -38,7 +38,7 @@ import pandas as pd
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import d2_thermoml as d2
-from thermotfm.process import bubble, isobar, nrtl_refit, paths, spec
+from thermotfm.process import bubble, isobar, nrtl_refit, paths, shots, spec
 
 SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
 REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
@@ -64,6 +64,55 @@ def _checkpoint_path(designs_dir, index: int, system_id: str):
     return designs_dir / f"{index:03d}_{digest}.csv"
 
 
+def _draw_multiplicity(
+    isobar_x1: np.ndarray, system_id: str, ks, placements, seeds, n_draws: int
+) -> dict[tuple, dict]:
+    """How many requested draws each **stored** draw stands for.
+
+    `predict_process_curves` drops a draw that lands on the same measurements
+    as an earlier one within the same seed -- the same experiment, so running
+    it twice buys nothing. That is right for inference and wrong for the
+    statistics: a median over the stored draws is a median over *distinct*
+    shot sets, not over the distribution a practitioner samples from, and the
+    collapse is worst exactly where a system was measured sparsely near the
+    target composition. Reported as 38.5% of requested draws in this run.
+
+    The dropped draws are recoverable without any model: `shot_positions` is
+    a pure function of `(system, k, placement, seed, draw)`, so replaying it
+    says which requested draws each stored one represents. Nothing is
+    recomputed; only the weights are restored.
+
+    Returns:
+        ``(k, placement, seed, stored_draw) -> {"multiplicity", "draws"}``.
+    """
+    out: dict[tuple, dict] = {}
+    for k in ks:
+        if int(k) <= 0:
+            continue
+        for placement in placements:
+            for seed in seeds:
+                first: dict[tuple, int] = {}
+                members: dict[int, list[int]] = {}
+                for draw in range(int(n_draws)):
+                    fingerprint = tuple(
+                        shots.shot_positions(
+                            isobar_x1, int(k), str(placement),
+                            system_id=system_id, seed=int(seed), draw=int(draw),
+                        ).tolist()
+                    )
+                    # The first draw with this shot set is the one
+                    # `predict_process_curves` kept, because it dedups in
+                    # draw order within a seed.
+                    stored = first.setdefault(fingerprint, draw)
+                    members.setdefault(stored, []).append(draw)
+                for stored, drawn in members.items():
+                    out[(int(k), str(placement), int(seed), int(stored))] = {
+                        "draw_multiplicity": len(drawn),
+                        "draws_represented": ",".join(str(d) for d in drawn),
+                    }
+    return out
+
+
 def _score_one_system(payload: dict) -> str:
     """Score every configuration of one system and write its checkpoint.
 
@@ -74,7 +123,8 @@ def _score_one_system(payload: dict) -> str:
     """
     path = payload["path"]
     rows = _score_system(
-        payload["record"], payload["series"], payload["grids"], payload["shots"]
+        payload["record"], payload["series"], payload["grids"], payload["shots"],
+        payload["multiplicity"],
     )
     frame = pd.DataFrame(rows)
     frame.to_csv(path, index=False)
@@ -119,8 +169,9 @@ def _nrtl_k_path(
     )
 
 
-def _score_system(record: dict, series: dict, here: pd.DataFrame,
-                  shot_log: pd.DataFrame) -> list[dict]:
+def _score_system(record: dict, series: dict, here: pd.DataFrame,  # noqa: C901
+                  shot_log: pd.DataFrame,
+                  multiplicity: dict[tuple, dict]) -> list[dict]:
     """Every configuration of one system, scored against its reference."""
     sid = record["system_id"]
     problem = _spec_for(record)
@@ -143,10 +194,16 @@ def _score_system(record: dict, series: dict, here: pd.DataFrame,
             [int(np.argmin(np.abs(series["x1"] - v))) for v in shot_x1], dtype=int
         )
 
+        # How many of the requested draws this stored one stands for; `k = 0`
+        # has no draws to collapse and weighs 1.
+        weight = multiplicity.get(
+            (int(cfg["k"]), str(cfg["placement"]), int(cfg["seed"]), int(cfg["draw"])),
+            {"draw_multiplicity": 1, "draws_represented": str(int(cfg["draw"]))},
+        )
         common = {"system_id": sid, "comp1_name": record["comp1_name"],
                   "comp2_name": record["comp2_name"], "tier_a": record["tier_a"],
                   "azeotropic": record["azeotropic"], **cfg,
-                  "n_target_shots": int(shot_rows.size)}
+                  "n_target_shots": int(shot_rows.size), **weight}
 
         out.append({**common, "method": "practice",
                     **paths.score_against_reference(
@@ -197,12 +254,54 @@ def _score_system(record: dict, series: dict, here: pd.DataFrame,
     return out
 
 
+def _draw_count(run_dir, run_name: str, shot_log: pd.DataFrame) -> int:
+    """How many draws the run **requested**, which the shot log cannot say.
+
+    The log holds only the draws that survived deduplication, so its maximum
+    undercounts whenever the last draw collapsed for every system. Three
+    sources, best first: the run's own `config.json`, the committed config of
+    the same name, then the log with a warning.
+
+    Older runs wrote `config.json` as ``repr(Config(...))`` inside a JSON
+    string rather than as an object, so a dict is checked for rather than
+    assumed.
+    """
+    for label, path in (("the run", run_dir / "config.json"),
+                        ("the committed config",
+                         REPO_ROOT / "configs" / "eval" / f"{run_name}.yaml")):
+        if not path.exists():
+            continue
+        try:
+            if path.suffix == ".json":
+                loaded = json.loads(path.read_text())
+            else:
+                import yaml
+
+                loaded = yaml.safe_load(path.read_text())
+            if not isinstance(loaded, dict):
+                raise TypeError(f"{path.name} is a {type(loaded).__name__}, not an object")
+            draws = int(loaded["process"]["draws"])
+        except Exception as error:
+            print(f"  (draw count not readable from {label}: "
+                  f"{type(error).__name__}: {error})")
+            continue
+        print(f"  draws per configuration: {draws}, from {label}")
+        return draws
+    draws = int(shot_log["draw"].max()) + 1
+    print(f"  WARNING draw count taken from the shot log ({draws}); this "
+          "undercounts if the last draw was deduplicated for every system")
+    return draws
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", default="process_s4")
     parser.add_argument("--limit-systems", type=int, default=None)
     parser.add_argument("--jobs", type=int, default=DEFAULT_JOBS,
                         help="worker processes; the systems are independent")
+    parser.add_argument("--draws", type=int, default=None,
+                        help="requested draws per (system, k, placement, seed); "
+                             "read from the run or the config when omitted")
     parser.add_argument("--overwrite", action="store_true",
                         help="rescore systems that already have a checkpoint")
     args = parser.parse_args()
@@ -272,12 +371,39 @@ def main() -> None:
     designs_dir = run_dir / "designs"
     designs_dir.mkdir(parents=True, exist_ok=True)
 
+    # The ladder as the run requested it, which is what the draw weights are
+    # counted against -- the shot log holds only the draws that survived
+    # deduplication, so it cannot be the source.
+    ks = sorted(shot_log["k"].unique())
+    placements = sorted(shot_log["placement"].unique())
+    seeds = sorted(shot_log["seed"].unique())
+    n_draws = args.draws or _draw_count(run_dir, args.run, shot_log)
+
     work = []
     for index, sid in enumerate(systems):
         path = _checkpoint_path(designs_dir, index, sid)
         if path.exists() and not args.overwrite:
             continue
         here = grids[grids["system_id"] == sid]
+        weights = _draw_multiplicity(
+            series_of[sid]["x1"], sid, ks, placements, seeds, n_draws
+        )
+        # The replay must reproduce exactly the draws the run stored. If it
+        # does not, the isobar or the placement rule has moved since
+        # inference and every weight below would be attached to the wrong
+        # configuration -- which is worse than having no weights.
+        stored = {
+            (int(r.k), str(r.placement), int(r.seed), int(r.draw))
+            for r in shot_log[(shot_log["system_id"] == sid)
+                              & (shot_log["k"] > 0)].itertuples()
+        }
+        if set(weights) != stored:
+            raise SystemExit(
+                f"{sid}: replayed draws do not match the run's shot log "
+                f"({len(weights)} replayed, {len(stored)} stored, "
+                f"{len(set(weights) ^ stored)} differing). The shot rule or "
+                "the isobar selection has changed since step 4a."
+            )
         work.append({
             "path": path,
             "label": sid[-26:],
@@ -285,6 +411,7 @@ def main() -> None:
             "series": series_of[sid],
             "grids": here,
             "shots": shot_log[shot_log["system_id"] == sid],
+            "multiplicity": weights,
         })
 
     done_already = len(systems) - len(work)
