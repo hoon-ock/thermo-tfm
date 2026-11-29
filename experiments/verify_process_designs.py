@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import pathlib
 import time
 
 import numpy as np
@@ -90,6 +91,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--methods", action="store_true",
                         help="also simulate step 4's method designs")
+    parser.add_argument("--run", default="process_s4",
+                        help="step 4's run name, which is in its filename")
     parser.add_argument("--tier-a-only", action="store_true")
     parser.add_argument("--limit-systems", type=int, default=None)
     parser.add_argument("--reflux-factor", type=float, default=spec.REFLUX_FACTOR,
@@ -138,7 +141,8 @@ def main() -> None:
 
     methods = None
     if args.methods:
-        methods = _verify_methods(selection, designs, reference, args.reflux_factor)
+        methods = _verify_methods(selection, designs, reference,
+                                  args.reflux_factor, run=args.run)
         methods.to_csv(TABLE_DIR / "mesh_methods.csv", index=False)
 
     profile = _profile(reference, methods)
@@ -148,17 +152,52 @@ def main() -> None:
     print(f"\n-> {(TABLE_DIR / 'mesh_reference.csv').relative_to(REPO_ROOT)}")
 
 
-def _verify_methods(selection, designs, reference, reflux_factor) -> pd.DataFrame:
-    """Simulate step 4's designs, scored against the reference simulated alike."""
-    path = TABLE_DIR / "s4_designs.csv"
-    if not path.exists():
-        raise SystemExit(
-            f"{path.relative_to(REPO_ROOT)} not found. Run step 4 first:\n"
-            "  sbatch scripts/process_s4_predict.sbatch   (cluster)\n"
-            "  python experiments/score_process_designs.py --run process_s4"
-        )
-    s4 = pd.read_csv(path)
+def _designs_path(run: str) -> pathlib.Path:
+    """Step 4b's scored designs for `run`.
+
+    **The run name is in the filename** and this function used to ignore it
+    (fixed 2026-11-28). Step 4b started writing `s4_designs_<run>.csv` when
+    more than one run came to exist -- the Tier A set, the full set, a wiring
+    check -- so that a small run could not silently overwrite a large one, and
+    this reader was left on the old unsuffixed name. `--methods` therefore
+    exited with "not found" however complete step 4 was.
+    """
+    path = TABLE_DIR / f"s4_designs_{run}.csv"
+    if path.exists():
+        return path
+    legacy = TABLE_DIR / "s4_designs.csv"
+    if legacy.exists():
+        print(f"  (no s4_designs_{run}.csv; reading the unsuffixed "
+              f"{legacy.name}, which predates the per-run filenames)")
+        return legacy
+    available = sorted(q.name for q in TABLE_DIR.glob("s4_designs_*.csv"))
+    raise SystemExit(
+        f"{path.relative_to(REPO_ROOT)} not found"
+        + (f"; this directory has {available}" if available else "")
+        + ".\nRun step 4 first:\n"
+        "  sbatch scripts/process_s4_predict.sbatch   (cluster)\n"
+        f"  python experiments/score_process_designs.py --run {run}"
+    )
+
+
+def _verify_methods(selection, designs, reference, reflux_factor, *,
+                    run: str) -> pd.DataFrame:
+    """Simulate step 4's designs, scored against the reference simulated alike.
+
+    **Only designs that stepped a column are simulated.** A design whose curve
+    put `R_min` at zero -- the vapour at the feed already meeting the
+    distillate spec -- has no stage count to hand a simulator, so it is scored
+    in `s4_headline` and absent here. `mesh_profile` records how many rows
+    that is, because a purity table silently missing a method's worst
+    configurations would read as a better method.
+    """
+    s4 = pd.read_csv(_designs_path(run))
     feasible = s4[s4["feasible"].astype(bool)]
+    degenerate = int((~s4["feasible"].astype(bool)
+                      & s4["rel_r_min"].notna()).sum()) if "rel_r_min" in s4 else 0
+    if degenerate:
+        print(f"  {degenerate:,} scored design(s) have no stage count "
+              "(R_min = 0) and are not simulated")
     by_system = {d["system_id"]: d for d in designs}
     floor = reference.set_index("system_id")["distillate_shortfall"].to_dict()
 
