@@ -20,5 +20,6 @@ n_designs_above_100_stages_converged,0.0
 shortfall_median_zeotropic,0.05189907356192691
 shortfall_median_azeotropic,0.0034873285115984975
 n_method_designs,735.0
+duty_vs_reference_median,1.0651030308049079
 n_method_converged,735.0
 excess_shortfall_median,-0.0004379350922518732

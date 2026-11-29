@@ -135,6 +135,11 @@ class MeshResult:
         n_stages: stages simulated.
         feed_stage: feed stage used, counted from the top.
         reason: why it failed, else ``None``.
+        reboiler_duty: heat the reboiler adds, **kJ per mole of feed**. This
+            is the energy cost of the design, and it is the axis an `R_min`
+            error actually lands on: a method that over-predicts `R_min`
+            specifies more reflux, meets the purity spec anyway and pays here.
+        condenser_duty: heat the condenser removes, negative, same basis.
     """
 
     converged: bool
@@ -146,6 +151,8 @@ class MeshResult:
     n_stages: int
     feed_stage: int
     reason: str | None
+    reboiler_duty: float = float("nan")
+    condenser_duty: float = float("nan")
 
 
 def simulate_design(
@@ -234,6 +241,20 @@ def simulate_design(
         )
         mesh.simulate()
         vapour, liquid = mesh.outs
+        # **Duty is read off the two specified stages, not off
+        # `heat_utilities`.** `MultiStageEquilibrium` driven by Reflux and
+        # Boilup specifications registers no utilities at all -- the property
+        # returns 0 -- but each stage carries `Hnet = H_out - H_in`, which for
+        # the reboiler is the heat added and for the condenser the heat
+        # removed. They sum to the column's own `Hnet`, which is the check
+        # that this reads what it claims to.
+        #
+        # The feed is one kmol/hr by construction, so dividing by `F_mol`
+        # and by 1000 puts both on a **kJ per mole of feed** basis, which is
+        # comparable across designs with different product splits.
+        basis = float(feed.F_mol) * 1000.0
+        reboiler_duty = float(mesh.stages[-1].Hnet) / basis
+        condenser_duty = float(mesh.stages[0].Hnet) / basis
     except Exception as error:
         return MeshResult(False, False, np.nan, np.nan, np.nan, np.nan,
                           n_stages, feed_stage,
@@ -255,6 +276,8 @@ def simulate_design(
         n_stages=n_stages,
         feed_stage=feed_stage,
         reason=None,
+        reboiler_duty=reboiler_duty,
+        condenser_duty=condenser_duty,
     )
 
 
@@ -276,6 +299,8 @@ def shortfall(result: MeshResult, problem: spec.SeparationSpec) -> dict:
             "bottoms_excess": np.nan,
             "recovery": np.nan,
             "distillate_split": np.nan,
+            "reboiler_duty": np.nan,
+            "condenser_duty": np.nan,
         }
     return {
         "mesh_converged": True,
@@ -289,4 +314,10 @@ def shortfall(result: MeshResult, problem: spec.SeparationSpec) -> dict:
         "bottoms_excess": result.x_bottoms - problem.x_bottoms,
         "recovery": result.recovery,
         "distillate_split": result.distillate_split,
+        # The energy the design costs, kJ per mole of feed. Reported beside
+        # the purity because the two answer different questions: purity says
+        # whether the column works, duty says what it costs to run, and an
+        # `R_min` error moves the second far more than the first.
+        "reboiler_duty": result.reboiler_duty,
+        "condenser_duty": result.condenser_duty,
     }

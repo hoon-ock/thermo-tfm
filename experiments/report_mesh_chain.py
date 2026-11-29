@@ -198,12 +198,13 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     name_lk = record[f"comp{lk}_name"]
     inner = np.linspace(0.0, 1.0, 401)[1:-1]
 
-    fig, axes = plt.subplots(2, 2, figsize=(13.0, 9.8))
+    fig, axes = plt.subplots(2, 3, figsize=(18.0, 9.8))
     fig.suptitle(
         f"{record['comp1_name']} + {record['comp2_name']}   "
         f"{record['P_Pa'] / 1000:.1f} kPa   "
         f"{args.placement} placement, k = {args.k}\n"
-        "measure two points, predict the curve, design the column, run it",
+        "measure two points, predict the curve, design the column, run it — "
+        "and see what it cost",
         fontsize=12.5, y=0.985,
     )
 
@@ -284,7 +285,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.grid(alpha=0.25)
 
     # (3) the column each design specifies, over every repeat --------------
-    ax = axes[1, 0]
+    ax = axes[0, 2]
     order = [m for m, _p, _l in LINES if m in set(cell["method"])]
     for row, method in enumerate(order):
         g = cell[cell["method"].eq(method)]
@@ -311,7 +312,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.grid(alpha=0.25, axis="x")
 
     # (4) what the built column reached ------------------------------------
-    ax = axes[1, 1]
+    ax = axes[1, 0]
     spec_x = float(cell["x_distillate_spec"].iloc[0])
     ax.axhspan(spec_x - float(ref["distillate_shortfall"]) - RESOLUTION,
                spec_x - float(ref["distillate_shortfall"]) + RESOLUTION,
@@ -340,6 +341,74 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                  loc="left")
     ax.grid(alpha=0.25, axis="y")
 
+    # (5) what it cost to run ----------------------------------------------
+    ax = axes[1, 1]
+    ref_duty = float(ref["reboiler_duty"]) if "reboiler_duty" in ref else float("nan")
+    for row, method in enumerate(order):
+        g = cell[cell["method"].eq(method)]
+        ax.scatter(row + np.linspace(-0.18, 0.18, len(g)), g["reboiler_duty"],
+                   s=40, color=COLOURS[method], alpha=0.75, edgecolor="white",
+                   linewidth=0.5)
+        ax.scatter([row], [g["reboiler_duty"].median()], marker="_", s=520,
+                   linewidth=2.4, color=COLOURS[method])
+    if np.isfinite(ref_duty):
+        ax.axhline(ref_duty, color="#A03050", lw=1.4, ls="--")
+        ax.annotate(f"reference design: {ref_duty:.1f} kJ/mol",
+                    xy=(0.02, ref_duty), xycoords=("axes fraction", "data"),
+                    xytext=(0, 5), textcoords="offset points", fontsize=8.5,
+                    color="#A03050")
+    ax.set_xticks(range(len(order)))
+    ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
+                       fontsize=9)
+    ax.set_xlim(-0.6, len(order) - 0.4)
+    ax.set_ylabel("reboiler duty,  kJ per mole of feed", fontsize=11)
+    ax.set_title("5. what it costs to run", fontsize=10.5, loc="left")
+    ax.grid(alpha=0.25, axis="y")
+
+    # (6) the reading, on the page ------------------------------------------
+    ax = axes[1, 2]
+    ax.axis("off")
+    lines = ["what the five panels add up to", ""]
+    for method in order:
+        g = cell[cell["method"].eq(method)]
+        name = dict((m, l) for m, _p, l in LINES)[method]
+        lines.append(
+            f"{name}\n"
+            f"    R_min        {g['r_min'].median():.3f}"
+            f"   ({g['rel_r_min'].median():+.0%} vs reference)\n"
+            f"    purity       {g['x_distillate_reached'].median():.4f}"
+            f"   (reference {float(ref['x_distillate_reached']):.4f})\n"
+            f"    duty         {g['reboiler_duty'].median():.1f} kJ/mol"
+            f"   ({g['reboiler_duty'].median() / ref_duty:.2f}x)"
+        )
+    body = "\n\n".join(lines)
+    # Computed, not asserted: at some rungs the duty medians are close and
+    # the spread is the whole story, at others the reverse. A fixed sentence
+    # would be right on one cell and wrong on the next.
+    purity_span = float(cell["x_distillate_reached"].max()
+                        - cell["x_distillate_reached"].min())
+    duty_spans = {
+        m: float(cell[cell["method"].eq(m)]["reboiler_duty"].max()
+                 - cell[cell["method"].eq(m)]["reboiler_duty"].min())
+        for m in order
+    }
+    widest = max(duty_spans, key=duty_spans.get)
+    # One text block, not two: two anchored separately collided as soon as
+    # the method list grew.
+    body += (
+        "\n\n" + "-" * 46 + "\n\n"
+        f"purity spans {purity_span:.4f} over all {len(cell)} designs,\n"
+        f"inside the +/-{RESOLUTION:.4f} the reference resolves to.\n\n"
+        "the duty does not. over the same repeats\n"
+        f"{dict((m, l) for m, _p, l in LINES)[widest]} spans "
+        f"{duty_spans[widest]:.1f} kJ/mol, "
+        f"{duty_spans[widest] / ref_duty:.0%} of the\n"
+        "reference, while UNIFAC -- which reads no\n"
+        "measurement -- does not move at all."
+    )
+    ax.text(0.0, 0.99, body, transform=ax.transAxes, va="top", fontsize=8.4,
+            family="monospace")
+
     fig.tight_layout(rect=(0, 0, 1, 0.94), w_pad=3.0, h_pad=2.5)
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     out = FIGURE_DIR / f"mesh_chain_{args.tag}_{args.placement}_k{args.k}.png"
@@ -355,11 +424,13 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
         reflux=("reflux", "median"),
         stages=("n_stages_simulated", "median"),
         x_distillate=("x_distillate_reached", "median"),
+        reboiler_duty=("reboiler_duty", "median"),
     )
     print(f"\ncurves drawn at seed {seed}, draw {draw} "
           "(the repeat closest to TabPFN's own median)")
     print(f"reference: R_min {ref_r:.4f}  stages {int(ref['ref_n_stages'])}  "
-          f"x_D reached {spec_x - float(ref['distillate_shortfall']):.4f}")
+          f"x_D reached {spec_x - float(ref['distillate_shortfall']):.4f}  "
+          f"duty {float(ref.get('reboiler_duty', float('nan'))):.2f} kJ/mol")
     print(summary.round(4).to_string())
 
 

@@ -230,6 +230,10 @@ def _verify_methods(selection, designs, reference, reflux_factor, *,
               "(R_min = 0) and are not simulated")
     by_system = {d["system_id"]: d for d in designs}
     floor = reference.set_index("system_id")["distillate_shortfall"].to_dict()
+    duty = (
+        reference.set_index("system_id")["reboiler_duty"].to_dict()
+        if "reboiler_duty" in reference else {}
+    )
 
     rows: list[dict] = []
     started = time.time()
@@ -250,6 +254,15 @@ def _verify_methods(selection, designs, reference, reflux_factor, *,
                                    "seed", "draw", "r_min", "n_stages", "feed_stage")},
             **out,
             "reference_shortfall": floor.get(sid, np.nan),
+            "reference_reboiler_duty": duty.get(sid, np.nan),
+            # What the design costs to run, relative to the reference design
+            # for the same mixture. The purity columns say whether a design
+            # works; this says what it costs, and an `R_min` error moves this
+            # one far more.
+            "duty_vs_reference": (
+                out["reboiler_duty"] / duty[sid]
+                if duty.get(sid) else np.nan
+            ),
             # The quantity the memo asks for: how much further than the
             # reference design this design falls, with the constant-molar-
             # overflow artefact removed.
@@ -307,6 +320,9 @@ def _profile(reference: pd.DataFrame, methods: pd.DataFrame | None) -> pd.DataFr
         done = methods[methods["mesh_converged"].astype(bool)]
         rows += [
             ("n_method_designs", len(methods)),
+            ("duty_vs_reference_median",
+             float(methods["duty_vs_reference"].median())
+             if "duty_vs_reference" in methods else float("nan")),
             ("n_method_converged", len(done)),
             ("excess_shortfall_median", float(done["excess_shortfall"].median())),
         ]
