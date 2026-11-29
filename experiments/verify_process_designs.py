@@ -95,6 +95,14 @@ def main() -> None:
                         help="step 4's run name, which is in its filename")
     parser.add_argument("--tier-a-only", action="store_true")
     parser.add_argument("--limit-systems", type=int, default=None)
+    parser.add_argument("--only", default=None,
+                        help="keep systems whose component names or id contain "
+                             "this, case-insensitively; for a single-system "
+                             "pipeline check")
+    parser.add_argument("--tag", default=None,
+                        help="suffix for the output filenames. **Required for "
+                             "any partial run**: without it a one-system check "
+                             "overwrites the committed whole-set tables")
     parser.add_argument("--reflux-factor", type=float, default=spec.REFLUX_FACTOR,
                         help="R / R_min; the spec's value unless deliberately varied")
     args = parser.parse_args()
@@ -105,8 +113,30 @@ def main() -> None:
     designs = json.loads(REFERENCE_PATH.read_text())["designs"]
     if args.tier_a_only:
         designs = [d for d in designs if d["tier_a"]]
+    if args.only:
+        want = args.only.lower()
+        designs = [
+            d for d in designs
+            if want in f"{d['comp1_name']} {d['comp2_name']} "
+                       f"{d['system_id']}".lower()
+        ]
+        if not designs:
+            raise SystemExit(f"no system matches --only {args.only!r}")
     if args.limit_systems:
         designs = designs[: args.limit_systems]
+    # A partial run must not land on the whole-set filenames. The scored
+    # designs table was overwritten exactly this way during development --
+    # two systems replacing thirty-three -- and only git had the original.
+    partial = bool(args.only or args.limit_systems)
+    if partial and not args.tag:
+        raise SystemExit(
+            f"this run covers {len(designs)} system(s), not the whole set. "
+            "Pass --tag <name> so it writes its own files instead of "
+            "overwriting mesh_reference.csv and mesh_profile.csv."
+        )
+    suffix = f"_{args.tag}" if args.tag else ""
+    print(f"  {len(designs)} reference design(s)"
+          + (f", writing *{suffix}.csv" if suffix else ""))
 
     rows: list[dict] = []
     started = time.time()
@@ -137,19 +167,19 @@ def main() -> None:
 
     reference = pd.DataFrame(rows)
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    reference.to_csv(TABLE_DIR / "mesh_reference.csv", index=False)
+    reference.to_csv(TABLE_DIR / f"mesh_reference{suffix}.csv", index=False)
 
     methods = None
     if args.methods:
         methods = _verify_methods(selection, designs, reference,
                                   args.reflux_factor, run=args.run)
-        methods.to_csv(TABLE_DIR / "mesh_methods.csv", index=False)
+        methods.to_csv(TABLE_DIR / f"mesh_methods{suffix}.csv", index=False)
 
     profile = _profile(reference, methods)
-    profile.to_csv(TABLE_DIR / "mesh_profile.csv", index=False)
+    profile.to_csv(TABLE_DIR / f"mesh_profile{suffix}.csv", index=False)
     print()
     print(profile.to_string(index=False))
-    print(f"\n-> {(TABLE_DIR / 'mesh_reference.csv').relative_to(REPO_ROOT)}")
+    print(f"\n-> {(TABLE_DIR / f'mesh_reference{suffix}.csv').relative_to(REPO_ROOT)}")
 
 
 def _designs_path(run: str) -> pathlib.Path:
