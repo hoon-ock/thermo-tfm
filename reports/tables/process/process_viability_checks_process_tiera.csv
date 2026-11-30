@@ -1,0 +1,12 @@
+check,value
+n_simulated_converged,19151.0
+n_no_products,138.0
+n_no_products_missed_by_separated,104.0
+n_split_not_delivered,30.0
+n_two_product_designs,18762.0
+duty_closed_form_gap_median,0.0014069935239081621
+duty_closed_form_worst_over_allowance,2.0337535847624553
+n_outside_affine_duty,15.0
+frac_outside_affine_duty,0.0007994883274704189
+n_reflux_band_compared,19559.0
+n_reflux_band_disagreements,0.0

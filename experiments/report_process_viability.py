@@ -257,6 +257,26 @@ def load(base_run: str, tag: str, patterns: list[str]) -> pd.DataFrame:
             reference["distillate_split"])
         merged["split_ratio"] = (
             merged["distillate_split"] / merged["reference_split"])
+        # **Whether the standard itself is usable.** Purity and duty are
+        # both measured against the reference design *simulated in the same
+        # column*, so a reference run that did not converge or did not
+        # separate leaves them undefined. `1-hexene + hexane` is the case:
+        # its reference column returns the feed composition, 0.500 against a
+        # 0.95 spec, so the purity floor subtracted from every method there
+        # is 0.4500 and a method that reached the spec would score a 0.45
+        # "shortfall". Reflux is unaffected -- it comes from the model-free
+        # design, which never touches the simulator.
+        usable = (reference["mesh_converged"].astype("boolean").fillna(False)
+                  & reference["mesh_separated"].astype("boolean").fillna(False))
+        merged["reference_usable"] = (
+            merged["system_id"].map(usable).astype("boolean").fillna(False))
+        unusable = sorted(set(
+            reference.index[~usable].map(
+                lambda sid: f"{reference.loc[sid, 'comp1_name']} + "
+                            f"{reference.loc[sid, 'comp2_name']}")))
+        if unusable:
+            print(f"  {len(unusable)} system(s) have no usable reference "
+                  f"column, so no purity or duty: {unusable}")
 
     merged["purity_excess"] = merged["excess_shortfall"]
     merged["duty_error"] = merged["duty_vs_reference"] - 1.0
@@ -394,7 +414,12 @@ def _has_products(metrics: pd.DataFrame) -> pd.Series:
     """
     if "mesh_products" not in metrics:
         return pd.Series(True, index=metrics.index)
-    return metrics["mesh_products"].astype("boolean").fillna(False)
+    ok = metrics["mesh_products"].astype("boolean").fillna(False)
+    if "reference_usable" in metrics:
+        # A design cannot be scored against a standard that does not exist;
+        # see the `reference_usable` note in :func:`load`.
+        ok &= metrics["reference_usable"].astype("boolean").fillna(False)
+    return ok
 
 
 def _check_resolution(metrics: pd.DataFrame) -> None:

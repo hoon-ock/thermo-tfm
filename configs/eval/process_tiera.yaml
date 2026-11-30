@@ -1,0 +1,21 @@
+# The whole Tier A set: all 33 industrially named mixtures that step 4 ran.
+#
+# No `systems:` list, which means "every Tier A system in the reference
+# split" rather than the five of `process_quick5.yaml`. The quick-check
+# config stays as it is: it is how the pipeline is exercised end to end
+# before a full sweep, and two of its defects were found that way.
+run_name: process_tiera
+base_run: process_s4   # whose s4_designs_<run>.csv supplies the designs
+
+systems: []
+
+# Known before the sweep, both reported rather than silently dropped:
+#
+#   1-hexene + hexane        -- its reference column separates nothing
+#       (x_D = z_F = 0.500 against a 0.95 spec), so its purity floor is
+#       0.4500 and every method's `excess_shortfall` on it is meaningless.
+#   dimethyl carbonate + isopropanol, isopropyl acetate + isopropanol
+#       -- reference bootstrap bands of 0.4963 and 0.2567 of R_min, so
+#       almost any design is "indistinguishable from the reference" there.
+#       The band is per system and the figures draw it, but a pooled pass
+#       rate mixes those with mixtures resolved to 0.0066.

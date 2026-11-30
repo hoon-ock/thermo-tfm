@@ -112,8 +112,8 @@ Supersedes §3 and §7 where they differ.
 | 2. Design **[done 2026-11-23]** | BioSTEAM `BinaryDistillation` (McCabe–Thiele): N, feed stage, R_min, R. Own code only where BioSTEAM gives no answer (azeotrope location Δx₁) | here + Mac |
 | 3. Reference **[done 2026-11-23]** | Model-free design from the smoothed measured x–y, with bootstrap. Full-data NRTL as the reference thermodynamics for step 5 | Mac |
 | 4. Method paths **[scripts built 2026-11-23, not run]** | k ∈ {0, 1, 2} × placement {spread, one-sided low-x₁, one-sided high-x₁} × 3 seeds × 5 shot draws. Methods: UNIFAC, NRTL to the k points, TFM → NRTL refit, TFM direct (ablation) | Mac / cluster |
-| 5. Simulator check (main, not optional) **[scripts built 2026-11-24; reference verified, methods pending step 4]** | **Design, then verify**: each method's design (N, feed stage, R, boilup) run in BioSTEAM's rigorous MESH column (`MultiStageEquilibrium`) under the reference thermodynamics; score the purity actually reached against the spec | Mac |
-| 6. Report | `reports/tables/process/`, then `docs/log/` | Mac |
+| 5. Simulator check (main, not optional) **[done 2026-11-30: 25,592 method designs on all 33 Tier A mixtures]** | **Design, then verify**: each method's design (N, feed stage, R, boilup) run in BioSTEAM's rigorous MESH column (`MultiStageEquilibrium`) under the reference thermodynamics; score the purity actually reached against the spec | Mac |
+| 6. Report **[done 2026-11-30]** | `reports/tables/process/`, then `docs/log/` | Mac |
 
 Aspen and DWSIM are dropped (user, 2026-11-23).
 
@@ -187,6 +187,34 @@ the only non-convergence, and 1-hexene + hexane returns a distillate at the
 feed composition. 0.5 minutes for 160 columns, so simulating step 4's designs
 is affordable. `docs/log/2026-11-24-process-step5-mesh.md`,
 `reports/tables/process/mesh_*.csv`.
+
+**Steps 5 and 6 done on the whole Tier A set (2026-11-30).** 25,592 method
+designs simulated in `MultiStageEquilibrium`, 25,501 converged, twelve
+minutes on eight shards. The reporting was **rewritten rather than extended**
+(user, 2026-11-29): the first pass asked whether a TFM design beats current
+practice and counted wins, and the question is now whether a column can be
+built on a TFM prediction at all, against the reference design's own
+resolution. The old reporting is in `archive/process_v1/` with its own
+README; the compute steps 1-5 did not change.
+
+**The answer, on the `spread` placement**: at k = 0 every TFM is worse than
+UNIFAC on minimum reflux by a factor of two; at k = 1 every TFM is better by
+1.7 to 2.6x, reaches the distillate spec within the reference's own
+resolution on 88-90% of designs against UNIFAC's 69%, costs half the excess
+reboiler duty, and fails to produce a column *less* often than UNIFAC. On
+both one-sided placements the TFMs lose at every rung and the extra
+measurement buys almost nothing. `docs/log/2026-11-30-process-viability-tier-a.md`,
+`docs/log/2026-11-29-process-viability-pipeline.md`.
+
+**Three defects the sweep exposed, all in the scoring rather than the
+simulator.** `mesh_separated` passed a column that sent the whole feed out
+one end -- it reports `x_D = 1.000` on a stream of no flow, which does
+differ from the feed -- and 104 of 19,151 converged columns were in that
+state; `mesh.PRODUCT_TOL` and `mesh_products` now catch them. The
+closed-form duty check applied an absolute tolerance to a ratio that reaches
+20. And `1-hexene + hexane` has no usable reference column at all, so its
+purity floor of 0.4500 would have scored a successful design as a 0.45
+shortfall.
 
 **Two things step 2 found that §6b needs to decide or carry:** the fixed
 distillate rule is undemanding for 19 systems, where the vapour leaving the

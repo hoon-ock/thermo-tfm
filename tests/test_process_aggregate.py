@@ -321,3 +321,32 @@ def test_pairing_by_system_shrinks_the_spread_that_pooling_shows() -> None:
             .pivot(index="system_id", columns="method", values="v"))
     paired = (wide["b"] - wide["a"]).abs()
     assert paired.max() == pytest.approx(0.02)
+
+
+# --- a standard that does not exist ---------------------------------------- #
+
+
+def test_a_reference_column_that_separated_nothing_has_no_purity_floor() -> None:
+    """`1-hexene + hexane`, as a unit test.
+
+    Its reference design returns the feed composition, 0.500 against a 0.95
+    spec, so `shortfall` for the reference is 0.4500. Subtracting that from
+    a method that did reach the spec turns a success into a 0.45 "excess
+    shortfall". The purity and duty metrics are therefore undefined on that
+    mixture, while the reflux error -- which comes from the model-free
+    design and never touches the simulator -- is fine.
+    """
+    problem = spec.separation_spec(light_key=1, x_azeotrope_comp1=None)
+    nothing = mesh.MeshResult(
+        converged=True, separated=False, x_distillate=problem.z_feed,
+        x_bottoms=problem.z_feed, distillate_split=0.5, recovery=0.5,
+        n_stages=67, feed_stage=30, reason=None,
+        reboiler_duty=100.0, condenser_duty=-95.0,
+    )
+    out = mesh.shortfall(nothing, problem)
+    assert out["mesh_separated"] is False
+    # It converged and it did produce two streams -- which is exactly why a
+    # second flag is needed to catch it.
+    assert out["mesh_products"] is True
+    assert out["distillate_shortfall"] == pytest.approx(
+        problem.x_distillate - problem.z_feed)
