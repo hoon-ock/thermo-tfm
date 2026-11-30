@@ -774,8 +774,14 @@ def figure(head: pd.DataFrame, tag: str) -> None:
                 ax.errorbar(xs, centre,
                             yerr=whisker(f"{column}_system_low",
                                          f"{column}_system_high"),
-                            fmt="none", ecolor=colour, elinewidth=0.8,
-                            alpha=0.35, capsize=0, zorder=2)
+                            # The two tiers are told apart by **thickness and
+                            # caps**, not by transparency. At alpha 0.35 the
+                            # outer tier was invisible on the darker colours
+                            # and UNIFAC -- whose inner tier has zero length,
+                            # so the outer one is its only bar -- read as
+                            # having no error bar at all.
+                            fmt="none", ecolor=colour, elinewidth=1.0,
+                            alpha=0.9, capsize=5.0, capthick=1.0, zorder=2)
                 # **Inner, thick with caps: which k points you measured.**
                 ax.errorbar(
                     xs, centre, yerr=whisker(f"{column}_shot_low",
@@ -783,7 +789,7 @@ def figure(head: pd.DataFrame, tag: str) -> None:
                     color=colour,
                     marker="o", ms=5.0, lw=1.0 if context else 1.6,
                     ls=":" if context else "-", capsize=2.5,
-                    elinewidth=2.2, alpha=0.85 if context else 1.0,
+                    elinewidth=2.8, alpha=1.0,
                     zorder=3,
                     label=figures.method_label(ALIAS.get(method, method))
                     if row == 0 and col == 0
