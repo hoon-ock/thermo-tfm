@@ -305,8 +305,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.set_xlabel("reflux the design specifies,  $R = 1.5\\,R_{min}$", fontsize=11)
     n_repeats = int(len(cell[cell["method"].eq(order[0])]))
     ax.set_title("3. the column that gets built", fontsize=10.5, loc="left")
-    ax.annotate(f"one point per repeat: {n_repeats} ways the two\n"
-                "measurements could have fallen",
+    ax.annotate(f"one point per distinct repeat: {n_repeats} ways the\n"
+                "two measurements could have fallen. the metric table\n"
+                "weights them by how often each was drawn",
                 xy=(0.02, 0.04), xycoords="axes fraction", fontsize=8.2,
                 color="#555555")
     ax.grid(alpha=0.25, axis="x")
