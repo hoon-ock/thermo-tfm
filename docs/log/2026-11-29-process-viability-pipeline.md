@@ -79,14 +79,19 @@ three corrections, each of which the figure exposed rather than the code.
 | shot luck (thick bar) | p10–p90 over one system's (seed, draw) replicates, median over systems | *which k points did I happen to measure?* |
 | between mixtures (thin bar) | p10–p90 of the per-system values | *my mixture is not the median mixture* |
 
-1. **Shot luck alone was the first specification** (user, 2026-11-29), and it
-   could not stand as the only bar. The plotted point is a median *over*
-   systems, so a bar measuring only within-system variation does not describe
-   it. UNIFAC reads no measurement, so its shot band is exactly zero, and a
-   zero-length bar read as "no uncertainty" for a method whose error spans a
-   factor of **30** across the five mixtures (0.0063 to 0.1907). Both tiers
-   are now drawn, and they stay separate rather than being added: one shrinks
-   if you choose your measurements better, the other does not shrink at all.
+1. **Shot luck alone was the first specification** (user, 2026-11-29), and the
+   zero-length bar it put on UNIFAC — which reads no measurement — looked
+   wrong beside a method whose error spans a factor of **30** across the five
+   mixtures (0.0063 to 0.1907). A second tier for the between-mixture spread
+   was added, and then **removed again** (user, 2026-11-29): a cross-system
+   band is not a yardstick for comparing methods, because every method faces
+   the same mixtures. Pairing by mixture roughly halves the spread (TabICL
+   0.177 → 0.105, TabPFN 0.145 → 0.077), and worse, the band hides a sign
+   change — on `spread`, k = 2, UNIFAC beats TabICL six-fold on methyl
+   acetate + methanol (0.043 against 0.252) and loses to it two-fold on
+   water + 2-methoxyethanol (0.191 against 0.106). The comparison therefore
+   moved to a per-mixture figure, §6c, and the ladder's bar is measurement
+   luck alone, where a zero is the correct answer.
 2. **The band must be on the same quantity as the median.** The first version
    paired a median of magnitudes with a band of signed values, which put error
    bars below zero on an axis of absolute error. The signed median is carried
@@ -207,6 +212,21 @@ UNIFAC's 0.800, and the reflux error roughly doubles.
   as ending exactly where practice begins to improve.
 - `tfm_refit` was run and is in the tables but is not discussed above; the
   headline path is `tfm_direct` (user, 2026-11-29).
+
+## 6c. Where the comparison lives: one row per mixture
+
+`process_by_system_<tag>.csv` and `process_systems_<tag>_<placement>_k<k>.png`
+(7 figures). One row per mixture, three columns of metric, every method on
+the row, nothing pooled. The shaded band on each row is **that mixture's
+own** reference resolution, and the rows have very different bands — which
+is itself why a pooled pass rate needs reading with care.
+
+Rows are ordered by the reference design's `R_min`, a property of the
+mixture, never by any method's score.
+
+Inside one mixture the quantiles are a clean statement, because the only
+thing varying is which measurements were drawn. So the whisker here is the
+p10–p90 over that mixture's own replicates rather than a median of anything.
 
 ## 6b. The worked examples, and the defect one of them exposed
 

@@ -296,3 +296,28 @@ def test_system_band_reduces_within_a_system_first() -> None:
     # Both mixtures reduce to 0.2, so there is no between-mixture spread at
     # all, however much the noisy one varied internally.
     assert band.loc[0, "value_system_band"] == pytest.approx(0.0)
+
+
+def test_pairing_by_system_shrinks_the_spread_that_pooling_shows() -> None:
+    """Why the between-mixture band is not a comparison yardstick.
+
+    Two methods that differ by a constant amount on every mixture have a
+    large and nearly equal spread *across* mixtures, and no difference at
+    all once paired. Comparing their unpaired bands would call them
+    indistinguishable; the paired difference is exact.
+    """
+    hardness = {"easy": 0.01, "mid": 0.10, "hard": 0.50}
+    rows = [
+        {"method": m, "system_id": s, "seed": 0, "draw": 0,
+         "value": h + (0.02 if m == "b" else 0.0)}
+        for s, h in hardness.items() for m in ("a", "b")
+    ]
+    frame = _frame(rows)
+    bands = aggregate.system_band(frame, KEYS, "value").set_index("method")
+    assert bands.loc["a", "value_system_band"] > 0.3
+    assert bands.loc["b", "value_system_band"] > 0.3
+
+    wide = (aggregate.per_system(frame, KEYS, {"v": "value"})
+            .pivot(index="system_id", columns="method", values="v"))
+    paired = (wide["b"] - wide["a"]).abs()
+    assert paired.max() == pytest.approx(0.02)

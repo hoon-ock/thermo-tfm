@@ -32,19 +32,23 @@ carries.
 **between mixtures**. It answers *"my mixture is not the median mixture; how
 different could the answer be?"*
 
-**Both are needed, and they must stay separable** (user, 2026-11-29). The
-plotted central value is a median *over systems*, so its uncertainty has two
-sources, and reporting only the first produced a visible absurdity: UNIFAC
-reads no measurement, so its shot band is exactly zero, and a zero-length bar
-on a cross-system median read as "no uncertainty" for a method whose error
-spans a factor of 30 across the five quick-check mixtures (0.0063 to 0.1907).
-The shot band was right about what it measured and wrong as the only bar on
-the figure.
+**It is a description, not a yardstick** (user, 2026-11-29). It was briefly
+drawn as a second tier on the ladder figure, on the reasoning that the
+plotted point is a median over systems and so carries both uncertainties.
+That is true of the point and wrong for the figure, for two reasons. Every
+method faces the same mixtures, so the spread between them is largely common
+mode -- pairing by mixture roughly halves it (0.177 to 0.105 for TabICL on
+one cell) -- and two methods cannot be compared by whether that overlaps.
+And it hides what it is made of: on the five quick-check mixtures the
+ranking of TabICL against UNIFAC *reverses*, 0.252 against 0.043 on methyl
+acetate + methanol and 0.106 against 0.191 on water + 2-methoxyethanol. No
+band summarises a sign change.
 
-They are reported as two columns and drawn as two tiers rather than added
-together, because they answer different questions and a single merged bar
-would let a method look risky for facing a diverse set, or safe for facing a
-narrow one.
+So the comparison between methods is made **per mixture**, by
+``report_process_viability.by_system`` and the figure it feeds, where each
+row is one mixture and nothing is pooled. This function stays because
+"how much do these mixtures differ" is a real question about the *set*; it
+is simply not the error bar on a method.
 """
 
 from __future__ import annotations

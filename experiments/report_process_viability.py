@@ -524,6 +524,150 @@ def viability(metrics: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values(CELL).reset_index(drop=True)
 
 
+def by_system(metrics: pd.DataFrame) -> pd.DataFrame:
+    """One row per (mixture, cell, metric): its median and its shot-luck band.
+
+    **The table the comparison actually lives in** (user, 2026-11-29). A
+    median over mixtures answers a question nobody asks: every method faces
+    the same five, so mixture difficulty is common mode, and the aggregate
+    hides reversals rather than summarising them. On `spread`, k = 2, the
+    reflux error puts UNIFAC at 0.043 against TabICL's 0.252 on methyl
+    acetate + methanol and at 0.191 against 0.106 on water +
+    2-methoxyethanol -- a six-fold win and a two-fold loss, which the median
+    over five mixtures reports as neither.
+
+    Inside one mixture the quantiles *are* a clean statement, because the
+    only thing varying is which measurements were drawn. So the band here is
+    the p10-p90 over that mixture's own replicates, not a median of
+    anything, and the resolution band is that mixture's own.
+    """
+    expanded = aggregate.expand_draws(metrics[metrics["rel_r_min"].notna()])
+    rows = []
+    for column, band_column, _label, needs_products in METRICS:
+        if column not in expanded:
+            continue
+        eligible = (expanded[_has_products(expanded)] if needs_products
+                    else expanded)
+        present = eligible[eligible[column].notna()].copy()
+        if present.empty:
+            continue
+        present["_abs"] = present[column].abs()
+        grouped = (
+            present.groupby([*CELL, "system_id", "comp1_name", "comp2_name"],
+                            dropna=False)
+            .agg(value=("_abs", "median"),
+                 low=("_abs", lambda v: v.quantile(aggregate.LOW)),
+                 high=("_abs", lambda v: v.quantile(aggregate.HIGH)),
+                 resolution=(band_column, "first"),
+                 ref_r_min=("ref_r_min", "first"),
+                 n_designs=("_abs", "size"))
+            .reset_index()
+        )
+        grouped.insert(0, "metric", column)
+        rows.append(grouped)
+    return (pd.concat(rows, ignore_index=True)
+            .sort_values(["metric", *CELL, "ref_r_min"])
+            .reset_index(drop=True))
+
+
+def systems_figure(by_sys: pd.DataFrame, tag: str, placement: str,
+                   k: int) -> bool:
+    """One row per mixture, three columns of metric, every method on the row.
+
+    Nothing is aggregated across mixtures. The shaded band on each row is
+    **that mixture's own** reference resolution, so a marker inside it is a
+    design indistinguishable from one built on the right answer *for that
+    mixture* -- and the rows have wildly different bands, which is itself
+    the reason a pooled pass rate needs reading with care.
+
+    Rows are ordered by the reference design's ``R_min``, a property of the
+    mixture, never by any method's score.
+    """
+    cell = by_sys[(by_sys["placement"] == placement) & (by_sys["k"] == k)
+                  & ((by_sys["path"] == "tfm_direct")
+                     | ((by_sys["method"] == "practice")
+                        & (by_sys["path"] == "nrtl_k")))]
+    if cell.empty:
+        return False
+    order = by_sys[by_sys["metric"] == METRICS[0][0]]
+    order = (order[(order["placement"] == placement) & (order["k"] == k)]
+             .drop_duplicates("system_id").sort_values("ref_r_min"))
+    systems = list(order["system_id"])
+    names = dict(zip(order["system_id"],
+                     order["comp1_name"] + " + " + order["comp2_name"],
+                     strict=True))
+    methods = _order(cell)
+    offsets = np.linspace(0.30, -0.30, len(methods))
+
+    fig, axes = plt.subplots(
+        1, len(METRICS), sharey=True,
+        figsize=(5.4 * len(METRICS), 1.6 + 0.62 * len(systems)), squeeze=False)
+    for col, (column, _band, label, _needs) in enumerate(METRICS):
+        ax = axes[0][col]
+        here = cell[cell["metric"] == column]
+        # **The x range is set from the data, not left to matplotlib.** A log
+        # axis asked to span from the smallest resolution band to the largest
+        # whisker covers five decades, and then three ticks per decade run
+        # together into one unreadable string along the bottom -- and the
+        # shaded bands, which start at the left edge, look as though they
+        # cover most of the panel.
+        finite = pd.concat([here["value"], here["low"], here["high"],
+                            here["resolution"]]).replace(0.0, np.nan).dropna()
+        if len(finite):
+            lo, hi = float(finite.min()), float(finite.max())
+            ax.set_xlim(lo / 1.6, hi * 1.6)
+        for row, sid in enumerate(systems):
+            band = here[here["system_id"] == sid]["resolution"]
+            left = ax.get_xlim()[0]
+            if len(band) and float(band.iloc[0]) > left:
+                ax.add_patch(plt.Rectangle(
+                    (left, row - 0.44), float(band.iloc[0]) - left, 0.88,
+                    color="#8c9ec4", alpha=0.26, lw=0, zorder=0))
+            if row % 2:
+                ax.axhspan(row - 0.5, row + 0.5, color="#000000", alpha=0.025,
+                           lw=0, zorder=-1)
+        for shift, method in zip(offsets, methods, strict=True):
+            line = here[here["method"] == method]
+            if line.empty:
+                continue
+            ys = np.array([systems.index(s) for s in line["system_id"]],
+                          dtype=float) + shift
+            colour = figures.METHOD_COLORS.get(
+                ALIAS.get(method, method), "#555555")
+            value = line["value"].to_numpy(dtype=float)
+            low = np.where(line["low"] > 0, line["low"], value * 0.05)
+            ax.hlines(ys, low, line["high"], color=colour, lw=1.3, alpha=0.55,
+                      zorder=2)
+            ax.plot(value, ys, "o", ms=5.5, color=colour,
+                    mec="white", mew=0.6, zorder=3,
+                    label=figures.method_label(ALIAS.get(method, method))
+                    if col == 0 else None)
+        ax.set_xscale("log")
+        decades = np.log10(ax.get_xlim()[1] / ax.get_xlim()[0])
+        figures.plain_log_ticks(
+            ax, axis="x", subs=(1.0,) if decades > 2.5 else (1.0, 2.0, 5.0))
+        ax.set_xlabel(label, fontsize=11)
+        ax.grid(alpha=0.2, axis="x")
+        ax.set_ylim(len(systems) - 0.5, -0.5)
+    axes[0][0].set_yticks(range(len(systems)))
+    axes[0][0].set_yticklabels([names[s] for s in systems], fontsize=10)
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels),
+               frameon=False, bbox_to_anchor=(0.5, -0.02))
+    fig.suptitle(
+        f"{PLACEMENT_LABELS.get(placement, placement)} placement, k = {k}   |   "
+        "Whisker: p10-p90 over which k points were measured   |   "
+        "Shaded: that mixture's own reference resolution", fontsize=11)
+    fig.tight_layout(rect=(0, 0.03, 1, 0.96))
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = FIGURE_DIR / f"process_systems_{tag}_{placement}_k{k}.png"
+    fig.savefig(path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  figure -> {path.relative_to(REPO_ROOT)}")
+    return True
+
+
 def _order(frame: pd.DataFrame) -> list[str]:
     learned = [m for m in frame["method"].unique() if m not in CONTEXT]
     return figures.order_methods(learned) + [
@@ -613,16 +757,17 @@ def figure(head: pd.DataFrame, tag: str) -> None:
                     return np.vstack([np.maximum(centre - low, 0.0),
                                       np.maximum(high - centre, 0.0)])
 
-                # **Outer, thin: which mixture you face.** Drawn first and
-                # without caps so it reads as context behind the inner bar.
-                # This is the tier UNIFAC has and the shot band does not --
-                # it reads no measurement, so all of its variation is here.
-                ax.errorbar(xs, centre,
-                            yerr=whisker(f"{column}_system_low",
-                                         f"{column}_system_high"),
-                            fmt="none", ecolor=colour, elinewidth=0.8,
-                            alpha=0.35, capsize=0, zorder=2)
-                # **Inner, thick with caps: which k points you measured.**
+                # **One tier, and it is measurement luck** (user,
+                # 2026-11-29). A second tier for the spread between mixtures
+                # was drawn here and removed: every method faces the same
+                # mixtures, so that spread is largely common mode, and two
+                # methods cannot be compared by whether it overlaps. Worse,
+                # it hides what it is made of -- on these five mixtures the
+                # ranking of TabICL against UNIFAC *reverses*, 0.252 vs
+                # 0.043 on methyl acetate + methanol and 0.106 vs 0.191 on
+                # water + 2-methoxyethanol, and no median over systems
+                # reports either. That comparison belongs in
+                # :func:`systems_figure`, which draws one row per mixture.
                 ax.errorbar(
                     xs, centre, yerr=whisker(f"{column}_shot_low",
                                              f"{column}_shot_high"),
@@ -658,9 +803,9 @@ def figure(head: pd.DataFrame, tag: str) -> None:
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
                frameon=False, bbox_to_anchor=(0.5, -0.02))
     fig.suptitle(
-        "Error bars, p10-p90:  thick = which k points you measured  |  "
-        "thin = which mixture you face        "
-        "Shaded: the reference design's own resolution", fontsize=11)
+        "Error bars: p10-p90 over which k points you measured  |  "
+        "Shaded: the reference design's own resolution        "
+        "(per-mixture comparison: the companion figure)", fontsize=11)
     fig.tight_layout(rect=(0, 0.04, 1, 0.97))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / f"process_viability_{tag}.png"
@@ -708,6 +853,16 @@ def main() -> None:
     print(f"  {len(head)} cell(s) -> {head_path.relative_to(REPO_ROOT)}")
 
     figure(head, args.tag)
+
+    by_sys = by_system(metrics)
+    by_sys_path = TABLE_DIR / f"process_by_system_{args.tag}.csv"
+    by_sys.to_csv(by_sys_path, index=False)
+    print(f"  {len(by_sys)} rows -> {by_sys_path.relative_to(REPO_ROOT)}")
+    drawn = 0
+    for placement in sorted(by_sys["placement"].dropna().unique()):
+        for k in sorted(by_sys["k"].dropna().unique()):
+            drawn += systems_figure(by_sys, args.tag, placement, int(k))
+    print(f"  {drawn} per-mixture figure(s)")
 
     show = head[(head["path"] == "tfm_direct") & (head["placement"] == "spread")]
     columns = ["k", "method", "n_designs", "frac_no_column",
