@@ -262,3 +262,37 @@ def test_shot_band_endpoints_collapse_when_nothing_moves() -> None:
     assert band.loc[0, "value_shot_low"] == pytest.approx(0.09)
     assert band.loc[0, "value_shot_high"] == pytest.approx(0.09)
     assert band.loc[0, "value_shot_band"] == 0.0
+
+
+# --- the band the shot band cannot see ------------------------------------- #
+
+
+def test_system_band_is_nonzero_for_a_method_that_reads_no_measurement() -> None:
+    """The case that forced this function to exist.
+
+    UNIFAC gives the same answer whichever k points were taken, so its shot
+    band is zero -- but its error still differs by a factor of thirty across
+    mixtures, and the plotted point is a median *over* mixtures. A figure
+    with only the shot band put a zero-length bar on it.
+    """
+    rows = [{"method": "unifac", "system_id": s, "seed": seed, "draw": draw,
+             "value": v}
+            for s, v in (("easy", 0.006), ("mid", 0.042), ("hard", 0.191))
+            for seed in (0, 1) for draw in range(5)]
+    frame = _frame(rows)
+    assert aggregate.shot_band(frame, KEYS, "value").loc[0, "value_shot_band"] == 0.0
+    band = aggregate.system_band(frame, KEYS, "value")
+    assert band.loc[0, "value_system_band"] > 0.0
+    assert band.loc[0, "value_system_low"] <= 0.042 <= band.loc[0, "value_system_high"]
+
+
+def test_system_band_reduces_within_a_system_first() -> None:
+    """Nine designs of one mixture must not widen the between-mixture spread."""
+    rows = [{"method": "m", "system_id": "noisy", "seed": 0, "draw": d,
+             "value": v} for d, v in enumerate([0.0, 0.1, 0.2, 0.3, 1.0])]
+    rows += [{"method": "m", "system_id": "quiet", "seed": 0, "draw": 0,
+              "value": 0.2}]
+    band = aggregate.system_band(_frame(rows), KEYS, "value")
+    # Both mixtures reduce to 0.2, so there is no between-mixture spread at
+    # all, however much the noisy one varied internally.
+    assert band.loc[0, "value_system_band"] == pytest.approx(0.0)

@@ -28,10 +28,23 @@ one system's replicates, then the median of that width over systems (user,
 depend on which ones I happen to get?"* -- the risk the practitioner actually
 carries.
 
-It is deliberately **not** the spread across mixtures. That is a different
-question -- how general the claim is -- and averaging the two together would
-let a method look risky because the set is diverse, or safe because it is
-narrow. Breadth is reported as ``n_systems`` instead.
+:func:`system_band` reports the other source: how much the metric varies
+**between mixtures**. It answers *"my mixture is not the median mixture; how
+different could the answer be?"*
+
+**Both are needed, and they must stay separable** (user, 2026-11-29). The
+plotted central value is a median *over systems*, so its uncertainty has two
+sources, and reporting only the first produced a visible absurdity: UNIFAC
+reads no measurement, so its shot band is exactly zero, and a zero-length bar
+on a cross-system median read as "no uncertainty" for a method whose error
+spans a factor of 30 across the five quick-check mixtures (0.0063 to 0.1907).
+The shot band was right about what it measured and wrong as the only bar on
+the figure.
+
+They are reported as two columns and drawn as two tiers rather than added
+together, because they answer different questions and a single merged bar
+would let a method look risky for facing a diverse set, or safe for facing a
+narrow one.
 """
 
 from __future__ import annotations
@@ -200,6 +213,41 @@ def shot_band(frame: pd.DataFrame, keys: list[str], column: str,
                 "n_systems_band": ("system_id", "nunique")})
         .reset_index()
     )
+
+
+def system_band(frame: pd.DataFrame, keys: list[str], column: str,
+                *, prefix: str | None = None) -> pd.DataFrame:
+    """The between-mixture band: p10-p90 of the per-system values.
+
+    Reduction (1) first, so each mixture contributes one number however many
+    designs it produced; then the 10th and 90th percentiles **across**
+    mixtures. The result brackets :func:`central`'s median by construction.
+
+    This is the spread a practitioner faces for a reason they cannot control
+    by measuring more carefully -- their mixture is the one they have. It is
+    also the one that does not shrink as ``k`` grows, except where the extra
+    measurements make the hard mixtures less hard.
+
+    Unlike :func:`shot_band` it is **not** restricted to balanced systems: a
+    system scored in only some replicates still has a per-system median, and
+    dropping it here would narrow the across-mixture spread by removing
+    exactly the mixtures that were hard enough to fail somewhere.
+    """
+    name = prefix or column
+    out_columns = [*keys, f"{name}_system_low", f"{name}_system_high",
+                   f"{name}_system_band"]
+    if frame.empty:
+        return pd.DataFrame(columns=out_columns)
+    systems = per_system(frame, keys, {"value": column})
+    out = (
+        systems.groupby(keys, dropna=False)
+        .agg(**{f"{name}_system_low": ("value", lambda v: v.quantile(LOW)),
+                f"{name}_system_high": ("value", lambda v: v.quantile(HIGH))})
+        .reset_index()
+    )
+    out[f"{name}_system_band"] = (
+        out[f"{name}_system_high"] - out[f"{name}_system_low"])
+    return out
 
 
 def pass_rate(frame: pd.DataFrame, keys: list[str], column: str,

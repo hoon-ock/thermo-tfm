@@ -50,17 +50,27 @@ required span.
 
 ## Median and uncertainty, and which uncertainty
 
-Each metric is reported twice (user, 2026-11-29):
+Each metric gets a median and **two** bands, drawn as two tiers of one error
+bar and kept as separate columns:
 
 * the **median**, reduced within a system before across systems -- the order
   CLAUDE.md records three past errors from getting wrong;
-* the **shot-luck band**, the p10-p90 width over one system's (seed, draw)
+* the **shot-luck band** (thick), the p10-p90 over one system's (seed, draw)
   replicates, median over systems. *"How much does my design depend on which
   k points I happen to measure?"*
+* the **between-mixture band** (thin), the p10-p90 of the per-system values.
+  *"My mixture is not the median mixture; how different could this be?"*
 
-The band is deliberately not the spread across mixtures. See
-:mod:`thermotfm.process.aggregate` for why those two must not be averaged
-together.
+The first version carried only the shot band (user, 2026-11-29), and the
+figure showed why that could not stand alone: the plotted point is a median
+*over systems*, so a bar that measures only within-system variation does not
+describe it. UNIFAC reads no measurement, so its shot band is exactly zero --
+and a zero-length bar read as "no uncertainty" for a method whose error spans
+a factor of 30 across the five mixtures.
+
+They stay separate rather than being added, because they answer different
+questions: one shrinks if you choose your measurements better, the other does
+not shrink at all, since your mixture is the one you have.
 
 Writes `process_metrics_<tag>.csv` (the joined per-design table everything
 else reads), `process_viability_<tag>.csv` (the headline) and
@@ -504,6 +514,9 @@ def viability(metrics: pd.DataFrame) -> pd.DataFrame:
                       .rename(columns={"n_systems_band":
                                        f"{column}_n_systems_band"}),
                       on=CELL, how="left")
+               .merge(aggregate.system_band(present, CELL, "_abs",
+                                            prefix=column),
+                      on=CELL, how="left")
                .merge(aggregate.pass_rate(present, CELL, column, band_column,
                                           name=f"{column}_pass")
                       .drop(columns=[f"{column}_pass_n"]), on=CELL, how="left")
@@ -584,22 +597,40 @@ def figure(head: pd.DataFrame, tag: str) -> None:
                 # Both bracket the centre by construction, and the asymmetry
                 # is the skew of the quantity rather than an artefact of
                 # clipping it onto a log axis.
-                low = line[f"{column}_shot_low"].to_numpy(dtype=float)
-                high = line[f"{column}_shot_high"].to_numpy(dtype=float)
-                # A log axis has no room at zero. A p10 of exactly zero
-                # happens where most repeats land inside the noise; the
-                # whisker is floored at a twentieth of the centre so it still
-                # reads as "down to nothing".
-                low = np.where(low > 0.0, low, centre * 0.05)
+                colour = figures.METHOD_COLORS.get(
+                    ALIAS.get(method, method), "#555555")
+                xs = line["k"].to_numpy(dtype=float) + shift
+
+                def whisker(low_col: str, high_col: str):
+                    """Half-widths from two measured quantiles, log-safe."""
+                    low = line[low_col].to_numpy(dtype=float)
+                    high = line[high_col].to_numpy(dtype=float)
+                    # A log axis has no room at zero. A p10 of exactly zero
+                    # happens where most repeats land inside the noise; the
+                    # whisker is floored at a twentieth of the centre so it
+                    # still reads as "down to nothing".
+                    low = np.where(low > 0.0, low, centre * 0.05)
+                    return np.vstack([np.maximum(centre - low, 0.0),
+                                      np.maximum(high - centre, 0.0)])
+
+                # **Outer, thin: which mixture you face.** Drawn first and
+                # without caps so it reads as context behind the inner bar.
+                # This is the tier UNIFAC has and the shot band does not --
+                # it reads no measurement, so all of its variation is here.
+                ax.errorbar(xs, centre,
+                            yerr=whisker(f"{column}_system_low",
+                                         f"{column}_system_high"),
+                            fmt="none", ecolor=colour, elinewidth=0.8,
+                            alpha=0.35, capsize=0, zorder=2)
+                # **Inner, thick with caps: which k points you measured.**
                 ax.errorbar(
-                    line["k"].to_numpy(dtype=float) + shift, centre,
-                    yerr=np.vstack([np.maximum(centre - low, 0.0),
-                                    np.maximum(high - centre, 0.0)]),
-                    color=figures.METHOD_COLORS.get(
-                        ALIAS.get(method, method), "#555555"),
+                    xs, centre, yerr=whisker(f"{column}_shot_low",
+                                             f"{column}_shot_high"),
+                    color=colour,
                     marker="o", ms=5.0, lw=1.0 if context else 1.6,
                     ls=":" if context else "-", capsize=2.5,
-                    elinewidth=1.2, alpha=0.8 if context else 1.0,
+                    elinewidth=2.2, alpha=0.85 if context else 1.0,
+                    zorder=3,
                     label=figures.method_label(ALIAS.get(method, method))
                     if row == 0 and col == 0
                     else None,
@@ -626,8 +657,10 @@ def figure(head: pd.DataFrame, tag: str) -> None:
     # decode instead of a key.
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
                frameon=False, bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle("Error bars: the typical p10-p90 over which k points were measured  |  "
-                 "Shaded: the reference design's own resolution", fontsize=11)
+    fig.suptitle(
+        "Error bars, p10-p90:  thick = which k points you measured  |  "
+        "thin = which mixture you face        "
+        "Shaded: the reference design's own resolution", fontsize=11)
     fig.tight_layout(rect=(0, 0.04, 1, 0.97))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / f"process_viability_{tag}.png"
@@ -678,9 +711,11 @@ def main() -> None:
 
     show = head[(head["path"] == "tfm_direct") & (head["placement"] == "spread")]
     columns = ["k", "method", "n_designs", "frac_no_column",
-               "rel_r_min_median", "rel_r_min_shot_band", "rel_r_min_pass",
+               "rel_r_min_median", "rel_r_min_shot_band",
+               "rel_r_min_system_band", "rel_r_min_pass",
                "purity_excess_median", "purity_excess_pass",
-               "duty_error_median", "duty_error_shot_band", "duty_error_pass"]
+               "duty_error_median", "duty_error_shot_band",
+               "duty_error_system_band", "duty_error_pass"]
     print("\n  spread placement, tfm_direct:")
     print(show[[c for c in columns if c in show]]
           .to_string(index=False, float_format=lambda v: f"{v:.4f}"))

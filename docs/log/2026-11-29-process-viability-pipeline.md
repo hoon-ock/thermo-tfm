@@ -71,17 +71,32 @@ own resolution**:
 A design inside its band is *indistinguishable from one built on the right
 answer*, which is the strongest statement this data supports about any method.
 
-**Uncertainty is shot luck only** (user): the p10–p90 width over one system's
-(seed, draw) replicates, then the median over systems. Not the spread across
-mixtures — that answers how general the claim is, and averaging the two lets a
-method look risky because the set is diverse. Breadth is reported as
-`n_systems`.
+**Uncertainty comes in two tiers, kept separate** — and getting here took
+three corrections, each of which the figure exposed rather than the code.
 
-The band is taken on the **same quantity as the median**. The first version
-paired a median of magnitudes with a band of signed values, which put error
-bars below zero on an axis of absolute error; they were describing different
-things. The signed median is carried separately, because the direction is
-worth reading.
+| tier | what it is | the question |
+|---|---|---|
+| shot luck (thick bar) | p10–p90 over one system's (seed, draw) replicates, median over systems | *which k points did I happen to measure?* |
+| between mixtures (thin bar) | p10–p90 of the per-system values | *my mixture is not the median mixture* |
+
+1. **Shot luck alone was the first specification** (user, 2026-11-29), and it
+   could not stand as the only bar. The plotted point is a median *over*
+   systems, so a bar measuring only within-system variation does not describe
+   it. UNIFAC reads no measurement, so its shot band is exactly zero, and a
+   zero-length bar read as "no uncertainty" for a method whose error spans a
+   factor of **30** across the five mixtures (0.0063 to 0.1907). Both tiers
+   are now drawn, and they stay separate rather than being added: one shrinks
+   if you choose your measurements better, the other does not shrink at all.
+2. **The band must be on the same quantity as the median.** The first version
+   paired a median of magnitudes with a band of signed values, which put error
+   bars below zero on an axis of absolute error. The signed median is carried
+   separately, because the direction is worth reading.
+3. **The bar's endpoints must be quantiles of something.** The second version
+   drew centre ± half a width, where the centre is a median of medians and the
+   half-width half a median of ranges — two different reductions, so the
+   endpoints were not statistics. They are now the median over systems of the
+   within-system p10 and p90, which bracket the centre by construction, and
+   the upward lean is the real skew of a quantity bounded below by zero.
 
 ## 3. Two defects, both found by running the chain
 
