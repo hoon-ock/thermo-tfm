@@ -117,14 +117,23 @@ DUTY_EXCEEDANCE = 0.005
 #: any simulation -- while purity and duty are meaningless on a column that
 #: sent everything out one end, and including them there would score a total
 #: failure as a success: no distillate means ``x_D`` is reported as 1.000.
-#: The titles name what each metric *means* rather than how it is written.
-#: One register for all three: the purity metric is a shortfall measured
-#: against the reference design's own shortfall, which has no short formula,
-#: so a mixed set would have put two equations beside one phrase.
+#: Each title names what the metric means and then writes it, in one
+#: register for all three.
+#:
+#: The purity one looked at first as though it had no short formula -- it is
+#: a shortfall measured against the reference design's own shortfall. It
+#: does: the spec cancels exactly, since
+#: ``(x_D^spec - x_D) - (x_D^spec - x_D^ref) = x_D^ref - x_D``, which is
+#: confirmed to 0.0e+00 over all 4,947 simulated designs. So the metric is
+#: simply how far this design's column lands from the reference design's
+#: column in distillate purity, and that is what the title says.
 METRICS = (
-    ("rel_r_min", "rel_r_min_resolution", "Minimum reflux error", False),
-    ("purity_excess", "purity_resolution", "Distillate purity shortfall", True),
-    ("duty_error", "duty_resolution", "Reboiler duty excess", True),
+    ("rel_r_min", "rel_r_min_resolution",
+     "Minimum reflux error  ($|\\Delta R_{min}|\\,/\\,R_{min}$)", False),
+    ("purity_excess", "purity_resolution",
+     "Distillate purity shortfall  ($|x_D^{\\mathrm{ref}}-x_D|$)", True),
+    ("duty_error", "duty_resolution",
+     "Reboiler duty excess  ($|Q/Q_{\\mathrm{ref}}-1|$)", True),
 )
 
 #: Row labels, which are the shot placements.
@@ -570,15 +579,22 @@ def figure(head: pd.DataFrame, tag: str) -> None:
                     continue
                 context = method in CONTEXT
                 centre = line[f"{column}_median"].to_numpy(dtype=float)
-                half = line[f"{column}_shot_band"].to_numpy(dtype=float) / 2.0
-                # A log axis has no room below zero; the lower whisker is
-                # clipped at a tenth of the central value and the upper one
-                # carries the full half-width, so a clipped bar is visible as
-                # an asymmetric one rather than silently dropped.
-                lower = np.minimum(half, centre * 0.9)
+                # The bar runs between two measured quantiles -- the typical
+                # within-system p10 and p90 -- not centre +/- half a width.
+                # Both bracket the centre by construction, and the asymmetry
+                # is the skew of the quantity rather than an artefact of
+                # clipping it onto a log axis.
+                low = line[f"{column}_shot_low"].to_numpy(dtype=float)
+                high = line[f"{column}_shot_high"].to_numpy(dtype=float)
+                # A log axis has no room at zero. A p10 of exactly zero
+                # happens where most repeats land inside the noise; the
+                # whisker is floored at a twentieth of the centre so it still
+                # reads as "down to nothing".
+                low = np.where(low > 0.0, low, centre * 0.05)
                 ax.errorbar(
                     line["k"].to_numpy(dtype=float) + shift, centre,
-                    yerr=np.vstack([lower, half]),
+                    yerr=np.vstack([np.maximum(centre - low, 0.0),
+                                    np.maximum(high - centre, 0.0)]),
                     color=figures.METHOD_COLORS.get(
                         ALIAS.get(method, method), "#555555"),
                     marker="o", ms=5.0, lw=1.0 if context else 1.6,
@@ -610,7 +626,7 @@ def figure(head: pd.DataFrame, tag: str) -> None:
     # decode instead of a key.
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
                frameon=False, bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle("Error bars: p10-p90 over which k points were measured  |  "
+    fig.suptitle("Error bars: the typical p10-p90 over which k points were measured  |  "
                  "Shaded: the reference design's own resolution", fontsize=11)
     fig.tight_layout(rect=(0, 0.04, 1, 0.97))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)

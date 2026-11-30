@@ -228,3 +228,37 @@ def test_a_column_that_did_not_converge_has_no_products() -> None:
     )
     out = mesh.shortfall(failed, spec.separation_spec(light_key=1, x_azeotrope_comp1=None))
     assert out["mesh_products"] is False
+
+
+def test_shot_band_endpoints_bracket_the_central_value() -> None:
+    """The bar can never fail to contain the point it is drawn on.
+
+    Within a system p10 <= median <= p90, and a median over systems keeps
+    that ordering, so the figure's whiskers are guaranteed to straddle the
+    marker. The previous version drew centre +/- half a width, where the two
+    came from different reductions and the guarantee did not hold.
+    """
+    rng = np.random.default_rng(0)
+    rows = [
+        {"method": "m", "system_id": s, "seed": seed, "draw": draw,
+         "value": float(abs(rng.lognormal(mean, 0.8)))}
+        for s, mean in (("a", -2.0), ("b", 0.0), ("c", 1.5))
+        for seed in (0, 1, 2) for draw in range(5)
+    ]
+    frame = _frame(rows)
+    band = aggregate.shot_band(frame, KEYS, "value")
+    centre = aggregate.central(frame, KEYS, "value").loc[0, "value"]
+    assert band.loc[0, "value_shot_low"] <= centre <= band.loc[0, "value_shot_high"]
+    assert band.loc[0, "value_shot_band"] == pytest.approx(
+        band.loc[0, "value_shot_high"] - band.loc[0, "value_shot_low"],
+        rel=0.5)  # the width is a median of widths, not a width of medians
+
+
+def test_shot_band_endpoints_collapse_when_nothing_moves() -> None:
+    rows = [{"method": "unifac", "system_id": s, "seed": seed, "draw": draw,
+             "value": 0.09}
+            for s in ("a", "b") for seed in (0, 1) for draw in range(4)]
+    band = aggregate.shot_band(_frame(rows), KEYS, "value")
+    assert band.loc[0, "value_shot_low"] == pytest.approx(0.09)
+    assert band.loc[0, "value_shot_high"] == pytest.approx(0.09)
+    assert band.loc[0, "value_shot_band"] == 0.0

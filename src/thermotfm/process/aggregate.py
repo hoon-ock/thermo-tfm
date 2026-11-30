@@ -144,10 +144,18 @@ def shot_band(frame: pd.DataFrame, keys: list[str], column: str,
               *, prefix: str | None = None) -> pd.DataFrame:
     """The shot-luck band: p10-p90 **within** a system, median over systems.
 
-    Three columns come out, and the first is the one to read:
+    Five columns come out:
 
+    ``<col>_shot_low`` / ``<col>_shot_high``
+        The median over systems of the within-system p10, and of the
+        within-system p90. **These are what a figure should draw**, because
+        each endpoint is itself a statistic: *"the 10th percentile a typical
+        mixture reaches"*. They also bracket the central value by
+        construction -- within a system p10 <= median <= p90, and a median
+        over systems preserves that ordering -- so the bar can never fail to
+        contain the point it is drawn on.
     ``<col>_shot_band``
-        The median over systems of (p90 - p10) within a system. *"How much my
+        Their difference, the one number a table can carry. *"How much my
         answer moves depending on which k points I happen to measure."*
     ``<col>_shot_band_p90``
         The same width at the 90th percentile over systems, so that one
@@ -156,25 +164,38 @@ def shot_band(frame: pd.DataFrame, keys: list[str], column: str,
         How many systems the band rests on, which is at most
         ``n_systems`` and is smaller wherever :func:`balanced` dropped one.
 
-    A method that reads no measurement -- UNIFAC -- has a width of exactly
-    zero here, and that is the correct answer rather than a missing one.
+    **Why the endpoints and not the width** (changed 2026-11-29). The first
+    version returned only the width, and the figure drew the central value
+    plus and minus half of it. That bar's endpoints were not quantiles of
+    anything -- the centre is a median of medians and the half-width is half
+    a median of ranges, two different reductions -- and on a skewed quantity
+    like a reflux error, which is bounded below by zero and not above, it
+    put the lower whisker in a place nothing had been measured.
+
+    A method that reads no measurement -- UNIFAC -- has ``low == high`` here
+    and a width of exactly zero, and that is the correct answer rather than
+    a missing one.
     """
     name = prefix or column
-    out_columns = [*keys, f"{name}_shot_band", f"{name}_shot_band_p90",
+    out_columns = [*keys, f"{name}_shot_low", f"{name}_shot_high",
+                   f"{name}_shot_band", f"{name}_shot_band_p90",
                    "n_systems_band"]
     kept = balanced(frame, keys)
     if kept.empty:
         return pd.DataFrame(columns=out_columns)
-    widths = (
+    per_system_quantiles = (
         kept.groupby([*keys, "system_id"], dropna=False)
         .agg(low=(column, lambda v: v.quantile(LOW)),
              high=(column, lambda v: v.quantile(HIGH)))
         .reset_index()
     )
-    widths["width"] = widths["high"] - widths["low"]
+    per_system_quantiles["width"] = (
+        per_system_quantiles["high"] - per_system_quantiles["low"])
     return (
-        widths.groupby(keys, dropna=False)
-        .agg(**{f"{name}_shot_band": ("width", "median"),
+        per_system_quantiles.groupby(keys, dropna=False)
+        .agg(**{f"{name}_shot_low": ("low", "median"),
+                f"{name}_shot_high": ("high", "median"),
+                f"{name}_shot_band": ("width", "median"),
                 f"{name}_shot_band_p90": ("width", lambda v: v.quantile(HIGH)),
                 "n_systems_band": ("system_id", "nunique")})
         .reset_index()
