@@ -502,8 +502,24 @@ def viability(metrics: pd.DataFrame) -> pd.DataFrame:
         # carried separately, because the *direction* is worth reading -- a
         # design short of the spec and one past it are not the same mistake.
         present["_abs"] = present[column].abs()
+        # The plain pooled mean and standard deviation over every design in
+        # the cell, for the simple figure. Not the two-level reduction the
+        # median uses, and the difference is worth knowing: the mean is
+        # pulled well above the median by a heavy right tail (TabICL at
+        # `spread`, k = 0 reads 1.33 against a median of 0.51), and the
+        # pooling weights each mixture by how many designs it produced.
+        # On this run that weighting is harmless at k >= 1, where every
+        # mixture contributes exactly 15 -- the two agree to the digit --
+        # and bites only at k = 0, where one mixture contributes 2.
+        pooled = (
+            present.groupby(CELL, dropna=False)
+            .agg(**{f"{column}_mean": ("_abs", "mean"),
+                    f"{column}_std": ("_abs", "std")})
+            .reset_index()
+        )
         out = (
-            out.merge(aggregate.central(present, CELL, "_abs")
+            out.merge(pooled, on=CELL, how="left")
+               .merge(aggregate.central(present, CELL, "_abs")
                       .rename(columns={"_abs": f"{column}_median"})
                       .drop(columns=["n_systems"]), on=CELL, how="left")
                .merge(aggregate.central(present, CELL, column)
@@ -522,6 +538,99 @@ def viability(metrics: pd.DataFrame) -> pd.DataFrame:
                       .drop(columns=[f"{column}_pass_n"]), on=CELL, how="left")
         )
     return out.sort_values(CELL).reset_index(drop=True)
+
+
+def simple_figure(head: pd.DataFrame, tag: str) -> None:
+    """The plain version: one bar, mean +/- one standard deviation.
+
+    **A second figure, not a replacement** (user, 2026-11-30). The main
+    figure separates two sources of variation into two tiers, which is more
+    faithful and harder to read. This one pools everything -- every mixture,
+    every seed, every draw -- into a single spread, which is what most
+    readers expect an error bar to be.
+
+    What it gives up, stated so the two can be told apart:
+
+    * **the mean is not the median.** These distributions have a heavy right
+      tail, so the mean sits well above the central value the main figure
+      plots -- 1.33 against 0.51 for TabICL at `spread`, k = 0.
+    * **the two sources are merged.** UNIFAC's bar here is entirely the
+      spread between mixtures, because it reads no measurement; a TFM's
+      mixes both and the figure cannot say in what proportion.
+    * **a standard deviation assumes a symmetric spread**, which a quantity
+      bounded below by zero does not have, so the lower whisker is the
+      half that is least trustworthy.
+    """
+    placements = [p for p in ("spread", "onesided_low", "onesided_high")
+                  if p in set(head["placement"])]
+    direct = head[(head["path"] == "tfm_direct")
+                  | ((head["method"] == "practice")
+                     & (head["path"] == "nrtl_k"))]
+    direct = _share_k0(direct, placements)
+    methods = _order(direct)
+    fig, axes = plt.subplots(len(placements), len(METRICS),
+                             figsize=(5.0 * len(METRICS), 3.4 * len(placements)),
+                             squeeze=False)
+    for row, placement in enumerate(placements):
+        for col, (column, band_column, label, _needs) in enumerate(METRICS):
+            ax = axes[row][col]
+            cell = direct[direct["placement"] == placement]
+            if f"{column}_mean" not in cell:
+                ax.set_visible(False)
+                continue
+            ax.axhspan(0.0, float(cell[f"{band_column}_shaded"].median()),
+                       color="#999999", alpha=0.18, lw=0)
+            offsets = np.linspace(-DODGE, DODGE, len(methods))
+            for shift, method in zip(offsets, methods, strict=True):
+                line = cell[cell["method"] == method].sort_values("k")
+                if line.empty:
+                    continue
+                mean = line[f"{column}_mean"].to_numpy(dtype=float)
+                sd = np.nan_to_num(
+                    line[f"{column}_std"].to_numpy(dtype=float))
+                # `mean - sd` is negative wherever the spread is wider than
+                # the level, which a log axis cannot show. The whisker is
+                # floored at a twentieth of the mean and the suptitle says
+                # so, rather than the bar being silently dropped.
+                lower = np.minimum(sd, mean * 0.95)
+                context = method in CONTEXT
+                ax.errorbar(
+                    line["k"].to_numpy(dtype=float) + shift, mean,
+                    yerr=np.vstack([lower, sd]),
+                    color=figures.METHOD_COLORS.get(
+                        ALIAS.get(method, method), "#555555"),
+                    marker="o", ms=5.0, lw=1.0 if context else 1.6,
+                    ls=":" if context else "-", capsize=3.0, elinewidth=1.4,
+                    label=figures.method_label(ALIAS.get(method, method))
+                    if row == 0 and col == 0 else None,
+                )
+            ax.set_yscale("log")
+            rungs = sorted(cell["k"].unique())
+            ax.set_xticks(rungs)
+            ax.set_xlim(min(rungs) - 2.2 * DODGE, max(rungs) + 2.2 * DODGE)
+            figures.plain_log_ticks(ax, axis="y")
+            ax.grid(alpha=0.25)
+            if row == 0:
+                ax.set_title(label, fontsize=12)
+            if row == len(placements) - 1:
+                ax.set_xlabel("k measurements")
+            if col == 0:
+                ax.set_ylabel(PLACEMENT_LABELS.get(placement, placement),
+                              fontsize=12)
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels),
+               frameon=False, bbox_to_anchor=(0.5, -0.02))
+    fig.suptitle(
+        "Mean +/- 1 s.d. over every mixture, seed and draw  |  "
+        "Shaded: the reference design's own resolution        "
+        "(a lower whisker that would cross zero is clipped)", fontsize=11)
+    fig.tight_layout(rect=(0, 0.04, 1, 0.97))
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = FIGURE_DIR / f"process_viability_simple_{tag}.png"
+    fig.savefig(path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  figure -> {path.relative_to(REPO_ROOT)}")
 
 
 def by_system(metrics: pd.DataFrame) -> pd.DataFrame:
@@ -868,6 +977,7 @@ def main() -> None:
     print(f"  {len(head)} cell(s) -> {head_path.relative_to(REPO_ROOT)}")
 
     figure(head, args.tag)
+    simple_figure(head, args.tag)
 
     by_sys = by_system(metrics)
     by_sys_path = TABLE_DIR / f"process_by_system_{args.tag}.csv"

@@ -8,6 +8,7 @@ Artifacts: `reports/tables/process/process_metrics_process_quick5.csv`,
 `mesh_methods_process_quick5.csv`, `mesh_reference_process_quick5.csv`,
 `mesh_profile_process_quick5.csv`.
 Figures: `reports/figures/process/process_viability_process_quick5.png`,
+`process_viability_simple_process_quick5.png`,
 and 30 worked examples `process_chain_process_quick5_*.png` (5 systems x 3
 placements x k = 1, 2) with a `.csv` sidecar each.
 Code: `experiments/report_process_viability.py`,
@@ -215,6 +216,31 @@ UNIFAC's 0.800, and the reflux error roughly doubles.
   as ending exactly where practice begins to improve.
 - `tfm_refit` was run and is in the tables but is not discussed above; the
   headline path is `tfm_direct` (user, 2026-11-29).
+
+## 6b2. The plain version of the headline figure
+
+`process_viability_simple_<tag>.png` (user, 2026-11-30). One bar per method:
+**mean ± one standard deviation over every mixture, seed and draw.** The
+two-tier figure above is more faithful and harder to read; this is what most
+readers expect an error bar to be, and both are kept.
+
+Three things it gives up, so the two are not read as contradicting:
+
+* **the mean is not the median.** These distributions have a heavy right
+  tail, so the mean sits well above the central value the main figure plots
+  — 1.33 against 0.51 for TabICL at `spread`, k = 0.
+* **the two sources are merged.** UNIFAC's bar here is entirely between
+  mixtures, because it reads no measurement; a TFM's mixes both and the
+  figure cannot say in what proportion.
+* **a standard deviation assumes a symmetric spread**, which a quantity
+  bounded below by zero does not have, so the lower whisker is the half that
+  is least trustworthy, and where it would cross zero it is clipped.
+
+The pooling weights each mixture by how many designs it produced. On this run
+that is harmless at k ≥ 1, where every mixture contributes exactly 15 and the
+pooled and equal-weight means agree to the digit; it bites only at k = 0,
+where one mixture contributes 2 (TabICL 1.33 pooled against 1.75 equal
+weight).
 
 ## 6c. The companion: one row per mixture
 
