@@ -1,0 +1,613 @@
+"""Can a distillation column be built from a TFM's prediction? Three metrics, two numbers each.
+
+    PYTHONPATH=src python experiments/report_process_viability.py --tag process_quick5
+
+**This replaces the first-pass reporting, which asked a different question.**
+`archive/process_v1/` scored every method against current practice and counted
+wins. The question here is absolute (user, 2026-11-29): *is a column designed
+on a TFM prediction usable at all?* It does not have to beat NRTL or UNIFAC.
+Those two are still computed and drawn, as the scale a reader already knows,
+but nothing is scored against them.
+
+An absolute question needs an absolute standard, and all three come from
+something already measured rather than chosen here -- the **reference design's
+own resolution**. A model-free reference design built from the measurements
+has a bootstrap spread of its own (median 1.5% of `R_min`), and simulated in a
+rigorous column it misses its own spec by a median 0.0105 in mole fraction
+because constant molar overflow is not an energy balance. A design that lands
+inside those bands is *indistinguishable from one built on the right answer*,
+which is the strongest thing this data can say about any method.
+
+## The three metrics
+
+``|dR_min| / R_min``
+    The design error. Diagnostic: the reflux a design specifies, against the
+    reference's. Needs step 4 only.
+``purity reachability``
+    ``excess_shortfall`` -- how much further than the reference design this
+    design falls short of the distillate spec when both are simulated in the
+    same MESH column under the same reference thermodynamics. Needs step 5.
+    **The gate**: a design that does not reach its spec has not worked,
+    whatever it cost.
+``reboiler duty``
+    ``Q / Q_ref - 1``. The operating cost, read directly as "this column boils
+    7% more than one built on the right answer". Needs step 5.
+
+**The first and third are the same error in two units**, and the report says
+so rather than letting a reader count them twice. The spec fixes the
+distillate flow, so the reboiler boils ``V' = (R + 1) D`` and duty is affine
+in reflux: the closed form reproduces the simulated duty ratio to a median
+3.8e-04. What the duty adds is not independent evidence but **scale** -- a
+643% reflux error is a 132% duty error, and only the second is a number an
+engineer can price. The script computes both and refuses if they disagree by
+more than it can explain.
+
+The independent axes are therefore two: *does it reach the spec*, and *what
+does it cost to get there*. A fourth number bounds both, and it is the one
+that most directly answers the question in the title: how often a method
+produces **no column at all**, because its curve puts an azeotrope inside the
+required span.
+
+## Median and uncertainty, and which uncertainty
+
+Each metric is reported twice (user, 2026-11-29):
+
+* the **median**, reduced within a system before across systems -- the order
+  CLAUDE.md records three past errors from getting wrong;
+* the **shot-luck band**, the p10-p90 width over one system's (seed, draw)
+  replicates, median over systems. *"How much does my design depend on which
+  k points I happen to measure?"*
+
+The band is deliberately not the spread across mixtures. See
+:mod:`thermotfm.process.aggregate` for why those two must not be averaged
+together.
+
+Writes `process_metrics_<tag>.csv` (the joined per-design table everything
+else reads), `process_viability_<tag>.csv` (the headline) and
+`process_viability_<tag>.png`. Calls no model and solves no column.
+"""
+
+from __future__ import annotations
+
+import argparse
+
+import matplotlib
+import numpy as np
+import pandas as pd
+import yaml
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+from thermotfm.config import REPO_ROOT
+from thermotfm.process import aggregate, spec
+from thermotfm.reports import figures
+
+TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
+FIGURE_DIR = REPO_ROOT / "reports" / "figures" / "process"
+CONFIG_DIR = REPO_ROOT / "configs" / "eval"
+
+CELL = ["k", "placement", "method", "path"]
+
+#: How far the closed-form duty ratio may sit from the simulated one before
+#: this script stops, as ``atol + rtol * |closed form|``.
+#:
+#: **Relative as well as absolute**, because the quantity checked is a ratio
+#: that reaches 20 on a badly over-refluxed design. A purely absolute
+#: tolerance called a 7.6% agreement at a duty ratio of 19.8 a failure, which
+#: is the mirror of the defect S3.6d's gate had in the other direction.
+DUTY_ATOL, DUTY_RTOL = 0.02, 0.10
+
+#: How far the simulated distillate split may sit from the reference design's
+#: before the closed-form duty stops being a comparable quantity. See
+#: :func:`_check_duty`; 99% of two-product designs are within 1.3%.
+SPLIT_TOL = 0.10
+
+#: The share of delivered-split designs allowed outside the affine duty form
+#: before the duty column stops being trustworthy as energy. Measured 0.04%
+#: on the quick-check set.
+DUTY_EXCEEDANCE = 0.005
+
+#: The three metrics, each as (column, is_signed, label). ``signed`` columns
+#: have a meaningful direction -- short of the spec versus past it, cheaper
+#: versus dearer -- so the band is taken on the signed value while the central
+#: number is the median of its magnitude.
+#: The fourth entry is whether the metric needs a column that produced two
+#: products. The reflux error does not -- it is read off the design, before
+#: any simulation -- while purity and duty are meaningless on a column that
+#: sent everything out one end, and including them there would score a total
+#: failure as a success: no distillate means ``x_D`` is reported as 1.000.
+METRICS = (
+    ("rel_r_min", "rel_r_min_resolution",
+     "$|\\Delta R_{min}|\\,/\\,R_{min}$", False),
+    ("purity_excess", "purity_resolution",
+     "purity shortfall past the reference", True),
+    ("duty_error", "duty_resolution",
+     "reboiler duty,  $Q/Q_{ref}-1$", True),
+)
+
+#: Drawn as context, never scored against. ``constant`` is the floor that
+#: makes a number mean something; the other two are current practice.
+CONTEXT = {"unifac", "practice", "constant"}
+
+#: ``practice`` here is NRTL fitted to the k measurements, which the rest of
+#: the repository calls ``nrtl_fit_target``. Borrowing that colour and label
+#: keeps one method one appearance across every figure in the project.
+ALIAS = {"practice": "nrtl_fit_target"}
+
+
+def load_config(name: str) -> dict:
+    path = CONFIG_DIR / f"{name}.yaml"
+    if not path.exists():
+        raise SystemExit(f"{path.relative_to(REPO_ROOT)} not found")
+    return yaml.safe_load(path.read_text())
+
+
+def _purity_resolution() -> float:
+    """The reference designs' own absolute shortfall, from the whole-set profile.
+
+    Read from `mesh_profile.csv` rather than written here: it is a measured
+    property of 159 reference designs, and a five-system run would estimate it
+    from five. CLAUDE.md's rule that a quoted number must exist in a committed
+    file applies to the thresholds as much as to the results.
+    """
+    path = TABLE_DIR / "mesh_profile.csv"
+    if not path.exists():
+        raise SystemExit(
+            f"{path.name} is missing; run step 5 on the reference designs "
+            "first (experiments/verify_process_designs.py)"
+        )
+    profile = pd.read_csv(path).set_index("quantity")["value"]
+    return float(profile.loc["abs_shortfall_median"])
+
+
+def load(base_run: str, tag: str, patterns: list[str]) -> pd.DataFrame:
+    """Join step 4's reflux errors to step 5's purity and duty, one row per design.
+
+    The join is the point of this script: before it, `R_min` lived in
+    `s4_designs_<run>.csv` and purity and duty in `mesh_methods_<tag>.csv`,
+    and no table carried both, so the diagnostic error and its engineering
+    consequence could not be read on the same line.
+    """
+    designs = pd.read_csv(TABLE_DIR / f"s4_designs_{base_run}.csv")
+    if patterns:
+        keep = designs.apply(
+            lambda r: any(
+                p in f"{r.comp1_name} {r.comp2_name} {r.system_id}".lower()
+                for p in patterns
+            ),
+            axis=1,
+        )
+        designs = designs[keep].copy()
+        missing = [
+            p for p in patterns
+            if not designs.apply(
+                lambda r, p=p: p in f"{r.comp1_name} {r.comp2_name} "
+                                    f"{r.system_id}".lower(), axis=1).any()
+        ]
+        if missing:
+            raise SystemExit(f"the config names systems with no designs: {missing}")
+
+    mesh_path = TABLE_DIR / f"mesh_methods_{tag}.csv"
+    if not mesh_path.exists():
+        raise SystemExit(
+            f"{mesh_path.name} not found. Run step 5 on the method designs:\n"
+            f"  experiments/verify_process_designs.py --methods --run "
+            f"{base_run} --tag {tag} ..."
+        )
+    mesh = pd.read_csv(mesh_path)
+    key = ["system_id", "method", "path", "k", "placement", "seed", "draw"]
+    carried = ["mesh_converged", "mesh_separated", "mesh_products",
+               "excess_shortfall",
+               "duty_vs_reference", "reboiler_duty", "x_distillate_reached",
+               "x_distillate_spec", "distillate_split", "recovery"]
+    merged = designs.merge(mesh[key + carried], on=key, how="left")
+    if len(merged) != len(designs):
+        raise SystemExit(
+            f"the join changed the row count, {len(designs)} -> {len(merged)}: "
+            "the step 5 table has duplicate keys and the metrics would be "
+            "silently re-weighted."
+        )
+
+    reference_path = TABLE_DIR / f"mesh_reference_{tag}.csv"
+    if reference_path.exists():
+        reference = pd.read_csv(reference_path).set_index("system_id")
+        merged["reference_split"] = merged["system_id"].map(
+            reference["distillate_split"])
+        merged["split_ratio"] = (
+            merged["distillate_split"] / merged["reference_split"])
+
+    merged["purity_excess"] = merged["excess_shortfall"]
+    merged["duty_error"] = merged["duty_vs_reference"] - 1.0
+    merged["duty_ratio_closed"] = aggregate.duty_ratio_from_reflux(
+        merged["r_min"], merged["ref_r_min"], spec.REFLUX_FACTOR)
+
+    bands = aggregate.resolution(merged, spec.REFLUX_FACTOR, _purity_resolution())
+    merged = merged.merge(bands.drop(columns=["ref_r_min", "boot_r_min_sd"]),
+                          on="system_id", how="left")
+    _check_duty(merged)
+    _check_resolution(merged)
+    return merged
+
+
+#: Filled by the two checks below so the log can quote them. CLAUDE.md
+#: requires every number in `docs/log/` to exist in a committed file under
+#: `reports/`, and a gate's own measurement is a number like any other.
+CHECKS: list[tuple[str, float]] = []
+
+
+def _check_duty(metrics: pd.DataFrame) -> None:
+    """Refuse if the closed-form duty disagrees with the simulated one.
+
+    Nothing downstream uses the closed form -- the reported duty is the
+    simulator's. It is computed anyway because it is an independent route to
+    the same quantity, and a disagreement would mean the affine relation the
+    docstring leans on has broken for these mixtures.
+    """
+    both = metrics[_has_products(metrics)].dropna(
+        subset=["duty_vs_reference", "duty_ratio_closed"])
+    if both.empty:
+        print("  (no simulated duty to check the closed form against)")
+        return
+    # The closed form assumes the column delivered the split the spec fixed,
+    # because that is what pins `D` in `V' = (R + 1) D`. Reflux and boilup are
+    # both specified in step 5, which over-determines the column, so the split
+    # comes out of the energy balance and can drift. Where it has drifted the
+    # two routes are not computing the same thing and comparing them says
+    # nothing -- 4 of 4,935 designs on the quick-check set, which are reported
+    # rather than quietly tolerated.
+    #
+    # **The duty metric itself keeps them.** The simulator is the truth about
+    # what a column consumes, and a design that recovers 9% of its light key
+    # really does cost what it costs. Only the cross-check steps aside.
+    if "split_ratio" in both:
+        delivered = (both["split_ratio"] - 1.0).abs() <= SPLIT_TOL
+        skipped = int((~delivered).sum())
+        CHECKS.append(("n_split_not_delivered", float(skipped)))
+        if skipped:
+            print(f"  {skipped} design(s) did not deliver the specified split "
+                  f"and are outside the closed-form check (kept in the metric)")
+        both = both[delivered]
+        if both.empty:
+            return
+    gap = (both["duty_vs_reference"] - both["duty_ratio_closed"]).abs()
+    allowed = DUTY_ATOL + DUTY_RTOL * both["duty_ratio_closed"].abs()
+    over = gap > allowed
+    worst = float((gap / allowed).max())
+    CHECKS.extend([
+        ("n_two_product_designs", float(len(both))),
+        ("duty_closed_form_gap_median", float(gap.median())),
+        ("duty_closed_form_worst_over_allowance", worst),
+        ("n_outside_affine_duty", float(over.sum())),
+        ("frac_outside_affine_duty", float(over.mean())),
+    ])
+    print(f"  duty, closed form vs simulator: median gap "
+          f"{gap.median():.2e}, worst {worst:.2f}x the allowance, over "
+          f"{len(both):,} two-product designs")
+    # **The claim checked here is about the population, not about each row.**
+    # "Duty is affine in reflux, so the duty column means energy" is a
+    # statement about how this set of columns behaves; it has a domain, and a
+    # design whose internals differ sharply from the reference's is outside
+    # it. Boilup is specified from the design's own stage count and reflux, so
+    # a column with three times the reference's stages has different internal
+    # flows at the same reflux and the affine form does not describe it.
+    #
+    # Failing on any single row would therefore mean adding conditions until
+    # the check passes, which is the opposite of a check. The exceedances are
+    # named instead, and the gate is on their rate.
+    if over.any():
+        print(f"  {int(over.sum())} design(s) of {len(both):,} "
+              f"({100 * over.mean():.2f}%) sit outside the affine form:")
+        for _, bad in both[over].nlargest(3, "duty_vs_reference").iterrows():
+            print(f"    {bad['comp1_name']} + {bad['comp2_name']}, "
+                  f"{bad['method']} {bad['path']}, k={int(bad['k'])} "
+                  f"{bad['placement']}: simulated {bad['duty_vs_reference']:.3f} "
+                  f"against {bad['duty_ratio_closed']:.3f} at "
+                  f"{int(bad['n_stages'])} stages "
+                  f"(reference {int(bad['ref_n_stages'])})")
+    if float(over.mean()) > DUTY_EXCEEDANCE or float(gap.median()) > DUTY_ATOL:
+        raise SystemExit(
+            f"the closed form and the simulator disagree on "
+            f"{100 * over.mean():.2f}% of designs (median gap "
+            f"{gap.median():.2e}), past the {100 * DUTY_EXCEEDANCE:.1f}% / "
+            f"{DUTY_ATOL} this script accepts. The duty column would not be "
+            "reporting energy."
+        )
+
+
+def _has_products(metrics: pd.DataFrame) -> pd.Series:
+    """Designs whose simulated column actually delivered two product streams.
+
+    Everything downstream of the simulator is read only on these. A column
+    that converged but sent the whole feed out one end reports a distillate
+    composition on a stream of no flow -- 1.000, which would score as having
+    cleared the purity spec -- and its duty is not ``(R + 1) D`` for any ``D``
+    the spec fixed. Such designs are counted as failures in `frac_no_products`
+    rather than averaged in.
+    """
+    if "mesh_products" not in metrics:
+        return pd.Series(True, index=metrics.index)
+    return metrics["mesh_products"].astype("boolean").fillna(False)
+
+
+def _check_resolution(metrics: pd.DataFrame) -> None:
+    """Cross-check the reflux band against the flag step 4 already wrote.
+
+    `s4_designs` carries `d_r_min_in_boot_sd`, which is the reflux error in
+    units of the reference's own bootstrap spread -- a **multiple**, not a
+    flag, despite the name. A design is indistinguishable from the reference
+    when that multiple is at most one, and the band this script builds from
+    `boot_r_min_sd / ref_r_min` has to agree with it exactly, since both are
+    the same inequality divided through by a different constant.
+
+    Recomputing and comparing is free, and it catches the case where the two
+    steps disagree about what "indistinguishable from the reference" means.
+    """
+    if "d_r_min_in_boot_sd" not in metrics:
+        return
+    scored = metrics.dropna(subset=["d_r_min_in_boot_sd", "rel_r_min"])
+    here = scored["rel_r_min"].abs() <= scored["rel_r_min_resolution"]
+    there = scored["d_r_min_in_boot_sd"].abs() <= 1.0
+    disagree = int((here != there).sum())
+    CHECKS.extend([
+        ("n_reflux_band_compared", float(len(scored))),
+        ("n_reflux_band_disagreements", float(disagree)),
+    ])
+    print(f"  reflux band vs step 4's own flag: {disagree} disagreement(s) "
+          f"of {len(scored):,}")
+    if disagree:
+        raise SystemExit(
+            "this script and step 4 disagree about which designs are "
+            "indistinguishable from the reference. One of the two reads "
+            "`boot_r_min_sd` wrongly."
+        )
+
+
+def viability(metrics: pd.DataFrame) -> pd.DataFrame:
+    """The headline: three metrics x (median, shot band, pass rate), per cell.
+
+    Three row counts bound every number in it, and they are not the same:
+
+    ``n_designs``      every design the cell asked for, feasible or not.
+    ``n_with_column``  those that stepped a column, so have an `R_min` error.
+    ``n_simulated``    those step 5 also ran, so have a purity and a duty.
+
+    ``frac_no_column`` is the first metric a reader should look at. A method
+    that declines the hard configurations would otherwise post an excellent
+    median on the easy ones, and nothing else in the table would show it.
+    """
+    scored = metrics[metrics["rel_r_min"].notna()].copy()
+    expanded = aggregate.expand_draws(scored)
+
+    counts = (
+        aggregate.expand_draws(metrics)
+        .groupby(CELL, dropna=False)
+        .agg(n_designs=("system_id", "size"),
+             n_systems=("system_id", "nunique"))
+        .reset_index()
+    )
+    with_column = (
+        expanded.groupby(CELL, dropna=False)
+        .agg(n_with_column=("system_id", "size"))
+        .reset_index()
+    )
+    simulated = (
+        expanded[expanded["mesh_converged"].astype("boolean").fillna(False)]
+        .groupby(CELL, dropna=False)
+        .agg(n_simulated=("system_id", "size"))
+        .reset_index()
+    )
+    products = (
+        expanded[_has_products(expanded)]
+        .groupby(CELL, dropna=False)
+        .agg(n_products=("system_id", "size"))
+        .reset_index()
+    )
+    out = (counts.merge(with_column, on=CELL, how="left")
+                 .merge(simulated, on=CELL, how="left")
+                 .merge(products, on=CELL, how="left")
+                 .fillna({"n_with_column": 0, "n_simulated": 0,
+                          "n_products": 0}))
+    # The two ways a design can fail before any metric is read, kept apart
+    # because they happen for different reasons. The first is the prediction
+    # -- an azeotrope put inside the required span leaves no column to step.
+    # The second is the column -- it was stepped, it converged, and it did
+    # not separate the feed into two streams.
+    out["frac_no_column"] = 1.0 - out["n_with_column"] / out["n_designs"]
+    out["frac_no_products"] = np.where(
+        out["n_simulated"] > 0,
+        1.0 - out["n_products"] / out["n_simulated"].replace(0, np.nan),
+        np.nan,
+    )
+
+    for column, band_column, _, needs_products in METRICS:
+        if column not in expanded:
+            continue
+        eligible = (expanded[_has_products(expanded)] if needs_products
+                    else expanded)
+        present = eligible[eligible[column].notna()].copy()
+        if present.empty:
+            continue
+        # **The band is taken on the same quantity as the median.** Reporting
+        # a median of magnitudes beside a band of signed values puts an error
+        # bar that crosses zero on an axis that cannot go below it, and the
+        # two numbers then describe different things. The signed median is
+        # carried separately, because the *direction* is worth reading -- a
+        # design short of the spec and one past it are not the same mistake.
+        present["_abs"] = present[column].abs()
+        out = (
+            out.merge(aggregate.central(present, CELL, "_abs")
+                      .rename(columns={"_abs": f"{column}_median"})
+                      .drop(columns=["n_systems"]), on=CELL, how="left")
+               .merge(aggregate.central(present, CELL, column)
+                      .rename(columns={column: f"{column}_signed_median"})
+                      .drop(columns=["n_systems"]), on=CELL, how="left")
+               .merge(aggregate.shot_band(present, CELL, "_abs",
+                                          prefix=column)
+                      .rename(columns={"n_systems_band":
+                                       f"{column}_n_systems_band"}),
+                      on=CELL, how="left")
+               .merge(aggregate.pass_rate(present, CELL, column, band_column,
+                                          name=f"{column}_pass")
+                      .drop(columns=[f"{column}_pass_n"]), on=CELL, how="left")
+        )
+    return out.sort_values(CELL).reset_index(drop=True)
+
+
+def _order(frame: pd.DataFrame) -> list[str]:
+    learned = [m for m in frame["method"].unique() if m not in CONTEXT]
+    return figures.order_methods(learned) + [
+        m for m in ("practice", "unifac", "constant") if m in set(frame["method"])
+    ]
+
+
+def _share_k0(frame: pd.DataFrame, placements: list[str]) -> pd.DataFrame:
+    """Copy the k = 0 rung into every placement.
+
+    With no measurements there is nowhere to place them, so step 4 scores
+    k = 0 once. Without this each one-sided panel starts at k = 1 and the
+    reader cannot see what the measurement bought, which is the whole content
+    of a one-sided placement.
+    """
+    zero = frame[frame["k"] == 0]
+    if zero.empty:
+        return frame
+    shared = pd.concat(
+        [zero.assign(placement=p) for p in placements], ignore_index=True)
+    return pd.concat([frame[frame["k"] != 0], shared], ignore_index=True)
+
+
+def figure(head: pd.DataFrame, tag: str) -> None:
+    """Three metrics across the k ladder, with the reference's own band shaded.
+
+    The shaded band is what makes this figure answer the absolute question: a
+    point inside it is a design indistinguishable from one built on the right
+    answer. Practice and UNIFAC are drawn thin and grey -- they are the scale
+    a reader knows, not the line to beat.
+    """
+    placements = [p for p in ("spread", "onesided_low", "onesided_high")
+                  if p in set(head["placement"])]
+    # The headline path, plus practice -- whose only path is the k-point NRTL
+    # fit, so filtering on `tfm_direct` alone would silently drop the one
+    # baseline that reads the measurements.
+    direct = head[(head["path"] == "tfm_direct")
+                  | ((head["method"] == "practice") & (head["path"] == "nrtl_k"))]
+    direct = _share_k0(direct, placements)
+    methods = _order(direct)
+    fig, axes = plt.subplots(len(placements), len(METRICS),
+                             figsize=(5.0 * len(METRICS), 3.4 * len(placements)),
+                             squeeze=False)
+
+    for row, placement in enumerate(placements):
+        for col, (column, band_column, label, _needs) in enumerate(METRICS):
+            ax = axes[row][col]
+            cell = direct[direct["placement"] == placement]
+            if f"{column}_median" not in cell:
+                ax.set_visible(False)
+                continue
+            # The resolution band is per system, so the figure shades its
+            # median over the systems in this run and the table keeps the
+            # per-system values.
+            ax.axhspan(0.0, float(cell[f"{band_column}_shaded"].median()),
+                       color="#999999", alpha=0.18, lw=0)
+            for method in methods:
+                line = cell[cell["method"] == method].sort_values("k")
+                if line.empty:
+                    continue
+                context = method in CONTEXT
+                centre = line[f"{column}_median"].to_numpy(dtype=float)
+                half = line[f"{column}_shot_band"].to_numpy(dtype=float) / 2.0
+                # A log axis has no room below zero; the lower whisker is
+                # clipped at a tenth of the central value and the upper one
+                # carries the full half-width, so a clipped bar is visible as
+                # an asymmetric one rather than silently dropped.
+                lower = np.minimum(half, centre * 0.9)
+                ax.errorbar(
+                    line["k"], centre, yerr=np.vstack([lower, half]),
+                    color=figures.METHOD_COLORS.get(
+                        ALIAS.get(method, method), "#555555"),
+                    marker="o", ms=4.5, lw=1.1 if context else 1.9,
+                    ls=":" if context else "-", capsize=3,
+                    alpha=0.75 if context else 1.0,
+                    label=figures.method_label(ALIAS.get(method, method))
+                    if row == 0 and col == 0
+                    else None,
+                )
+            # Every plotted quantity is a magnitude, so the axis is a plain
+            # log one and a bar cannot run below zero.
+            ax.set_yscale("log")
+            figures.plain_log_ticks(ax, axis="y")
+            ax.set_xticks(sorted(cell["k"].unique()))
+            ax.grid(alpha=0.25)
+            if row == 0:
+                ax.set_title(label, fontsize=12)
+            if row == len(placements) - 1:
+                ax.set_xlabel("k measurements on the target system")
+            if col == 0:
+                ax.set_ylabel(placement.replace("_", " "), fontsize=12)
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=min(len(labels), 5),
+               frameon=False, bbox_to_anchor=(0.5, -0.02))
+    fig.suptitle("error bars: p10-p90 over which k points were measured  |  "
+                 "shaded: the reference design's own resolution", fontsize=11)
+    fig.tight_layout(rect=(0, 0.04, 1, 0.97))
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = FIGURE_DIR / f"process_viability_{tag}.png"
+    fig.savefig(path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  figure -> {path.relative_to(REPO_ROOT)}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tag", default="process_quick5",
+                        help="the step 5 run, and the config of the same name "
+                             "that names its systems")
+    parser.add_argument("--base-run", default=None,
+                        help="step 4's run name; the config's `base_run` "
+                             "unless given")
+    args = parser.parse_args()
+
+    config = load_config(args.tag)
+    patterns = [s["pattern"].lower() for s in config.get("systems", [])]
+    base_run = args.base_run or config.get("base_run", "process_s4")
+    print(f"  {args.tag}: {len(patterns)} system(s) from "
+          f"s4_designs_{base_run}.csv")
+
+    metrics = load(base_run, args.tag, patterns)
+    metrics_path = TABLE_DIR / f"process_metrics_{args.tag}.csv"
+    metrics.to_csv(metrics_path, index=False)
+    print(f"  {len(metrics):,} designs -> {metrics_path.relative_to(REPO_ROOT)}")
+
+    head = viability(metrics)
+    # Carried only so the figure can shade a band without re-reading the
+    # per-design table; the per-system values stay in `process_metrics`.
+    for _, band_column, _, _needs in METRICS:
+        head = head.merge(
+            metrics.groupby(CELL, dropna=False)[band_column].median()
+            .rename(f"{band_column}_shaded").reset_index(),
+            on=CELL, how="left")
+    checks_path = TABLE_DIR / f"process_viability_checks_{args.tag}.csv"
+    pd.DataFrame(CHECKS, columns=["check", "value"]).to_csv(
+        checks_path, index=False)
+    print(f"  gates -> {checks_path.relative_to(REPO_ROOT)}")
+
+    head_path = TABLE_DIR / f"process_viability_{args.tag}.csv"
+    head.to_csv(head_path, index=False)
+    print(f"  {len(head)} cell(s) -> {head_path.relative_to(REPO_ROOT)}")
+
+    figure(head, args.tag)
+
+    show = head[(head["path"] == "tfm_direct") & (head["placement"] == "spread")]
+    columns = ["k", "method", "n_designs", "frac_no_column",
+               "rel_r_min_median", "rel_r_min_shot_band", "rel_r_min_pass",
+               "purity_excess_median", "purity_excess_pass",
+               "duty_error_median", "duty_error_shot_band", "duty_error_pass"]
+    print("\n  spread placement, tfm_direct:")
+    print(show[[c for c in columns if c in show]]
+          .to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+
+
+if __name__ == "__main__":
+    main()

@@ -13,6 +13,7 @@ method's score, which is what keeps the selection honest.
 """
 
 from thermotfm.process import (
+    aggregate,
     bubble,
     importance,
     isobar,
@@ -30,6 +31,7 @@ from thermotfm.process import (
 #: ``thermo-tfm-frozen`` -- the environment that produced every committed
 #: Stage 2-3 number and runs the test suite.
 __all__ = [
+    "aggregate",
     "bubble",
     "importance",
     "isobar",

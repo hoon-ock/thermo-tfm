@@ -60,6 +60,24 @@ __all__ = [
 #: a number, so it is flagged rather than averaged in.
 SEPARATION_TOL = 0.01
 
+#: The smallest share of the feed each product may carry before the column
+#: counts as having produced two streams at all.
+#:
+#: ``separated`` above asks whether the distillate differs from the feed;
+#: this asks whether there **is** a distillate. They are not the same test
+#: and the gap between them let five designs through on the quick-check set
+#: (2026-11-29): a column that sends everything out the bottom reports
+#: ``x_D = 1.000`` -- a pure composition on a stream of essentially zero flow
+#: -- which differs from the feed and so passed ``separated``. The existing
+#: guard in :func:`simulate_design` rejects only a flow of *exactly* zero.
+#:
+#: The specified separation puts ``(z_F - x_B) / (x_D - x_B) = 0.52`` of the
+#: feed overhead, so 1% is two orders of magnitude below any design that did
+#: what it was asked to. Below it the mass balance no longer pins the
+#: distillate flow, and every quantity derived from it -- the duty above all,
+#: which is ``(R + 1) D`` -- stops meaning what it says.
+PRODUCT_TOL = 0.01
+
 #: Iterations the MESH solver is allowed. BioSTEAM's own default is 100; this
 #: run has hundreds of columns and some are near-azeotropic, which the memo's
 #: API check never tested, so the cap is raised and non-convergence is counted
@@ -292,6 +310,7 @@ def shortfall(result: MeshResult, problem: spec.SeparationSpec) -> dict:
         return {
             "mesh_converged": False,
             "mesh_separated": False,
+            "mesh_products": False,
             "mesh_reason": result.reason,
             "x_distillate_reached": np.nan,
             "x_bottoms_reached": np.nan,
@@ -305,6 +324,12 @@ def shortfall(result: MeshResult, problem: spec.SeparationSpec) -> dict:
     return {
         "mesh_converged": True,
         "mesh_separated": result.separated,
+        # Whether two products came out at all; see :data:`PRODUCT_TOL`. A
+        # column can converge, differ from the feed, and still have sent
+        # everything out one end.
+        "mesh_products": bool(
+            PRODUCT_TOL < result.distillate_split < 1.0 - PRODUCT_TOL
+        ),
         "mesh_reason": None,
         "x_distillate_reached": result.x_distillate,
         "x_bottoms_reached": result.x_bottoms,

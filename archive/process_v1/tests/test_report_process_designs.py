@@ -31,7 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _report_module():
-    path = REPO_ROOT / "experiments" / "report_process_designs.py"
+    path = REPO_ROOT / "archive" / "process_v1" / "experiments" / "report_process_designs.py"
     spec = importlib.util.spec_from_file_location("report_process_designs", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules["report_process_designs"] = module

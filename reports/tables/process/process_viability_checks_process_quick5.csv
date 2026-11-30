@@ -1,0 +1,9 @@
+check,value
+n_split_not_delivered,3.0
+n_two_product_designs,4932.0
+duty_closed_form_gap_median,0.0009677052121247476
+duty_closed_form_worst_over_allowance,7.140584966504232
+n_outside_affine_duty,2.0
+frac_outside_affine_duty,0.00040551500405515005
+n_reflux_band_compared,5118.0
+n_reflux_band_disagreements,0.0

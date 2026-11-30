@@ -1200,8 +1200,11 @@ def test_simulate_design_reaches_near_its_spec_on_a_simple_column() -> None:
 def _sensitivity_module():
     import importlib.util
 
-    path = pathlib.Path(__file__).resolve().parents[1] / "experiments" \
-        / "report_design_sensitivity.py"
+    # Archived 2026-11-29 with the rest of the first-pass reporting; the
+    # probe it tests is still the only thing that measures how a bent curve
+    # moves a design, so the test follows the file rather than being deleted.
+    path = pathlib.Path(__file__).resolve().parents[1] / "archive" \
+        / "process_v1" / "experiments" / "report_design_sensitivity.py"
     spec_ = importlib.util.spec_from_file_location("report_design_sensitivity", path)
     module = importlib.util.module_from_spec(spec_)
     sys.modules["report_design_sensitivity"] = module

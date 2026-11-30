@@ -1,0 +1,50 @@
+# Five mixtures for a fast end-to-end check of the viability pipeline
+# (steps 5 and 6), before it is run on all 33 Tier A systems.
+#
+# **Chosen on system properties only**, never on any method's score --
+# PROCESS_MODELING_MEMO section 6b step 1 fixes that rule and it applies to
+# every subset taken afterwards. The five span the axes the metrics are read
+# on: azeotropy, the size of R_min (a factor of 22 across them, which is also
+# the range over which a reflux error costs different amounts of duty), how
+# densely the mixture was measured, and chemical family.
+#
+# Each pattern is matched against "<comp1> <comp2> <system_id>", lower-cased,
+# as a substring. A `comp1 comp2` pair is unique within the 33.
+run_name: process_quick5
+base_run: process_s4   # whose s4_designs_<run>.csv supplies the designs
+
+systems:
+  - pattern: methyl acetate methanol
+    azeotropic: true
+    ref_r_min: 0.172
+    why: >-
+      The anchor. Step 5 already ran on this mixture alone
+      (mesh_methods_smoke_methyl_acetate.csv, 735 designs), so the rebuilt
+      pipeline can be checked against a table it did not produce.
+  - pattern: methanol acetonitrile
+    azeotropic: true
+    ref_r_min: 0.607
+    why: Strongly non-ideal polar pair, and the densest measurement in the set (51 points).
+  - pattern: water 2-methoxyethanol
+    azeotropic: true
+    ref_r_min: 0.635
+    why: >-
+      Aqueous and hydrogen-bonding, the hardest chemistry in Tier A and the
+      family UNIFAC is weakest on.
+  - pattern: benzene toluene
+    azeotropic: false
+    ref_r_min: 1.133
+    why: >-
+      Near-ideal and the best-measured mixture in the set (62 points). The
+      textbook case: every method should succeed, so a failure here is a
+      pipeline defect rather than a result.
+  - pattern: styrene ethylbenzene
+    azeotropic: false
+    ref_r_min: 3.715
+    why: >-
+      The high-reflux end, 32 stages. Duty is affine in R, so this is where a
+      given relative reflux error costs the most absolute energy.
+
+# Deliberately excluded, both flagged upstream in step 5's log:
+#   1-hexene + hexane        -- its reference column separates nothing (x_D = z_F)
+#   1,2-butanediol + ...     -- bootstrap sd 0.44, so its reference is non-identifiable

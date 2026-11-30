@@ -97,15 +97,35 @@ def main() -> None:
     parser.add_argument("--limit-systems", type=int, default=None)
     parser.add_argument("--only", default=None,
                         help="keep systems whose component names or id contain "
-                             "this, case-insensitively; for a single-system "
-                             "pipeline check")
+                             "one of these comma-separated patterns, "
+                             "case-insensitively. `comp1 comp2` identifies a "
+                             "mixture uniquely in this set, so "
+                             "`--only \'benzene toluene,methanol "
+                             "acetonitrile\'` names two of them.")
     parser.add_argument("--tag", default=None,
                         help="suffix for the output filenames. **Required for "
                              "any partial run**: without it a one-system check "
                              "overwrites the committed whole-set tables")
     parser.add_argument("--reflux-factor", type=float, default=spec.REFLUX_FACTOR,
                         help="R / R_min; the spec's value unless deliberately varied")
+    parser.add_argument("--shard", default=None, metavar="I/N",
+                        help="simulate only systems I, I+N, I+2N, ... of the "
+                             "filtered set, so the sweep can run as N "
+                             "processes. Interleaved rather than blocked, so "
+                             "no shard collects all the expensive columns. "
+                             "Requires --tag; join the parts with "
+                             "--merge-shards.")
+    parser.add_argument("--merge-shards", type=int, default=None, metavar="N",
+                        help="join the N shard files written under --tag into "
+                             "one set of tables, instead of simulating "
+                             "anything.")
     args = parser.parse_args()
+
+    if args.merge_shards is not None:
+        if not args.tag:
+            raise SystemExit("--merge-shards needs the --tag the shards used")
+        _merge_shards(args.tag, args.merge_shards)
+        return
 
     selection = {
         r["system_id"]: r for r in json.loads(SELECTION_PATH.read_text())["systems"]
@@ -114,27 +134,39 @@ def main() -> None:
     if args.tier_a_only:
         designs = [d for d in designs if d["tier_a"]]
     if args.only:
-        want = args.only.lower()
+        wanted = [p.strip().lower() for p in args.only.split(",") if p.strip()]
         designs = [
             d for d in designs
-            if want in f"{d['comp1_name']} {d['comp2_name']} "
-                       f"{d['system_id']}".lower()
+            if any(w in f"{d['comp1_name']} {d['comp2_name']} "
+                        f"{d['system_id']}".lower() for w in wanted)
         ]
-        if not designs:
-            raise SystemExit(f"no system matches --only {args.only!r}")
+        # A pattern that matches nothing is a typo, and silently dropping it
+        # would report a four-system run as the five that were asked for.
+        unmatched = [
+            w for w in wanted
+            if not any(w in f"{d['comp1_name']} {d['comp2_name']} "
+                            f"{d['system_id']}".lower() for d in designs)
+        ]
+        if unmatched:
+            raise SystemExit(f"--only matched no system for: {unmatched}")
     if args.limit_systems:
         designs = designs[: args.limit_systems]
+    shard_suffix = ""
+    if args.shard:
+        index, count = _parse_shard(args.shard, len(designs))
+        designs = designs[index::count]
+        shard_suffix = f"_{index}of{count}"
     # A partial run must not land on the whole-set filenames. The scored
     # designs table was overwritten exactly this way during development --
     # two systems replacing thirty-three -- and only git had the original.
-    partial = bool(args.only or args.limit_systems)
+    partial = bool(args.only or args.limit_systems or args.shard)
     if partial and not args.tag:
         raise SystemExit(
             f"this run covers {len(designs)} system(s), not the whole set. "
             "Pass --tag <name> so it writes its own files instead of "
             "overwriting mesh_reference.csv and mesh_profile.csv."
         )
-    suffix = f"_{args.tag}" if args.tag else ""
+    suffix = (f"_{args.tag}" if args.tag else "") + shard_suffix
     print(f"  {len(designs)} reference design(s)"
           + (f", writing *{suffix}.csv" if suffix else ""))
 
@@ -180,6 +212,123 @@ def main() -> None:
     print()
     print(profile.to_string(index=False))
     print(f"\n-> {(TABLE_DIR / f'mesh_reference{suffix}.csv').relative_to(REPO_ROOT)}")
+
+
+def _parse_shard(text: str, n_systems: int) -> tuple[int, int]:
+    """`"2/6"` -> `(2, 6)`, checked against the set it will slice."""
+    try:
+        index, count = (int(part) for part in text.split("/"))
+    except ValueError:
+        raise SystemExit(f"--shard wants `i/n`, got {text!r}") from None
+    if not 0 < count:
+        raise SystemExit(f"--shard count must be positive, got {count}")
+    if not 0 <= index < count:
+        raise SystemExit(f"--shard index must be in [0, {count}), got {index}")
+    if count > n_systems:
+        raise SystemExit(
+            f"--shard asks for {count} parts of {n_systems} system(s); "
+            "some would be empty"
+        )
+    return index, count
+
+
+def _merge_shards(tag: str, count: int) -> None:
+    """Join `--shard` parts into one set of tables, checking they tile the set.
+
+    The parts are interleaved slices of the same filtered list, so their
+    system sets must be **disjoint** and their union must be what a single
+    unsharded run would have covered. Both are checked rather than assumed:
+    a missing part would otherwise read as a smaller but complete run.
+
+    The merged reference is also compared against the committed whole-set
+    `mesh_reference.csv` on the columns they share. Nothing about a design
+    changes when it is simulated in a different process, so any disagreement
+    is a defect, not a shard.
+    """
+    references, methods = [], []
+    for index in range(count):
+        part = f"_{tag}_{index}of{count}"
+        reference_path = TABLE_DIR / f"mesh_reference{part}.csv"
+        if not reference_path.exists():
+            raise SystemExit(
+                f"{reference_path.name} is missing, so shard {index} of "
+                f"{count} has not finished. Nothing merged."
+            )
+        references.append(pd.read_csv(reference_path))
+        methods_path = TABLE_DIR / f"mesh_methods{part}.csv"
+        if methods_path.exists():
+            methods.append(pd.read_csv(methods_path))
+
+    reference = pd.concat(references, ignore_index=True)
+    repeated = reference["system_id"][reference["system_id"].duplicated()]
+    if len(repeated):
+        raise SystemExit(
+            f"{len(repeated)} system(s) appear in more than one shard, so the "
+            "parts are not disjoint slices of one list: "
+            f"{sorted(set(repeated))[:3]}"
+        )
+    if methods and len(methods) != count:
+        raise SystemExit(
+            f"{len(methods)} of {count} shards wrote method designs; merging "
+            "them would report a partial sweep as a whole one."
+        )
+
+    whole_set = TABLE_DIR / "mesh_reference.csv"
+    if whole_set.exists():
+        committed = pd.read_csv(whole_set).set_index("system_id")
+        # Booleans are numeric to pandas but cannot be subtracted, and
+        # `mesh_reason` is free text, so the two kinds are compared apart.
+        shared = [
+            c for c in reference.columns
+            if c in committed.columns and c != "system_id"
+            and pd.api.types.is_numeric_dtype(reference[c])
+            and pd.api.types.is_numeric_dtype(committed[c])
+            and not pd.api.types.is_bool_dtype(reference[c])
+            and not pd.api.types.is_bool_dtype(committed[c])
+        ]
+        flags = [
+            c for c in reference.columns
+            if c in committed.columns
+            and (pd.api.types.is_bool_dtype(reference[c])
+                 or pd.api.types.is_bool_dtype(committed[c]))
+        ]
+        here = reference.set_index("system_id")
+        common = here.index.intersection(committed.index)
+        gap = (here.loc[common, shared] - committed.loc[common, shared]).abs()
+        worst = float(gap.to_numpy(dtype=float).max()) if len(common) else 0.0
+        flipped = int(
+            (here.loc[common, flags] != committed.loc[common, flags]).sum().sum()
+        ) if flags and len(common) else 0
+        print(f"  reference vs the committed whole set: worst |diff| "
+              f"{worst:.2e} over {len(common)} system(s) x {len(shared)} "
+              f"column(s), {flipped} flag(s) changed")
+        if flipped:
+            raise SystemExit(
+                "a reference design's convergence or separation flag differs "
+                "from the committed whole-set run. The merge is refused."
+            )
+        if worst > 1e-9:
+            raise SystemExit(
+                "a reference design simulated in a shard does not match the "
+                "committed whole-set run. The merge is refused: one of the "
+                "two is wrong and this script cannot tell which."
+            )
+
+    merged = pd.concat(methods, ignore_index=True) if methods else None
+    reference = reference.sort_values("system_id").reset_index(drop=True)
+    reference.to_csv(TABLE_DIR / f"mesh_reference_{tag}.csv", index=False)
+    if merged is not None:
+        merged = merged.sort_values(
+            ["system_id", "method", "path", "placement", "k", "seed", "draw"]
+        ).reset_index(drop=True)
+        merged.to_csv(TABLE_DIR / f"mesh_methods_{tag}.csv", index=False)
+    profile = _profile(reference, merged)
+    profile.to_csv(TABLE_DIR / f"mesh_profile_{tag}.csv", index=False)
+    print()
+    print(profile.to_string(index=False))
+    print(f"\n  {count} shard(s) -> mesh_*_{tag}.csv "
+          f"({len(reference)} reference, "
+          f"{0 if merged is None else len(merged)} method designs)")
 
 
 def _designs_path(run: str) -> pathlib.Path:
