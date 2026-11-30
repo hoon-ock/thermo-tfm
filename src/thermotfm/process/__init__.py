@@ -15,6 +15,7 @@ method's score, which is what keeps the selection honest.
 from thermotfm.process import (
     aggregate,
     bubble,
+    curves,
     importance,
     isobar,
     mccabe,
@@ -33,6 +34,7 @@ from thermotfm.process import (
 __all__ = [
     "aggregate",
     "bubble",
+    "curves",
     "importance",
     "isobar",
     "mccabe",

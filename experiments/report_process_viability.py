@@ -128,7 +128,15 @@ METRICS = (
 
 #: Drawn as context, never scored against. ``constant`` is the floor that
 #: makes a number mean something; the other two are current practice.
-CONTEXT = {"unifac", "practice", "constant"}
+CONTEXT = {"unifac", "practice"}
+
+#: Dropped from every table and figure (user, 2026-11-29). ``fb_three`` is
+#: this project's toy TFM carrying the thermodynamic prior and ``constant`` is
+#: the flat-prediction floor; both were carried through the first pass as
+#: controls on a comparison that no longer runs. Their designs are still in
+#: `s4_designs_*.csv` and `mesh_methods_*.csv`, so nothing is lost -- they are
+#: filtered at the report, not at the source.
+EXCLUDED = {"fb_three", "constant"}
 
 #: ``practice`` here is NRTL fitted to the k measurements, which the rest of
 #: the repository calls ``nrtl_fit_target``. Borrowing that colour and label
@@ -170,6 +178,7 @@ def load(base_run: str, tag: str, patterns: list[str]) -> pd.DataFrame:
     consequence could not be read on the same line.
     """
     designs = pd.read_csv(TABLE_DIR / f"s4_designs_{base_run}.csv")
+    designs = designs[~designs["method"].isin(EXCLUDED)].copy()
     if patterns:
         keep = designs.apply(
             lambda r: any(
@@ -225,9 +234,35 @@ def load(base_run: str, tag: str, patterns: list[str]) -> pd.DataFrame:
     bands = aggregate.resolution(merged, spec.REFLUX_FACTOR, _purity_resolution())
     merged = merged.merge(bands.drop(columns=["ref_r_min", "boot_r_min_sd"]),
                           on="system_id", how="left")
+    _count_products(merged)
     _check_duty(merged)
     _check_resolution(merged)
     return merged
+
+
+def _count_products(metrics: pd.DataFrame) -> None:
+    """How many simulated columns delivered no second stream, and how many
+    the older `separated` flag let through.
+
+    The gap between the two is the defect `mesh.PRODUCT_TOL` was added for
+    (2026-11-29), and it is recorded as a number rather than described, so a
+    later run can tell whether it has reappeared.
+    """
+    if "mesh_products" not in metrics or "mesh_separated" not in metrics:
+        return
+    simulated = metrics[metrics["mesh_converged"].astype("boolean").fillna(False)]
+    if simulated.empty:
+        return
+    no_products = ~simulated["mesh_products"].astype("boolean").fillna(False)
+    missed = no_products & simulated["mesh_separated"].astype("boolean").fillna(False)
+    CHECKS.extend([
+        ("n_simulated_converged", float(len(simulated))),
+        ("n_no_products", float(no_products.sum())),
+        ("n_no_products_missed_by_separated", float(missed.sum())),
+    ])
+    print(f"  {int(no_products.sum())} converged column(s) of "
+          f"{len(simulated):,} delivered one product only; "
+          f"{int(missed.sum())} of those pass the older `separated` flag")
 
 
 #: Filled by the two checks below so the log can quote them. CLAUDE.md
@@ -457,7 +492,7 @@ def viability(metrics: pd.DataFrame) -> pd.DataFrame:
 def _order(frame: pd.DataFrame) -> list[str]:
     learned = [m for m in frame["method"].unique() if m not in CONTEXT]
     return figures.order_methods(learned) + [
-        m for m in ("practice", "unifac", "constant") if m in set(frame["method"])
+        m for m in ("practice", "unifac") if m in set(frame["method"])
     ]
 
 
