@@ -757,17 +757,26 @@ def figure(head: pd.DataFrame, tag: str) -> None:
                     return np.vstack([np.maximum(centre - low, 0.0),
                                       np.maximum(high - centre, 0.0)])
 
-                # **One tier, and it is measurement luck** (user,
-                # 2026-11-29). A second tier for the spread between mixtures
-                # was drawn here and removed: every method faces the same
-                # mixtures, so that spread is largely common mode, and two
-                # methods cannot be compared by whether it overlaps. Worse,
-                # it hides what it is made of -- on these five mixtures the
-                # ranking of TabICL against UNIFAC *reverses*, 0.252 vs
-                # 0.043 on methyl acetate + methanol and 0.106 vs 0.191 on
-                # water + 2-methoxyethanol, and no median over systems
-                # reports either. That comparison belongs in
-                # :func:`systems_figure`, which draws one row per mixture.
+                # **Two tiers** (user, 2026-11-30). Aggregating across
+                # mixtures is legitimate here because every metric is
+                # already measured against its own mixture's reference --
+                # the reflux and duty as fractions of the reference value,
+                # the purity as the gap to the reference's own simulated
+                # column -- so the numbers being pooled are on one scale.
+                #
+                # **Outer, thin: which mixture you face.** Drawn first and
+                # without caps so it reads as context behind the inner bar.
+                # This is the tier UNIFAC has and the shot band does not --
+                # it reads no measurement, so all of its variation is here,
+                # and its error still spans a factor of 30 across the five
+                # mixtures. Without this tier its bar has zero length and
+                # reads as "no uncertainty".
+                ax.errorbar(xs, centre,
+                            yerr=whisker(f"{column}_system_low",
+                                         f"{column}_system_high"),
+                            fmt="none", ecolor=colour, elinewidth=0.8,
+                            alpha=0.35, capsize=0, zorder=2)
+                # **Inner, thick with caps: which k points you measured.**
                 ax.errorbar(
                     xs, centre, yerr=whisker(f"{column}_shot_low",
                                              f"{column}_shot_high"),
@@ -803,9 +812,9 @@ def figure(head: pd.DataFrame, tag: str) -> None:
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
                frameon=False, bbox_to_anchor=(0.5, -0.02))
     fig.suptitle(
-        "Error bars: p10-p90 over which k points you measured  |  "
-        "Shaded: the reference design's own resolution        "
-        "(per-mixture comparison: the companion figure)", fontsize=11)
+        "Error bars, p10-p90:  thick = which k points you measured  |  "
+        "thin = which mixture you face        "
+        "Shaded: the reference design's own resolution", fontsize=11)
     fig.tight_layout(rect=(0, 0.04, 1, 0.97))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / f"process_viability_{tag}.png"

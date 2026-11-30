@@ -32,23 +32,34 @@ carries.
 **between mixtures**. It answers *"my mixture is not the median mixture; how
 different could the answer be?"*
 
-**It is a description, not a yardstick** (user, 2026-11-29). It was briefly
-drawn as a second tier on the ladder figure, on the reasoning that the
-plotted point is a median over systems and so carries both uncertainties.
-That is true of the point and wrong for the figure, for two reasons. Every
-method faces the same mixtures, so the spread between them is largely common
-mode -- pairing by mixture roughly halves it (0.177 to 0.105 for TabICL on
-one cell) -- and two methods cannot be compared by whether that overlaps.
-And it hides what it is made of: on the five quick-check mixtures the
-ranking of TabICL against UNIFAC *reverses*, 0.252 against 0.043 on methyl
-acetate + methanol and 0.106 against 0.191 on water + 2-methoxyethanol. No
-band summarises a sign change.
+**Both are drawn, as two tiers of one bar** (user, 2026-11-30). The plotted
+central value is a median over systems, so its uncertainty has both sources,
+and reporting only the first produced a visible absurdity: UNIFAC reads no
+measurement, so its shot band is exactly zero, and a zero-length bar read as
+"no uncertainty" for a method whose error spans a factor of 30 across the
+five quick-check mixtures (0.0063 to 0.1907).
 
-So the comparison between methods is made **per mixture**, by
-``report_process_viability.by_system`` and the figure it feeds, where each
-row is one mixture and nothing is pooled. This function stays because
-"how much do these mixtures differ" is a real question about the *set*; it
-is simply not the error bar on a method.
+**What makes pooling across mixtures legitimate** is that every metric is
+already measured against its own mixture's reference -- the reflux and the
+duty as fractions of the reference value, the purity as the gap to the
+reference design's own simulated column. The numbers being pooled are on one
+scale by construction.
+
+Two caveats the figure cannot carry, and the per-mixture companion
+(``report_process_viability.by_system``) exists for:
+
+* the spread between mixtures is largely **common mode**, since every method
+  faces the same ones -- pairing by mixture roughly halves it, 0.177 to
+  0.105 for TabICL on one cell -- so two methods are not distinguishable
+  merely because their thin bars overlap;
+* a band cannot summarise a sign change, and there is one: on those five
+  mixtures the ranking of TabICL against UNIFAC reverses, 0.252 against
+  0.043 on methyl acetate + methanol and 0.106 against 0.191 on water +
+  2-methoxyethanol.
+
+The two tiers stay separate rather than being added, because they answer
+different questions: one shrinks if you choose your measurements better, the
+other does not shrink at all -- your mixture is the one you have.
 """
 
 from __future__ import annotations
