@@ -50,6 +50,14 @@ TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 FIGURE_DIR = REPO_ROOT / "reports" / "figures" / "process"
 RESULT_ROOT = REPO_ROOT / "results" / "process"
 CONFIG_DIR = REPO_ROOT / "configs" / "eval"
+
+#: Same spellings the viability figure uses for its rows, so the two
+#: figure families name a placement identically.
+PLACEMENT_LABELS = {
+    "spread": "Spread",
+    "onesided_low": "One-sided low",
+    "onesided_high": "One-sided high",
+}
 SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
 REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
 
@@ -214,8 +222,8 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     fig.suptitle(
         f"{record['comp1_name']} + {record['comp2_name']}   "
         f"{record['P_Pa'] / 1000:.1f} kPa   "
-        f"{args.placement} placement, k = {args.k}\n"
-        "measure two points, predict the curve, design the column, run it — "
+        f"{PLACEMENT_LABELS.get(args.placement, args.placement)} placement, k = {args.k}\n"
+        "Measure k points, predict the curve, design the column, run it — "
         "and see what it cost",
         fontsize=12.5, y=0.985,
     )
@@ -225,10 +233,10 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     x_obs = spec.to_light_key(obs["x1"], lk)
     y_obs = spec.to_light_key(obs["y1"], lk)
     ax.plot(x_obs, reference.ln_alpha_measured(x_obs, y_obs), "o", ms=5,
-            mfc="none", mec="#111111", label="measured")
+            mfc="none", mec="#111111", label="Measured")
     y_ref_lk = spec.light_key_curve(xy_ref.y1, lk)(inner)
     ax.plot(inner, reference.ln_alpha_measured(inner, y_ref_lk), "-",
-            color="#111111", lw=2.4, label="reference (measured)")
+            color="#111111", lw=2.4, label="Reference (measured)")
     for method, _path, label in LINES:
         curve = curves.get(method)
         if curve is None:
@@ -240,15 +248,15 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
         ax.plot(x_obs[shot_rows],
                 reference.ln_alpha_measured(x_obs, y_obs)[shot_rows],
                 "o", ms=9, mfc="none", mec=SHOT_COLOUR, mew=2.2, zorder=6,
-                label=f"the {shot_rows.size} measurements given")
+                label=f"The {shot_rows.size} measurements given")
     ax.axhline(0.0, color="#999999", lw=1.0)
     if problem.x_azeotrope is not None:
         ax.axvline(problem.x_azeotrope, color="#A03050", lw=1.2, ls="--")
-        ax.annotate("azeotrope", xy=(problem.x_azeotrope, 0.0), xytext=(6, 8),
+        ax.annotate("Azeotrope", xy=(problem.x_azeotrope, 0.0), xytext=(6, 8),
                     textcoords="offset points", fontsize=8.5, color="#A03050")
-    ax.set_xlabel(f"$x$ (light key: {name_lk})", fontsize=11)
-    ax.set_ylabel(r"$\ln\alpha_{12}$   (ease of the split)", fontsize=11)
-    ax.set_title("1. the curve each method predicted", fontsize=10.5, loc="left")
+    ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=11)
+    ax.set_ylabel(r"$\ln\alpha_{12}$   (Ease of the split)", fontsize=11)
+    ax.set_title("1. The curve each method predicted", fontsize=10.5, loc="left")
     ax.legend(fontsize=7.6, loc="best")
     ax.grid(alpha=0.25)
 
@@ -259,7 +267,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.plot(inner, spec.light_key_curve(xy_ref.y1, lk)(inner), "-",
             color="#111111", lw=2.4)
     ax.axvline(problem.z_feed, color="#555555", lw=1.0, ls=(0, (4, 3)))
-    ax.annotate("feed", xy=(problem.z_feed, 0.03), xytext=(4, 0),
+    ax.annotate("Feed", xy=(problem.z_feed, 0.03), xytext=(4, 0),
                 textcoords="offset points", fontsize=8.5, color="#555555")
     rows = []
     for method, path, label in LINES:
@@ -282,7 +290,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ref_r = float(ref["ref_r_min"])
     text = "\n".join(
         [r"$R_{min}$ = slope of the dotted line",
-         f"reference      {ref_r:.3f}"]
+         f"Reference      {ref_r:.3f}"]
         + [f"{label:<14s} {value:.3f}" for label, value in rows]
     )
     ax.text(0.03, 0.97, text, transform=ax.transAxes, fontsize=8.4,
@@ -290,9 +298,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
             bbox={"facecolor": "white", "edgecolor": "#CCCCCC", "pad": 4.0})
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
-    ax.set_xlabel(f"$x$ (light key: {name_lk})", fontsize=11)
+    ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=11)
     ax.set_ylabel("$y$", fontsize=11)
-    ax.set_title("2. the design: minimum reflux off the same curve",
+    ax.set_title("2. The design: minimum reflux off the same curve",
                  fontsize=10.5, loc="left")
     ax.grid(alpha=0.25)
 
@@ -307,7 +315,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
         ax.scatter([g["reflux"].median()], [row], marker="|", s=520,
                    linewidth=2.4, color=COLOURS[method])
     ax.axvline(1.5 * ref_r, color="#A03050", lw=1.4, ls="--")
-    ax.annotate(f"reference  R = {1.5 * ref_r:.3f}", xy=(1.5 * ref_r, len(order) - 0.45),
+    ax.annotate(f"Reference  R = {1.5 * ref_r:.3f}", xy=(1.5 * ref_r, len(order) - 0.45),
                 xytext=(6, 0), textcoords="offset points", fontsize=8.5,
                 color="#A03050")
     ax.set_yticks(range(len(order)))
@@ -316,10 +324,10 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     # Room at the bottom for the note, which otherwise lands on the lowest
     # method's points -- every row of this panel carries data.
     ax.set_ylim(-1.15, len(order) - 0.4)
-    ax.set_xlabel("reflux the design specifies,  $R = 1.5\\,R_{min}$", fontsize=11)
+    ax.set_xlabel("Reflux the design specifies,  $R = 1.5\\,R_{min}$", fontsize=11)
     n_repeats = int(len(cell[cell["method"].eq(order[0])]))
-    ax.set_title("3. the column that gets built", fontsize=10.5, loc="left")
-    ax.annotate(f"one point per distinct repeat: {n_repeats} ways the\n"
+    ax.set_title("3. The column that gets built", fontsize=10.5, loc="left")
+    ax.annotate(f"One point per distinct repeat: {n_repeats} ways the\n"
                 "two measurements could have fallen. the metric table\n"
                 "weights them by how often each was drawn",
                 xy=(0.02, 0.02), xycoords="axes fraction", fontsize=8.2,
@@ -338,12 +346,12 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                    g["x_distillate_reached"], s=40, color=COLOURS[method],
                    alpha=0.75, edgecolor="white", linewidth=0.5)
     ax.axhline(spec_x, color="#A03050", lw=1.4, ls="--")
-    ax.annotate(f"the spec: {spec_x:.4f}", xy=(0.02, spec_x),
+    ax.annotate(f"Spec: {spec_x:.4f}", xy=(0.02, spec_x),
                 xycoords=("axes fraction", "data"), xytext=(0, 5),
                 textcoords="offset points", fontsize=8.5, color="#A03050")
     ax.axhline(spec_x - float(ref["distillate_shortfall"]), color="#111111",
                lw=1.2)
-    ax.annotate("what the reference design itself reaches,\n"
+    ax.annotate("What the reference design itself reaches,\n"
                 f"with the band it is resolvable to (±{resolution:.4f})",
                 xy=(0.02, 0.06), xycoords="axes fraction", fontsize=8.2,
                 color="#555555")
@@ -351,8 +359,8 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
                        fontsize=9)
     ax.set_xlim(-0.6, len(order) - 0.4)
-    ax.set_ylabel("purity reached,  $x_D$", fontsize=11)
-    ax.set_title("4. what the column actually achieves", fontsize=10.5,
+    ax.set_ylabel("Purity reached,  $x_D$", fontsize=11)
+    ax.set_title("4. What the column actually achieves", fontsize=10.5,
                  loc="left")
     ax.grid(alpha=0.25, axis="y")
 
@@ -377,12 +385,12 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                 problem.reflux_factor * ref_r_min + 1.0)
             ax.axhspan(ref_duty - band, ref_duty + band, color="#999999",
                        alpha=0.13, zorder=0)
-            ax.annotate("shaded: the reference design's own\n"
+            ax.annotate("Shaded: the reference design's own\n"
                         f"bootstrap spread (+/-{band:.2f} kJ/mol)",
                         xy=(0.02, 0.06), xycoords="axes fraction",
                         fontsize=8.2, color="#555555")
         ax.axhline(ref_duty, color="#A03050", lw=1.4, ls="--")
-        ax.annotate(f"reference design: {ref_duty:.1f} kJ/mol",
+        ax.annotate(f"Reference design: {ref_duty:.1f} kJ/mol",
                     xy=(0.02, ref_duty), xycoords=("axes fraction", "data"),
                     xytext=(0, 5), textcoords="offset points", fontsize=8.5,
                     color="#A03050")
@@ -390,14 +398,14 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
                        fontsize=9)
     ax.set_xlim(-0.6, len(order) - 0.4)
-    ax.set_ylabel("reboiler duty,  kJ per mole of feed", fontsize=11)
-    ax.set_title("5. what it costs to run", fontsize=10.5, loc="left")
+    ax.set_ylabel("Reboiler duty,  kJ per mole of feed", fontsize=11)
+    ax.set_title("5. What it costs to run", fontsize=10.5, loc="left")
     ax.grid(alpha=0.25, axis="y")
 
     # (6) the reading, on the page ------------------------------------------
     ax = axes[1, 2]
     ax.axis("off")
-    lines = ["what the five panels add up to", ""]
+    lines = ["What the five panels add up to", ""]
     for method in order:
         g = cell[cell["method"].eq(method)]
         name = dict((m, l) for m, _p, l in LINES)[method]
@@ -405,9 +413,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
             f"{name}\n"
             f"    R_min        {g['r_min'].median():.3f}"
             f"   ({g['rel_r_min'].median():+.0%} vs reference)\n"
-            f"    purity       {g['x_distillate_reached'].median():.4f}"
+            f"    Purity       {g['x_distillate_reached'].median():.4f}"
             f"   (reference {float(ref['x_distillate_reached']):.4f})\n"
-            f"    duty         {g['reboiler_duty'].median():.1f} kJ/mol"
+            f"    Duty         {g['reboiler_duty'].median():.1f} kJ/mol"
             f"   ({g['reboiler_duty'].median() / ref_duty:.2f}x)"
         )
     body = "\n\n".join(lines)
@@ -433,9 +441,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                else f"{purity_span / (2.0 * resolution):.1f}x wider than")
     body += (
         "\n\n" + "-" * 46 + "\n\n"
-        f"purity spans {purity_span:.4f} over all {len(cell)} designs,\n"
+        f"Purity spans {purity_span:.4f} over all {len(cell)} designs,\n"
         f"{verdict} the +/-{resolution:.4f} the reference resolves to.\n\n"
-        "the duty does not. over the same repeats\n"
+        "The duty does not. Over the same repeats\n"
         f"{dict((m, l) for m, _p, l in LINES)[widest]} spans "
         f"{duty_spans[widest]:.1f} kJ/mol, "
         f"{duty_spans[widest] / ref_duty:.0%} of the\n"

@@ -117,14 +117,27 @@ DUTY_EXCEEDANCE = 0.005
 #: any simulation -- while purity and duty are meaningless on a column that
 #: sent everything out one end, and including them there would score a total
 #: failure as a success: no distillate means ``x_D`` is reported as 1.000.
+#: The titles name what each metric *means* rather than how it is written.
+#: One register for all three: the purity metric is a shortfall measured
+#: against the reference design's own shortfall, which has no short formula,
+#: so a mixed set would have put two equations beside one phrase.
 METRICS = (
-    ("rel_r_min", "rel_r_min_resolution",
-     "$|\\Delta R_{min}|\\,/\\,R_{min}$", False),
-    ("purity_excess", "purity_resolution",
-     "purity shortfall past the reference", True),
-    ("duty_error", "duty_resolution",
-     "reboiler duty,  $Q/Q_{ref}-1$", True),
+    ("rel_r_min", "rel_r_min_resolution", "Minimum reflux error", False),
+    ("purity_excess", "purity_resolution", "Distillate purity shortfall", True),
+    ("duty_error", "duty_resolution", "Reboiler duty excess", True),
 )
+
+#: Row labels, which are the shot placements.
+#: How far each method is shifted from its rung, as a fraction of the rung
+#: spacing. Large enough to separate six whiskers, small enough that a point
+#: still reads as belonging to its k.
+DODGE = 0.22
+
+PLACEMENT_LABELS = {
+    "spread": "Spread",
+    "onesided_low": "One-sided low",
+    "onesided_high": "One-sided high",
+}
 
 #: Drawn as context, never scored against. ``constant`` is the floor that
 #: makes a number mean something; the other two are current practice.
@@ -545,7 +558,13 @@ def figure(head: pd.DataFrame, tag: str) -> None:
             # per-system values.
             ax.axhspan(0.0, float(cell[f"{band_column}_shaded"].median()),
                        color="#999999", alpha=0.18, lw=0)
-            for method in methods:
+            # **Dodged along k.** Six methods on three rungs put every marker
+            # and every whisker on the same three x positions, and the
+            # error bars -- which are the point of the figure -- stacked
+            # into one vertical smear. The lines move with their markers, so
+            # the ladder still reads as a trajectory.
+            offsets = np.linspace(-DODGE, DODGE, len(methods))
+            for shift, method in zip(offsets, methods, strict=True):
                 line = cell[cell["method"] == method].sort_values("k")
                 if line.empty:
                     continue
@@ -558,12 +577,13 @@ def figure(head: pd.DataFrame, tag: str) -> None:
                 # an asymmetric one rather than silently dropped.
                 lower = np.minimum(half, centre * 0.9)
                 ax.errorbar(
-                    line["k"], centre, yerr=np.vstack([lower, half]),
+                    line["k"].to_numpy(dtype=float) + shift, centre,
+                    yerr=np.vstack([lower, half]),
                     color=figures.METHOD_COLORS.get(
                         ALIAS.get(method, method), "#555555"),
-                    marker="o", ms=4.5, lw=1.1 if context else 1.9,
-                    ls=":" if context else "-", capsize=3,
-                    alpha=0.75 if context else 1.0,
+                    marker="o", ms=5.0, lw=1.0 if context else 1.6,
+                    ls=":" if context else "-", capsize=2.5,
+                    elinewidth=1.2, alpha=0.8 if context else 1.0,
                     label=figures.method_label(ALIAS.get(method, method))
                     if row == 0 and col == 0
                     else None,
@@ -572,20 +592,26 @@ def figure(head: pd.DataFrame, tag: str) -> None:
             # log one and a bar cannot run below zero.
             ax.set_yscale("log")
             figures.plain_log_ticks(ax, axis="y")
-            ax.set_xticks(sorted(cell["k"].unique()))
+            rungs = sorted(cell["k"].unique())
+            ax.set_xticks(rungs)
+            ax.set_xlim(min(rungs) - 2.2 * DODGE, max(rungs) + 2.2 * DODGE)
             ax.grid(alpha=0.25)
             if row == 0:
                 ax.set_title(label, fontsize=12)
             if row == len(placements) - 1:
-                ax.set_xlabel("k measurements on the target system")
+                ax.set_xlabel("k measurements")
             if col == 0:
-                ax.set_ylabel(placement.replace("_", " "), fontsize=12)
+                ax.set_ylabel(PLACEMENT_LABELS.get(placement, placement),
+                              fontsize=12)
 
     handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=min(len(labels), 5),
+    # One row. With two the methods wrapped in reading order rather than in
+    # the order the panels draw them, which made the legend a second thing to
+    # decode instead of a key.
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels),
                frameon=False, bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle("error bars: p10-p90 over which k points were measured  |  "
-                 "shaded: the reference design's own resolution", fontsize=11)
+    fig.suptitle("Error bars: p10-p90 over which k points were measured  |  "
+                 "Shaded: the reference design's own resolution", fontsize=11)
     fig.tight_layout(rect=(0, 0.04, 1, 0.97))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / f"process_viability_{tag}.png"
