@@ -223,30 +223,23 @@ UNIFAC's 0.800, and the reflux error roughly doubles.
 - `tfm_refit` was run and is in the tables but is not discussed above; the
   headline path is `tfm_direct` (user, 2026-11-29).
 
-## 6b2. The plain version of the headline figure
+## 6b2. The plain version, added and removed
 
-`process_viability_simple_<tag>.png` (user, 2026-11-30). One bar per method:
-**mean ± one standard deviation over every mixture, seed and draw.** The
-two-tier figure above is more faithful and harder to read; this is what most
-readers expect an error bar to be, and both are kept.
-
-Three things it gives up, so the two are not read as contradicting:
+A second figure drawing **mean ± one standard deviation over every mixture,
+seed and draw** was added (user, 2026-11-30) and removed (user,
+2026-12-01). Recorded rather than deleted silently, because what it showed
+is still worth knowing and the columns are still in the table:
 
 * **the mean is not the median.** These distributions have a heavy right
   tail, so the mean sits well above the central value the main figure plots
-  — 1.33 against 0.51 for TabICL at `spread`, k = 0.
-* **the two sources are merged.** UNIFAC's bar here is entirely between
-  mixtures, because it reads no measurement; a TFM's mixes both and the
-  figure cannot say in what proportion.
-* **a standard deviation assumes a symmetric spread**, which a quantity
-  bounded below by zero does not have, so the lower whisker is the half that
-  is least trustworthy, and where it would cross zero it is clipped.
+  — 1.33 against 0.51 for TabICL at `spread`, k = 0 on the five-system set.
+* **pooling weights each mixture by how many designs it produced.** Harmless
+  at k ≥ 1, where every mixture contributes exactly 15 and the pooled and
+  equal-weight means agree to the digit; it bites at k = 0, where one
+  mixture contributed 2 (1.33 pooled against 1.75 equal weight).
 
-The pooling weights each mixture by how many designs it produced. On this run
-that is harmless at k ≥ 1, where every mixture contributes exactly 15 and the
-pooled and equal-weight means agree to the digit; it bites only at k = 0,
-where one mixture contributes 2 (TabICL 1.33 pooled against 1.75 equal
-weight).
+`<metric>_mean` and `<metric>_std` remain columns of
+`process_viability_<tag>.csv`.
 
 ## 6c. The companion: one row per mixture
 

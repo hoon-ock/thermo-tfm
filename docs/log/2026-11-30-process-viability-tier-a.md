@@ -10,8 +10,8 @@ Artifacts: `reports/tables/process/process_metrics_process_tiera.csv`,
 `process_by_system_process_tiera.csv`, `mesh_methods_process_tiera.csv`,
 `mesh_reference_process_tiera.csv`, `mesh_profile_process_tiera.csv`.
 Figures: `reports/figures/process/process_viability_process_tiera.png`,
-`process_viability_simple_process_tiera.png`,
-`process_systems_process_tiera_*.png` (7).
+`process_systems_process_tiera_*.png` (7). A plain mean ± s.d. version was
+drawn and then removed (user, 2026-12-01); its columns stay in the table.
 Config: `configs/eval/process_tiera.yaml`.
 
 **25,592 designs simulated in a rigorous MESH column**, 33 mixtures, eight
