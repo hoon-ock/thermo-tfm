@@ -98,6 +98,11 @@ COLOURS = {"tabpfn": figures._color("tabpfn"), "practice": "#111111",
 STYLES = {"tabpfn": "-", "practice": "--", "unifac": "-."}
 SHOT_COLOUR = "#1D7A5F"
 
+#: Short names for the category axes of panels (c)-(e). The panels are a
+#: third of the figure's width and "NRTL fit (k points)" runs into its
+#: neighbours there; the legend carries the full name.
+SHORT_LABELS = {"tabpfn": "TabPFN", "practice": "NRTL fit", "unifac": "UNIFAC"}
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -246,6 +251,41 @@ def main() -> None:
     print(f"\n  {drawn} figure(s) written")
 
 
+def _summarise(cell, order, ref, ref_duty: float,
+               resolution: float) -> pd.DataFrame:
+    """The per-method medians the figure used to print on itself.
+
+    Written beside the figure as a `.csv` so the caption has a committed
+    source. Every column is a median over the cell's repeats, and
+    `n_designs` says how many that is.
+    """
+    rows = []
+    for method in order:
+        g = cell[cell["method"].eq(method)]
+        if g.empty:
+            rows.append({"method": method, "n_designs": 0})
+            continue
+        rows.append({
+            "method": method,
+            "n_designs": int(len(g)),
+            "r_min": float(g["r_min"].median()),
+            "rel_r_min": float(g["rel_r_min"].median()),
+            "x_distillate_reached": float(g["x_distillate_reached"].median()),
+            "x_distillate_span": float(g["x_distillate_reached"].max()
+                                       - g["x_distillate_reached"].min()),
+            "reboiler_duty": float(g["reboiler_duty"].median()),
+            "duty_ratio": float(g["reboiler_duty"].median() / ref_duty),
+            "duty_span": float(g["reboiler_duty"].max()
+                               - g["reboiler_duty"].min()),
+        })
+    out = pd.DataFrame(rows)
+    out["reference_r_min"] = float(ref["ref_r_min"])
+    out["reference_x_distillate_reached"] = float(ref["x_distillate_reached"])
+    out["reference_reboiler_duty"] = ref_duty
+    out["purity_resolution"] = resolution
+    return out
+
+
 def _emptiest_corner(points, *, width: float = 0.58, height: float = 0.42):
     """Which corner of a unit-square panel the curves leave free.
 
@@ -300,7 +340,17 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     name_lk = record[f"comp{lk}_name"]
     inner = np.linspace(0.0, 1.0, 401)[1:-1]
 
-    fig, axes = plt.subplots(2, 3, figsize=(18.0, 9.8))
+    # Two wide panels over three: what was predicted and how it was
+    # designed on top, what came out of the column below. A uniform 2x3
+    # grid gave the two curve panels the same width as a three-category
+    # strip plot, and they carry far more.
+    fig = plt.figure(figsize=(15.0, 9.0))
+    grid = fig.add_gridspec(2, 6, height_ratios=(1.15, 1.0))
+    axes = {
+        "a": fig.add_subplot(grid[0, 0:3]), "b": fig.add_subplot(grid[0, 3:6]),
+        "c": fig.add_subplot(grid[1, 0:2]), "d": fig.add_subplot(grid[1, 2:4]),
+        "e": fig.add_subplot(grid[1, 4:6]),
+    }
     fig.suptitle(
         f"{record['comp1_name']} + {record['comp2_name']}   "
         f"{record['P_Pa'] / 1000:.1f} kPa   "
@@ -310,7 +360,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     )
 
     # (1) the curve each method predicted ---------------------------------
-    ax = axes[0, 0]
+    ax = axes["a"]
     x_obs = spec.to_light_key(obs["x1"], lk)
     y_obs = spec.to_light_key(obs["y1"], lk)
     ax.plot(x_obs, reference.ln_alpha_measured(x_obs, y_obs), "o", ms=5,
@@ -337,24 +387,18 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                     textcoords="offset points", fontsize=TYPE["note"], color="#A03050")
     ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=TYPE["axis"])
     ax.set_ylabel(r"$\ln\alpha_{12}$   (Ease of the split)", fontsize=TYPE["axis"])
-    ax.set_title("1. The curve each method predicted", fontsize=TYPE["panel"], loc="left")
-    # Compact: at publication type a six-entry legend fills a
-    # quarter of the panel, and every corner of this one carries
-    # curve.
-    ax.legend(fontsize=TYPE["legend"], loc="best", framealpha=0.92,
-              labelspacing=0.25, handlelength=1.6, borderpad=0.35,
-              handletextpad=0.5)
+    ax.set_title("(a)", fontsize=TYPE["panel"], loc="left")
     ax.grid(alpha=0.25)
 
     # (2) the design that came out ----------------------------------------
-    ax = axes[0, 1]
+    ax = axes["b"]
     x_d = problem.x_distillate
     ax.plot([0, 1], [0, 1], color="#BBBBBB", lw=1.0)
     ax.plot(inner, spec.light_key_curve(xy_ref.y1, lk)(inner), "-",
             color="#111111", lw=2.4)
     # The feed is a saturated liquid, so the q-line is vertical at z_F.
     ax.axvline(problem.z_feed, color="#555555", lw=1.0, ls=(0, (4, 3)))
-    ax.annotate("q-line\n($z_F$, sat. liquid)", xy=(problem.z_feed, 0.02),
+    ax.annotate("q-line", xy=(problem.z_feed, 0.02),
                 xytext=(5, 0), textcoords="offset points",
                 fontsize=TYPE["note"], color="#555555", va="bottom")
 
@@ -390,6 +434,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
         return b
 
     checked: list[tuple[str, float, float]] = []
+    designed = set(cell["method"])
     for method, path, label in LINES:
         curve = curves.get(method)
         if curve is None:
@@ -397,6 +442,14 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
         y_lk_of = spec.light_key_curve(curve.y1_of, lk)
         ax.plot(inner, y_lk_of(inner), STYLES[method], color=COLOURS[method],
                 lw=1.9)
+        # **The curve is drawn, the construction only if there is a
+        # design.** A method whose azeotrope falls inside the required
+        # span has no feasible minimum reflux, and drawing an operating
+        # line for it contradicts the "no design" its slot carries in
+        # (c)-(e). What its failure looks like is already on this panel:
+        # the curve crosses the diagonal between x_B and x_D.
+        if method not in designed:
+            continue
         b = _draw_construction(y_lk_of, COLOURS[method])
         # The line drawn must be the line that produced the scored number.
         scored = _r_min_from_table(designs, sid, method, path, args.k,
@@ -448,8 +501,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     # lines of monospace it covered a third of the panel, on a quantity
     # whose whole point is the shape of a curve. Two short lines fit in a
     # corner on any mixture; the per-method values are read off panel 6.
-    text = ("Operating line: pinch $\\rightarrow (x_D,x_D)$\n"
-            f"$R_{{min}} = x_D\\,/\\,b - 1$ = {ref_r:.3f} for the reference")
+    text = r"$R_{min} = x_D\,/\,b - 1$"
     drawn = [np.column_stack([inner, np.asarray(
         spec.light_key_curve(xy_ref.y1, lk)(inner), dtype=float)]),
         np.column_stack([inner, inner])]
@@ -458,7 +510,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
             spec.light_key_curve(curves[method].y1_of, lk)(inner),
             dtype=float)]))
     box_x, box_y, box_ha, box_va = _emptiest_corner(
-        np.vstack(drawn), width=0.60, height=0.18)
+        np.vstack(drawn), width=0.34, height=0.12)
     ax.text(box_x, box_y, text, transform=ax.transAxes,
             fontsize=TYPE["note"], ha=box_ha, va=box_va,
             bbox={"facecolor": "white", "edgecolor": "#CCCCCC", "pad": 4.0})
@@ -466,12 +518,11 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.set_ylim(0, 1)
     ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=TYPE["axis"])
     ax.set_ylabel("$y$", fontsize=TYPE["axis"])
-    ax.set_title("2. Minimum reflux by McCabe-Thiele",
-                 fontsize=TYPE["panel"], loc="left")
+    ax.set_title("(b)", fontsize=TYPE["panel"], loc="left")
     ax.grid(alpha=0.25)
 
     # (3) the column each design specifies, over every repeat --------------
-    ax = axes[0, 2]
+    ax = axes["c"]
     # **Methods on x, the quantity on y, exactly as panels 4 and 5 do**
     # (user, 2026-12-02). This panel was drawn the other way round -- a
     # horizontal strip per method -- and a reader stepping 3 -> 4 -> 5 had
@@ -502,21 +553,21 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
         ax.scatter([col_], [g["reflux"].median()], marker="_", s=520,
                    linewidth=2.4, color=COLOURS[method])
     ax.axhline(reference_reflux, color="#A03050", lw=1.4, ls="--")
-    ax.annotate(f"Reference design: R = {reference_reflux:.3f}",
+    ax.annotate("reference",
                 xy=(0.02, reference_reflux),
                 xycoords=("axes fraction", "data"), xytext=(0, 5),
                 textcoords="offset points", fontsize=TYPE["note"], color="#A03050")
     ax.set_xticks(range(len(order)))
-    ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
+    ax.set_xticklabels([SHORT_LABELS.get(m, m) for m in order],
                        fontsize=TYPE["tick"])
     ax.set_xlim(-0.6, len(order) - 0.4)
     ax.set_ylabel("Reflux,  $R = 1.5\\,R_{min}$", fontsize=TYPE["axis"])
     n_repeats = int(cell.groupby("method").size().max())
-    ax.set_title("3. The column that gets built", fontsize=TYPE["panel"], loc="left")
+    ax.set_title("(c)", fontsize=TYPE["panel"], loc="left")
     ax.grid(alpha=0.25, axis="y")
 
     # (4) what the built column reached ------------------------------------
-    ax = axes[1, 0]
+    ax = axes["d"]
     spec_x = float(cell["x_distillate_spec"].iloc[0])
     ax.axhspan(spec_x - float(ref["distillate_shortfall"]) - resolution,
                spec_x - float(ref["distillate_shortfall"]) + resolution,
@@ -530,22 +581,21 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                    g["x_distillate_reached"], s=40, color=COLOURS[method],
                    alpha=0.75, edgecolor="white", linewidth=0.5)
     ax.axhline(spec_x, color="#A03050", lw=1.4, ls="--")
-    ax.annotate(f"Spec: {spec_x:.4f}", xy=(0.02, spec_x),
+    ax.annotate("spec", xy=(0.02, spec_x),
                 xycoords=("axes fraction", "data"), xytext=(0, 5),
                 textcoords="offset points", fontsize=TYPE["note"], color="#A03050")
     ax.axhline(spec_x - float(ref["distillate_shortfall"]), color="#111111",
                lw=1.2)
     ax.set_xticks(range(len(order)))
-    ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
+    ax.set_xticklabels([SHORT_LABELS.get(m, m) for m in order],
                        fontsize=TYPE["tick"])
     ax.set_xlim(-0.6, len(order) - 0.4)
     ax.set_ylabel("Purity reached,  $x_D$", fontsize=TYPE["axis"])
-    ax.set_title("4. What the column actually achieves", fontsize=TYPE["panel"],
-                 loc="left")
+    ax.set_title("(d)", fontsize=TYPE["panel"], loc="left")
     ax.grid(alpha=0.25, axis="y")
 
     # (5) what it cost to run ----------------------------------------------
-    ax = axes[1, 1]
+    ax = axes["e"]
     ref_duty = float(ref["reboiler_duty"]) if "reboiler_duty" in ref else float("nan")
     for row, method in enumerate(order):
         g = cell[cell["method"].eq(method)]
@@ -573,85 +623,32 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
             # designs all cost more than the reference it lands at the
             # bottom of the panel, on top of this note.
         ax.axhline(ref_duty, color="#A03050", lw=1.4, ls="--")
-        ax.annotate(f"Reference design: {ref_duty:.1f} kJ/mol",
+        ax.annotate("reference",
                     xy=(0.02, ref_duty), xycoords=("axes fraction", "data"),
                     xytext=(0, 5), textcoords="offset points", fontsize=TYPE["note"],
                     color="#A03050")
     ax.set_xticks(range(len(order)))
-    ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
+    ax.set_xticklabels([SHORT_LABELS.get(m, m) for m in order],
                        fontsize=TYPE["tick"])
     ax.set_xlim(-0.6, len(order) - 0.4)
     ax.set_ylabel("Reboiler duty,  kJ/mol feed", fontsize=TYPE["axis"])
-    ax.set_title("5. What it costs to run", fontsize=TYPE["panel"], loc="left")
+    ax.set_title("(e)", fontsize=TYPE["panel"], loc="left")
     ax.grid(alpha=0.25, axis="y")
 
-    # (6) the reading, on the page ------------------------------------------
-    ax = axes[1, 2]
-    ax.axis("off")
-    lines = ["What the five panels add up to", ""]
-    for method in order:
-        g = cell[cell["method"].eq(method)]
-        name = dict((m, l) for m, _p, l in LINES)[method]
-        if g.empty:
-            lines.append(f"{name}\n    no design: see panel 1")
-            continue
-        lines.append(
-            f"{name}\n"
-            f"    R_min        {g['r_min'].median():.3f}"
-            f"   ({g['rel_r_min'].median():+.0%} vs reference)\n"
-            f"    Purity       {g['x_distillate_reached'].median():.4f}"
-            f"   (reference {float(ref['x_distillate_reached']):.4f})\n"
-            f"    Duty         {g['reboiler_duty'].median():.1f} kJ/mol"
-            f"   ({g['reboiler_duty'].median() / ref_duty:.2f}x)"
-        )
-    body = "\n\n".join(lines)
-    # Computed, not asserted: at some rungs the duty medians are close and
-    # the spread is the whole story, at others the reverse. A fixed sentence
-    # would be right on one cell and wrong on the next.
-    purity_span = float(cell["x_distillate_reached"].max()
-                        - cell["x_distillate_reached"].min())
-    # Only methods that produced a design have a spread; a NaN from an
-    # empty group would sort unpredictably through `max`.
-    duty_spans = {
-        m: float(cell[cell["method"].eq(m)]["reboiler_duty"].max()
-                 - cell[cell["method"].eq(m)]["reboiler_duty"].min())
-        for m in order if len(cell[cell["method"].eq(m)])
-    }
-    widest = max(duty_spans, key=duty_spans.get)
-    # One text block, not two: two anchored separately collided as soon as
-    # the method list grew.
-    # **Computed, not asserted.** This sentence used to end "inside the
-    # +/-0.0105 the reference resolves to" whatever the span was, which was
-    # true on the mixture it was written for and false on a one-sided
-    # placement, where the purity spread is three times the band. The duty
-    # half below was already computed; this half was not.
-    verdict = ("inside" if purity_span <= 2.0 * resolution
-               else f"{purity_span / (2.0 * resolution):.1f}x wider than")
-    body += (
-        "\n\n" + "-" * 46 + "\n\n"
-        f"Purity spans {purity_span:.4f} over all {len(cell)} designs,\n"
-        f"{verdict} the +/-{resolution:.4f} the reference resolves to.\n\n"
-        "The duty does not. Over the same repeats\n"
-        f"{dict((m, l) for m, _p, l in LINES)[widest]} spans "
-        f"{duty_spans[widest]:.1f} kJ/mol, "
-        f"{duty_spans[widest] / ref_duty:.0%} of the reference."
-    )
-    # **The UNIFAC clause is computed too.** It read "while UNIFAC --
-    # which reads no measurement -- does not move at all", which is a true
-    # sentence about UNIFAC and a misleading one on a mixture where UNIFAC
-    # designed no column: the reason it does not move there is that it is
-    # not present.
-    if "unifac" not in duty_spans:
-        body += ("\n\nUNIFAC designed no column here at all, so it\n"
-                 "is absent from panels 3-5; see panel 1.")
-    else:
-        body += (f"\n\nUNIFAC spans {duty_spans['unifac']:.1f} kJ/mol over "
-                 "the same\nrepeats -- it reads no measurement, so which\n"
-                 "points were taken cannot move it.")
-    ax.text(0.0, 0.99, body, transform=ax.transAxes, va="top", fontsize=TYPE["mono"],
-            family="monospace")
+    # **The reading is not in the figure** (user, 2026-12-02). A
+    # twenty-line monospace block occupied a sixth of the area and was
+    # caption prose with numbers in it. The numbers go to
+    # `*_summary.csv` beside the figure, so whoever writes the caption has
+    # a source and nothing was lost.
+    summary = _summarise(cell, order, ref, ref_duty, resolution)
 
-    fig.tight_layout(rect=(0, 0, 1, 0.95), w_pad=3.0, h_pad=2.6)
+    # One shared legend, from the only panel whose entries name everything.
+    handles, labels = axes["a"].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels),
+               frameon=False, bbox_to_anchor=(0.5, -0.015),
+               fontsize=TYPE["legend"], handlelength=2.2, columnspacing=1.6)
+
+    fig.tight_layout(rect=(0, 0.035, 1, 0.95), w_pad=2.4, h_pad=3.0)
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     stem = (f"process_chain_{args.tag}_"
         f"{record['comp1_name']}_{record['comp2_name']}_"
@@ -662,22 +659,21 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
 
     sidecar = TABLE_DIR / f"{stem}.csv"
     cell.assign(drawn_seed=seed, drawn_draw=draw).to_csv(sidecar, index=False)
-    print(f"  table  -> {sidecar.relative_to(REPO_ROOT)}")
-    summary = cell.groupby("method").agg(
-        n=("reflux", "size"),
-        r_min=("r_min", "median"),
-        reflux=("reflux", "median"),
-        stages=("n_stages_simulated", "median"),
-        x_distillate=("x_distillate_reached", "median"),
-        reboiler_duty=("reboiler_duty", "median"),
-    )
-    print(f"\n{record['comp1_name']} + {record['comp2_name']} -- """
+    summary.to_csv(TABLE_DIR / f"{stem}_summary.csv", index=False)
+    print(f"  table  -> {sidecar.relative_to(REPO_ROOT)}"
+          f"  (+ {stem}_summary.csv)")
+    # One summary, written and printed. A second one computed here from
+    # the same frame was a chance for the two to disagree.
+    print(f"\n{record['comp1_name']} + {record['comp2_name']} -- "
           f"curves drawn at seed {seed}, draw {draw} "
           "(the repeat closest to TabPFN's own median)")
     print(f"reference: R_min {ref_r:.4f}  stages {int(ref['ref_n_stages'])}  "
           f"x_D reached {spec_x - float(ref['distillate_shortfall']):.4f}  "
-          f"duty {float(ref.get('reboiler_duty', float('nan'))):.2f} kJ/mol")
-    print(summary.round(4).to_string())
+          f"duty {ref_duty:.2f} kJ/mol")
+    show = ["method", "n_designs", "r_min", "rel_r_min",
+            "x_distillate_reached", "reboiler_duty", "duty_ratio"]
+    print(summary[[c for c in show if c in summary]]
+          .to_string(index=False, float_format=lambda v: f"{v:.4f}"))
 
 
 if __name__ == "__main__":
