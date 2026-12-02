@@ -246,6 +246,34 @@ def main() -> None:
     print(f"\n  {drawn} figure(s) written")
 
 
+def _emptiest_corner(points, *, width: float = 0.58, height: float = 0.42):
+    """Which corner of a unit-square panel the curves leave free.
+
+    No corner is safe on every mixture. The equilibrium curve lies above
+    the diagonal on a zeotropic pair, so the lower right is clear there --
+    but an azeotropic pair crosses the diagonal and the curve runs through
+    exactly that corner past the azeotrope. The diagonal itself occupies
+    the other two. So the corner is measured rather than chosen: count the
+    drawn points that would fall under a box at each corner and take the
+    emptiest, breaking ties toward the lower right.
+
+    `points` is an (N, 2) array in data coordinates on [0, 1]^2.
+    """
+    anchors = [(0.98, 0.02, "right", "bottom"), (0.02, 0.98, "left", "top"),
+               (0.98, 0.98, "right", "top"), (0.02, 0.02, "left", "bottom")]
+    xy = np.asarray(points, dtype=float)
+    xy = xy[np.isfinite(xy).all(axis=1)]
+    best, fewest = anchors[0], None
+    for ax_x, ax_y, ha, va in anchors:
+        lo_x = ax_x - width if ha == "right" else ax_x
+        lo_y = ax_y - height if va == "top" else ax_y
+        inside = ((xy[:, 0] >= lo_x) & (xy[:, 0] <= lo_x + width)
+                  & (xy[:, 1] >= lo_y) & (xy[:, 1] <= lo_y + height)).sum()
+        if fewest is None or inside < fewest:
+            best, fewest = (ax_x, ax_y, ha, va), int(inside)
+    return best
+
+
 def _no_design(ax, position: int, *, horizontal: bool = False) -> None:
     """Mark a method's empty slot rather than leaving the reader to infer it."""
     xy = (0.02, position) if horizontal else (position, 0.02)
@@ -324,10 +352,44 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.plot([0, 1], [0, 1], color="#BBBBBB", lw=1.0)
     ax.plot(inner, spec.light_key_curve(xy_ref.y1, lk)(inner), "-",
             color="#111111", lw=2.4)
+    # The feed is a saturated liquid, so the q-line is vertical at z_F.
     ax.axvline(problem.z_feed, color="#555555", lw=1.0, ls=(0, (4, 3)))
-    ax.annotate("Feed", xy=(problem.z_feed, 0.03), xytext=(4, 0),
-                textcoords="offset points", fontsize=TYPE["note"], color="#555555")
-    rows = []
+    ax.annotate("q-line\n($z_F$, sat. liquid)", xy=(problem.z_feed, 0.02),
+                xytext=(5, 0), textcoords="offset points",
+                fontsize=TYPE["note"], color="#555555", va="bottom")
+
+    # **The McCabe-Thiele construction, drawn rather than asserted.**
+    # The rectifying operating line runs from (x_D, x_D) through the pinch
+    # point where the q-line meets the equilibrium curve. At minimum reflux
+    # that line is y = [R/(R+1)] x + x_D/(R+1), so the reflux is read off
+    # the **intercept**: R_min = x_D / b - 1.
+    #
+    # The box used to say "R_min = slope of the dotted line", which is
+    # false -- the slope is R/(R+1). On styrene + ethylbenzene it reads
+    # 0.79 against an R_min of 3.715.
+    def _draw_construction(y_lk_of, colour, *, style=":", lw=1.3,
+                           marker=True):
+        y_star = float(np.asarray(y_lk_of(np.array([problem.z_feed])))[0])
+        # Two points fix the line; extend it back to the y axis so the
+        # intercept it is read from is on the page.
+        if abs(x_d - problem.z_feed) > 1e-12:
+            slope = (x_d - y_star) / (x_d - problem.z_feed)
+            b = x_d - slope * x_d
+            # `linestyle=`, not a positional format string: the
+            # reference's dash pattern is a `(offset, (on, off))` tuple,
+            # which `plot` cannot parse as a format.
+            ax.plot([0.0, x_d], [b, x_d], linestyle=style, color=colour,
+                    lw=lw)
+            if marker:
+                ax.plot([0.0], [b], "o", ms=6, color=colour,
+                        clip_on=False, zorder=7)
+        else:
+            b = np.nan
+        if marker:
+            ax.plot([problem.z_feed], [y_star], "o", ms=6, color=colour)
+        return b
+
+    checked: list[tuple[str, float, float]] = []
     for method, path, label in LINES:
         curve = curves.get(method)
         if curve is None:
@@ -335,35 +397,76 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
         y_lk_of = spec.light_key_curve(curve.y1_of, lk)
         ax.plot(inner, y_lk_of(inner), STYLES[method], color=COLOURS[method],
                 lw=1.9)
-        y_star = float(np.asarray(y_lk_of(np.array([problem.z_feed])))[0])
-        ax.plot([problem.z_feed, x_d], [y_star, x_d], ":",
-                color=COLOURS[method], lw=1.3)
-        ax.plot([problem.z_feed], [y_star], "o", ms=6, color=COLOURS[method])
-        r_min = _r_min_from_table(designs, sid, method, path, args.k,
-                                  args.placement, seed, draw)
-        rows.append((label, r_min))
+        b = _draw_construction(y_lk_of, COLOURS[method])
+        # The line drawn must be the line that produced the scored number.
+        scored = _r_min_from_table(designs, sid, method, path, args.k,
+                                   args.placement, seed, draw)
+        if np.isfinite(b) and b > 0 and np.isfinite(scored):
+            checked.append((label, x_d / b - 1.0, scored))
+
+    # The reference's own construction, annotated: it is the one the text
+    # box's formula is demonstrated on.
+    b_ref = _draw_construction(spec.light_key_curve(xy_ref.y1, lk), "#A03050",
+                               style=(0, (5, 2)), lw=1.6)
     ax.plot([x_d], [x_d], "D", ms=7, color="#A03050", zorder=6)
-    # Below-left of the marker. The distillate spec is near 0.95 on a
-    # zeotropic mixture, so a label placed above it falls outside the axes.
     ax.annotate(r"$(x_D, x_D)$", xy=(x_d, x_d), xytext=(-62, -16),
                 textcoords="offset points", fontsize=TYPE["note"],
                 color="#A03050")
     ref_r = float(ref["ref_r_min"])
-    text = "\n".join(
-        [r"$R_{min}$ = slope of the dotted line",
-         f"Reference      {ref_r:.3f}"]
-        + [f"{label:<14s} " + ("no design" if not np.isfinite(value)
-                                else f"{value:.3f}")
-           for label, value in rows]
-    )
-    ax.text(0.03, 0.97, text, transform=ax.transAxes, fontsize=TYPE["mono"],
-            va="top", family="monospace",
+    if np.isfinite(b_ref):
+        ax.annotate(f"$b$ = {b_ref:.3f}", xy=(0.0, b_ref), xytext=(8, -14),
+                    textcoords="offset points", fontsize=TYPE["note"],
+                    color="#A03050")
+    y_star_ref = float(np.asarray(
+        spec.light_key_curve(xy_ref.y1, lk)(np.array([problem.z_feed])))[0])
+    # Above-left. The `(x_D, x_D)` label sits below-left of its marker,
+    # and on a mixture whose distillate spec is close to the feed -- an
+    # azeotropic one, where x_D is 0.9 of the azeotrope -- the two markers
+    # are neighbours and the labels collide below them.
+    ax.annotate("pinch", xy=(problem.z_feed, y_star_ref), xytext=(-18, 12),
+                textcoords="offset points", fontsize=TYPE["note"],
+                ha="right", color="#A03050")
+    # **Every line drawn must be the line that produced the scored
+    # number.** Otherwise the panel illustrates a different calculation
+    # from the one the rest of the figure reports. The construction and the
+    # table part company legitimately on a tangent pinch, where the binding
+    # contact is not at the feed composition, so this warns and names the
+    # case rather than refusing.
+    if np.isfinite(b_ref) and b_ref > 0:
+        checked.append(("Reference", x_d / b_ref - 1.0, ref_r))
+    tangent = bool(ref.get("tangent_pinched", False))
+    for label, from_plot, scored in checked:
+        if abs(from_plot - scored) > 0.02 * max(abs(scored), 1e-6):
+            print(f"  ({record['comp1_name']} + {record['comp2_name']}, "
+                  f"{label}: the drawn construction gives R_min "
+                  f"{from_plot:.3f} against the scored {scored:.3f}"
+                  + ("; tangent pinch, so the binding contact is not at the "
+                     "feed" if tangent else "") + ")")
+
+    # **Only the construction, not the numbers.** This box used to repeat
+    # every method's `R_min`, which panel 6 already lists -- and at four
+    # lines of monospace it covered a third of the panel, on a quantity
+    # whose whole point is the shape of a curve. Two short lines fit in a
+    # corner on any mixture; the per-method values are read off panel 6.
+    text = ("Operating line: pinch $\\rightarrow (x_D,x_D)$\n"
+            f"$R_{{min}} = x_D\\,/\\,b - 1$ = {ref_r:.3f} for the reference")
+    drawn = [np.column_stack([inner, np.asarray(
+        spec.light_key_curve(xy_ref.y1, lk)(inner), dtype=float)]),
+        np.column_stack([inner, inner])]
+    for method in curves:
+        drawn.append(np.column_stack([inner, np.asarray(
+            spec.light_key_curve(curves[method].y1_of, lk)(inner),
+            dtype=float)]))
+    box_x, box_y, box_ha, box_va = _emptiest_corner(
+        np.vstack(drawn), width=0.60, height=0.18)
+    ax.text(box_x, box_y, text, transform=ax.transAxes,
+            fontsize=TYPE["note"], ha=box_ha, va=box_va,
             bbox={"facecolor": "white", "edgecolor": "#CCCCCC", "pad": 4.0})
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=TYPE["axis"])
     ax.set_ylabel("$y$", fontsize=TYPE["axis"])
-    ax.set_title("2. The design: minimum reflux off the same curve",
+    ax.set_title("2. Minimum reflux by McCabe-Thiele",
                  fontsize=TYPE["panel"], loc="left")
     ax.grid(alpha=0.25)
 

@@ -222,6 +222,36 @@ because over three decades `0.00001` collides with its neighbour.
 
 No number or table changed.
 
+## 8. The McCabe–Thiele construction, drawn (2026-12-02)
+
+Panel 2 of the worked examples now shows **how** `R_min` is obtained rather
+than only what it came to. The q-line is labelled (vertical at `z_F`, the
+feed being a saturated liquid), the pinch point where it meets the
+equilibrium curve is marked, and the rectifying operating line is extended
+back to the `y` axis so the intercept it is read from is on the page:
+
+> `y = [R/(R+1)] x + x_D/(R+1)`, so with `b` the intercept, **`R_min = x_D/b − 1`**.
+
+**This corrected a false statement in the figure.** The box used to read
+"`R_min` = slope of the dotted line". The slope is `R/(R+1)`: on
+styrene + ethylbenzene it is 0.79 against an `R_min` of 3.715.
+
+Two consequences of drawing it. The box lost its table of per-method
+`R_min` — panel 6 already lists them, and four lines of monospace covered
+a third of a panel whose subject is the shape of a curve. And the box's
+position is now **measured**, not chosen: no corner is free on every
+mixture, since a zeotropic pair leaves the lower right clear while an
+azeotropic one crosses the diagonal and runs straight through it, so the
+script counts the drawn points under a box at each corner and takes the
+emptiest.
+
+**Every operating line is checked against the number it illustrates.** The
+`R_min` recovered from each drawn intercept is compared with that method's
+scored value, and a disagreement beyond 2% is reported with the mixture, the
+method and whether the reference is tangent-pinched — the one case where
+the two legitimately differ, because the binding contact is then not at the
+feed composition. All four worked examples pass at both rungs.
+
 ## 4. Open
 
 1. The full 160-mixture set, which needs step 4 inference rerun — only Tier A
