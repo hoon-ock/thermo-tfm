@@ -232,6 +232,16 @@ def main() -> None:
     print(f"\n  {drawn} figure(s) written")
 
 
+def _no_design(ax, position: int, *, horizontal: bool = False) -> None:
+    """Mark a method's empty slot rather than leaving the reader to infer it."""
+    xy = (0.02, position) if horizontal else (position, 0.02)
+    ax.annotate("no design", xy=xy,
+                xycoords=("axes fraction", "data") if horizontal
+                else ("data", "axes fraction"),
+                ha="left" if horizontal else "center", va="center",
+                fontsize=8.0, style="italic", color="#999999")
+
+
 def _caption(ax, text: str) -> None:
     """A note under the axes rather than inside them.
 
@@ -335,7 +345,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     text = "\n".join(
         [r"$R_{min}$ = slope of the dotted line",
          f"Reference      {ref_r:.3f}"]
-        + [f"{label:<14s} {value:.3f}" for label, value in rows]
+        + [f"{label:<14s} " + ("no design" if not np.isfinite(value)
+                                else f"{value:.3f}")
+           for label, value in rows]
     )
     ax.text(0.03, 0.97, text, transform=ax.transAxes, fontsize=8.4,
             va="top", family="monospace",
@@ -354,7 +366,13 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     # (user, 2026-12-02). This panel was drawn the other way round -- a
     # horizontal strip per method -- and a reader stepping 3 -> 4 -> 5 had
     # to re-orient between the first and the second.
-    order = [m for m, _p, _l in LINES if m in set(cell["method"])]
+    # **Every method keeps its slot, even one that produced nothing**
+    # (user, 2026-12-02). Dropping an absent method from the axis deletes
+    # the information with it: on `dimethyl carbonate + isopropanol`
+    # UNIFAC simply vanished from panels 3-5, where what actually happened
+    # is that it put an azeotrope inside the required span and designed no
+    # column at all. An empty slot, labelled, says that.
+    order = [m for m, _p, _l in LINES]
     reference_reflux = 1.5 * ref_r
     boot_sd = float(record.get("boot_r_min_sd", float("nan")))
     if np.isfinite(boot_sd):
@@ -365,6 +383,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                    color="#999999", alpha=0.13, zorder=0)
     for col_, method in enumerate(order):
         g = cell[cell["method"].eq(method)]
+        if g.empty:
+            _no_design(ax, col_)
+            continue
         ax.scatter(col_ + np.linspace(-0.18, 0.18, len(g)), g["reflux"], s=40,
                    color=COLOURS[method], alpha=0.75, edgecolor="white",
                    linewidth=0.5)
@@ -381,7 +402,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.set_xlim(-0.6, len(order) - 0.4)
     ax.set_ylabel("Reflux the design specifies,  $R = 1.5\\,R_{min}$",
                   fontsize=11)
-    n_repeats = int(len(cell[cell["method"].eq(order[0])]))
+    n_repeats = int(cell.groupby("method").size().max())
     ax.set_title("3. The column that gets built", fontsize=10.5, loc="left")
     _caption(ax, f"One point per distinct repeat: {n_repeats} ways the k "
                  "measurements could have fallen.  The metric table weights\n"
@@ -397,6 +418,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                color="#999999", alpha=0.13, zorder=0)
     for row, method in enumerate(order):
         g = cell[cell["method"].eq(method)]
+        if g.empty:
+            _no_design(ax, row)
+            continue
         ax.scatter(row + np.linspace(-0.18, 0.18, len(g)),
                    g["x_distillate_reached"], s=40, color=COLOURS[method],
                    alpha=0.75, edgecolor="white", linewidth=0.5)
@@ -422,6 +446,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ref_duty = float(ref["reboiler_duty"]) if "reboiler_duty" in ref else float("nan")
     for row, method in enumerate(order):
         g = cell[cell["method"].eq(method)]
+        if g.empty:
+            _no_design(ax, row)
+            continue
         ax.scatter(row + np.linspace(-0.18, 0.18, len(g)), g["reboiler_duty"],
                    s=40, color=COLOURS[method], alpha=0.75, edgecolor="white",
                    linewidth=0.5)
@@ -464,6 +491,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     for method in order:
         g = cell[cell["method"].eq(method)]
         name = dict((m, l) for m, _p, l in LINES)[method]
+        if g.empty:
+            lines.append(f"{name}\n    no design: see panel 1")
+            continue
         lines.append(
             f"{name}\n"
             f"    R_min        {g['r_min'].median():.3f}"
@@ -479,10 +509,12 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     # would be right on one cell and wrong on the next.
     purity_span = float(cell["x_distillate_reached"].max()
                         - cell["x_distillate_reached"].min())
+    # Only methods that produced a design have a spread; a NaN from an
+    # empty group would sort unpredictably through `max`.
     duty_spans = {
         m: float(cell[cell["method"].eq(m)]["reboiler_duty"].max()
                  - cell[cell["method"].eq(m)]["reboiler_duty"].min())
-        for m in order
+        for m in order if len(cell[cell["method"].eq(m)])
     }
     widest = max(duty_spans, key=duty_spans.get)
     # One text block, not two: two anchored separately collided as soon as
@@ -501,10 +533,20 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
         "The duty does not. Over the same repeats\n"
         f"{dict((m, l) for m, _p, l in LINES)[widest]} spans "
         f"{duty_spans[widest]:.1f} kJ/mol, "
-        f"{duty_spans[widest] / ref_duty:.0%} of the\n"
-        "reference, while UNIFAC -- which reads no\n"
-        "measurement -- does not move at all."
+        f"{duty_spans[widest] / ref_duty:.0%} of the reference."
     )
+    # **The UNIFAC clause is computed too.** It read "while UNIFAC --
+    # which reads no measurement -- does not move at all", which is a true
+    # sentence about UNIFAC and a misleading one on a mixture where UNIFAC
+    # designed no column: the reason it does not move there is that it is
+    # not present.
+    if "unifac" not in duty_spans:
+        body += ("\n\nUNIFAC designed no column here at all, so it\n"
+                 "is absent from panels 3-5; see panel 1.")
+    else:
+        body += (f"\n\nUNIFAC spans {duty_spans['unifac']:.1f} kJ/mol over "
+                 "the same\nrepeats -- it reads no measurement, so which\n"
+                 "points were taken cannot move it.")
     ax.text(0.0, 0.99, body, transform=ax.transAxes, va="top", fontsize=8.4,
             family="monospace")
 
