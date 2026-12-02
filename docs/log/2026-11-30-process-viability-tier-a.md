@@ -197,6 +197,31 @@ simulated. No table or committed number was affected — the pipeline uses
 1.63–2.27 to 0.15–0.77, and dimethyl carbonate + isopropanol 1.36–2.11 to
 0.39–1.28.
 
+## 7. Typeset for a page, not a browser (2026-12-02)
+
+A publication pass over everything in `reports/figures/process/`, on the
+user's instruction. Two changes, and the first is the one that matters:
+
+**The explanatory text is out of the images.** The notes under each panel
+and the sentences in the suptitles are gone; what they said belongs in the
+caption of whatever document the figure lands in, where the person writing
+the caption can edit it and where it does not cost the space the data
+needs. What stays inside is identification — the mixture, the condition,
+the rung — and the axis and panel labels.
+
+**The type is set for print.** These scripts had been overriding the
+repository default *downward*, to 8–12 pt: readable in a browser at full
+width and not in a two-column paper. They now use 15–17 pt for axes and
+titles, 13 pt for ticks, 11–12 pt for in-panel notes, with the figures
+widened to match. Three knock-on fixes the larger type exposed: the metric
+titles were split onto two lines (name, then formula) because they
+collided; the chain figure's legend was compacted, since at 15 pt a
+six-entry legend fills a quarter of a panel whose every corner carries
+curve; and the per-mixture panels switched to powers of ten on the x axis,
+because over three decades `0.00001` collides with its neighbour.
+
+No number or table changed.
+
 ## 4. Open
 
 1. The full 160-mixture set, which needs step 4 inference rerun — only Tier A

@@ -51,6 +51,20 @@ FIGURE_DIR = REPO_ROOT / "reports" / "figures" / "process"
 RESULT_ROOT = REPO_ROOT / "results" / "process"
 CONFIG_DIR = REPO_ROOT / "configs" / "eval"
 
+#: Type sizes, set for a printed page (user, 2026-12-02), a step above the
+#: repository default as `figures.DEMO_TYPE` already prescribes for the
+#: curve demonstrations: a reader of this figure is looking at one mixture
+#: and wants to know which mixture, at what condition, with how many
+#: measurements, and those carry more of the reading than they do on an
+#: aggregate plot.
+#:
+#: **The explanatory notes under each panel are gone.** They belong in the
+#: caption of whatever document the figure lands in, not inside the axes,
+#: where they cost the space the data needs and cannot be edited by the
+#: person writing the caption.
+TYPE = {"title": 17.0, "axis": 15.0, "tick": 13.0, "panel": 15.0,
+        "legend": 11.0, "note": 12.0, "mono": 11.0}
+
 #: Same spellings the viability figure uses for its rows, so the two
 #: figure families name a placement identically.
 PLACEMENT_LABELS = {
@@ -239,21 +253,7 @@ def _no_design(ax, position: int, *, horizontal: bool = False) -> None:
                 xycoords=("axes fraction", "data") if horizontal
                 else ("data", "axes fraction"),
                 ha="left" if horizontal else "center", va="center",
-                fontsize=8.0, style="italic", color="#999999")
-
-
-def _caption(ax, text: str) -> None:
-    """A note under the axes rather than inside them.
-
-    These notes used to sit at a corner of the panel, and every corner is
-    occupied on some mixture: the reference line lands wherever the
-    reference happens to be, so a note at the bottom collides on a mixture
-    whose designs all cost more than the reference and a note at the top
-    collides on one where they cost less. Below the axes nothing can reach
-    them.
-    """
-    ax.annotate(text, xy=(0.0, -0.20), xycoords="axes fraction",
-                va="top", ha="left", fontsize=8.2, color="#555555")
+                fontsize=TYPE["note"], style="italic", color="#999999")
 
 
 def _r_min_from_table(designs, sid, method, path, k, placement, seed, draw):
@@ -276,10 +276,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     fig.suptitle(
         f"{record['comp1_name']} + {record['comp2_name']}   "
         f"{record['P_Pa'] / 1000:.1f} kPa   "
-        f"{PLACEMENT_LABELS.get(args.placement, args.placement)} placement, k = {args.k}\n"
-        "Measure k points, predict the curve, design the column, run it — "
-        "and see what it cost",
-        fontsize=12.5, y=0.985,
+        f"{PLACEMENT_LABELS.get(args.placement, args.placement)} placement, "
+        f"k = {args.k}",
+        fontsize=TYPE["title"], y=0.98,
     )
 
     # (1) the curve each method predicted ---------------------------------
@@ -307,11 +306,16 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     if problem.x_azeotrope is not None:
         ax.axvline(problem.x_azeotrope, color="#A03050", lw=1.2, ls="--")
         ax.annotate("Azeotrope", xy=(problem.x_azeotrope, 0.0), xytext=(6, 8),
-                    textcoords="offset points", fontsize=8.5, color="#A03050")
-    ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=11)
-    ax.set_ylabel(r"$\ln\alpha_{12}$   (Ease of the split)", fontsize=11)
-    ax.set_title("1. The curve each method predicted", fontsize=10.5, loc="left")
-    ax.legend(fontsize=7.6, loc="best")
+                    textcoords="offset points", fontsize=TYPE["note"], color="#A03050")
+    ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=TYPE["axis"])
+    ax.set_ylabel(r"$\ln\alpha_{12}$   (Ease of the split)", fontsize=TYPE["axis"])
+    ax.set_title("1. The curve each method predicted", fontsize=TYPE["panel"], loc="left")
+    # Compact: at publication type a six-entry legend fills a
+    # quarter of the panel, and every corner of this one carries
+    # curve.
+    ax.legend(fontsize=TYPE["legend"], loc="best", framealpha=0.92,
+              labelspacing=0.25, handlelength=1.6, borderpad=0.35,
+              handletextpad=0.5)
     ax.grid(alpha=0.25)
 
     # (2) the design that came out ----------------------------------------
@@ -322,7 +326,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
             color="#111111", lw=2.4)
     ax.axvline(problem.z_feed, color="#555555", lw=1.0, ls=(0, (4, 3)))
     ax.annotate("Feed", xy=(problem.z_feed, 0.03), xytext=(4, 0),
-                textcoords="offset points", fontsize=8.5, color="#555555")
+                textcoords="offset points", fontsize=TYPE["note"], color="#555555")
     rows = []
     for method, path, label in LINES:
         curve = curves.get(method)
@@ -339,8 +343,11 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                                   args.placement, seed, draw)
         rows.append((label, r_min))
     ax.plot([x_d], [x_d], "D", ms=7, color="#A03050", zorder=6)
-    ax.annotate(r"$(x_D, x_D)$", xy=(x_d, x_d), xytext=(-52, 6),
-                textcoords="offset points", fontsize=8.5, color="#A03050")
+    # Below-left of the marker. The distillate spec is near 0.95 on a
+    # zeotropic mixture, so a label placed above it falls outside the axes.
+    ax.annotate(r"$(x_D, x_D)$", xy=(x_d, x_d), xytext=(-62, -16),
+                textcoords="offset points", fontsize=TYPE["note"],
+                color="#A03050")
     ref_r = float(ref["ref_r_min"])
     text = "\n".join(
         [r"$R_{min}$ = slope of the dotted line",
@@ -349,15 +356,15 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                                 else f"{value:.3f}")
            for label, value in rows]
     )
-    ax.text(0.03, 0.97, text, transform=ax.transAxes, fontsize=8.4,
+    ax.text(0.03, 0.97, text, transform=ax.transAxes, fontsize=TYPE["mono"],
             va="top", family="monospace",
             bbox={"facecolor": "white", "edgecolor": "#CCCCCC", "pad": 4.0})
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
-    ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=11)
-    ax.set_ylabel("$y$", fontsize=11)
+    ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=TYPE["axis"])
+    ax.set_ylabel("$y$", fontsize=TYPE["axis"])
     ax.set_title("2. The design: minimum reflux off the same curve",
-                 fontsize=10.5, loc="left")
+                 fontsize=TYPE["panel"], loc="left")
     ax.grid(alpha=0.25)
 
     # (3) the column each design specifies, over every repeat --------------
@@ -395,19 +402,14 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.annotate(f"Reference design: R = {reference_reflux:.3f}",
                 xy=(0.02, reference_reflux),
                 xycoords=("axes fraction", "data"), xytext=(0, 5),
-                textcoords="offset points", fontsize=8.5, color="#A03050")
+                textcoords="offset points", fontsize=TYPE["note"], color="#A03050")
     ax.set_xticks(range(len(order)))
     ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
-                       fontsize=9)
+                       fontsize=TYPE["tick"])
     ax.set_xlim(-0.6, len(order) - 0.4)
-    ax.set_ylabel("Reflux the design specifies,  $R = 1.5\\,R_{min}$",
-                  fontsize=11)
+    ax.set_ylabel("Reflux,  $R = 1.5\\,R_{min}$", fontsize=TYPE["axis"])
     n_repeats = int(cell.groupby("method").size().max())
-    ax.set_title("3. The column that gets built", fontsize=10.5, loc="left")
-    _caption(ax, f"One point per distinct repeat: {n_repeats} ways the k "
-                 "measurements could have fallen.  The metric table weights\n"
-                 "them by how often each was drawn.  Shaded: the reference's "
-                 "own bootstrap spread.")
+    ax.set_title("3. The column that gets built", fontsize=TYPE["panel"], loc="left")
     ax.grid(alpha=0.25, axis="y")
 
     # (4) what the built column reached ------------------------------------
@@ -427,17 +429,15 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.axhline(spec_x, color="#A03050", lw=1.4, ls="--")
     ax.annotate(f"Spec: {spec_x:.4f}", xy=(0.02, spec_x),
                 xycoords=("axes fraction", "data"), xytext=(0, 5),
-                textcoords="offset points", fontsize=8.5, color="#A03050")
+                textcoords="offset points", fontsize=TYPE["note"], color="#A03050")
     ax.axhline(spec_x - float(ref["distillate_shortfall"]), color="#111111",
                lw=1.2)
-    _caption(ax, "Solid line: what the reference design itself reaches.  "
-                 f"Shaded: the band it is resolvable to (±{resolution:.4f}).")
     ax.set_xticks(range(len(order)))
     ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
-                       fontsize=9)
+                       fontsize=TYPE["tick"])
     ax.set_xlim(-0.6, len(order) - 0.4)
-    ax.set_ylabel("Purity reached,  $x_D$", fontsize=11)
-    ax.set_title("4. What the column actually achieves", fontsize=10.5,
+    ax.set_ylabel("Purity reached,  $x_D$", fontsize=TYPE["axis"])
+    ax.set_title("4. What the column actually achieves", fontsize=TYPE["panel"],
                  loc="left")
     ax.grid(alpha=0.25, axis="y")
 
@@ -469,19 +469,17 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
             # wherever the reference happens to sit, and on a mixture whose
             # designs all cost more than the reference it lands at the
             # bottom of the panel, on top of this note.
-            _caption(ax, "Shaded: the reference design's own bootstrap "
-                         f"spread (±{band:.2f} kJ/mol).")
         ax.axhline(ref_duty, color="#A03050", lw=1.4, ls="--")
         ax.annotate(f"Reference design: {ref_duty:.1f} kJ/mol",
                     xy=(0.02, ref_duty), xycoords=("axes fraction", "data"),
-                    xytext=(0, 5), textcoords="offset points", fontsize=8.5,
+                    xytext=(0, 5), textcoords="offset points", fontsize=TYPE["note"],
                     color="#A03050")
     ax.set_xticks(range(len(order)))
     ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
-                       fontsize=9)
+                       fontsize=TYPE["tick"])
     ax.set_xlim(-0.6, len(order) - 0.4)
-    ax.set_ylabel("Reboiler duty,  kJ per mole of feed", fontsize=11)
-    ax.set_title("5. What it costs to run", fontsize=10.5, loc="left")
+    ax.set_ylabel("Reboiler duty,  kJ/mol feed", fontsize=TYPE["axis"])
+    ax.set_title("5. What it costs to run", fontsize=TYPE["panel"], loc="left")
     ax.grid(alpha=0.25, axis="y")
 
     # (6) the reading, on the page ------------------------------------------
@@ -547,10 +545,10 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
         body += (f"\n\nUNIFAC spans {duty_spans['unifac']:.1f} kJ/mol over "
                  "the same\nrepeats -- it reads no measurement, so which\n"
                  "points were taken cannot move it.")
-    ax.text(0.0, 0.99, body, transform=ax.transAxes, va="top", fontsize=8.4,
+    ax.text(0.0, 0.99, body, transform=ax.transAxes, va="top", fontsize=TYPE["mono"],
             family="monospace")
 
-    fig.tight_layout(rect=(0, 0, 1, 0.94), w_pad=3.0, h_pad=4.2)
+    fig.tight_layout(rect=(0, 0, 1, 0.95), w_pad=3.0, h_pad=2.6)
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     stem = (f"process_chain_{args.tag}_"
         f"{record['comp1_name']}_{record['comp2_name']}_"

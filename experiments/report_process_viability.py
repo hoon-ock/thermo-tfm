@@ -99,6 +99,20 @@ CONFIG_DIR = REPO_ROOT / "configs" / "eval"
 
 CELL = ["k", "placement", "method", "path"]
 
+#: Type sizes for these figures, set for a printed page rather than a
+#: screen (user, 2026-12-02). They sit above the repository default in
+#: :data:`thermotfm.reports.figures.FONT_SIZES`, which these scripts used to
+#: override *downward* to 10-12 pt -- readable in a browser at full width
+#: and not in a two-column paper.
+#:
+#: **Explanatory text is not in the image.** The notes that used to sit
+#: under each panel and in the suptitles belong in the figure caption of
+#: whatever document the figure lands in; repeating them inside the axes
+#: costs the space the data needs and cannot be edited by the person
+#: writing the caption.
+TYPE = {"axis": 17.0, "tick": 15.0, "title": 17.0, "legend": 16.0,
+        "note": 13.0, "mono": 11.0}
+
 #: Fraction of the designs a cell asked for that produced a column at all.
 FEASIBLE = "frac_with_column"
 
@@ -142,11 +156,11 @@ DUTY_EXCEEDANCE = 0.005
 #: column in distillate purity, and that is what the title says.
 METRICS = (
     ("rel_r_min", "rel_r_min_resolution",
-     "Minimum reflux error  ($|\\Delta R_{min}|\\,/\\,R_{min}$)", False),
+     "Minimum reflux error\n$|\\Delta R_{min}|\\,/\\,R_{min}$", False),
     ("purity_excess", "purity_resolution",
-     "Distillate purity shortfall  ($|x_D^{\\mathrm{ref}}-x_D|$)", True),
+     "Distillate purity shortfall\n$|x_D^{\\mathrm{ref}}-x_D|$", True),
     ("duty_error", "duty_resolution",
-     "Reboiler duty excess  ($|Q/Q_{\\mathrm{ref}}-1|$)", True),
+     "Reboiler duty excess\n$|Q/Q_{\\mathrm{ref}}-1|$", True),
 )
 
 #: Row labels, which are the shot placements.
@@ -681,7 +695,8 @@ def systems_figure(by_sys: pd.DataFrame, tag: str, placement: str,
 
     fig, axes = plt.subplots(
         1, len(METRICS), sharey=True,
-        figsize=(5.4 * len(METRICS), 1.6 + 0.62 * len(systems)), squeeze=False)
+        figsize=(6.0 * len(METRICS), 2.0 + 0.62 * len(systems)),
+        squeeze=False)
     for col, (column, _band, label, _needs) in enumerate(METRICS):
         ax = axes[0][col]
         here = cell[cell["metric"] == column]
@@ -724,21 +739,33 @@ def systems_figure(by_sys: pd.DataFrame, tag: str, placement: str,
                     if col == 0 else None)
         ax.set_xscale("log")
         decades = np.log10(ax.get_xlim()[1] / ax.get_xlim()[0])
-        figures.plain_log_ticks(
-            ax, axis="x", subs=(1.0,) if decades > 2.5 else (1.0, 2.0, 5.0))
-        ax.set_xlabel(label, fontsize=11)
+        if decades > 3.0:
+            # Over three decades a decimal label runs to "0.00001" and the
+            # ticks collide at publication type. Powers of ten are short
+            # enough to fit, and every other decade is enough of them.
+            ax.xaxis.set_major_locator(
+                matplotlib.ticker.LogLocator(base=100.0))
+            ax.xaxis.set_minor_locator(
+                matplotlib.ticker.LogLocator(base=10.0, subs=(1.0,)))
+            ax.xaxis.set_major_formatter(
+                matplotlib.ticker.LogFormatterMathtext(base=10.0))
+            ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+        else:
+            figures.plain_log_ticks(ax, axis="x", subs=(1.0, 2.0, 5.0))
+        ax.tick_params(axis="both", labelsize=TYPE["tick"])
+        ax.set_xlabel(label, fontsize=TYPE["axis"])
         ax.grid(alpha=0.2, axis="x")
         ax.set_ylim(len(systems) - 0.5, -0.5)
     axes[0][0].set_yticks(range(len(systems)))
-    axes[0][0].set_yticklabels([names[s] for s in systems], fontsize=10)
+    axes[0][0].set_yticklabels([names[s] for s in systems],
+                               fontsize=TYPE["tick"])
 
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
-               frameon=False, bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle(
-        f"{PLACEMENT_LABELS.get(placement, placement)} placement, k = {k}   |   "
-        "Whisker: p10-p90 over which k points were measured   |   "
-        "Shaded: that mixture's own reference resolution", fontsize=11)
+               frameon=False, bbox_to_anchor=(0.5, -0.02),
+               fontsize=TYPE["legend"], handlelength=2.4, columnspacing=1.8)
+    fig.suptitle(f"{PLACEMENT_LABELS.get(placement, placement)} placement, "
+                 f"k = {k}", fontsize=TYPE["title"])
     fig.tight_layout(rect=(0, 0.03, 1, 0.96))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / f"process_systems_{tag}_{placement}_k{k}.png"
@@ -811,10 +838,10 @@ def figure(head: pd.DataFrame, tag: str) -> None:
     methods = _order(direct)
     # The feasibility gate, then the three metrics. It is first because a
     # design has to exist before it can be scored.
-    panels = [(FEASIBLE, "Design produced at all")] + [
+    panels = [(FEASIBLE, "Design produced\nat all")] + [
         (f"{column}_pass_all", label) for column, _b, label, _n in METRICS]
     fig, axes = plt.subplots(len(placements), len(panels), sharey=False,
-                             figsize=(4.5 * len(panels), 3.2 * len(placements)),
+                             figsize=(5.2 * len(panels), 3.5 * len(placements)),
                              squeeze=False)
 
     for row, placement in enumerate(placements):
@@ -851,22 +878,18 @@ def figure(head: pd.DataFrame, tag: str) -> None:
             ax.set_ylim(0.0, 1.02)
             ax.grid(alpha=0.25)
             if row == 0:
-                ax.set_title(label, fontsize=12)
+                ax.set_title(label, fontsize=TYPE["title"])
             if row == len(placements) - 1:
-                ax.set_xlabel("k measurements")
+                ax.set_xlabel("k measurements", fontsize=TYPE["axis"])
             if col == 0:
                 ax.set_ylabel(f"{PLACEMENT_LABELS.get(placement, placement)}\n"
-                              "fraction of attempts", fontsize=11)
+                              "fraction of attempts", fontsize=TYPE["axis"])
 
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
-               frameon=False, bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle(
-        "Left: did a design come out at all.   Right three: did it also land "
-        "inside the reference's own resolution.\n"
-        "Every panel is a fraction of the designs the cell asked for, on "
-        "the same 0-1 scale.", fontsize=11)
-    fig.tight_layout(rect=(0, 0.04, 1, 0.96))
+               frameon=False, bbox_to_anchor=(0.5, -0.02),
+               fontsize=TYPE["legend"], handlelength=2.4, columnspacing=1.8)
+    fig.tight_layout(rect=(0, 0.04, 1, 1.0))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / f"process_viability_{tag}.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
