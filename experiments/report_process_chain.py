@@ -47,7 +47,12 @@ from thermotfm.process import bubble, curves as curve_tools, reference, spec
 from thermotfm.reports import figures
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
-FIGURE_DIR = REPO_ROOT / "reports" / "figures" / "process"
+#: Output lives in its own `demo/` subdirectory (user, 2026-12-02): eight
+#: mixtures at two rungs is sixteen figures, and mixed in with the
+#: aggregate plots they bury them.
+FIGURE_DIR = REPO_ROOT / "reports" / "figures" / "process" / "demo"
+#: Read from the flat directory, write to `demo/`.
+OUT_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process" / "demo"
 RESULT_ROOT = REPO_ROOT / "results" / "process"
 CONFIG_DIR = REPO_ROOT / "configs" / "eval"
 
@@ -145,6 +150,12 @@ def main() -> None:
                 for d in json.loads(REFERENCE_PATH.read_text())["designs"]}
 
     wanted = ref_mesh
+    if args.only is None and config.get("demo_systems"):
+        # The frozen eight, so a bare invocation draws the set the log
+        # names rather than all 33.
+        args.only = ",".join(d["pattern"] for d in config["demo_systems"])
+        print(f"  (no --only: drawing the {len(config['demo_systems'])} "
+              "mixtures `demo_systems` names in the config)")
     if args.only:
         patterns = [w.strip().lower() for w in args.only.split(",") if w.strip()]
         wanted = ref_mesh[ref_mesh.apply(
@@ -246,9 +257,25 @@ def main() -> None:
                 curves[method] = got[0]
 
         _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell,
-                ref, seed, draw, designs, sid, resolution)
+                ref, seed, draw, designs, sid, resolution,
+                group=_group_of(config, record))
         drawn += 1
     print(f"\n  {drawn} figure(s) written")
+
+
+def _group_of(config: dict, record: dict) -> str:
+    """`works` or `fails` for a mixture the config names, else empty.
+
+    The name a figure is saved under should answer the first question a
+    reader has of it, and here that is which half of the demonstration
+    set it belongs to. A mixture drawn with an explicit `--only` that the
+    config does not list gets no prefix rather than a guessed one.
+    """
+    haystack = f"{record['comp1_name']} {record['comp2_name']}".lower()
+    for entry in config.get("demo_systems", []):
+        if str(entry["pattern"]).lower() in haystack:
+            return str(entry.get("group", ""))
+    return ""
 
 
 def _summarise(cell, order, ref, ref_duty: float,
@@ -335,7 +362,8 @@ def _r_min_from_table(designs, sid, method, path, k, placement, seed, draw):
 
 
 def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
-            seed, draw, designs, sid, resolution: float) -> None:
+            seed, draw, designs, sid, resolution: float,
+            group: str = "") -> None:
     lk = problem.light_key
     name_lk = record[f"comp{lk}_name"]
     inner = np.linspace(0.0, 1.0, 401)[1:-1]
@@ -650,16 +678,23 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
 
     fig.tight_layout(rect=(0, 0.035, 1, 0.95), w_pad=2.4, h_pad=3.0)
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    stem = (f"process_chain_{args.tag}_"
-        f"{record['comp1_name']}_{record['comp2_name']}_"
-        f"{args.placement}_k{args.k}").replace(" ", "-")
+    # `<group>_<comp1>_<comp2>_<placement>_k<k>`. The run tag and the word
+    # "chain" are already carried by the `demo/` directory the file lands
+    # in, so repeating them in every name says nothing; `works` / `fails`
+    # does, and it is the first thing a reader wants from the name.
+    stem = "_".join(
+        ([group] if group else [])
+        + [record["comp1_name"], record["comp2_name"],
+           args.placement, f"k{args.k}"]
+    ).replace(" ", "-")
     out = FIGURE_DIR / f"{stem}.png"
     fig.savefig(out, dpi=200, bbox_inches="tight")
     print(f"  figure -> {out.relative_to(REPO_ROOT)}")
 
-    sidecar = TABLE_DIR / f"{stem}.csv"
+    OUT_TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    sidecar = OUT_TABLE_DIR / f"{stem}.csv"
     cell.assign(drawn_seed=seed, drawn_draw=draw).to_csv(sidecar, index=False)
-    summary.to_csv(TABLE_DIR / f"{stem}_summary.csv", index=False)
+    summary.to_csv(OUT_TABLE_DIR / f"{stem}_summary.csv", index=False)
     print(f"  table  -> {sidecar.relative_to(REPO_ROOT)}"
           f"  (+ {stem}_summary.csv)")
     # One summary, written and printed. A second one computed here from

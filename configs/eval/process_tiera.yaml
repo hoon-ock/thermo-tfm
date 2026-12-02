@@ -19,3 +19,34 @@ systems: []
 #       almost any design is "indistinguishable from the reference" there.
 #       The band is per system and the figures draw it, but a pooled pass
 #       rate mixes those with mixtures resolved to 0.0066.
+
+# Eight mixtures drawn end to end by `experiments/report_process_chain.py`:
+# the four the TFMs design best and the four they design worst.
+#
+# **Chosen after the fact by the methods' own score**, which is legitimate
+# for an illustration and would not be for a system selection -- these are
+# the extremes of the 33, not typical ones. Ranked by the median
+# |dR_min|/R_min of the four frozen TFMs at `spread`, k = 1
+# (`process_by_system_process_tiera.csv`); the `works` picks additionally
+# have to produce a column on every attempt, which excludes
+# `hexyl acetate + 1-hexanol`, second by error at 0.0077 but yielding no
+# column on 1 attempt in 6.
+#
+# The split is not subtle: **every `works` mixture is zeotropic and every
+# `fails` mixture is azeotropic.** A reflux error is relative, so a mixture
+# that barely needs a column has almost no denominator -- the two worst
+# have the two smallest R_min in the set.
+#
+# **One failure mode is not represented here.** `acetone + ethanol` (a
+# column on 62% of attempts) and `1-hexene + hexane` (17%) fail by
+# producing no design rather than a wrong one, and both rank well on
+# reflux error, so this ranking does not reach them.
+demo_systems:
+  - {pattern: styrene ethylbenzene,          group: works, reflux_k1: 0.0046, R_min: 3.715, azeotropic: false}
+  - {pattern: styrene p-xylene,              group: works, reflux_k1: 0.0117, R_min: 4.750, azeotropic: false}
+  - {pattern: cyclohexene morpholine,        group: works, reflux_k1: 0.0159, R_min: 0.422, azeotropic: false}
+  - {pattern: m-xylene styrene,              group: works, reflux_k1: 0.0166, R_min: 5.781, azeotropic: false}
+  - {pattern: dimethyl carbonate isopropanol, group: fails, reflux_k1: 1.7907, R_min: 0.089, azeotropic: true}
+  - {pattern: methyl acetate methanol,       group: fails, reflux_k1: 1.6912, R_min: 0.172, azeotropic: true}
+  - {pattern: isopropyl acetate isopropanol, group: fails, reflux_k1: 0.2278, R_min: 0.685, azeotropic: true}
+  - {pattern: methanol ethyl acetate,        group: fails, reflux_k1: 0.2234, R_min: 0.227, azeotropic: true}

@@ -137,29 +137,42 @@ The k-point NRTL fit sits at exactly **0 at k = 0** on every panel, which is
 not a score but the absence of one: with no measurements there is nothing
 to fit.
 
-## 6. Four worked examples, two that work and two that do not
+## 6. Eight worked examples, four that work and four that do not
 
-`process_chain_process_tiera_*_spread_k{1,2}.png`, eight figures.
-**Chosen after the fact by the TFMs' own score**, which is legitimate for an
-illustration and would not be for a system selection — they are the extremes
-of the 33, not typical ones. Ranked by the median reflux error of the four
-TFMs at `spread`, k = 1; the two "works" picks are additionally required to
-produce a column on every attempt, which excludes `hexyl acetate +
-1-hexanol` (second by error, but 1 attempt in 6 yields no column).
+`reports/figures/process/demo/{works,fails}_<mixture>_spread_k{1,2}.png`,
+sixteen figures, with a per-design `.csv` and a `_summary.csv` beside each
+under `reports/tables/process/demo/`. Frozen as `demo_systems` in
+`configs/eval/process_tiera.yaml`, so a bare run of
+`report_process_chain.py --tag process_tiera` draws exactly this set.
 
-| | mixture | `R_min` | azeotropic | reference band | TFM reflux error, k = 1 |
-|---|---|---|---|---|---|
-| works | styrene + ethylbenzene | 3.715 | no | 1.9% | **0.001–0.010** |
-| works | styrene + p-xylene | 4.750 | no | 0.9% | **0.007–0.015** |
-| fails | methyl acetate + methanol | 0.172 | yes | 10.0% | **1.63–2.27** |
-| fails | dimethyl carbonate + isopropanol | 0.089 | yes | 49.6% | **1.36–2.11** |
+The name carries the verdict: the run tag and the word "chain" are already
+in the directory, and `works` / `fails` is the first thing a reader wants
+from a filename.
 
-**The split is not subtle and it is not random.** Both working mixtures are
-near-ideal hydrocarbon pairs with a large `R_min`; both failing ones are
-azeotropic with the two smallest `R_min` in the set. A reflux error is
-*relative*, so a mixture that barely needs a column has almost no
-denominator: getting `R_min` wrong by 0.19 is a 211% error at `R_min` 0.089
-and a 5% error at 3.715.
+**Chosen after the fact by the methods' own score**, which is legitimate
+for an illustration and would not be for a system selection — they are the
+extremes of the 33, not typical ones. Ranked by the median reflux error of
+the four frozen TFMs at `spread`, k = 1; the `works` picks additionally
+have to produce a column on every attempt, which excludes `hexyl acetate +
+1-hexanol` (second by error at 0.0077, but no column on 1 attempt in 6).
+
+| | mixture | `R_min` | azeotropic | TFM reflux error, k = 1 |
+|---|---|---|---|---|
+| works | styrene + ethylbenzene | 3.715 | no | **0.0046** |
+| works | styrene + p-xylene | 4.750 | no | **0.0117** |
+| works | cyclohexene + morpholine | 0.422 | no | **0.0159** |
+| works | m-xylene + styrene | 5.781 | no | **0.0166** |
+| fails | dimethyl carbonate + isopropanol | 0.089 | yes | **1.7907** |
+| fails | methyl acetate + methanol | 0.172 | yes | **1.6912** |
+| fails | isopropyl acetate + isopropanol | 0.685 | yes | **0.2278** |
+| fails | methanol + ethyl acetate | 0.227 | yes | **0.2234** |
+
+**The split is not subtle and it is not random: every mixture that works is
+zeotropic and every one that fails is azeotropic**, with no exception in
+either direction. A reflux error is *relative*, so a mixture that barely
+needs a column has almost no denominator — the two worst have the two
+smallest `R_min` in the whole set, and getting `R_min` wrong by 0.19 is a
+211% error at 0.089 and a 5% error at 3.715.
 
 **What the failures cost is much less than what they look like.** On
 `dimethyl carbonate + isopropanol` at k = 1 TabPFN's reflux error is +211%
@@ -168,59 +181,37 @@ against the reference column's 0.5907, well inside the ±0.0105 band. The
 same decoupling S3.6c found between the Gibbs–Duhem residual and the bubble
 point, at the design level.
 
-**And on that mixture UNIFAC does not appear in panels 3–5 at all.** The
+**And on that mixture UNIFAC does not appear in panels (c)–(e) at all.** The
 separation needs the light key taken from 0.02 up to 0.5808, and the
 measured azeotrope sits at 0.6454 — above the span, so it never has to be
 crossed. UNIFAC puts it at **0.3175, inside the span**, which no reflux can
 cross: `azeotrope_inside_spec` on all 24 of its designs at every rung.
-TabPFN puts it at 0.6773, outside, and designs a column.
+TabPFN puts it at 0.6773, outside, and designs a column. Its curve is still
+drawn in (a) and (b) — the prediction is real — but no operating line is,
+because there is no design.
 
-**Chasing that down exposed a defect in the figure** (2026-12-02). The
-azeotrope is recorded twice in different bases — `x_azeotrope_comp1` in
-component-1 terms in the selection, `ref_x_azeotrope` in light-key terms in
-the reference design — and the chain script passed the second where the
-first belongs. `separation_spec` converts, so it converted twice: the
-distillate spec it built for this mixture was 0.3192 instead of 0.5808, and
-panel 1 drew the azeotrope line at 0.355 while the measured curve in the
-same panel crossed zero at 0.645. **Seven of the 33 Tier A mixtures** are
-azeotropic with component 2 as the light key and were drawn this way; the
-rest were unaffected, because the two bases agree when the light key is
-component 1.
+**One failure mode is not in this set.** `acetone + ethanol` (a column on
+62% of attempts) and `1-hexene + hexane` (17%) fail by producing *no*
+design rather than a wrong one, and both rank well on reflux error, so a
+ranking by that error does not reach them.
+
+**Chasing the UNIFAC case down exposed a defect in the figure**
+(2026-12-02). The azeotrope is recorded twice in different bases —
+`x_azeotrope_comp1` in component-1 terms in the selection,
+`ref_x_azeotrope` in light-key terms in the reference design — and the
+chain script passed the second where the first belongs.
+`separation_spec` converts, so it converted twice: the distillate spec it
+built for this mixture was 0.3192 instead of 0.5808, and panel (a) drew
+the azeotrope line at 0.355 while the measured curve in the same panel
+crossed zero at 0.645. **Seven of the 33 Tier A mixtures** are azeotropic
+with component 2 as the light key and were drawn this way; the rest were
+unaffected, because the two bases agree when the light key is component 1.
 
 It survived because every panel that *reads* the spec from a table was
 right and only the one that *rebuilt* it was wrong. The script now refuses
 to write a figure whose constructed spec differs from the one step 5
 simulated. No table or committed number was affected — the pipeline uses
 `x_azeotrope_comp1` throughout.
-
-**Both failures recover at k = 2**: methyl acetate + methanol goes
-1.63–2.27 to 0.15–0.77, and dimethyl carbonate + isopropanol 1.36–2.11 to
-0.39–1.28.
-
-## 7. Typeset for a page, not a browser (2026-12-02)
-
-A publication pass over everything in `reports/figures/process/`, on the
-user's instruction. Two changes, and the first is the one that matters:
-
-**The explanatory text is out of the images.** The notes under each panel
-and the sentences in the suptitles are gone; what they said belongs in the
-caption of whatever document the figure lands in, where the person writing
-the caption can edit it and where it does not cost the space the data
-needs. What stays inside is identification — the mixture, the condition,
-the rung — and the axis and panel labels.
-
-**The type is set for print.** These scripts had been overriding the
-repository default *downward*, to 8–12 pt: readable in a browser at full
-width and not in a two-column paper. They now use 15–17 pt for axes and
-titles, 13 pt for ticks, 11–12 pt for in-panel notes, with the figures
-widened to match. Three knock-on fixes the larger type exposed: the metric
-titles were split onto two lines (name, then formula) because they
-collided; the chain figure's legend was compacted, since at 15 pt a
-six-entry legend fills a quarter of a panel whose every corner carries
-curve; and the per-mixture panels switched to powers of ten on the x axis,
-because over three decades `0.00001` collides with its neighbour.
-
-No number or table changed.
 
 ## 8. The McCabe–Thiele construction, drawn (2026-12-02)
 
