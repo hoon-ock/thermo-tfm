@@ -7,10 +7,16 @@ Artifacts: `reports/tables/process/process_metrics_process_quick5.csv`,
 `process_viability_checks_process_quick5.csv`,
 `mesh_methods_process_quick5.csv`, `mesh_reference_process_quick5.csv`,
 `mesh_profile_process_quick5.csv`.
-Figures: `reports/figures/process/process_viability_process_quick5.png`,
-`process_viability_simple_process_quick5.png`,
-and 30 worked examples `process_chain_process_quick5_*.png` (5 systems x 3
-placements x k = 1, 2) with a `.csv` sidecar each.
+Figures: **deleted 2026-12-01.** This step's figures were the five-system
+check; the Tier A sweep that followed
+(`docs/log/2026-11-30-process-viability-tier-a.md`) replaced them with
+`process_*_process_tiera.png`, and keeping two sets of the same plots invited
+reading the smaller one as a result. The tables stay, so every number quoted
+below is still checkable. To redraw any of them:
+
+    python experiments/report_process_viability.py --tag process_quick5
+    python experiments/report_process_chain.py --tag process_quick5 \
+        --placement spread --k 2
 Code: `experiments/report_process_viability.py`,
 `experiments/report_process_chain.py`, `src/thermotfm/process/aggregate.py`,
 `src/thermotfm/process/curves.py`, `src/thermotfm/process/mesh.py`,
