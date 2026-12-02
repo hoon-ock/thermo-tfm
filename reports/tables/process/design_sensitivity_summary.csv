@@ -1,0 +1,14 @@
+quantity,value
+n_systems,160.0
+n_tier_a,33.0
+rel_r_min_per_percent_median,0.020477845820575796
+rel_r_min_per_percent_p90,0.0514388943867366
+reference_rel_uncertainty_median,0.015082520726202243
+tolerance_percent_median,0.6395774569817071
+tolerance_percent_p10,0.2500687858949035
+tolerance_percent_p90,2.178951729140423
+n_tolerance_below_1pct,109.0
+tolerance_percent_median_tier_a,1.1014809547559614
+tolerance_percent_median_azeotropic,1.1604635325829278
+tolerance_percent_median_zeotropic,0.5238518056473863
+probe_fraction,0.01

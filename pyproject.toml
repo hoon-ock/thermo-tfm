@@ -45,6 +45,23 @@ pretrain = [
 ]
 
 dev = ["pytest>=8.0", "ruff>=0.6"]
+# Process/unit modelling (PROCESS_MODELING_MEMO section 6b step 2+). Its own
+# environment, and on Python >= 3.12: thermosteam uses a backslash inside an
+# f-string expression, which 3.11 cannot parse, so it cannot be added to
+# `frozen` (Python 3.11) even if that were desirable. It is not -- `frozen`
+# produced every committed Stage 2-3 number, and a column solve is not worth
+# disturbing it, the same reasoning that put Mitra in its own environment.
+#
+#   conda create -n thermo-tfm-design python=3.13 && pip install biosteam
+#   PYTHONPATH=src <that env>/bin/python experiments/check_design_agreement.py
+#
+# `thermotfm.process` imports no torch and no rdkit, so PYTHONPATH is enough
+# and the package need not be installed there.
+design = [
+    "biosteam>=2.55",
+    # Imported directly by `process/column.py`, not only pulled in by biosteam.
+    "thermosteam>=0.55",
+]
 # Tier 1 TFMs, evaluated frozen in Stage 2. Verified to install together on
 # Apple Silicon with torch 2.15 unchanged; see docs/log/2026-11-01-s20-env-smoke.md.
 # Mitra is absent deliberately: it installs via `autogluon.tabular[mitra]`, whose

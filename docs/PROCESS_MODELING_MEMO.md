@@ -2,7 +2,7 @@
 
 Planning memo (user, 2026-11-20). **Not started; to be implemented later.**
 Nothing here is a result, and it quotes no numbers. Once this runs, its
-numbers go in `reports/` and a dated `docs/log/` entry, as CLAUDE.md requires.
+numbers go in `reports/` and a dated `docs/log/` entry, as CLAUDE.md requires. Just for check.
 
 ## 1. Goal
 
@@ -108,14 +108,120 @@ Supersedes §3 and §7 where they differ.
 
 | Step | What | Where |
 |---|---|---|
-| 1. System selection | Fixed criteria, frozen to a file: isobaric, x₁ and y₁ present, wide span, enough points, a stable reference (small bootstrap spread), Psat available, full-data NRTL describes the data. **Never select on any method's score.** Selected systems are held out of the TFM's cross-system context (`pair` hold-out). Flag azeotropic and zeotropic systems | Mac |
-| 2. Design | BioSTEAM `BinaryDistillation` (McCabe–Thiele): N, feed stage, R_min, R. Own code only where BioSTEAM gives no answer (azeotrope location Δx₁) | here + Mac |
-| 3. Reference | Model-free design from the smoothed measured x–y, with bootstrap. Full-data NRTL as the reference thermodynamics for step 5 | Mac |
-| 4. Method paths | k ∈ {0, 1, 2} × placement {spread, one-sided low-x₁, one-sided high-x₁} × 3 seeds × 5 shot draws. Methods: UNIFAC, NRTL to the k points, TFM → NRTL refit, TFM direct (ablation) | Mac / cluster |
-| 5. Simulator check (main, not optional) | **Design, then verify**: each method's design (N, feed stage, R, boilup) run in BioSTEAM's rigorous MESH column (`MultiStageEquilibrium`) under the reference thermodynamics; score the purity actually reached against the spec | Mac |
-| 6. Report | `reports/tables/process/`, then `docs/log/` | Mac |
+| 1. System selection **[done 2026-11-23]** | Fixed criteria, frozen to a file: isobaric, x₁ and y₁ present, wide span, enough points, a stable reference (small bootstrap spread), Psat available, full-data NRTL describes the data. **Never select on any method's score.** Selected systems are held out of the TFM's cross-system context (`pair` hold-out). Flag azeotropic and zeotropic systems | Mac |
+| 2. Design **[done 2026-11-23]** | BioSTEAM `BinaryDistillation` (McCabe–Thiele): N, feed stage, R_min, R. Own code only where BioSTEAM gives no answer (azeotrope location Δx₁) | here + Mac |
+| 3. Reference **[done 2026-11-23]** | Model-free design from the smoothed measured x–y, with bootstrap. Full-data NRTL as the reference thermodynamics for step 5 | Mac |
+| 4. Method paths **[scripts built 2026-11-23, not run]** | k ∈ {0, 1, 2} × placement {spread, one-sided low-x₁, one-sided high-x₁} × 3 seeds × 5 shot draws. Methods: UNIFAC, NRTL to the k points, TFM → NRTL refit, TFM direct (ablation) | Mac / cluster |
+| 5. Simulator check (main, not optional) **[done 2026-11-30: 25,592 method designs on all 33 Tier A mixtures]** | **Design, then verify**: each method's design (N, feed stage, R, boilup) run in BioSTEAM's rigorous MESH column (`MultiStageEquilibrium`) under the reference thermodynamics; score the purity actually reached against the spec | Mac |
+| 6. Report **[done 2026-11-30]** | `reports/tables/process/`, then `docs/log/` | Mac |
 
 Aspen and DWSIM are dropped (user, 2026-11-23).
+
+**Step 1 done (2026-11-23).** 184 of 956 D2 mixtures selected, 59 azeotropic
+and 125 zeotropic, frozen to `data/splits/process_d2.json`.
+`docs/log/2026-11-23-process-step1-system-selection.md`,
+`reports/tables/process/selection_*.csv`. Two things it found that bear on the
+steps below: four of the five case studies named in §2 are excluded, two of
+them because D2 pools every source DOI for a component pair into one series and
+the laboratories disagree on `ln γ` by up to 1.47 at the same composition
+(**decided (A), keep the pooled definition** — user, 2026-11-23); and the
+distillate rule for azeotropic
+systems excludes 11 mixtures whose azeotrope sits too close to the feed, which
+is the rule in §6b operating as written.
+
+**Step 2 done (2026-11-23).** The design layer, and the check that makes it
+usable: our McCabe-Thiele construction and BioSTEAM's return the **same
+integer stage count on every system** where both design (157 of 158 exactly;
+the one exception is BioSTEAM clamping to its own 0.01 reflux floor), with
+`R_min` agreeing to a median 3.7e-05 and the isobaric x-y curve agreeing with
+thermosteam's own bubble point to 9.2e-11 over all 184 systems. That is what
+lets step 3's model-free reference be designed by our construction while the
+step 4 methods go through BioSTEAM -- a bare x-y curve cannot be handed to a
+simulator, because it fixes only the ratio of the two activity coefficients.
+`docs/log/2026-11-23-process-step2-design.md`,
+`reports/tables/process/design_agreement*.csv`, `design_defects_found.csv`.
+Run both steps with `bash scripts/run_process_steps.sh`.
+
+**Step 3 done (2026-11-23).** 160 of the 165 evaluable systems have a feasible
+model-free reference design, all 33 Tier A among them, frozen as
+`data/splits/process_d2_reference.json`. The reference touches no thermodynamic
+model and **no `Psat`** -- the curve is measured `(x1, y1)` and McCabe-Thiele
+consumes only that -- so the truth the methods are scored against does not
+depend on the correlations every one of them uses. Its own `R_min` bootstrap
+spread is a median 1.5%, which is what makes a difference *indistinguishable*
+rather than small. The cross-check §2 asks for is in place: full-data NRTL
+agrees to a median 3.5% and a temperature-dependent Redlich-Kister to 1.7%, and
+both agree with it on whether there is an azeotrope (156/156 and 149/156).
+`docs/log/2026-11-23-process-step3-reference.md`,
+`reports/tables/process/reference_*.csv`.
+
+**Step 3 reversed one of step 1's recommendations and measured the cost.** The
+reference uses **every** measured point, including the k a method is shown,
+because a truth that changes with which points we happened to show a model is
+not a truth. Removing them moves `R_min` by a median 0.27%, which is 0.18x the
+reference's own bootstrap sd.
+
+**Step 4's scripts are built and checked; no model has been called** (2026-11-23).
+Two halves -- inference on the cluster (`scripts/process_s4_predict.sbatch`,
+one array task per method), then refit/design/score on the Mac with no model
+involved, so every table regenerates from disk. The query is new: a `(T, x1)`
+**rectangle**, because at fixed pressure the bubble temperature moves with
+composition and the design needs `gamma` at temperatures the solve has not
+reached yet. Planned scale, from the dry run: 33 systems x 93 configurations =
+3,069, of which 1,887 are distinct, x 7 methods x 2 orderings = **26,418
+inference calls**. The build exposed four defects, each reproduced in
+`reports/tables/process/s4_build_checks.csv`; the one worth naming is that the
+light-key flip was missing, which made **every** design fail rather than some
+look bad. `docs/log/2026-11-23-process-step4-scripts.md`.
+
+**Step 5's scripts are built and the reference designs are verified**
+(2026-11-24). 159 of 160 reference designs converge in
+`MultiStageEquilibrium`, including **43 of 43 azeotropic** -- both cases the
+API check above lists as untested. The constant-molar-overflow gap is **not a
+systematic deficit**: the distillate misses its spec by a median +0.0037, by
+0.0105 in absolute value, and **69 of 159 overshoot**. So it is per-system
+scatter of about one mole per cent, which is the resolution limit of the purity
+metric and is subtracted per system. Two Tier A designs are pathological and
+flagged rather than dropped: cyclohexene + cyclohexane needs 199 stages and is
+the only non-convergence, and 1-hexene + hexane returns a distillate at the
+feed composition. 0.5 minutes for 160 columns, so simulating step 4's designs
+is affordable. `docs/log/2026-11-24-process-step5-mesh.md`,
+`reports/tables/process/mesh_*.csv`.
+
+**Steps 5 and 6 done on the whole Tier A set (2026-11-30).** 25,592 method
+designs simulated in `MultiStageEquilibrium`, 25,501 converged, twelve
+minutes on eight shards. The reporting was **rewritten rather than extended**
+(user, 2026-11-29): the first pass asked whether a TFM design beats current
+practice and counted wins, and the question is now whether a column can be
+built on a TFM prediction at all, against the reference design's own
+resolution. The old reporting is in `archive/process_v1/` with its own
+README; the compute steps 1-5 did not change.
+
+**The answer, on the `spread` placement**: at k = 0 every TFM is worse than
+UNIFAC on minimum reflux by a factor of two; at k = 1 every TFM is better by
+1.7 to 2.6x, reaches the distillate spec within the reference's own
+resolution on 88-90% of designs against UNIFAC's 69%, costs half the excess
+reboiler duty, and fails to produce a column *less* often than UNIFAC. On
+both one-sided placements the TFMs lose at every rung and the extra
+measurement buys almost nothing. `docs/log/2026-11-30-process-viability-tier-a.md`,
+`docs/log/2026-11-29-process-viability-pipeline.md`.
+
+**Three defects the sweep exposed, all in the scoring rather than the
+simulator.** `mesh_separated` passed a column that sent the whole feed out
+one end -- it reports `x_D = 1.000` on a stream of no flow, which does
+differ from the feed -- and 104 of 19,151 converged columns were in that
+state; `mesh.PRODUCT_TOL` and `mesh_products` now catch them. The
+closed-form duty check applied an absolute tolerance to a ratio that reaches
+20. And `1-hexene + hexane` has no usable reference column at all, so its
+purity floor of 0.4500 would have scored a successful design as a 0.45
+shortfall.
+
+**Two things step 2 found that §6b needs to decide or carry:** the fixed
+distillate rule is undemanding for 19 systems, where the vapour leaving the
+feed already meets the spec (16 of them azeotropic) -- **decided (A), exclude
+them** (user, 2026-11-23), leaving **165 systems** to carry steps 3-5; and BioSTEAM's `R_min` is optimistic on 10 zeotropic
+systems with a tangent pinch, which both constructions share and which is
+flagged per system rather than silently corrected.
 
 **Placement.** Spread puts the shots across the whole composition range
 (k = 1 near x₁ = 0.5, k = 2 near 1/3 and 2/3, randomised among nearby measured

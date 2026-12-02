@@ -1,0 +1,15 @@
+stage,excluded,remaining
+candidates,0,956
+no_pressure,0,956
+too_few_points,678,278
+span_too_narrow,6,272
+isothermal,0,272
+y1_unusable,0,272
+no_psat,0,272
+curve_malformed,0,272
+reference_unstable,19,253
+azeotrope_unstable,3,250
+nrtl_misfit,55,195
+distillate_spec_below_feed,11,184
+distillate_spec_below_bottoms,0,184
+selected,0,184

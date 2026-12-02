@@ -103,6 +103,36 @@ def method_label(method: str) -> str:
     return METHOD_LABELS.get(method, method)
 
 
+#: Drawing and legend order, shared by every figure family so a reader moving
+#: between them meets the methods in one order. The four released TFMs come
+#: first, in the order the plan names them, then this project's own proposals,
+#: then the generic machine-learning baselines, then the instruments and the
+#: floor. `sorted()` -- what most of these scripts used -- gives Causilo first
+#: and the toy TFM second, which reads as a ranking nobody intended.
+METHOD_ORDER = (
+    "tabpfn", "tabicl", "causilo", "tabdpt",
+    "tabicl_thermo", "tabicl_general", "tabicl_s34",
+    "toy_tfm_thermo", "toy_tfm_general",
+    "fb_three", "fb_nrtl",
+    "fb_ratio000", "fb_ratio025", "fb_ratio050", "fb_ratio100",
+    "xgboost", "gp",
+    "unifac", "nrtl_fit", "nrtl_fit_target", "practice",
+    "constant", "ground_truth",
+)
+
+
+def order_methods(names) -> list[str]:
+    """`names` in `METHOD_ORDER`, with anything unlisted after it, sorted.
+
+    Unlisted keys are kept rather than dropped: a figure silently losing a
+    series because a method was renamed is worse than one whose legend ends
+    in an unfamiliar name.
+    """
+    seen = list(dict.fromkeys(names))
+    known = [m for m in METHOD_ORDER if m in seen]
+    return known + sorted(m for m in seen if m not in set(METHOD_ORDER))
+
+
 METHOD_STYLES = {
     "toy_tfm_thermo": ("-", "o"),
     "toy_tfm_general": ("-", "s"),

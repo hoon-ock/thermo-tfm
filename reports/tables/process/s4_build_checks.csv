@@ -1,0 +1,6 @@
+check,detail,before,after,note
+draw_diversity,"distinct shot sets per (system, k, placement) over 3 seeds x 5 draws, median over the 198 Tier A cells",4.0,4.0,"row-index jitter of one, versus drawing inside a 0.05 composition window"
+k2_collapsing_to_one_shot,k = 2 configurations left with a single measurement,65.0,0.0,out of 1485 Tier A k = 2 draws
+light_key_flip,"designs that succeed on light-key-2 systems, unflipped vs flipped",0.0,21.0,"unflipped the component-1 diagram has y < x, so every design fails"
+refit_temperature_window,"1,2-butanediol + 1,2-propanediol: |dR_min|/R_min of the refit against the NRTL the grid was generated from",0.23600524318556276,2.530901674276561e-08,"the whole query rectangle, versus only the operating band; the same grid used directly was 0.08% off"
+bubble_solver_seconds_per_curve,"benzene + toluene, 201 compositions",1.0492164580064127,0.1369840830011526,same answer: y1(0.5) = 0.711052224 vs 0.711052224
