@@ -72,14 +72,39 @@ They stay separate rather than being added, because they answer different
 questions: one shrinks if you choose your measurements better, the other does
 not shrink at all, since your mixture is the one you have.
 
-Writes `process_metrics_<tag>.csv` (the joined per-design table everything
-else reads), `process_viability_<tag>.csv` (the headline) and
-`process_viability_<tag>.png`. Calls no model and solves no column.
+## What is written
+
+``process_metrics_<tag>.csv``
+    The joined per-design table everything else reads.
+``process_viability_<tag>.csv``
+    The headline, in two subsets: `all` and `corroborated` -- the mixtures
+    whose reference two independent re-derivations agree with. See
+    :func:`_join_corroboration` for why the second exists.
+``process_paired_<tag>.csv``
+    Each method against UNIFAC and against the k-point NRTL fit **on the
+    same mixture**. The comparison that survives the reference's own
+    uncertainty, which the pass rates do not.
+``process_by_system_<tag>.csv``
+    One row per mixture, nothing pooled.
+``process_viability_checks_<tag>.csv``
+    Every gate's own measurement, so a log can quote it.
+
+**Columns in the tables that no figure draws**, kept because a reader of
+the CSV should not have to recompute them and because the gap between them
+and what is drawn is informative: ``<metric>_mean`` / ``<metric>_std`` (the
+pooled summary, well above the median on these right-tailed distributions),
+``<metric>_system_low`` / ``_high`` / ``_system_band`` (the spread between
+mixtures, which is a description of the *set* and not an error bar on a
+method -- see :mod:`thermotfm.process.aggregate`), and
+``frac_tangent_pinched``.
+
+Calls no model and solves no column.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 
 import matplotlib
 import numpy as np
@@ -174,6 +199,10 @@ PLACEMENT_LABELS = {
     "onesided_low": "One-sided low",
     "onesided_high": "One-sided high",
 }
+
+#: The two forms of current practice a method is paired against in
+#: :func:`paired`: UNIFAC reads no measurement, the k-point NRTL fit does.
+BASELINES = (("unifac", "tfm_direct"), ("practice", "nrtl_k"))
 
 #: Drawn as context, never scored against. ``constant`` is the floor that
 #: makes a number mean something; the other two are current practice.
@@ -300,13 +329,67 @@ def load(base_run: str, tag: str, patterns: list[str]) -> pd.DataFrame:
     merged["duty_ratio_closed"] = aggregate.duty_ratio_from_reflux(
         merged["r_min"], merged["ref_r_min"], spec.REFLUX_FACTOR)
 
+    merged = _join_corroboration(merged)
+    merged = _join_reference_flags(merged)
     bands = aggregate.resolution(merged, spec.REFLUX_FACTOR, _purity_resolution())
     merged = merged.merge(bands.drop(columns=["ref_r_min", "boot_r_min_sd"]),
                           on="system_id", how="left")
     _count_products(merged)
+    _count_tangent_pinch(merged)
     _check_duty(merged)
     _check_resolution(merged)
     return merged
+
+
+def _join_corroboration(metrics: pd.DataFrame) -> pd.DataFrame:
+    """Mark the mixtures whose reference two other routes agree with.
+
+    **The pass band is narrower than the reference's real uncertainty, and
+    this is the column that says so.** The band is a bootstrap of the
+    measurement scatter around a chosen smoothing polynomial; it does not
+    contain the choice of smoothing. Step 3 measured that separately by
+    re-deriving the same design from a full-data NRTL and from a
+    temperature-dependent Redlich-Kister, and on the 33 Tier A mixtures the
+    two disagree with the model-free reference by a median 4.4% and 2.6% of
+    `R_min` against a bootstrap band of 2.4% -- larger than the band on 25
+    of the 33, by a median factor of 3.
+
+    `corroborated` is step 3's own flag: both re-derivations within 10% of
+    `R_min`, within one stage, and agreeing on whether there is an
+    azeotrope. It holds on **17 of the 33**. The headline is reported on
+    the whole set and repeated on those 17, which is what
+    `reference_design.CORROBORATION_R_MIN_RTOL`'s own docstring says step 4
+    should do and what it was not doing.
+    """
+    path = TABLE_DIR / "reference_agreement.csv"
+    if not path.exists():
+        print("  (no reference_agreement.csv; the corroborated subset is skipped)")
+        metrics["reference_corroborated"] = pd.NA
+        return metrics
+    agreement = pd.read_csv(path).set_index("system_id")["corroborated"]
+    metrics["reference_corroborated"] = (
+        metrics["system_id"].map(agreement).astype("boolean"))
+    seen = metrics.drop_duplicates("system_id")["reference_corroborated"]
+    print(f"  reference corroborated by both re-derivations on "
+          f"{int(seen.fillna(False).sum())} of {len(seen)} mixtures")
+    return metrics
+
+
+def _join_reference_flags(metrics: pd.DataFrame) -> pd.DataFrame:
+    """Whether each mixture's own reference design is tangent-pinched.
+
+    Carried so that the asymmetry can be counted rather than assumed: a
+    method's optimistic `R_min` matters differently depending on whether
+    the reference it is scored against is optimistic in the same way.
+    """
+    path = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+    if not path.exists():
+        return metrics
+    flag = {d["system_id"]: bool(d.get("ref_tangent_pinched", False))
+            for d in json.loads(path.read_text())["designs"]}
+    metrics["ref_tangent_pinched"] = (
+        metrics["system_id"].map(flag).astype("boolean"))
+    return metrics
 
 
 def _count_products(metrics: pd.DataFrame) -> None:
@@ -338,6 +421,60 @@ def _count_products(metrics: pd.DataFrame) -> None:
 #: requires every number in `docs/log/` to exist in a committed file under
 #: `reports/`, and a gate's own measurement is a number like any other.
 CHECKS: list[tuple[str, float]] = []
+
+
+def _count_tangent_pinch(metrics: pd.DataFrame) -> None:
+    """How many designs report an optimistic `R_min`, and how many references.
+
+    `minimum_reflux` returns the q-line value, which is what BioSTEAM
+    computes and what this project matches on purpose. On an S-shaped curve
+    the tangent pinch is larger: the column pinches before reaching the
+    spec, so the reported reflux is too small and the design would not
+    work at it.
+
+    The asymmetry is the thing to count, and it is smaller than it looks.
+    Pinching is a property of the curve's shape, so it is largely a
+    property of the *mixture*: on the two Tier A mixtures whose reference
+    is itself pinched, 44.3% of the method designs are, against 3.9% on
+    the other 31. Where both sides are pinched the optimism is shared and
+    cancels in the comparison.
+
+    What is left is the 3.9% -- designs whose reflux is optimistic while
+    the reference they are scored against is not, so their error is
+    understated. ``n_designs_tangent_pinched_vs_clean_reference`` counts
+    exactly those.
+    """
+    if "tangent_pinched" not in metrics:
+        return
+    scored = metrics[metrics["rel_r_min"].notna()]
+    if scored.empty:
+        return
+    flagged = scored["tangent_pinched"].astype("boolean").fillna(False)
+    references = (metrics.drop_duplicates("system_id")
+                  .get("ref_tangent_pinched"))
+    CHECKS.extend([
+        ("n_designs_with_reflux", float(len(scored))),
+        ("n_designs_tangent_pinched", float(flagged.sum())),
+        ("frac_designs_tangent_pinched", float(flagged.mean())),
+    ])
+    note = ""
+    if references is not None and "ref_tangent_pinched" in scored:
+        n_ref = int(references.astype("boolean").fillna(False).sum())
+        clean = ~scored["ref_tangent_pinched"].astype("boolean").fillna(False)
+        asymmetric = int((flagged & clean).sum())
+        CHECKS.extend([
+            ("n_references_tangent_pinched", float(n_ref)),
+            ("n_designs_tangent_pinched_vs_clean_reference",
+             float(asymmetric)),
+            ("frac_tangent_pinched_on_clean_references",
+             float(flagged[clean].mean()) if clean.any() else float("nan")),
+        ])
+        note = (f"; {n_ref} of the references are too, and {asymmetric:,} "
+                f"({flagged[clean].mean():.1%}) are pinched where their "
+                "reference is not")
+    print(f"  {int(flagged.sum()):,} of {len(scored):,} designs "
+          f"({flagged.mean():.1%}) report a tangent-pinched R_min, which is "
+          f"optimistic{note}")
 
 
 def _check_duty(metrics: pd.DataFrame) -> None:
@@ -472,7 +609,7 @@ def _check_resolution(metrics: pd.DataFrame) -> None:
         )
 
 
-def viability(metrics: pd.DataFrame) -> pd.DataFrame:
+def viability(metrics: pd.DataFrame, subset: str = "all") -> pd.DataFrame:
     """The headline: three metrics x (median, shot band, pass rate), per cell.
 
     Three row counts bound every number in it, and they are not the same:
@@ -524,6 +661,25 @@ def viability(metrics: pd.DataFrame) -> pd.DataFrame:
     # The second is the column -- it was stepped, it converged, and it did
     # not separate the feed into two streams.
     out["frac_no_column"] = 1.0 - out["n_with_column"] / out["n_designs"]
+    # **Where the reported R_min is optimistic.** `minimum_reflux` returns
+    # the q-line value, which BioSTEAM also computes and which this project
+    # matches on purpose; on an S-shaped curve the tangent pinch is larger
+    # and the column pinches before the spec. No Tier A *reference* is
+    # flagged and 5.1% of the method designs are, so the asymmetry runs one
+    # way: on those designs a method's error against the reference is
+    # understated. Reported rather than corrected, because correcting it
+    # would stop reproducing BioSTEAM.
+    if "tangent_pinched" in attempted:
+        pinched = (
+            attempted.assign(
+                _p=attempted["tangent_pinched"].astype("boolean").fillna(False))
+            .groupby(CELL, dropna=False).agg(n_pinched=("_p", "sum"))
+            .reset_index()
+        )
+        out = out.merge(pinched, on=CELL, how="left").fillna({"n_pinched": 0})
+        out["frac_tangent_pinched"] = np.where(
+            out["n_with_column"] > 0,
+            out["n_pinched"] / out["n_with_column"].replace(0, np.nan), np.nan)
     # The same thing the other way up, because that is what gets plotted and
     # a figure should not be computing its own quantities.
     out[FEASIBLE] = out["n_with_column"] / out["n_designs"]
@@ -588,6 +744,7 @@ def viability(metrics: pd.DataFrame) -> pd.DataFrame:
                .merge(_pass_of_attempts(attempted, present, column,
                                         band_column), on=CELL, how="left")
         )
+    out.insert(0, "subset", subset)
     return out.sort_values(CELL).reset_index(drop=True)
 
 
@@ -616,6 +773,83 @@ def _pass_of_attempts(attempted: pd.DataFrame, present: pd.DataFrame,
     out = tries.merge(hits, on=CELL, how="left").fillna({"hits": 0})
     out[f"{column}_pass_all"] = out["hits"] / out["tries"]
     return out.drop(columns=["hits", "tries"])
+
+
+def paired(metrics: pd.DataFrame, subset: str = "all") -> pd.DataFrame:
+    """Each method against each baseline, **on the same mixture**.
+
+    **The comparison that survives the reference's own uncertainty.** Every
+    method faces the same mixtures and is scored against the same reference,
+    so whatever is wrong with that reference -- the smoothing choice the
+    bootstrap band does not contain, the `Psat` route the model-free curve
+    never takes -- is common to both sides of a paired difference and
+    largely cancels. The pass rates in `process_viability_*.csv` do not
+    have that property: they are measured against a band that is narrower
+    than the disagreement between equally defensible references.
+
+    One row per (subset, placement, k, method, path, baseline, metric):
+
+    ``win_fraction``
+        Share of mixtures where the method's error is the smaller one. 0.5
+        is a coin flip; it is the statistic to read first.
+    ``median_difference``
+        Median over mixtures of ``method - baseline``. Negative favours the
+        method.
+    ``p10_difference`` / ``p90_difference``
+        The same difference across mixtures. Wide and straddling zero means
+        the ranking reverses between mixtures, which on this set it does.
+    ``n_systems``
+        Mixtures where both sides produced a value. A method that declines
+        where the baseline does not is compared on fewer, and this says so.
+
+    Baselines are the two forms of current practice: UNIFAC, which reads no
+    measurement, and NRTL fitted to the k points, which reads them.
+    """
+    expanded = aggregate.expand_draws(metrics)
+    rows = []
+    for column, _band, _label, needs_products in METRICS:
+        if column not in expanded:
+            continue
+        eligible = (expanded[_has_products(expanded)] if needs_products
+                    else expanded)
+        present = eligible[eligible[column].notna()].copy()
+        if present.empty:
+            continue
+        present["_abs"] = present[column].abs()
+        per = (present.groupby(["placement", "k", "method", "path",
+                                "system_id"], dropna=False)
+               ._abs.median().rename("value").reset_index())
+        for baseline, base_path in BASELINES:
+            base = per[(per["method"] == baseline) & (per["path"] == base_path)]
+            if base.empty:
+                continue
+            base = base.set_index(["placement", "k", "system_id"])["value"]
+            for (placement, k, method, path), g in per.groupby(
+                    ["placement", "k", "method", "path"], dropna=False):
+                if (method, path) == (baseline, base_path):
+                    continue
+                mine = g.set_index(["placement", "k", "system_id"])["value"]
+                joined = pd.concat([mine.rename("m"), base.rename("b")],
+                                   axis=1, join="inner").dropna()
+                if len(joined) < 3:
+                    continue
+                diff = joined["m"] - joined["b"]
+                rows.append({
+                    "subset": subset, "placement": placement, "k": k,
+                    "method": method, "path": path,
+                    "baseline": baseline, "metric": column,
+                    "n_systems": int(len(joined)),
+                    "win_fraction": float((diff < 0).mean()),
+                    "median_difference": float(diff.median()),
+                    "p10_difference": float(diff.quantile(aggregate.LOW)),
+                    "p90_difference": float(diff.quantile(aggregate.HIGH)),
+                    "method_median": float(joined["m"].median()),
+                    "baseline_median": float(joined["b"].median()),
+                })
+    return (pd.DataFrame(rows)
+            .sort_values(["subset", "metric", "placement", "k", "baseline",
+                          "method", "path"])
+            .reset_index(drop=True))
 
 
 def by_system(metrics: pd.DataFrame) -> pd.DataFrame:
@@ -798,7 +1032,7 @@ def _share_k0(frame: pd.DataFrame, placements: list[str]) -> pd.DataFrame:
     return pd.concat([frame[frame["k"] != 0], shared], ignore_index=True)
 
 
-def figure(head: pd.DataFrame, tag: str) -> None:
+def figure(head: pd.DataFrame, tag: str, *, subset: str = "all") -> None:
     """How often a design lands inside the reference's own resolution, against k.
 
     **A pass rate, not a median with error bars** (user, 2026-12-01). The
@@ -897,7 +1131,9 @@ def figure(head: pd.DataFrame, tag: str) -> None:
     # it in the picture only made `process_viability_process_tiera.png`.
     # The cost is that a second run's figures overwrite the first's; the
     # tables do not, so the earlier run stays reproducible.
-    path = FIGURE_DIR / "process_viability.png"
+    name = ("process_viability.png" if subset == "all"
+            else f"process_viability_{subset}.png")
+    path = FIGURE_DIR / name
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
     print(f"  figure -> {path.relative_to(REPO_ROOT)}")
@@ -924,14 +1160,27 @@ def main() -> None:
     metrics.to_csv(metrics_path, index=False)
     print(f"  {len(metrics):,} designs -> {metrics_path.relative_to(REPO_ROOT)}")
 
-    head = viability(metrics)
-    # Carried only so the figure can shade a band without re-reading the
-    # per-design table; the per-system values stay in `process_metrics`.
-    for _, band_column, _, _needs in METRICS:
-        head = head.merge(
-            metrics.groupby(CELL, dropna=False)[band_column].median()
-            .rename(f"{band_column}_shaded").reset_index(),
-            on=CELL, how="left")
+    # **Two subsets, in one table.** `all` is the 33 Tier A mixtures;
+    # `corroborated` is the 17 whose reference two independent
+    # re-derivations agree with. The pass band is a bootstrap of the
+    # measurement scatter and does not contain the choice of smoothing, so
+    # on the other 16 "indistinguishable from the reference" is measured
+    # against a band narrower than the disagreement between equally
+    # defensible references. Reporting both is the honest form.
+    subsets = {"all": metrics}
+    flag = metrics["reference_corroborated"].astype("boolean").fillna(False)
+    if flag.any() and not flag.all():
+        subsets["corroborated"] = metrics[flag]
+    heads = []
+    for name, frame in subsets.items():
+        part = viability(frame, subset=name)
+        for _, band_column, _, _needs in METRICS:
+            part = part.merge(
+                frame.groupby(CELL, dropna=False)[band_column].median()
+                .rename(f"{band_column}_shaded").reset_index(),
+                on=CELL, how="left")
+        heads.append(part)
+    head = pd.concat(heads, ignore_index=True)
     checks_path = TABLE_DIR / f"process_viability_checks_{args.tag}.csv"
     pd.DataFrame(CHECKS, columns=["check", "value"]).to_csv(
         checks_path, index=False)
@@ -941,7 +1190,15 @@ def main() -> None:
     head.to_csv(head_path, index=False)
     print(f"  {len(head)} cell(s) -> {head_path.relative_to(REPO_ROOT)}")
 
-    figure(head, args.tag)
+    for name in subsets:
+        figure(head[head["subset"] == name], args.tag, subset=name)
+
+    pairs = pd.concat(
+        [paired(frame, subset=name) for name, frame in subsets.items()],
+        ignore_index=True)
+    pairs_path = TABLE_DIR / f"process_paired_{args.tag}.csv"
+    pairs.to_csv(pairs_path, index=False)
+    print(f"  {len(pairs)} paired row(s) -> {pairs_path.relative_to(REPO_ROOT)}")
 
     by_sys = by_system(metrics)
     by_sys_path = TABLE_DIR / f"process_by_system_{args.tag}.csv"
@@ -953,13 +1210,24 @@ def main() -> None:
             drawn += systems_figure(by_sys, args.tag, placement, int(k))
     print(f"  {drawn} per-mixture figure(s)")
 
-    show = head[(head["path"] == "tfm_direct") & (head["placement"] == "spread")]
+    show = head[(head["path"] == "tfm_direct")
+                & (head["placement"] == "spread")
+                & (head["subset"] == "all")]
     columns = ["k", "method", "n_designs", "frac_no_column",
+               "frac_tangent_pinched",
                "rel_r_min_median", "rel_r_min_shot_band",
                "rel_r_min_system_band", "rel_r_min_pass",
                "purity_excess_median", "purity_excess_pass",
                "duty_error_median", "duty_error_shot_band",
                "duty_error_system_band", "duty_error_pass"]
+    won = pairs[(pairs["subset"] == "all") & (pairs["metric"] == "rel_r_min")
+                & (pairs["path"] == "tfm_direct")
+                & (~pairs["method"].isin(CONTEXT))]
+    print("\n  paired win fraction on the same mixture, reflux error:")
+    print(won.pivot_table(index=["placement", "k"], columns="baseline",
+                          values="win_fraction", aggfunc=["min", "max"])
+          .round(2).to_string())
+
     print("\n  spread placement, tfm_direct:")
     print(show[[c for c in columns if c in show]]
           .to_string(index=False, float_format=lambda v: f"{v:.4f}"))

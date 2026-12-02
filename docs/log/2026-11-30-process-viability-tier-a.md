@@ -7,6 +7,7 @@ pipeline and checked it on five mixtures.
 Artifacts: `reports/tables/process/process_metrics_process_tiera.csv`,
 `process_viability_process_tiera.csv`,
 `process_viability_checks_process_tiera.csv`,
+`process_paired_process_tiera.csv`,
 `process_by_system_process_tiera.csv`, `mesh_methods_process_tiera.csv`,
 `mesh_reference_process_tiera.csv`, `mesh_profile_process_tiera.csv`.
 Figures: `reports/figures/process/process_viability.png` — **a pass-rate
@@ -246,6 +247,89 @@ scored value, and a disagreement beyond 2% is reported with the mixture, the
 method and whether the reference is tangent-pinched — the one case where
 the two legitimately differ, because the binding contact is then not at the
 feed composition. All four worked examples pass at both rungs.
+
+## 9. What a review of the pipeline found (2026-12-02)
+
+A read of steps 1–6 against the question they are meant to answer. Three
+things it found, in the order they matter.
+
+### The pass band is narrower than the reference's own uncertainty
+
+The band is a bootstrap of the **measurement scatter around a chosen
+smoothing polynomial**. It does not contain the choice of smoothing — and
+step 3 had already measured that, by re-deriving the same design from a
+full-data NRTL and from a temperature-dependent Redlich–Kister
+(`reference_agreement.csv`). On the 33 Tier A mixtures those two disagree
+with the model-free reference by a median **4.4%** and **2.6%** of `R_min`
+against a bootstrap band of **2.4%** — larger than the band on **25 of the
+33**, by a median factor of **3.0**. Only **17** are `corroborated` (both
+within 10%, within one stage, agreeing on the azeotrope).
+
+So "indistinguishable from the reference" was measured against a band
+narrower than the disagreement between equally defensible references. The
+headline is now reported **twice**, on all 33 and on the 17, in one table
+with a `subset` column — which is what
+`reference_design.CORROBORATION_R_MIN_RTOL`'s own docstring said step 4
+should do and what it was not doing.
+
+**The conclusion survives it.** On `spread` the k = 0 → 1 crossover holds on
+the 17: the frozen TFMs go 0.02–0.10 to 0.21–0.27 on the reflux pass rate
+against UNIFAC's unmoving 0.118, and on purity 0.41–0.55 to 0.84–0.88
+against 0.706.
+
+### The paired comparison is the one that survives it
+
+`process_paired_<tag>.csv`, new. Every method against UNIFAC and against
+the k-point NRTL fit **on the same mixture**, so whatever is wrong with the
+reference is common to both sides and largely cancels. On `spread`, reflux
+error, the share of mixtures where a frozen TFM is the better of the pair:
+
+| k | vs UNIFAC | vs NRTL fit |
+|---|---|---|
+| 0 | 0.21 – 0.34 | — (nothing to fit) |
+| 1 | **0.67 – 0.76** | **0.76 – 0.82** |
+| 2 | 0.63 – 0.67 | 0.64 – 0.70 |
+
+The one-sided placements stay at 0.21–0.59, which is a coin flip or worse.
+The p10–p90 of the paired difference straddles zero at every rung, so the
+ranking still reverses between mixtures — that is what the per-mixture
+figures are for.
+
+### The tangent pinch, counted rather than asserted
+
+`minimum_reflux` returns the q-line value, which BioSTEAM also computes and
+which this project matches on purpose; on an S-shaped curve the true
+minimum is larger, so the reported reflux is optimistic. **1,131 of 19,559
+scored designs (5.8%)** are flagged.
+
+A first pass through this review claimed no reference was flagged and the
+asymmetry therefore ran one way. **That was wrong — two of the 33
+references are flagged**, and pinching is largely a property of the
+mixture: on those two, 44.3% of the method designs are pinched, against
+3.9% on the other 31. Where both sides are pinched the optimism is shared.
+What is left is **721 designs (3.9%)** that are optimistic where their
+reference is not, which `process_viability_checks_*.csv` now counts.
+
+### Checked and sound
+
+The hold-out is exact (both orderings withheld). Shots come only from the
+chosen isobar, and the realised count equals `k` on every Tier A design.
+`n_curve_failed` is 0 on all 28,305. The `R_min` formula matches the
+standard construction and BioSTEAM's. Every method — UNIFAC included —
+reaches a design through the same grid, interpolation, bubble solve and
+construction, so post-processing cannot favour one; UNIFAC's numbers are
+identical at every `k`, which is the invariant that says so.
+
+### One asymmetry that cannot be removed
+
+The reference curve is measured `(x, y)`: no model, no `Psat`. Every
+method's curve is `gamma` turned into `y` through modified Raoult, which
+needs `Psat`. That error is in the methods and not in the reference, and it
+is shared across methods, so rankings hold while the absolute reflux error
+is inflated by an amount the NRTL cross-check bounds at a few per cent.
+**Purity and duty do not have this problem**: both designs are simulated in
+the same MESH column under the same thermodynamics, so the mismatch
+cancels in `x_D^ref - x_D`.
 
 ## 4. Open
 

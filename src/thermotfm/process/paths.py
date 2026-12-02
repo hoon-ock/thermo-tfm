@@ -48,8 +48,14 @@ __all__ = [
     "score_against_reference",
 ]
 
-#: The four paths, in the order a table should list them.
-PATHS = ("unifac", "nrtl_k", "tfm_refit", "tfm_direct")
+#: The paths a design can take, in the order a table should list them.
+#:
+#: **`unifac` is a method, not a path** (corrected 2026-12-02). It reaches a
+#: design through `tfm_direct` and `tfm_refit` like any other predictor --
+#: that is the fairness property the module docstring claims, and listing it
+#: here as a fourth path contradicted it. The scorer has only ever emitted
+#: these three.
+PATHS = ("nrtl_k", "tfm_refit", "tfm_direct")
 
 
 def gamma_from_grid(
@@ -161,6 +167,13 @@ class PathResult:
     path: str
     design: mccabe.ColumnDesign | None
     n_curve_failed: int
+    #: Fit residual, set by `_nrtl_k_path` and left ``nan`` elsewhere.
+    #: **Carried but not scored**: `score_against_reference` does not emit
+    #: it, so the k-point fit's quality is computed and dropped while the
+    #: refit's is saved as `refit_rmse`. Emitting it would change the
+    #: `s4_designs` schema and so need a re-score of step 4b, which is not
+    #: worth one diagnostic column; recorded here rather than left looking
+    #: like a bug.
     nrtl_rmse: float
     reason: str | None
     #: Temperature range the solved curve spans, for the refit's window.
