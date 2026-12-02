@@ -99,6 +99,9 @@ CONFIG_DIR = REPO_ROOT / "configs" / "eval"
 
 CELL = ["k", "placement", "method", "path"]
 
+#: Fraction of the designs a cell asked for that produced a column at all.
+FEASIBLE = "frac_with_column"
+
 #: How far the closed-form duty ratio may sit from the simulated one before
 #: this script stops, as ``atol + rtol * |closed form|``.
 #:
@@ -507,6 +510,9 @@ def viability(metrics: pd.DataFrame) -> pd.DataFrame:
     # The second is the column -- it was stepped, it converged, and it did
     # not separate the feed into two streams.
     out["frac_no_column"] = 1.0 - out["n_with_column"] / out["n_designs"]
+    # The same thing the other way up, because that is what gets plotted and
+    # a figure should not be computing its own quantities.
+    out[FEASIBLE] = out["n_with_column"] / out["n_designs"]
     out["frac_no_products"] = np.where(
         out["n_simulated"] > 0,
         1.0 - out["n_products"] / out["n_simulated"].replace(0, np.nan),
@@ -786,6 +792,15 @@ def figure(head: pd.DataFrame, tag: str) -> None:
     The denominator is every design the cell **asked for**, so a
     configuration that produced no column at all counts against the method
     rather than vanishing from the denominator.
+
+    **That merges two failures, so the first column separates them again**
+    (user, 2026-12-02). "A design came out but missed the band" and "no
+    design came out" are different problems with different fixes, and a
+    single pass rate cannot be read back into them. The leftmost panel is
+    the fraction of attempts that produced a column at all; the three to its
+    right are the fraction that also landed inside the reference's band.
+    Multiply the first by nothing -- it is a gate, and the three pass rates
+    already include it.
     """
     placements = [p for p in ("spread", "onesided_low", "onesided_high")
                   if p in set(head["placement"])]
@@ -794,15 +809,18 @@ def figure(head: pd.DataFrame, tag: str) -> None:
                      & (head["path"] == "nrtl_k"))]
     direct = _share_k0(direct, placements)
     methods = _order(direct)
-    fig, axes = plt.subplots(len(placements), len(METRICS), sharey=True,
-                             figsize=(4.8 * len(METRICS), 3.2 * len(placements)),
+    # The feasibility gate, then the three metrics. It is first because a
+    # design has to exist before it can be scored.
+    panels = [(FEASIBLE, "Design produced at all")] + [
+        (f"{column}_pass_all", label) for column, _b, label, _n in METRICS]
+    fig, axes = plt.subplots(len(placements), len(panels), sharey=False,
+                             figsize=(4.5 * len(panels), 3.2 * len(placements)),
                              squeeze=False)
 
     for row, placement in enumerate(placements):
-        for col, (column, _band, label, _needs) in enumerate(METRICS):
+        for col, (key, label) in enumerate(panels):
             ax = axes[row][col]
             cell = direct[direct["placement"] == placement]
-            key = f"{column}_pass_all"
             if key not in cell:
                 ax.set_visible(False)
                 continue
@@ -823,7 +841,14 @@ def figure(head: pd.DataFrame, tag: str) -> None:
             rungs = sorted(cell["k"].unique())
             ax.set_xticks(rungs)
             ax.set_xlim(min(rungs) - 0.15, max(rungs) + 0.15)
-            ax.set_ylim(0.0, 1.0)
+            # All four panels share 0-1, so a reader can compare across
+            # them. The feasibility panel was briefly given its own
+            # zoomed scale -- the learned methods sit between 0.87 and
+            # 1.00 there -- but the k-point NRTL fit is at exactly 0 with
+            # no measurements, which is the most important thing the panel
+            # has to say, and a zoomed axis either hides it or is dragged
+            # back to zero by it anyway.
+            ax.set_ylim(0.0, 1.02)
             ax.grid(alpha=0.25)
             if row == 0:
                 ax.set_title(label, fontsize=12)
@@ -831,16 +856,16 @@ def figure(head: pd.DataFrame, tag: str) -> None:
                 ax.set_xlabel("k measurements")
             if col == 0:
                 ax.set_ylabel(f"{PLACEMENT_LABELS.get(placement, placement)}\n"
-                              "fraction inside the band", fontsize=11)
+                              "fraction of attempts", fontsize=11)
 
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
                frameon=False, bbox_to_anchor=(0.5, -0.02))
     fig.suptitle(
-        "Fraction of designs indistinguishable from one built on the right "
-        "answer        "
-        "Denominator: every design asked for, so \"no column\" counts as a "
-        "failure", fontsize=11)
+        "Left: did a design come out at all.   Right three: did it also land "
+        "inside the reference's own resolution.\n"
+        "Every panel is a fraction of the designs the cell asked for, on "
+        "the same 0-1 scale.", fontsize=11)
     fig.tight_layout(rect=(0, 0.04, 1, 0.96))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / f"process_viability_{tag}.png"

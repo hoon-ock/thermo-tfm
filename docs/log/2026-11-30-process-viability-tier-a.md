@@ -105,6 +105,17 @@ overlapped into a smear and **no ordering could be read out of it** (user,
 but "how often is a design indistinguishable from one built on the right
 answer", and that is one number between 0 and 1.
 
+**Four panels, not three** (user, 2026-12-02). A single pass rate merges
+two failures that have different fixes — "a design came out and missed the
+band" and "no design came out" — and cannot be read back into them. The
+leftmost panel is the fraction of attempts that produced a column at all;
+the three to its right are the fraction that also landed inside the band.
+On `spread` it reads: the learned methods go 0.87–0.91 at k = 0 to
+0.94–1.00 at k = 2, UNIFAC sits at 0.909 at every rung because it reads no
+measurement, and the k-point NRTL fit goes **0.000 → 1.000**, which is the
+panel's sharpest statement — with no measurements there is nothing to fit,
+and with one there always is.
+
 **The denominator changed with it.** `<metric>_pass` divides by the designs
 that produced something to score, which rewards declining the hard
 configurations: a method whose curve puts an azeotrope inside the required
