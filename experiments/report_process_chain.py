@@ -142,9 +142,20 @@ def main() -> None:
     for _, ref in wanted.iterrows():
         sid = ref["system_id"]
         record = {**selection[sid], **ref_json[sid]}
+        # **`x_azeotrope_comp1`, not `ref_x_azeotrope`.** The two are the
+        # same azeotrope in different bases: the selection records it in
+        # component-1 terms and the reference design in light-key terms,
+        # and `separation_spec` converts, so feeding it the light-key value
+        # converts twice. On `dimethyl carbonate + isopropanol` that put
+        # the distillate spec at 0.3192 instead of 0.5808 -- and the
+        # azeotrope line in panel 1 at 0.355 while the measured curve in
+        # the same panel crosses zero at 0.645. Seven of the 33 Tier A
+        # mixtures are azeotropic with component 2 as the light key and
+        # were drawn wrong; the rest were unaffected because the two bases
+        # agree when the light key is component 1.
         problem = spec.separation_spec(
             light_key=int(record["light_key"]),
-            x_azeotrope_comp1=record.get("ref_x_azeotrope"),
+            x_azeotrope_comp1=record["x_azeotrope_comp1"],
         )
         obs = curve_tools.series_of(base, sid)
         # Built in component-1 terms and flipped where it is used: the
@@ -166,6 +177,20 @@ def main() -> None:
         cell = cell[[(m, p) in pairs
                      for m, p in zip(cell["method"], cell["path"],
                                      strict=True)]]
+        # The spec the figure constructs must be the one step 5 simulated.
+        # The bug above was invisible for weeks because every panel that
+        # reads the spec from a table was right while the one that rebuilt
+        # it was wrong.
+        if len(cell) and "x_distillate_spec" in cell:
+            recorded = float(cell["x_distillate_spec"].iloc[0])
+            if abs(recorded - problem.x_distillate) > 1e-9:
+                raise SystemExit(
+                    f"{record['comp1_name']} + {record['comp2_name']}: this "
+                    f"script builds a distillate spec of "
+                    f"{problem.x_distillate:.4f} where step 5 simulated "
+                    f"{recorded:.4f}. The figure would not be describing the "
+                    "designs it draws."
+                )
         if cell.empty or not (cell["method"] == "tabpfn").any():
             print(f"  (nothing to draw for {record['comp1_name']} + "
                   f"{record['comp2_name']})")

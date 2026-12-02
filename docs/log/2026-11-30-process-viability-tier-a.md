@@ -168,9 +168,30 @@ against the reference column's 0.5907, well inside the ±0.0105 band. The
 same decoupling S3.6c found between the Gibbs–Duhem residual and the bubble
 point, at the design level.
 
-**And on that mixture UNIFAC does not appear in panels 3–5 at all** — its
-predicted curve has `ln α` of the wrong sign over most of the range, so
-there is no feasible `R_min` and no design to simulate.
+**And on that mixture UNIFAC does not appear in panels 3–5 at all.** The
+separation needs the light key taken from 0.02 up to 0.5808, and the
+measured azeotrope sits at 0.6454 — above the span, so it never has to be
+crossed. UNIFAC puts it at **0.3175, inside the span**, which no reflux can
+cross: `azeotrope_inside_spec` on all 24 of its designs at every rung.
+TabPFN puts it at 0.6773, outside, and designs a column.
+
+**Chasing that down exposed a defect in the figure** (2026-12-02). The
+azeotrope is recorded twice in different bases — `x_azeotrope_comp1` in
+component-1 terms in the selection, `ref_x_azeotrope` in light-key terms in
+the reference design — and the chain script passed the second where the
+first belongs. `separation_spec` converts, so it converted twice: the
+distillate spec it built for this mixture was 0.3192 instead of 0.5808, and
+panel 1 drew the azeotrope line at 0.355 while the measured curve in the
+same panel crossed zero at 0.645. **Seven of the 33 Tier A mixtures** are
+azeotropic with component 2 as the light key and were drawn this way; the
+rest were unaffected, because the two bases agree when the light key is
+component 1.
+
+It survived because every panel that *reads* the spec from a table was
+right and only the one that *rebuilt* it was wrong. The script now refuses
+to write a figure whose constructed spec differs from the one step 5
+simulated. No table or committed number was affected — the pipeline uses
+`x_azeotrope_comp1` throughout.
 
 **Both failures recover at k = 2**: methyl acetate + methanol goes
 1.63–2.27 to 0.15–0.77, and dimethyl carbonate + isopropanol 1.36–2.11 to
