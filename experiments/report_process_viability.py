@@ -768,7 +768,7 @@ def systems_figure(by_sys: pd.DataFrame, tag: str, placement: str,
                  f"k = {k}", fontsize=TYPE["title"])
     fig.tight_layout(rect=(0, 0.03, 1, 0.96))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    path = FIGURE_DIR / f"process_systems_{tag}_{placement}_k{k}.png"
+    path = FIGURE_DIR / f"process_systems_{placement}_k{k}.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
     print(f"  figure -> {path.relative_to(REPO_ROOT)}")
@@ -891,7 +891,13 @@ def figure(head: pd.DataFrame, tag: str) -> None:
                fontsize=TYPE["legend"], handlelength=2.4, columnspacing=1.8)
     fig.tight_layout(rect=(0, 0.04, 1, 1.0))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    path = FIGURE_DIR / f"process_viability_{tag}.png"
+    # **The run tag is not in the figure name.** It is in the name of
+    # every table, which is where provenance has to live -- CLAUDE.md
+    # binds quoted numbers to committed files, not to pictures. Repeating
+    # it in the picture only made `process_viability_process_tiera.png`.
+    # The cost is that a second run's figures overwrite the first's; the
+    # tables do not, so the earlier run stays reproducible.
+    path = FIGURE_DIR / "process_viability.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
     print(f"  figure -> {path.relative_to(REPO_ROOT)}")

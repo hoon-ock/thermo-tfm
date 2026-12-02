@@ -9,9 +9,13 @@ Artifacts: `reports/tables/process/process_metrics_process_tiera.csv`,
 `process_viability_checks_process_tiera.csv`,
 `process_by_system_process_tiera.csv`, `mesh_methods_process_tiera.csv`,
 `mesh_reference_process_tiera.csv`, `mesh_profile_process_tiera.csv`.
-Figures: `reports/figures/process/process_viability_process_tiera.png`
-— **a pass-rate ladder since 2026-12-01**, see §5 — and
-`process_systems_process_tiera_*.png` (7). A plain mean ± s.d. version was
+Figures: `reports/figures/process/process_viability.png` — **a pass-rate
+ladder since 2026-12-01**, see §5 — and `process_systems_*.png` (7).
+**The run tag is not in the figure names** (user, 2026-12-02): it is in
+every table name, which is where provenance has to live, and repeating it
+produced `process_viability_process_tiera.png`. A second run's figures
+therefore overwrite the first's; its tables do not, so it stays
+reproducible. A plain mean ± s.d. version was
 drawn and then removed (user, 2026-12-01); its columns stay in the table.
 Config: `configs/eval/process_tiera.yaml`.
 
