@@ -137,6 +137,45 @@ The k-point NRTL fit sits at exactly **0 at k = 0** on every panel, which is
 not a score but the absence of one: with no measurements there is nothing
 to fit.
 
+## 6. Four worked examples, two that work and two that do not
+
+`process_chain_process_tiera_*_spread_k{1,2}.png`, eight figures.
+**Chosen after the fact by the TFMs' own score**, which is legitimate for an
+illustration and would not be for a system selection — they are the extremes
+of the 33, not typical ones. Ranked by the median reflux error of the four
+TFMs at `spread`, k = 1; the two "works" picks are additionally required to
+produce a column on every attempt, which excludes `hexyl acetate +
+1-hexanol` (second by error, but 1 attempt in 6 yields no column).
+
+| | mixture | `R_min` | azeotropic | reference band | TFM reflux error, k = 1 |
+|---|---|---|---|---|---|
+| works | styrene + ethylbenzene | 3.715 | no | 1.9% | **0.001–0.010** |
+| works | styrene + p-xylene | 4.750 | no | 0.9% | **0.007–0.015** |
+| fails | methyl acetate + methanol | 0.172 | yes | 10.0% | **1.63–2.27** |
+| fails | dimethyl carbonate + isopropanol | 0.089 | yes | 49.6% | **1.36–2.11** |
+
+**The split is not subtle and it is not random.** Both working mixtures are
+near-ideal hydrocarbon pairs with a large `R_min`; both failing ones are
+azeotropic with the two smallest `R_min` in the set. A reflux error is
+*relative*, so a mixture that barely needs a column has almost no
+denominator: getting `R_min` wrong by 0.19 is a 211% error at `R_min` 0.089
+and a 5% error at 3.715.
+
+**What the failures cost is much less than what they look like.** On
+`dimethyl carbonate + isopropanol` at k = 1 TabPFN's reflux error is +211%
+and its duty is **1.24×** the reference; its distillate lands at 0.5937
+against the reference column's 0.5907, well inside the ±0.0105 band. The
+same decoupling S3.6c found between the Gibbs–Duhem residual and the bubble
+point, at the design level.
+
+**And on that mixture UNIFAC does not appear in panels 3–5 at all** — its
+predicted curve has `ln α` of the wrong sign over most of the range, so
+there is no feasible `R_min` and no design to simulate.
+
+**Both failures recover at k = 2**: methyl acetate + methanol goes
+1.63–2.27 to 0.15–0.77, and dimethyl carbonate + isopropanol 1.36–2.11 to
+0.39–1.28.
+
 ## 4. Open
 
 1. The full 160-mixture set, which needs step 4 inference rerun — only Tier A

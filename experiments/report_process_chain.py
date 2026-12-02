@@ -96,8 +96,9 @@ def main() -> None:
     parser.add_argument("--placement", default="spread")
     parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--only", default=None,
-                        help="draw only systems whose names contain this; "
-                             "every system in the config otherwise")
+                        help="draw only systems whose names contain one of "
+                             "these comma-separated patterns; every system "
+                             "in the config otherwise")
     args = parser.parse_args()
 
     config = yaml.safe_load(
@@ -126,11 +127,15 @@ def main() -> None:
 
     wanted = ref_mesh
     if args.only:
-        want = args.only.lower()
+        patterns = [w.strip().lower() for w in args.only.split(",") if w.strip()]
         wanted = ref_mesh[ref_mesh.apply(
-            lambda r: want in f"{r.comp1_name} {r.comp2_name}".lower(), axis=1)]
-        if wanted.empty:
-            raise SystemExit(f"no system matches --only {args.only!r}")
+            lambda r: any(w in f"{r.comp1_name} {r.comp2_name}".lower()
+                          for w in patterns), axis=1)]
+        unmatched = [w for w in patterns if not wanted.apply(
+            lambda r: w in f"{r.comp1_name} {r.comp2_name}".lower(),
+            axis=1).any()] if len(wanted) else patterns
+        if unmatched:
+            raise SystemExit(f"--only matched no system for: {unmatched}")
     print(f"  {len(wanted)} system(s) at {args.placement}, k = {args.k}")
 
     drawn = 0
@@ -200,6 +205,20 @@ def main() -> None:
                 ref, seed, draw, designs, sid, resolution)
         drawn += 1
     print(f"\n  {drawn} figure(s) written")
+
+
+def _caption(ax, text: str) -> None:
+    """A note under the axes rather than inside them.
+
+    These notes used to sit at a corner of the panel, and every corner is
+    occupied on some mixture: the reference line lands wherever the
+    reference happens to be, so a note at the bottom collides on a mixture
+    whose designs all cost more than the reference and a note at the top
+    collides on one where they cost less. Below the axes nothing can reach
+    them.
+    """
+    ax.annotate(text, xy=(0.0, -0.20), xycoords="axes fraction",
+                va="top", ha="left", fontsize=8.2, color="#555555")
 
 
 def _r_min_from_table(designs, sid, method, path, k, placement, seed, draw):
@@ -327,11 +346,9 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.set_xlabel("Reflux the design specifies,  $R = 1.5\\,R_{min}$", fontsize=11)
     n_repeats = int(len(cell[cell["method"].eq(order[0])]))
     ax.set_title("3. The column that gets built", fontsize=10.5, loc="left")
-    ax.annotate(f"One point per distinct repeat: {n_repeats} ways the\n"
-                "two measurements could have fallen. the metric table\n"
-                "weights them by how often each was drawn",
-                xy=(0.02, 0.02), xycoords="axes fraction", fontsize=8.2,
-                color="#555555", va="bottom")
+    _caption(ax, f"One point per distinct repeat: {n_repeats} ways the k "
+                 "measurements could have fallen.\nThe metric table weights "
+                 "them by how often each was drawn.")
     ax.grid(alpha=0.25, axis="x")
 
     # (4) what the built column reached ------------------------------------
@@ -351,10 +368,8 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                 textcoords="offset points", fontsize=8.5, color="#A03050")
     ax.axhline(spec_x - float(ref["distillate_shortfall"]), color="#111111",
                lw=1.2)
-    ax.annotate("What the reference design itself reaches,\n"
-                f"with the band it is resolvable to (±{resolution:.4f})",
-                xy=(0.02, 0.06), xycoords="axes fraction", fontsize=8.2,
-                color="#555555")
+    _caption(ax, "Solid line: what the reference design itself reaches.  "
+                 f"Shaded: the band it is resolvable to (±{resolution:.4f}).")
     ax.set_xticks(range(len(order)))
     ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
                        fontsize=9)
@@ -385,10 +400,12 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
                 problem.reflux_factor * ref_r_min + 1.0)
             ax.axhspan(ref_duty - band, ref_duty + band, color="#999999",
                        alpha=0.13, zorder=0)
-            ax.annotate("Shaded: the reference design's own\n"
-                        f"bootstrap spread (+/-{band:.2f} kJ/mol)",
-                        xy=(0.02, 0.06), xycoords="axes fraction",
-                        fontsize=8.2, color="#555555")
+            # Top-left, not bottom-left: the reference duty line is drawn
+            # wherever the reference happens to sit, and on a mixture whose
+            # designs all cost more than the reference it lands at the
+            # bottom of the panel, on top of this note.
+            _caption(ax, "Shaded: the reference design's own bootstrap "
+                         f"spread (±{band:.2f} kJ/mol).")
         ax.axhline(ref_duty, color="#A03050", lw=1.4, ls="--")
         ax.annotate(f"Reference design: {ref_duty:.1f} kJ/mol",
                     xy=(0.02, ref_duty), xycoords=("axes fraction", "data"),
@@ -453,7 +470,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     ax.text(0.0, 0.99, body, transform=ax.transAxes, va="top", fontsize=8.4,
             family="monospace")
 
-    fig.tight_layout(rect=(0, 0, 1, 0.94), w_pad=3.0, h_pad=2.5)
+    fig.tight_layout(rect=(0, 0, 1, 0.94), w_pad=3.0, h_pad=4.2)
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     stem = (f"process_chain_{args.tag}_"
         f"{record['comp1_name']}_{record['comp2_name']}_"
