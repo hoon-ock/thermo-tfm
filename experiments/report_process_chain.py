@@ -325,31 +325,44 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
 
     # (3) the column each design specifies, over every repeat --------------
     ax = axes[0, 2]
+    # **Methods on x, the quantity on y, exactly as panels 4 and 5 do**
+    # (user, 2026-12-02). This panel was drawn the other way round -- a
+    # horizontal strip per method -- and a reader stepping 3 -> 4 -> 5 had
+    # to re-orient between the first and the second.
     order = [m for m, _p, _l in LINES if m in set(cell["method"])]
-    for row, method in enumerate(order):
+    reference_reflux = 1.5 * ref_r
+    boot_sd = float(record.get("boot_r_min_sd", float("nan")))
+    if np.isfinite(boot_sd):
+        # The reference's own spread, carried into the reflux the design
+        # specifies -- the same band panels 4 and 5 shade, in this unit.
+        ax.axhspan(reference_reflux - 1.5 * boot_sd,
+                   reference_reflux + 1.5 * boot_sd,
+                   color="#999999", alpha=0.13, zorder=0)
+    for col_, method in enumerate(order):
         g = cell[cell["method"].eq(method)]
-        ax.scatter(g["reflux"], row + np.linspace(-0.18, 0.18, len(g)), s=40,
+        ax.scatter(col_ + np.linspace(-0.18, 0.18, len(g)), g["reflux"], s=40,
                    color=COLOURS[method], alpha=0.75, edgecolor="white",
                    linewidth=0.5)
-        ax.scatter([g["reflux"].median()], [row], marker="|", s=520,
+        ax.scatter([col_], [g["reflux"].median()], marker="_", s=520,
                    linewidth=2.4, color=COLOURS[method])
-    ax.axvline(1.5 * ref_r, color="#A03050", lw=1.4, ls="--")
-    ax.annotate(f"Reference  R = {1.5 * ref_r:.3f}", xy=(1.5 * ref_r, len(order) - 0.45),
-                xytext=(6, 0), textcoords="offset points", fontsize=8.5,
-                color="#A03050")
-    ax.set_yticks(range(len(order)))
-    ax.set_yticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
+    ax.axhline(reference_reflux, color="#A03050", lw=1.4, ls="--")
+    ax.annotate(f"Reference design: R = {reference_reflux:.3f}",
+                xy=(0.02, reference_reflux),
+                xycoords=("axes fraction", "data"), xytext=(0, 5),
+                textcoords="offset points", fontsize=8.5, color="#A03050")
+    ax.set_xticks(range(len(order)))
+    ax.set_xticklabels([dict((m, l) for m, _p, l in LINES)[m] for m in order],
                        fontsize=9)
-    # Room at the bottom for the note, which otherwise lands on the lowest
-    # method's points -- every row of this panel carries data.
-    ax.set_ylim(-1.15, len(order) - 0.4)
-    ax.set_xlabel("Reflux the design specifies,  $R = 1.5\\,R_{min}$", fontsize=11)
+    ax.set_xlim(-0.6, len(order) - 0.4)
+    ax.set_ylabel("Reflux the design specifies,  $R = 1.5\\,R_{min}$",
+                  fontsize=11)
     n_repeats = int(len(cell[cell["method"].eq(order[0])]))
     ax.set_title("3. The column that gets built", fontsize=10.5, loc="left")
     _caption(ax, f"One point per distinct repeat: {n_repeats} ways the k "
-                 "measurements could have fallen.\nThe metric table weights "
-                 "them by how often each was drawn.")
-    ax.grid(alpha=0.25, axis="x")
+                 "measurements could have fallen.  The metric table weights\n"
+                 "them by how often each was drawn.  Shaded: the reference's "
+                 "own bootstrap spread.")
+    ax.grid(alpha=0.25, axis="y")
 
     # (4) what the built column reached ------------------------------------
     ax = axes[1, 0]
