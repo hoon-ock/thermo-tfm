@@ -470,9 +470,10 @@ def viability(metrics: pd.DataFrame) -> pd.DataFrame:
     """
     scored = metrics[metrics["rel_r_min"].notna()].copy()
     expanded = aggregate.expand_draws(scored)
+    attempted = aggregate.expand_draws(metrics)
 
     counts = (
-        aggregate.expand_draws(metrics)
+        attempted
         .groupby(CELL, dropna=False)
         .agg(n_designs=("system_id", "size"),
              n_systems=("system_id", "nunique"))
@@ -564,8 +565,37 @@ def viability(metrics: pd.DataFrame) -> pd.DataFrame:
                .merge(aggregate.pass_rate(present, CELL, column, band_column,
                                           name=f"{column}_pass")
                       .drop(columns=[f"{column}_pass_n"]), on=CELL, how="left")
+               .merge(_pass_of_attempts(attempted, present, column,
+                                        band_column), on=CELL, how="left")
         )
     return out.sort_values(CELL).reset_index(drop=True)
+
+
+def _pass_of_attempts(attempted: pd.DataFrame, present: pd.DataFrame,
+                      column: str, band_column: str) -> pd.DataFrame:
+    """Pass rate over **every design the cell asked for**, not just the scored ones.
+
+    ``<metric>_pass`` divides by the designs that produced something to
+    score, which rewards declining the hard configurations: a method whose
+    curve puts an azeotrope inside the required span contributes no design
+    and so cannot fail. That was tolerable while the pass rate sat in a
+    table beside `frac_no_column`; it is not tolerable once the pass rate is
+    the headline figure (user, 2026-12-01).
+
+    Here a design that produced no column, or whose simulated column
+    delivered one product, counts as **not passing**. The denominator is
+    every requested draw of every mixture in the cell, so the two failure
+    modes the pipeline separates -- a bad design and no design -- land in
+    one number a practitioner can read as "how often this works".
+    """
+    inside = present[present[column].abs() <= present[band_column].abs()]
+    hits = (inside.groupby(CELL, dropna=False)
+            .size().rename("hits").reset_index())
+    tries = (attempted.groupby(CELL, dropna=False)
+             .size().rename("tries").reset_index())
+    out = tries.merge(hits, on=CELL, how="left").fillna({"hits": 0})
+    out[f"{column}_pass_all"] = out["hits"] / out["tries"]
+    return out.drop(columns=["hits", "tries"])
 
 
 def by_system(metrics: pd.DataFrame) -> pd.DataFrame:
@@ -736,136 +766,82 @@ def _share_k0(frame: pd.DataFrame, placements: list[str]) -> pd.DataFrame:
 
 
 def figure(head: pd.DataFrame, tag: str) -> None:
-    """Three metrics across the k ladder, with the reference's own band shaded.
+    """How often a design lands inside the reference's own resolution, against k.
 
-    The shaded band is what makes this figure answer the absolute question: a
-    point inside it is a design indistinguishable from one built on the right
-    answer. Practice and UNIFAC are drawn thin and grey -- they are the scale
-    a reader knows, not the line to beat.
+    **A pass rate, not a median with error bars** (user, 2026-12-01). The
+    earlier version plotted the median of each metric on a log axis with two
+    tiers of whisker per method; with six methods on three rungs the
+    whiskers overlapped into a smear and no ordering could be read out of
+    it. What the step is asking is not "how large is the error" but "how
+    often is a design indistinguishable from one built on the right answer",
+    and that is a single number between 0 and 1.
+
+    It needs no error bar, and is drawn without one on purpose. The
+    proportion is over every requested design in the cell -- roughly 500 --
+    but those designs are **not independent**: fifteen of them share a
+    mixture. A binomial band would therefore be far too narrow, and a band
+    over mixtures is the thing the per-mixture companion figure draws
+    properly. The count behind each point is in the table.
+
+    The denominator is every design the cell **asked for**, so a
+    configuration that produced no column at all counts against the method
+    rather than vanishing from the denominator.
     """
     placements = [p for p in ("spread", "onesided_low", "onesided_high")
                   if p in set(head["placement"])]
-    # The headline path, plus practice -- whose only path is the k-point NRTL
-    # fit, so filtering on `tfm_direct` alone would silently drop the one
-    # baseline that reads the measurements.
     direct = head[(head["path"] == "tfm_direct")
-                  | ((head["method"] == "practice") & (head["path"] == "nrtl_k"))]
+                  | ((head["method"] == "practice")
+                     & (head["path"] == "nrtl_k"))]
     direct = _share_k0(direct, placements)
     methods = _order(direct)
-    fig, axes = plt.subplots(len(placements), len(METRICS),
-                             figsize=(5.0 * len(METRICS), 3.4 * len(placements)),
+    fig, axes = plt.subplots(len(placements), len(METRICS), sharey=True,
+                             figsize=(4.8 * len(METRICS), 3.2 * len(placements)),
                              squeeze=False)
 
     for row, placement in enumerate(placements):
-        for col, (column, band_column, label, _needs) in enumerate(METRICS):
+        for col, (column, _band, label, _needs) in enumerate(METRICS):
             ax = axes[row][col]
             cell = direct[direct["placement"] == placement]
-            if f"{column}_median" not in cell:
+            key = f"{column}_pass_all"
+            if key not in cell:
                 ax.set_visible(False)
                 continue
-            # The resolution band is per system, so the figure shades its
-            # median over the systems in this run and the table keeps the
-            # per-system values.
-            ax.axhspan(0.0, float(cell[f"{band_column}_shaded"].median()),
-                       color="#999999", alpha=0.18, lw=0)
-            # **Dodged along k.** Six methods on three rungs put every marker
-            # and every whisker on the same three x positions, and the
-            # error bars -- which are the point of the figure -- stacked
-            # into one vertical smear. The lines move with their markers, so
-            # the ladder still reads as a trajectory.
-            offsets = np.linspace(-DODGE, DODGE, len(methods))
-            for shift, method in zip(offsets, methods, strict=True):
+            for method in methods:
                 line = cell[cell["method"] == method].sort_values("k")
-                if line.empty:
+                if line.empty or line[key].isna().all():
                     continue
                 context = method in CONTEXT
-                centre = line[f"{column}_median"].to_numpy(dtype=float)
-                # The bar runs between two measured quantiles -- the typical
-                # within-system p10 and p90 -- not centre +/- half a width.
-                # Both bracket the centre by construction, and the asymmetry
-                # is the skew of the quantity rather than an artefact of
-                # clipping it onto a log axis.
-                colour = figures.METHOD_COLORS.get(
-                    ALIAS.get(method, method), "#555555")
-                xs = line["k"].to_numpy(dtype=float) + shift
-
-                def whisker(low_col: str, high_col: str):
-                    """Half-widths from two measured quantiles, log-safe."""
-                    low = line[low_col].to_numpy(dtype=float)
-                    high = line[high_col].to_numpy(dtype=float)
-                    # A log axis has no room at zero. A p10 of exactly zero
-                    # happens where most repeats land inside the noise; the
-                    # whisker is floored at a twentieth of the centre so it
-                    # still reads as "down to nothing".
-                    low = np.where(low > 0.0, low, centre * 0.05)
-                    return np.vstack([np.maximum(centre - low, 0.0),
-                                      np.maximum(high - centre, 0.0)])
-
-                # **Two tiers** (user, 2026-11-30). Aggregating across
-                # mixtures is legitimate here because every metric is
-                # already measured against its own mixture's reference --
-                # the reflux and duty as fractions of the reference value,
-                # the purity as the gap to the reference's own simulated
-                # column -- so the numbers being pooled are on one scale.
-                #
-                # **Outer, thin: which mixture you face.** Drawn first and
-                # without caps so it reads as context behind the inner bar.
-                # This is the tier UNIFAC has and the shot band does not --
-                # it reads no measurement, so all of its variation is here,
-                # and its error still spans a factor of 30 across the five
-                # mixtures. Without this tier its bar has zero length and
-                # reads as "no uncertainty".
-                ax.errorbar(xs, centre,
-                            yerr=whisker(f"{column}_system_low",
-                                         f"{column}_system_high"),
-                            # The two tiers are told apart by **thickness and
-                            # caps**, not by transparency. At alpha 0.35 the
-                            # outer tier was invisible on the darker colours
-                            # and UNIFAC -- whose inner tier has zero length,
-                            # so the outer one is its only bar -- read as
-                            # having no error bar at all.
-                            fmt="none", ecolor=colour, elinewidth=1.0,
-                            alpha=0.9, capsize=5.0, capthick=1.0, zorder=2)
-                # **Inner, thick with caps: which k points you measured.**
-                ax.errorbar(
-                    xs, centre, yerr=whisker(f"{column}_shot_low",
-                                             f"{column}_shot_high"),
-                    color=colour,
-                    marker="o", ms=5.0, lw=1.0 if context else 1.6,
-                    ls=":" if context else "-", capsize=2.5,
-                    elinewidth=2.8, alpha=1.0,
-                    zorder=3,
+                ax.plot(
+                    line["k"], line[key],
+                    color=figures.METHOD_COLORS.get(
+                        ALIAS.get(method, method), "#555555"),
+                    marker="o", ms=6.0, lw=1.2 if context else 2.1,
+                    ls=":" if context else "-",
                     label=figures.method_label(ALIAS.get(method, method))
-                    if row == 0 and col == 0
-                    else None,
+                    if row == 0 and col == 0 else None,
                 )
-            # Every plotted quantity is a magnitude, so the axis is a plain
-            # log one and a bar cannot run below zero.
-            ax.set_yscale("log")
-            figures.plain_log_ticks(ax, axis="y")
             rungs = sorted(cell["k"].unique())
             ax.set_xticks(rungs)
-            ax.set_xlim(min(rungs) - 2.2 * DODGE, max(rungs) + 2.2 * DODGE)
+            ax.set_xlim(min(rungs) - 0.15, max(rungs) + 0.15)
+            ax.set_ylim(0.0, 1.0)
             ax.grid(alpha=0.25)
             if row == 0:
                 ax.set_title(label, fontsize=12)
             if row == len(placements) - 1:
                 ax.set_xlabel("k measurements")
             if col == 0:
-                ax.set_ylabel(PLACEMENT_LABELS.get(placement, placement),
-                              fontsize=12)
+                ax.set_ylabel(f"{PLACEMENT_LABELS.get(placement, placement)}\n"
+                              "fraction inside the band", fontsize=11)
 
     handles, labels = axes[0][0].get_legend_handles_labels()
-    # One row. With two the methods wrapped in reading order rather than in
-    # the order the panels draw them, which made the legend a second thing to
-    # decode instead of a key.
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
                frameon=False, bbox_to_anchor=(0.5, -0.02))
     fig.suptitle(
-        "Error bars, p10-p90:  thick = which k points you measured  |  "
-        "thin = which mixture you face        "
-        "Shaded: the reference design's own resolution", fontsize=11)
-    fig.tight_layout(rect=(0, 0.04, 1, 0.97))
+        "Fraction of designs indistinguishable from one built on the right "
+        "answer        "
+        "Denominator: every design asked for, so \"no column\" counts as a "
+        "failure", fontsize=11)
+    fig.tight_layout(rect=(0, 0.04, 1, 0.96))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / f"process_viability_{tag}.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")

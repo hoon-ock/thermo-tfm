@@ -9,7 +9,8 @@ Artifacts: `reports/tables/process/process_metrics_process_tiera.csv`,
 `process_viability_checks_process_tiera.csv`,
 `process_by_system_process_tiera.csv`, `mesh_methods_process_tiera.csv`,
 `mesh_reference_process_tiera.csv`, `mesh_profile_process_tiera.csv`.
-Figures: `reports/figures/process/process_viability_process_tiera.png`,
+Figures: `reports/figures/process/process_viability_process_tiera.png`
+— **a pass-rate ladder since 2026-12-01**, see §5 — and
 `process_systems_process_tiera_*.png` (7). A plain mean ± s.d. version was
 drawn and then removed (user, 2026-12-01); its columns stay in the table.
 Config: `configs/eval/process_tiera.yaml`.
@@ -94,6 +95,36 @@ rather than evidence.
 decision before any method was run
 (`docs/log/2026-11-23-process-tier-a-industrial-subset.md`). The ladder
 stops at k = 2.
+
+## 5. The headline figure, and why it is a pass rate
+
+The first version plotted each metric's median on a log axis with two tiers
+of whisker per method. With six methods on three rungs the whiskers
+overlapped into a smear and **no ordering could be read out of it** (user,
+2026-12-01). The question this step asks is not "how large is the error"
+but "how often is a design indistinguishable from one built on the right
+answer", and that is one number between 0 and 1.
+
+**The denominator changed with it.** `<metric>_pass` divides by the designs
+that produced something to score, which rewards declining the hard
+configurations: a method whose curve puts an azeotrope inside the required
+span contributes no design and so cannot fail. The figure plots
+`<metric>_pass_all`, whose denominator is **every design the cell asked
+for**, so no column counts as a failure. Both columns are in the table; the
+gap between them is `frac_no_column` (UNIFAC 0.167 → 0.152, TabPFN at
+`spread`, k = 1 0.326 → 0.317).
+
+**No error bar, on purpose.** The proportion is over ~500 designs per cell,
+but fifteen of them share a mixture, so they are not independent and a
+binomial band would be far too narrow. The spread that *is* honest — across
+mixtures — is what the per-mixture companion draws.
+
+Read off the figure: on `spread` the TFMs cross UNIFAC between k = 0 and
+k = 1 on all three metrics, and the one-sided rows are flat — every method
+within a few points of every other, at a pass rate of 0.03–0.15 on reflux.
+The k-point NRTL fit sits at exactly **0 at k = 0** on every panel, which is
+not a score but the absence of one: with no measurements there is nothing
+to fit.
 
 ## 4. Open
 
