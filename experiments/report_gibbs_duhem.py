@@ -29,7 +29,7 @@ from thermotfm.eval import calibrate, consistency, floors, guards
 from thermotfm.reports.figures import (GIBBS_DUHEM_FIGURE_DIR, GIBBS_DUHEM_TABLE_DIR,
                                        DEMO_TYPE, _color, _style,
                                        gibbs_duhem_name, method_label,
-                                       row_headers)
+                                       mixture_label, row_headers)
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
@@ -1049,7 +1049,8 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
     drawn, headers = [], []
     for r, (sid, rank_label) in enumerate(chosen):
         measured = measured_all[measured_all[schema.SYSTEM_ID] == sid]
-        name = (f"{measured['comp1_name'].iloc[0]} + {measured['comp2_name'].iloc[0]}"
+        name = (mixture_label(measured["comp1_name"].iloc[0],
+                              measured["comp2_name"].iloc[0])
                 if len(measured) and "comp1_name" in measured
                 else str(sid).split("::")[-1])
         T_row = None
@@ -1454,7 +1455,8 @@ def floor_figure(per: pd.DataFrame, split: str = SPLIT,
     rows, curves, headers = [], [], []
     for r, (sid, rank_label) in enumerate(chosen):
         win, T_grid, got, _rank, n_fitted = fits[sid]
-        name = (f"{win['comp1_name'].iloc[0]} + {win['comp2_name'].iloc[0]}"
+        name = (mixture_label(win["comp1_name"].iloc[0],
+                              win["comp2_name"].iloc[0])
                 if "comp1_name" in win else sid.split("::")[-1])
         x = win["x1"].to_numpy()
         obs = {1: win["ln_gamma1"].to_numpy(), 2: win["ln_gamma2"].to_numpy()}

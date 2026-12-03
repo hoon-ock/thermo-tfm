@@ -45,6 +45,7 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import d2_thermoml as d2
 from thermotfm.process import bubble, curves as curve_tools, reference, spec
 from thermotfm.reports import figures
+from thermotfm.reports.figures import compound_label, mixture_label
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 #: Output lives in its own `demo/` subdirectory (user, 2026-12-02): eight
@@ -67,8 +68,8 @@ CONFIG_DIR = REPO_ROOT / "configs" / "eval"
 #: caption of whatever document the figure lands in, not inside the axes,
 #: where they cost the space the data needs and cannot be edited by the
 #: person writing the caption.
-TYPE = {"title": 17.0, "axis": 15.0, "tick": 13.0, "panel": 15.0,
-        "legend": 11.0, "note": 12.0, "mono": 11.0}
+TYPE = {"title": 21.0, "axis": 18.5, "tick": 16.0, "panel": 18.5,
+        "legend": 15.5, "note": 15.0, "mono": 13.5}
 
 #: Same spellings the viability figure uses for its rows, so the two
 #: figure families name a placement identically.
@@ -109,39 +110,33 @@ SHOT_COLOUR = "#1D7A5F"
 SHORT_LABELS = {"tabpfn": "TabPFN", "practice": "NRTL fit", "unifac": "UNIFAC"}
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", default=None,
-                        help="step 4's run name; the config's `base_run` "
-                             "unless given")
-    parser.add_argument("--tag", default="process_quick5",
-                        help="the step 5 run, and the config of the same name "
-                             "that names its systems")
-    parser.add_argument("--placement", default="spread")
-    parser.add_argument("--k", type=int, default=2)
-    parser.add_argument("--only", default=None,
-                        help="draw only systems whose names contain one of "
-                             "these comma-separated patterns; every system "
-                             "in the config otherwise")
-    args = parser.parse_args()
+def collect(run: str | None, tag: str, placement: str, k: int,
+            patterns: str | None) -> tuple[list[dict], dict, float]:
+    """Everything a chain figure needs, one entry per mixture.
 
-    config = yaml.safe_load(
-        (CONFIG_DIR / f"{args.tag}.yaml").read_text())
-    args.run = args.run or config.get("base_run", "process_s4")
+    Split out of `main` so that the paper's own two-mixture figure reads the
+    same inputs by the same route (user, 2026-12-03). A second loader would
+    be a second chance to draw a curve the scorer did not score, which is
+    the failure this script's `R_min` cross-check exists to catch.
 
-    mesh = pd.read_csv(TABLE_DIR / f"mesh_methods_{args.tag}.csv")
-    ref_mesh = pd.read_csv(TABLE_DIR / f"mesh_reference_{args.tag}.csv")
-    designs = pd.read_csv(TABLE_DIR / f"s4_designs_{args.run}.csv")
+    Returns ``(cases, config, purity resolution)``.
+    """
+    config = yaml.safe_load((CONFIG_DIR / f"{tag}.yaml").read_text())
+    run = run or config.get("base_run", "process_s4")
+
+    mesh = pd.read_csv(TABLE_DIR / f"mesh_methods_{tag}.csv")
+    ref_mesh = pd.read_csv(TABLE_DIR / f"mesh_reference_{tag}.csv")
+    designs = pd.read_csv(TABLE_DIR / f"s4_designs_{run}.csv")
     resolution = purity_resolution()
 
     # Read once; each figure filters it. The grids are the expensive input
     # and the first version re-read every parquet per system.
     grids_all = pd.concat(
         [pd.read_parquet(q) for q in
-         sorted((RESULT_ROOT / args.run).glob("grids_*.parquet"))],
+         sorted((RESULT_ROOT / run).glob("grids_*.parquet"))],
         ignore_index=True,
     )
-    shot_log_all = pd.read_csv(RESULT_ROOT / args.run / "shots.csv")
+    shot_log_all = pd.read_csv(RESULT_ROOT / run / "shots.csv")
     table = d2.load()
     base = table[~table["system_id"].str.endswith("_swapped")]
     selection = {r["system_id"]: r
@@ -150,25 +145,25 @@ def main() -> None:
                 for d in json.loads(REFERENCE_PATH.read_text())["designs"]}
 
     wanted = ref_mesh
-    if args.only is None and config.get("demo_systems"):
+    if patterns is None and config.get("demo_systems"):
         # The frozen eight, so a bare invocation draws the set the log
         # names rather than all 33.
-        args.only = ",".join(d["pattern"] for d in config["demo_systems"])
+        patterns = ",".join(d["pattern"] for d in config["demo_systems"])
         print(f"  (no --only: drawing the {len(config['demo_systems'])} "
               "mixtures `demo_systems` names in the config)")
-    if args.only:
-        patterns = [w.strip().lower() for w in args.only.split(",") if w.strip()]
+    if patterns:
+        pats = [w.strip().lower() for w in patterns.split(",") if w.strip()]
         wanted = ref_mesh[ref_mesh.apply(
             lambda r: any(w in f"{r.comp1_name} {r.comp2_name}".lower()
-                          for w in patterns), axis=1)]
-        unmatched = [w for w in patterns if not wanted.apply(
+                          for w in pats), axis=1)]
+        unmatched = [w for w in pats if not wanted.apply(
             lambda r: w in f"{r.comp1_name} {r.comp2_name}".lower(),
-            axis=1).any()] if len(wanted) else patterns
+            axis=1).any()] if len(wanted) else pats
         if unmatched:
             raise SystemExit(f"--only matched no system for: {unmatched}")
-    print(f"  {len(wanted)} system(s) at {args.placement}, k = {args.k}")
+    print(f"  {len(wanted)} system(s) at {placement}, k = {k}")
 
-    drawn = 0
+    cases = []
     for _, ref in wanted.iterrows():
         sid = ref["system_id"]
         record = {**selection[sid], **ref_json[sid]}
@@ -194,8 +189,8 @@ def main() -> None:
         xy_ref = reference.fit_reference(obs["x1"], obs["y1"], obs["T_K"])
 
         cell = mesh[
-            mesh["system_id"].eq(sid) & mesh["placement"].eq(args.placement)
-            & mesh["k"].eq(args.k)
+            mesh["system_id"].eq(sid) & mesh["placement"].eq(placement)
+            & mesh["k"].eq(k)
         ].merge(
             designs[["system_id", "method", "path", "k", "placement", "seed",
                      "draw", "rel_r_min"]],
@@ -236,13 +231,13 @@ def main() -> None:
         seed, draw = int(pick["seed"]), int(pick["draw"])
 
         shots = curve_tools.shot_compositions(
-            shot_log_all[shot_log_all["system_id"] == sid], k=args.k,
-            placement=args.placement, seed=seed, draw=draw,
+            shot_log_all[shot_log_all["system_id"] == sid], k=k,
+            placement=placement, seed=seed, draw=draw,
         )
         shot_rows = curve_tools.shot_rows_for(obs, shots)
 
         grids = grids_all[grids_all["system_id"].eq(sid)
-                          & grids_all["placement"].eq(args.placement)]
+                          & grids_all["placement"].eq(placement)]
         curves: dict[str, object] = {}
         for method, _path, _label in LINES:
             if method == "practice":
@@ -251,14 +246,46 @@ def main() -> None:
                         obs, shot_rows, record)
                 continue
             got = curve_tools.predicted_curve(
-                grids, record, problem, method=method, k=args.k, seed=seed,
+                grids, record, problem, method=method, k=k, seed=seed,
                 draw=draw)
             if got is not None:
                 curves[method] = got[0]
 
-        _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell,
-                ref, seed, draw, designs, sid, resolution,
-                group=_group_of(config, record))
+        cases.append({
+            "sid": sid, "record": record, "problem": problem, "obs": obs,
+            "xy_ref": xy_ref, "shot_rows": shot_rows, "curves": curves,
+            "cell": cell, "ref": ref, "seed": seed, "draw": draw,
+            "designs": designs, "group": _group_of(config, record),
+        })
+    return cases, config, resolution
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", default=None,
+                        help="step 4's run name; the config's `base_run` "
+                             "unless given")
+    parser.add_argument("--tag", default="process_quick5",
+                        help="the step 5 run, and the config of the same name "
+                             "that names its systems")
+    parser.add_argument("--placement", default="spread")
+    parser.add_argument("--k", type=int, default=2)
+    parser.add_argument("--only", default=None,
+                        help="draw only systems whose names contain one of "
+                             "these comma-separated patterns; every system "
+                             "in the config otherwise")
+    args = parser.parse_args()
+
+    cases, config, resolution = collect(
+        args.run, args.tag, args.placement, args.k, args.only)
+    args.run = args.run or config.get("base_run", "process_s4")
+    drawn = 0
+    for case in cases:
+        _figure(args, case["record"], case["problem"], case["obs"],
+                case["xy_ref"], case["shot_rows"], case["curves"],
+                case["cell"], case["ref"], case["seed"], case["draw"],
+                case["designs"], case["sid"], resolution,
+                group=case["group"])
         drawn += 1
     print(f"\n  {drawn} figure(s) written")
 
@@ -380,7 +407,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
         "e": fig.add_subplot(grid[1, 4:6]),
     }
     fig.suptitle(
-        f"{record['comp1_name']} + {record['comp2_name']}   "
+        f"{mixture_label(record['comp1_name'], record['comp2_name'])}   "
         f"{record['P_Pa'] / 1000:.1f} kPa   "
         f"{PLACEMENT_LABELS.get(args.placement, args.placement)} placement, "
         f"k = {args.k}",
@@ -709,6 +736,274 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
             "x_distillate_reached", "reboiler_duty", "duty_ratio"]
     print(summary[[c for c in show if c in summary]]
           .to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+
+
+#: The three outcome quantities, as `(key, label)`. Drawn on one axis in
+#: units of the reference design's own resolution -- see
+#: :func:`paper_chain_figure`.
+PAPER_OUTCOMES = (
+    ("reflux", "Reflux\n$R$"),
+    ("purity", "Purity\n$x_D$"),
+    ("duty", "Duty\n$Q$"),
+)
+
+
+def _paper_deviations(case: dict, resolution: float) -> pd.DataFrame:
+    """Each design's three outcomes, in multiples of the reference's own band.
+
+    **The compression that lets one panel replace three** (user,
+    2026-12-03). Reflux error, distillate shortfall and reboiler duty are
+    three quantities in three units, and the earlier figure gave each its
+    own strip plot -- six small panels over two mixtures, each carrying one
+    number per method. Divided by the half-width of the band the reference
+    design is itself resolvable to, all three become the same dimensionless
+    thing: **how many of the reference's own resolutions away this design
+    landed**. One inside, and the design is indistinguishable from one built
+    on the measured curve; past one, it is not.
+
+    The three bands are exactly the ones `_figure` shades, not new ones:
+
+    * reflux -- the reference's bootstrap spread over the measurement
+      scatter, carried into the reflux the design specifies;
+    * purity -- the mole fraction by which a constant-molar-overflow design
+      misses its own spec when simulated (`purity_resolution`);
+    * duty -- the same bootstrap spread carried through `V' = (R + 1) D`.
+    """
+    cell, ref, record = case["cell"], case["ref"], case["record"]
+    problem = case["problem"]
+    boot_sd = float(record.get("boot_r_min_sd", float("nan")))
+    ref_r_min = float(ref["ref_r_min"])
+    ref_duty = float(ref["reboiler_duty"]) if "reboiler_duty" in ref else float("nan")
+    factor = problem.reflux_factor
+
+    reflux_band = factor * boot_sd
+    duty_band = (
+        ref_duty * factor * boot_sd / (factor * ref_r_min + 1.0)
+        if np.isfinite(ref_duty) and ref_r_min > 0 else float("nan")
+    )
+    spec_x = float(cell["x_distillate_spec"].iloc[0])
+    purity_target = spec_x - float(ref["distillate_shortfall"])
+
+    rows = []
+    for _, r in cell.iterrows():
+        rows.append({
+            "system": mixture_label(record["comp1_name"],
+                                    record["comp2_name"]),
+            "method": r["method"], "seed": int(r["seed"]),
+            "draw": int(r["draw"]),
+            "reflux": (r["reflux"] - factor * ref_r_min) / reflux_band,
+            "purity": (r["x_distillate_reached"] - purity_target) / resolution,
+            "duty": (r["reboiler_duty"] - ref_duty) / duty_band,
+            "reflux_band": reflux_band, "purity_band": resolution,
+            "duty_band": duty_band,
+        })
+    return pd.DataFrame(rows)
+
+
+def paper_chain_figure(cases: list[dict], resolution: float, *,
+                       placement: str, k: int):
+    """The paper's F5: the chain for two mixtures, one that works and one
+    that does not, read left to right.
+
+    **Six panels, not ten** (user, 2026-12-03). The manuscript figure used
+    to be two copies of `_figure` stacked, which is ten panels, two
+    legends, two titles and a page and a half of height -- and the
+    comparison it exists to make ran vertically, across the larger of the
+    two gaps. Here the chain runs along the row, which is the reading
+    direction, and the two mixtures are the two rows, so the contrast is
+    one eye movement.
+
+    The compression is in the third column: the three outcome strips become
+    one axis in units of the reference's own resolution. See
+    :func:`_paper_deviations`.
+
+    Nothing about the calculation changes -- `collect` is the same loader
+    `main` uses, so these are the same curves, the same chosen repeat and
+    the same designs as the per-mixture figures in `reports/figures/
+    process/demo/`.
+    """
+    if len(cases) != 2:
+        return None, pd.DataFrame()
+    inner = np.linspace(0.0, 1.0, 401)[1:-1]
+    fig, axes = plt.subplots(2, 3, figsize=(16.2, 9.2),
+                             gridspec_kw={"width_ratios": (1.0, 1.0, 0.85)},
+                             squeeze=False)
+    drawn_rows = []
+
+    for row, case in enumerate(cases):
+        record, problem = case["record"], case["problem"]
+        obs, xy_ref = case["obs"], case["xy_ref"]
+        curves, cell, ref = case["curves"], case["cell"], case["ref"]
+        shot_rows, sid = case["shot_rows"], case["sid"]
+        lk = problem.light_key
+        name_lk = compound_label(record[f"comp{lk}_name"])
+        first = row == 0
+
+        # -- (1) the curve each method predicted
+        ax = axes[row][0]
+        x_obs = spec.to_light_key(obs["x1"], lk)
+        y_obs = spec.to_light_key(obs["y1"], lk)
+        ax.plot(x_obs, reference.ln_alpha_measured(x_obs, y_obs), "o", ms=5,
+                mfc="none", mec="#111111",
+                label="Measured" if first else None)
+        y_ref_lk = spec.light_key_curve(xy_ref.y1, lk)(inner)
+        ax.plot(inner, reference.ln_alpha_measured(inner, y_ref_lk), "-",
+                color="#111111", lw=2.4,
+                label="Reference (measured)" if first else None)
+        for method, _path, label in LINES:
+            curve = curves.get(method)
+            if curve is None:
+                continue
+            y_lk = spec.light_key_curve(curve.y1_of, lk)(inner)
+            ax.plot(inner, reference.ln_alpha_measured(inner, y_lk),
+                    STYLES[method], color=COLOURS[method], lw=1.9,
+                    label=label if first else None)
+        if shot_rows.size:
+            ax.plot(x_obs[shot_rows],
+                    reference.ln_alpha_measured(x_obs, y_obs)[shot_rows],
+                    "o", ms=9, mfc="none", mec=SHOT_COLOUR, mew=2.2, zorder=6,
+                    label=(f"The {shot_rows.size} measurement"
+                           f"{'s' if shot_rows.size != 1 else ''} given")
+                    if first else None)
+        ax.axhline(0.0, color="#999999", lw=1.0)
+        if problem.x_azeotrope is not None:
+            ax.axvline(problem.x_azeotrope, color="#A03050", lw=1.2, ls="--")
+            ax.annotate("Azeotrope", xy=(problem.x_azeotrope, 0.0),
+                        xytext=(6, 8), textcoords="offset points",
+                        fontsize=TYPE["note"], color="#A03050")
+        ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=TYPE["axis"])
+        ax.set_ylabel(r"$\ln\alpha_{12}$", fontsize=TYPE["axis"])
+        ax.grid(alpha=0.25)
+
+        # -- (2) the design that came out
+        ax = axes[row][1]
+        x_d = problem.x_distillate
+        ax.plot([0, 1], [0, 1], color="#BBBBBB", lw=1.0)
+        ax.plot(inner, spec.light_key_curve(xy_ref.y1, lk)(inner), "-",
+                color="#111111", lw=2.4)
+        ax.axvline(problem.z_feed, color="#555555", lw=1.0, ls=(0, (4, 3)))
+
+        def _line(y_lk_of, colour, *, style=":", lw=1.3):
+            y_star = float(np.asarray(y_lk_of(np.array([problem.z_feed])))[0])
+            if abs(x_d - problem.z_feed) <= 1e-12:
+                return float("nan")
+            slope = (x_d - y_star) / (x_d - problem.z_feed)
+            b = x_d - slope * x_d
+            ax.plot([0.0, x_d], [b, x_d], linestyle=style, color=colour, lw=lw)
+            ax.plot([problem.z_feed], [y_star], "o", ms=5, color=colour)
+            return b
+
+        designed = set(cell["method"])
+        for method, _path, _label in LINES:
+            curve = curves.get(method)
+            if curve is None:
+                continue
+            y_lk_of = spec.light_key_curve(curve.y1_of, lk)
+            ax.plot(inner, y_lk_of(inner), STYLES[method],
+                    color=COLOURS[method], lw=1.9)
+            # The curve is drawn, the construction only where a design came
+            # out: a method whose azeotrope falls inside the required span
+            # has no feasible minimum reflux, and an operating line for it
+            # would contradict the empty slot it carries in column 3.
+            if method in designed:
+                _line(y_lk_of, COLOURS[method])
+        _line(spec.light_key_curve(xy_ref.y1, lk), "#A03050",
+              style=(0, (5, 2)), lw=1.6)
+        ax.plot([x_d], [x_d], "D", ms=6, color="#A03050", zorder=6)
+        if first:
+            ax.text(0.03, 0.96, r"$R_{min} = x_D\,/\,b - 1$",
+                    transform=ax.transAxes, fontsize=TYPE["note"],
+                    ha="left", va="top",
+                    bbox={"facecolor": "white", "edgecolor": "#CCCCCC",
+                          "pad": 3.5})
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=TYPE["axis"])
+        ax.set_ylabel("$y$", fontsize=TYPE["axis"])
+        ax.grid(alpha=0.25)
+
+        # -- (3) what came out of the column, in band units
+        ax = axes[row][2]
+        dev = _paper_deviations(case, resolution)
+        dev["system_id"] = sid
+        drawn_rows.append(dev)
+        order = [m for m, _p, _l in LINES]
+        span = 0.62
+        ax.axhspan(-1.0, 1.0, color="#999999", alpha=0.16, zorder=0)
+        ax.axhline(0.0, color="#A03050", lw=1.3, ls="--", zorder=1)
+        for gi, (key, _label) in enumerate(PAPER_OUTCOMES):
+            for mi, method in enumerate(order):
+                centre = gi + (mi - (len(order) - 1) / 2) * span / len(order)
+                g = dev[dev["method"].eq(method)]
+                if g.empty:
+                    ax.text(centre, 0.0, "no\ndesign", rotation=90,
+                            ha="center", va="center", fontsize=TYPE["note"],
+                            color="#999999", style="italic")
+                    continue
+                vals = g[key].to_numpy(dtype=float)
+                jitter = np.linspace(-0.055, 0.055, len(vals))
+                ax.scatter(centre + jitter, vals, s=36,
+                           color=COLOURS[method], alpha=0.8,
+                           edgecolor="white", linewidth=0.5, zorder=3)
+                ax.scatter([centre], [np.median(vals)], marker="_", s=330,
+                           linewidth=2.2, color=COLOURS[method], zorder=4)
+        ax.set_yscale("symlog", linthresh=2.0, linscale=0.8)
+        # **Plain tick labels, at the numbers a reader needs.** A symlog
+        # axis labels itself `1.46664 x 10^0`, which is six digits of
+        # precision on a quantity whose whole content is "inside 1 or
+        # not". The band edges are labelled explicitly so the grey region
+        # can be read without the caption.
+        lo, hi = ax.get_ylim()
+        ticks = [t for t in (-300, -100, -30, -10, -3, -1, 0, 1, 3, 10, 30,
+                             100, 300) if lo <= t <= hi]
+        ax.set_yticks(ticks)
+        ax.set_yticklabels([f"{t:g}" for t in ticks])
+        ax.set_ylim(lo, hi)
+        ax.set_xticks(range(len(PAPER_OUTCOMES)))
+        ax.set_xticklabels([lbl for _k, lbl in PAPER_OUTCOMES],
+                           fontsize=TYPE["tick"])
+        ax.set_xlim(-0.55, len(PAPER_OUTCOMES) - 0.45)
+        ax.set_ylabel("Deviation from the reference\n"
+                      "[multiples of its resolution]",
+                      fontsize=TYPE["axis"])
+        ax.grid(alpha=0.25, axis="y")
+
+        # -- the headers. The mixture over column 1, the verdict over
+        # column 3: appended to one long title they ran off the panel on
+        # the azeotropic mixture, whose name is twice as long.
+        # Two lines: at this type size the azeotropic mixture's name plus
+        # a pressure runs into the next panel.
+        axes[row][0].set_title(
+            f"{mixture_label(record['comp1_name'], record['comp2_name'])}\n"
+            f"{record['P_Pa'] / 1000:.1f} kPa",
+            fontsize=TYPE["title"], loc="left")
+        # **The verdict is read off the panel, not written by hand.** The
+        # first version said "outside on reflux alone" for the azeotropic
+        # mixture, while its duty sat at 3.3 band widths -- true of the
+        # duty *ratio*, which is 1.24, and false of the quantity this
+        # panel draws. Deriving it from the drawn medians makes the two
+        # impossible to part.
+        tp = dev[dev["method"].eq("tabpfn")]
+        if not tp.empty:
+            out = [lbl.split("\n")[0].lower() for key, lbl in PAPER_OUTCOMES
+                   if abs(float(tp[key].median())) > 1.0]
+            verdict = ("inside the reference's resolution on all three"
+                       if not out else "outside it on " + " and ".join(out))
+            ax.set_title(verdict, fontsize=TYPE["title"], loc="left")
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels),
+               frameon=False, bbox_to_anchor=(0.5, -0.02),
+               fontsize=TYPE["legend"], handlelength=2.2, columnspacing=1.6)
+    fig.tight_layout(rect=(0, 0.045, 1, 1.0), w_pad=3.4, h_pad=3.4)
+    figures.PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = figures.PAPER_FIGURE_DIR / "F5_process_chain.png"
+    fig.savefig(path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
+    out = pd.concat(drawn_rows, ignore_index=True)
+    out["placement"], out["k"] = placement, k
+    out["figure"] = "F5_process_chain"
+    return path, out
 
 
 if __name__ == "__main__":

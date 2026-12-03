@@ -25,13 +25,17 @@ from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.reports import tables
 from thermotfm.reports.figures import (
     FIGURE_DIR,
+    PAPER_FIGURE_DIR,
     PAPER_TABLE_DIR,
     PARITY_FIGURE_DIR,
     PARITY_TABLE_DIR,
     _color,
     _style,
+    DATASET_LABEL,
+    dataset_label,
     method_label,
     parity_name,
+    plain_log_ticks,
 )
 from thermotfm.tasks.cross_system import rung_from_task
 
@@ -559,12 +563,6 @@ def variant_contrast(curve: pd.DataFrame) -> pd.DataFrame:
 # question.
 
 
-DATASET_LABEL = {
-    "d1": "D1 — infinite dilution (Brouwer)",
-    "d2": "D2 — binary VLE (ThermoML)",
-    "d3": "D3 — ionic liquids (ILThermo)",
-}
-
 #: Which half of practice is active, drawn as its own marker so the switch is
 #: visible rather than inferred.
 PRACTICE_MARKER = {"unifac": "+", "nrtl_fit_target": "X"}
@@ -581,7 +579,7 @@ def _save_fig(fig, name: str):
 #: F2's columns. The four released models, the parametric baseline a
 #: practitioner would fit to the k points, and UNIFAC as the no-context
 #: control. Ordered released-then-baselines so the eye reads the models first.
-PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt",
+PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost",
                         "unifac", "nrtl_fit_target")
 
 #: The two rungs F2 contrasts, and the split. D2 because it is the only
@@ -600,7 +598,8 @@ PAPER_SPLIT_ORDER = ("d1_brouwer", "d2_thermoml", "d3_ilthermo")
 
 
 def _short_dataset(split: str) -> str:
-    """``d2_thermoml`` -> ``D2``. `DATASET_LABEL` keys on the short id."""
+    """``d2_thermoml`` -> ``D2``. The internal handle, for tables and prose;
+    `dataset_label` is what a figure shows."""
     return split.split("_", 1)[0].upper()
 
 
@@ -1293,7 +1292,7 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
         ax.set_xlim(-0.3, len(ks) - 0.7)
         ax.set_xlabel("k measurements on the target system")
         ax.set_ylabel(r"median per-system MAE of $\ln\gamma$ (log)")
-        ax.set_title(DATASET_LABEL.get(ds, ds))
+        ax.set_title(dataset_label(ds))
         ax.grid(alpha=0.22, which="both")
         ax.set_axisbelow(True)
         for spine in ("top", "right"):
@@ -1370,7 +1369,7 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
         ax.set_xlim(-0.3, len(ks) - 0.7)
         ax.set_xlabel("k measurements on the target system")
         ax.set_ylabel(r"median per-system MAE of $\ln\gamma$ (log)")
-        ax.set_title(DATASET_LABEL.get(ds, ds))
+        ax.set_title(dataset_label(ds))
         ax.grid(alpha=0.22, which="both")
         ax.set_axisbelow(True)
         for spine in ("top", "right"):
@@ -1382,6 +1381,300 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
     fig.legend(handles, labels, frameon=False, ncol=6,
                loc="upper center", bbox_to_anchor=(0.5, 0.225))
     return _save_fig(fig, "s36_variant_contrast.png")
+
+
+#: The methods the paper's property figures draw: the four released models,
+#: **XGBoost**, then the two forms of practice. This project's own proposals
+#: are left out -- they are S3's subject, not the main text's.
+#:
+#: **XGBoost is the control that makes the claim mean something** (user,
+#: 2026-12-03, on a figure-to-figure inconsistency). It is the only method
+#: here that reads *exactly the same table* as the TFMs and is not
+#: pretrained, so without it a reader can answer the main message with "of
+#: course -- you gave it the data". With it, the comparison is between two
+#: models given the same rows, and the gap is the pretraining. It was in the
+#: VLE ladder and missing from the parity and context figures, which is the
+#: inconsistency this fixes.
+PAPER_CONTEXT_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost",
+                         "unifac", "nrtl_fit_target")
+
+#: Context sizes drawn as a path in the lower row, and the rung they are
+#: drawn at. `report_balance.TRAJECTORY_SIZES` and `BAND`, repeated here
+#: rather than imported so that this module does not depend on a sibling
+#: script; `tests/test_paper_figures.py` pins them to each other.
+PAPER_CONTEXT_SIZES = (50, 200, 1000, 2000)
+PAPER_CONTEXT_RUNG = 2
+PAPER_COVERAGE_BAND = (0.80, 0.95)
+
+
+def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
+                         trajectory: dict[str, pd.DataFrame]):
+    """What practice cannot answer, what measurements buy, what context buys.
+
+    One figure for the three questions a reader asks of a method that reads
+    data at prediction time, all of them on D1-D3 and none of them on D2
+    alone.
+
+    **Upper left -- can it answer at all?** On D3 UNIFAC resolves no group
+    assignment for a single one of the 104 ionic-liquid systems, and at
+    k = 0 a correlation fitted to the target's own measurements has nothing
+    to fit on any dataset. In a ladder both show up as a line that is
+    missing, which a reader takes for an omission. The bars count them.
+
+    **Upper right -- what target measurements buy.** The k ladder against
+    both forms of practice, per dataset.
+
+    **Lower -- what context measurements buy, and what they cost.** The path
+    each method walks as the context grows from 50 to 2,000 rows, accuracy
+    against the width of its own 90% interval. Down and to the left is both
+    more accurate and sharper; a ringed marker is a context size whose
+    coverage left the 0.80-0.95 band. This is the half that says the
+    interval is not a decoration -- it tracks the accuracy rather than
+    staying put.
+
+    Nothing is recomputed. The counts come from ``s36_unavailable.csv``, the
+    ladder from ``s36_learning_curve.csv`` and the paths from
+    ``balance/balance_trajectory_<ds>_spread_data.csv``, all committed by
+    the scripts that own them; every plotted value is written back out
+    beside the figure.
+
+    **The denominator of the bars is distinct systems over the three seeds,
+    not per seed.** `refusals_table` counts with `nunique` over the pooled
+    runs, so D3's 104 is every ionic-liquid system any seed scored while
+    each seed scores about 38 of them. The ladder's own `n_systems` is the
+    per-seed mean and is the smaller number; the two are different questions
+    -- how many systems exist to be answered, and how many each run scored
+    -- and the panel title says which this is.
+    """
+    if unavail.empty or curve.empty:
+        return None, pd.DataFrame()
+    datasets = [d for d in ("d1", "d2", "d3") if d in set(curve["dataset"])]
+    if not datasets:
+        return None, pd.DataFrame()
+
+    # -- how many systems each method served, per dataset.
+    served, total = {}, {}
+    for ds in datasets:
+        rows = unavail[(unavail["dataset"] == ds)
+                       & unavail["method"].isin(PRACTICE)]
+        n_total = float(
+            pd.concat([rows["n_systems_served"].fillna(0),
+                       rows["n_systems_declined"].fillna(0)], axis=1)
+            .sum(axis=1).max()
+        ) if len(rows) else float("nan")
+        total[ds] = n_total
+        for method in PRACTICE:
+            m = rows[rows["method"] == method]
+            if m.empty:
+                served[(ds, method)] = n_total
+                continue
+            # UNIFAC reads no measurement, so its availability is the same
+            # at every rung; the k-point fit's is not, and k = 0 is the rung
+            # where it has nothing. Those are the two numbers the panel needs.
+            at_zero = m[m["k"] == 0]
+            served[(ds, method)] = float(
+                (at_zero if len(at_zero) else m)["n_systems_served"]
+                .fillna(0).iloc[0]
+            )
+        # Every learned method served every system: they decline nothing.
+        served[(ds, "tfm")] = n_total
+
+    bars = [
+        # "Any learned method", not "Any TFM": XGBoost joined this figure
+        # on 2026-12-03 and it declines nothing either, so the bar is about
+        # the whole learned column against the two forms of practice.
+        ("tfm", "Any learned method", "#1baf7a"),
+        ("unifac", method_label("unifac"), _color("unifac")),
+        # Short, because this label is written **outside** its bar -- the
+        # bar is at zero, which is the result -- and the full
+        # "NRTL fit (k points)" runs off the top of the panel.
+        ("nrtl_fit_target", "NRTL fit, $k=0$", _color("nrtl_fit_target")),
+    ]
+
+    ncol = 1 + len(datasets)
+    fig, axes = plt.subplots(
+        2, ncol, figsize=(4.6 * ncol, 8.6),
+        gridspec_kw={"width_ratios": [1.15] + [1.0] * len(datasets)},
+        squeeze=False,
+    )
+    drawn = []
+
+    # -- upper left: availability.
+    ax = axes[0][0]
+    width = 0.26
+    xs = np.arange(len(datasets), dtype=float)
+    for i, (key, label, colour) in enumerate(bars):
+        offset = (i - (len(bars) - 1) / 2) * width
+        heights, counts = [], []
+        for ds in datasets:
+            n, n_total = served[(ds, key)], total[ds]
+            heights.append(n / n_total if n_total else float("nan"))
+            counts.append((n, n_total))
+            drawn.append({"figure": "F3_practice_and_context",
+                          "panel": "coverage", "dataset": ds, "series": key,
+                          "n_systems_served": n, "n_systems_total": n_total,
+                          "value": n / n_total if n_total else float("nan")})
+        ax.bar(xs + offset, heights, width * 0.92, color=colour,
+               edgecolor="none", zorder=2)
+        # **Each bar carries its own name, and there is no legend.** Three
+        # series over three groups is nine bars; a legend to decode them
+        # either sits over the bars, which all reach either 1.00 or zero, or
+        # over the dataset ticks. Writing the name in the bar costs nothing.
+        for x, h, (n, n_total) in zip(xs + offset, heights, counts, strict=True):
+            text = f"{label}  {n:.0f}/{n_total:.0f}"
+            if h and h > 0.45:
+                ax.text(x, h - 0.03, text, ha="center", va="top",
+                        fontsize=12.5, color="white", rotation=90, zorder=3)
+            else:
+                ax.text(x, max(h, 0.0) + 0.03, text, ha="center", va="bottom",
+                        fontsize=12.5, color=colour, rotation=90,
+                        weight="bold", zorder=3)
+    ax.set_xticks(xs)
+    ax.set_xticklabels([dataset_label(d, short=True) for d in datasets])
+    # Headroom for the zero bars' labels, which are written upward from
+    # the baseline; the ticks still stop at 1.
+    ax.set_ylim(0, 1.24)
+    ax.set_yticks([0.0, 0.25, 0.5, 0.75, 1.0])
+    ax.set_ylabel("Fraction of systems answered")
+    ax.set_title("Can the method answer at all?\n"
+                 "(distinct systems over three seeds)", fontsize=15.5)
+    ax.grid(axis="y", alpha=0.25)
+
+    # -- upper row: the k ladder, one panel per dataset.
+    for ax, ds in zip(axes[0][1:], datasets, strict=True):
+        sub = curve[curve["dataset"] == ds]
+        for method in PAPER_CONTEXT_METHODS:
+            g = sub[sub["method"] == method].sort_values("k")
+            if g.empty:
+                continue
+            ls, marker = _style(method)
+            ax.errorbar(
+                g["k"], g["median_mae_mean"], yerr=g["median_mae_std"],
+                color=_color(method), ls=ls, marker=marker, ms=6.0,
+                lw=2.0 if method not in PRACTICE else 1.5,
+                capsize=2.5, elinewidth=1.0, zorder=3,
+                label=method_label(method) if ds == datasets[0] else None,
+            )
+            for r in g.itertuples():
+                drawn.append({"figure": "F3_practice_and_context",
+                              "panel": "ladder", "dataset": ds,
+                              "series": method, "k": int(r.k),
+                              "value": float(r.median_mae_mean),
+                              "std": float(r.median_mae_std)})
+        missing = [m for m in PRACTICE if m not in set(sub["method"])]
+        if missing:
+            n_total = total.get(ds) or float("nan")
+            note = ("no form of practice answers\nany of these systems"
+                    if len(missing) == len(PRACTICE)
+                    else f"{method_label(missing[0])}: no answer\n"
+                         f"on any of the {n_total:.0f} systems")
+            ax.text(0.5, 0.04, note, transform=ax.transAxes, ha="center",
+                    va="bottom", fontsize=14.0, color=_color(missing[0]),
+                    style="italic", linespacing=1.3)
+        ax.set_yscale("log")
+        ax.set_xticks(sorted(sub["k"].unique()))
+        # One label under the row, on the middle panel: at the type size
+        # this figure is drawn at, three copies run into each other.
+        if ds == datasets[len(datasets) // 2]:
+            ax.set_xlabel("Number of target measurements, $k$")
+        ax.set_title(dataset_label(ds), fontsize=15.5)
+        ax.grid(alpha=0.25, which="both")
+        if ds == datasets[0]:
+            ax.set_ylabel(r"Median per-system MAE of $\ln\gamma$")
+
+    # -- lower left: the size key for the paths, and nothing else.
+    key_ax = axes[1][0]
+    key_ax.axis("off")
+    sizes = [n for n in PAPER_CONTEXT_SIZES]
+    for i, n in enumerate(sizes):
+        y = 0.72 - i * 0.12
+        key_ax.scatter([0.17], [y], s=18 + 34 * i, facecolors="#555555",
+                       edgecolors="#555555", alpha=0.65,
+                       transform=key_ax.transAxes)
+        key_ax.text(0.30, y, f"{n:,} context rows", va="center",
+                    fontsize=14.0, transform=key_ax.transAxes)
+    key_ax.text(0.0, 0.90, f"Path over context size, at $k = {PAPER_CONTEXT_RUNG}$",
+                va="center", fontsize=15.0, transform=key_ax.transAxes)
+    key_ax.scatter([0.17], [0.16], s=150, facecolors="none",
+                   edgecolors="#b03030", linewidths=1.6,
+                   transform=key_ax.transAxes)
+    key_ax.text(0.30, 0.16, "coverage outside\n0.80–0.95", va="center",
+                fontsize=14.0, transform=key_ax.transAxes, linespacing=1.3)
+    # A reader will look for practice on this axis and must be told why it
+    # is not there, in the figure rather than in a caption.
+    key_ax.text(0.0, -0.04,
+                "Practice is absent from this row: its\n"
+                "interval is attached rather than its own.",
+                va="center", fontsize=12.5, color="#666666",
+                transform=key_ax.transAxes, linespacing=1.35, style="italic")
+
+    # -- lower row: accuracy against interval width, per dataset.
+    for ax, ds in zip(axes[1][1:], datasets, strict=True):
+        frame = trajectory.get(ds)
+        if frame is None or frame.empty:
+            ax.set_visible(False)
+            continue
+        # **Only methods whose interval is their own.** UNIFAC's is a
+        # hand-set sigma and the k-point fit's is a residual plug-in, both
+        # attached by this project rather than produced by the method, and
+        # Stage 1's correction (plan section 1, 2026-11-06) is that a
+        # calibration comparison between an intrinsic interval and an
+        # attached one measures the attachment. The column that records
+        # which is which is `uncertainty_source`, so the filter is the
+        # data's own and not a list kept here.
+        sub = frame[(frame["k"] == PAPER_CONTEXT_RUNG)
+                    & frame["n_requested"].isin(PAPER_CONTEXT_SIZES)
+                    & (frame["uncertainty_source"] == "intrinsic")]
+        for method in PAPER_CONTEXT_METHODS:
+            g = sub[sub["method"] == method].sort_values("n_requested")
+            if g.empty or g["interval_width_90_mean"].isna().all():
+                continue
+            colour = _color(method)
+            _ls, marker = _style(method)
+            x = g["mae_mean"].to_numpy()
+            y = g["interval_width_90_mean"].to_numpy()
+            ax.plot(x, y, "-", color=colour, lw=1.2, alpha=0.4, zorder=2)
+            for i, r in enumerate(g.itertuples()):
+                # `edgecolors` is left to matplotlib: two of the drawn
+                # markers ('+', 'x') are unfilled, and forcing "none" on
+                # those makes them invisible.
+                ax.scatter([r.mae_mean], [r.interval_width_90_mean],
+                           s=28 + 40 * i, marker=marker, color=colour,
+                           alpha=0.85, zorder=3)
+                lo, hi = PAPER_COVERAGE_BAND
+                if not (lo <= r.coverage_90_mean <= hi):
+                    ax.scatter([r.mae_mean], [r.interval_width_90_mean],
+                               s=170, facecolors="none", edgecolors="#b03030",
+                               linewidths=1.5, zorder=4)
+                drawn.append({"figure": "F3_practice_and_context",
+                              "panel": "trajectory", "dataset": ds,
+                              "series": method, "k": PAPER_CONTEXT_RUNG,
+                              "n_requested": int(r.n_requested),
+                              "value": float(r.mae_mean),
+                              "interval_width_90": float(r.interval_width_90_mean),
+                              "coverage_90": float(r.coverage_90_mean)})
+        # **Linear in x, log in y.** The accuracy axis spans a factor of
+        # two or three inside one panel, where a log scale buys nothing and
+        # costs legible ticks -- matplotlib labels a sub-decade log axis at
+        # every minor tick and they run together. The width axis spans a
+        # full decade on the infinite-dilution panel, so it keeps the log.
+        ax.set_yscale("log")
+        plain_log_ticks(ax, axis="y")
+        if ds == datasets[len(datasets) // 2]:
+            ax.set_xlabel(r"MAE of $\ln\gamma$")
+        ax.grid(alpha=0.25, which="both")
+        if ds == datasets[0]:
+            ax.set_ylabel("Width, 90% interval")
+
+    handles, labels = axes[0][1].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels),
+               frameon=False, bbox_to_anchor=(0.5, -0.035), fontsize=16.0)
+    fig.tight_layout(rect=(0, 0.035, 1, 1.0))
+    PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = PAPER_FIGURE_DIR / "F3_practice_and_context.png"
+    fig.savefig(path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
+    return path, pd.DataFrame(drawn)
 
 
 def main() -> None:

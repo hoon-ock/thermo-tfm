@@ -22,15 +22,21 @@ FIGURE_DIR = REPO_ROOT / "reports" / "figures"
 #: no title and no caption -- the text that describes a figure belongs beside
 #: it, not inside it -- so the axis labels and the legend are what a reader
 #: reads, and they are sized for a printed page rather than for a screen.
+#: Raised by about a quarter on 2026-12-03 (user: "as much as possible").
+#: A figure in a two-column journal is printed at roughly half the width it
+#: is drawn at, so type that is comfortable on a screen is marginal on the
+#: page. The ceiling is set by the busiest panel in the repository rather
+#: than by the roomiest: past this, the six-entry legends wrap and the
+#: method labels on a category axis collide.
 FONT_SIZES = {
-    "font.size": 13.0,
-    "axes.labelsize": 15.0,
-    "axes.titlesize": 14.0,
-    "xtick.labelsize": 13.0,
-    "ytick.labelsize": 13.0,
-    "legend.fontsize": 14.0,
-    "legend.title_fontsize": 14.0,
-    "figure.titlesize": 15.0,
+    "font.size": 16.0,
+    "axes.labelsize": 18.5,
+    "axes.titlesize": 17.5,
+    "xtick.labelsize": 16.0,
+    "ytick.labelsize": 16.0,
+    "legend.fontsize": 17.0,
+    "legend.title_fontsize": 17.0,
+    "figure.titlesize": 18.5,
 }
 
 matplotlib.rcParams.update(FONT_SIZES)
@@ -81,6 +87,100 @@ METHOD_COLORS = {
 #: appear in one figure, and a dataset borrowing a method's hue would make
 #: `tabpfn` green in one panel and `D3` green in the next.
 DATASET_COLORS = {"D1": "#3f6fb5", "D2": "#d8702f", "D3": "#2f8f5b"}
+
+#: What a dataset is **called in a figure** (user, 2026-12-03). `D1`, `D2`
+#: and `D3` are this project's internal handles and they stay in the prose,
+#: the tables and the file names -- a reader of the paper has met them by
+#: then. A figure is read before the text around it and often on its own, so
+#: it names the thing rather than the slot: a panel headed "Ionic liquids"
+#: needs no key, and one headed "D3" needs the sentence that defines D3.
+#:
+#: Keyed by both the short handle and the split name, because the scripts
+#: use whichever they happen to hold; :func:`dataset_label` takes either.
+DATASET_LABEL = {
+    "d1": "Infinite dilution (Brouwer)",
+    "d2": "Binary VLE (ThermoML)",
+    "d3": "Ionic liquids (ILThermo)",
+}
+
+#: The same names where a tick label has to fit: two short lines, no source
+#: archive. Used on category axes, never as a panel title.
+DATASET_SHORT_LABEL = {
+    "d1": "Infinite\ndilution",
+    "d2": "Binary\nVLE",
+    "d3": "Ionic\nliquids",
+}
+
+#: ``split name -> short handle``, so either spelling resolves.
+DATASET_KEYS = {
+    "d1_brouwer": "d1", "d2_thermoml": "d2", "d3_ilthermo": "d3",
+    "d1": "d1", "d2": "d2", "d3": "d3",
+    "D1": "d1", "D2": "d2", "D3": "d3",
+}
+
+
+#: Prefixes a chemical name can begin with that are **not** the start of the
+#: parent name: locants, stereo descriptors and the italicised structural
+#: prefixes. `2-methylpentane` is written `2-Methylpentane`, not
+#: `2-methylpentane` and not `2-Methylpentane`'s wrong cousin `2-methylpentane`
+#: with a capital on the locant.
+_NAME_PREFIXES = frozenset(
+    "n m o p d l r s e z " .split()
+    + ["tert", "sec", "cis", "trans", "ortho", "meta", "para", "alpha",
+       "beta", "gamma", "delta", "syn", "anti", "endo", "exo", "bis",
+       "tris", "iso"]
+)
+
+
+def compound_label(name: str) -> str:
+    """A chemical name with the parent capitalised, the way a journal sets it.
+
+    `styrene` -> `Styrene`, `m-xylene` -> `m-Xylene`,
+    `2-methylpentane` -> `2-Methylpentane`,
+    `tert-butyl methyl ether` -> `tert-Butyl methyl ether`.
+
+    **The locant keeps its case and the parent gets the capital**, which is
+    the convention and also the only version that survives being read aloud:
+    `M-Xylene` names nothing. Only the first parent word is touched -- the
+    rest of a multi-word name stays lower case, as in `Butyl acetate`.
+
+    A name that is already capitalised is returned unchanged, so a source
+    that sets its own case is not fought with.
+    """
+    if not name:
+        return name
+    parts = name.split("-")
+    for i, part in enumerate(parts):
+        stripped = part.strip()
+        if not stripped:
+            continue
+        # A locant (`1`, `1,2`), or one of the italic prefixes: skip it and
+        # look at the next hyphen-separated piece.
+        bare = stripped.rstrip("'").replace(",", "")
+        if bare.isdigit() or stripped.lower() in _NAME_PREFIXES:
+            continue
+        if stripped[0].isalpha():
+            parts[i] = part.replace(stripped, stripped[0].upper()
+                                    + stripped[1:], 1)
+        break
+    return "-".join(parts)
+
+
+def mixture_label(first: str, second: str, joiner: str = " + ") -> str:
+    """Both components capitalised: `Styrene + Ethylbenzene`."""
+    return joiner.join((compound_label(first), compound_label(second)))
+
+
+def dataset_label(key: str, *, short: bool = False) -> str:
+    """The figure-facing name of a dataset, from a handle or a split name.
+
+    Falls back to the key itself rather than raising: a figure that gains a
+    dataset before this table does should still draw.
+    """
+    handle = DATASET_KEYS.get(key, key)
+    table = DATASET_SHORT_LABEL if short else DATASET_LABEL
+    return table.get(handle, key)
+
 
 
 #: ``(linestyle, marker)`` per method -- a redundant channel, so identity never
@@ -205,7 +305,7 @@ def plain_log_ticks(ax, axis: str = "both",
 #: know which mixture, at what condition, with how many measurements -- so
 #: the rung, the axis and the mixture name carry more of the reading than
 #: they do on a plot whose content is a ranking.
-DEMO_TYPE = {"title": 16.0, "axis": 17.0, "subtitle": 13.0}
+DEMO_TYPE = {"title": 19.5, "axis": 21.0, "subtitle": 16.0}
 
 
 def row_headers(fig, items, *, subtitle_width: int = 24,

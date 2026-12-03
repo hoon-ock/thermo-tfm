@@ -135,8 +135,8 @@ CELL = ["k", "placement", "method", "path"]
 #: whatever document the figure lands in; repeating them inside the axes
 #: costs the space the data needs and cannot be edited by the person
 #: writing the caption.
-TYPE = {"axis": 17.0, "tick": 15.0, "title": 17.0, "legend": 16.0,
-        "note": 13.0, "mono": 11.0}
+TYPE = {"axis": 21.0, "tick": 18.5, "title": 21.0, "legend": 19.5,
+        "note": 16.0, "mono": 13.5}
 
 #: Fraction of the designs a cell asked for that produced a column at all.
 FEASIBLE = "frac_with_column"
@@ -922,7 +922,9 @@ def systems_figure(by_sys: pd.DataFrame, tag: str, placement: str,
              .drop_duplicates("system_id").sort_values("ref_r_min"))
     systems = list(order["system_id"])
     names = dict(zip(order["system_id"],
-                     order["comp1_name"] + " + " + order["comp2_name"],
+                     [figures.mixture_label(a, b) for a, b in
+                      zip(order["comp1_name"], order["comp2_name"],
+                          strict=True)],
                      strict=True))
     methods = _order(cell)
     offsets = np.linspace(0.30, -0.30, len(methods))
@@ -1137,6 +1139,78 @@ def figure(head: pd.DataFrame, tag: str, *, subset: str = "all") -> None:
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
     print(f"  figure -> {path.relative_to(REPO_ROOT)}")
+
+
+def paper_ladder_figure(head: pd.DataFrame, *, subset: str = "all"):
+    """The manuscript's design ladder: the spread placement, on one row.
+
+    :func:`figure` draws the same four panels for all three shot placements,
+    because the step's own question is whether placement decides the result.
+    The paper's R6 (its F6) makes one claim -- *one measurement spread across the
+    composition range makes the column buildable* -- and the two one-sided
+    rows are the condition stated beside it, not part of the claim. So this
+    is the top row of that figure and nothing else, at a page's aspect ratio
+    rather than a screen's.
+
+    Nothing is recomputed here. The frame is the committed
+    ``process_viability_<tag>.csv``, and every plotted value is written back
+    out beside the figure so the picture can be checked against the table it
+    came from without re-running step 5.
+    """
+    cell = head[(head["subset"] == subset) & (head["placement"] == "spread")]
+    cell = cell[(cell["path"] == "tfm_direct")
+                | ((cell["method"] == "practice") & (cell["path"] == "nrtl_k"))]
+    if cell.empty:
+        return None, pd.DataFrame()
+    methods = _order(cell)
+    panels = [(FEASIBLE, "Design produced\nat all")] + [
+        (f"{column}_pass_all", label) for column, _b, label, _n in METRICS]
+
+    fig, axes = plt.subplots(1, len(panels), figsize=(5.2 * len(panels), 3.9),
+                             squeeze=False)
+    drawn = []
+    for col, (key, label) in enumerate(panels):
+        ax = axes[0][col]
+        for method in methods:
+            line = cell[cell["method"] == method].sort_values("k")
+            if line.empty or line[key].isna().all():
+                continue
+            context = method in CONTEXT
+            ax.plot(
+                line["k"], line[key],
+                color=figures.METHOD_COLORS.get(ALIAS.get(method, method),
+                                                "#555555"),
+                marker="o", ms=6.0, lw=1.2 if context else 2.1,
+                ls=":" if context else "-",
+                label=figures.method_label(ALIAS.get(method, method))
+                if col == 0 else None,
+            )
+            for _, row in line.iterrows():
+                drawn.append({"figure": "F6_design_ladder", "subset": subset,
+                              "placement": "spread", "panel": key,
+                              "method": method, "path": row["path"],
+                              "k": int(row["k"]), "value": row[key],
+                              "n_designs": row.get("n_designs")})
+        rungs = sorted(cell["k"].unique())
+        ax.set_xticks(rungs)
+        ax.set_xlim(min(rungs) - 0.15, max(rungs) + 0.15)
+        ax.set_ylim(0.0, 1.02)
+        ax.grid(alpha=0.25)
+        ax.set_title(label, fontsize=TYPE["title"])
+        ax.set_xlabel("k measurements", fontsize=TYPE["axis"])
+        if col == 0:
+            ax.set_ylabel("fraction of attempts", fontsize=TYPE["axis"])
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels),
+               frameon=False, bbox_to_anchor=(0.5, -0.04),
+               fontsize=TYPE["legend"], handlelength=2.4, columnspacing=1.8)
+    fig.tight_layout(rect=(0, 0.06, 1, 1.0))
+    figures.PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = figures.PAPER_FIGURE_DIR / "F6_design_ladder.png"
+    fig.savefig(path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
+    return path, pd.DataFrame(drawn)
 
 
 def main() -> None:

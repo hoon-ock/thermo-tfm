@@ -3,6 +3,27 @@
 Only the long sweeps go to the cluster. Everything else — every report script,
 every figure, the whole test suite — runs locally in seconds to minutes.
 
+> **Unless the machine's `results/` is not the set the committed tables were
+> built from** (found 2026-12-03). A report script rewrites its committed
+> tables from whatever is in `results/`, and the partial-run guards refuse a
+> *missing* cell, not a *different* one. Run locally,
+> `report_learning_curves.py`, `report_vle.py` and `report_gibbs_duhem.py`
+> each came back with changed numbers — `gibbs_duhem_accuracy.csv` moved in
+> the fourth digit, `T1_parity_by_dataset.csv` lost rows,
+> `s36c_per_system.csv` gained 51,352 — because this checkout's `results/`
+> has drifted from the cluster's.
+>
+> **So the check after any report run is one line:**
+>
+> ```bash
+> git status --porcelain reports/tables/
+> ```
+>
+> Nothing but the files you meant to change should appear. If committed
+> tables show numeric churn, that machine's `results/` is not the record —
+> `git checkout -- reports/tables/` and run the report where the results
+> live.
+
 ## What is here
 
 | file | what it does |
@@ -60,6 +81,38 @@ thread` or `Floating point exception (core dumped)`. It is load-dependent, so a
 file passes on its own and the full run fails — which reads as broken code. Jobs
 get the caps from `_preamble.inc`; an interactive shell does not.
 `check_env.sh` prints the limit and the command.
+
+## Redrawing the paper figures
+
+`experiments/paper_figures.py` builds `reports/figures/paper/` and promotes
+step figures into it. Four of the ten are copies of figures owned by the three
+report scripts above, so a change to how those are drawn — type size, a method
+added to a panel, a label — only reaches the paper set once the owning script
+has run **somewhere whose `results/` matches the committed tables**.
+
+No inference is involved. XGBoost, for instance, is already in
+`configs/eval/s36_d{1,2,3}.yaml` and already has predictions on every cell the
+parity grids draw; adding it to a figure is a change to
+`PAPER_PARITY_METHODS`, not a new sweep.
+
+```bash
+module load anaconda
+conda activate /work/ock/$USER/envs/thermo-tfm
+export OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 \
+       MKL_NUM_THREADS=4 OMP_NUM_THREADS=4
+
+cd /work/ock/$USER/thermo-tfm
+python experiments/report_learning_curves.py    # parity family, S3's source
+python experiments/report_vle.py                # the VLE ladder
+python experiments/report_gibbs_duhem.py        # the two consistency figures
+git status --porcelain reports/tables/          # must be empty
+python experiments/paper_figures.py             # promote into reports/figures/paper/
+python -m pytest tests/ -q
+```
+
+The `git status` line is not optional and goes **before** the collector: if
+the report scripts rewrote committed tables, the figures they just drew
+describe a different result set from the one the paper quotes.
 
 ## Getting new commits across
 

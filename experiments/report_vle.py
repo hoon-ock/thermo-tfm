@@ -26,7 +26,8 @@ from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.eval import guards, vle
 from thermotfm.reports.figures import (FIGURE_DIR, PXY_FIGURE_DIR,
                                        PXY_TABLE_DIR, _color, _style,
-                                       method_label, pxy_name)
+                                       method_label, mixture_label,
+                                       pxy_name)
 from thermotfm.tasks.cross_system import DEFAULT_N_CONTEXT
 from thermotfm.tasks.dense_grid import DEFAULT_N_GRID
 
@@ -1256,7 +1257,8 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
         sys_rows = measured[measured[schema.SYSTEM_ID] == sid].reset_index(drop=True)
         cas1 = _cas_lookup(str(sys_rows["comp1"].iloc[0]), cas_cache)
         cas2 = _cas_lookup(str(sys_rows["comp2"].iloc[0]), cas_cache)
-        name = f"{sys_rows['comp1_name'].iloc[0]} + {sys_rows['comp2_name'].iloc[0]}" \
+        name = mixture_label(sys_rows["comp1_name"].iloc[0],
+                             sys_rows["comp2_name"].iloc[0]) \
             if "comp1_name" in sys_rows else sid.split("::")[-1]
         for c, k in enumerate(ks):
             ax = axes[r][c]

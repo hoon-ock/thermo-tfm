@@ -35,6 +35,15 @@ one recipe). State (c) with its placement condition attached: the advantage is
 real where the measurements are spread across the composition range and absent
 where they are confined to one end.
 
+**(b) is argued in the supplement, not the main text** (user, 2026-12-03).
+The main message keeps the sentence, because sufficiency is what the rest of
+the paper rests on — every result is obtained without a domain prior. What
+moves is the controlled comparison behind it: one architecture and one recipe
+cannot carry a main-text result, and a matched pretraining control is a
+methods argument rather than a chemical-engineering one. The control and its
+figure go to the supplement as S-B and S3; the main text states (b) and
+points there. This settles open item 5 below.
+
 ## The paper is in two halves
 
 | | question | unit of the answer |
@@ -89,22 +98,38 @@ If other property types are added (option 1 below), prefer a title that names
 
 ## Results — half I, the property
 
-- **R1 — A general model as a property estimator.** Fig. 1 schematic (practice
-  vs. measurements-as-context); setup in brief; consistency named and
-  deferred to R5.
-- **R2 — A handful of measurements beats practice.** Pressure, y₁, α over the
-  k ladder; crossover per dataset; worst case; ionic liquids, where UNIFAC
-  declines all 104 systems. → F4, `pxy_vle_d2_k`, F7
-- **R3 — Measurements identify the mixture, not the chemistry.** Hedging at
-  k = 0, removed by five points; placement and context-size checks.
-  → F2, T1–T3
-- **R4 — Building thermodynamics in does not help.** Matched pretraining
-  control: worst of three in 13 of 13 cells; the evidence for (b).
-  → F3, `s34_headline.csv`
+Reordered on 2026-12-03 to follow the figures the user set: the mechanism
+first, then where it works and where practice cannot answer, then what the
+error means in the units a separation is specified in. The old R2 carried
+the VLE quantities and the availability claim together; they are R3 and R4
+now, and the old R3 is R2.
+
+- **R1 — A general model as a property estimator.** The two routes
+  (practice vs. measurements-as-context) and then one mixture through ours:
+  what is measured, what the model predicts from a handful of it, and the
+  x–y curve a column is stepped off. Setup in brief; consistency named and
+  deferred to R5. → F1
+- **R2 — Measurements identify the mixture, not the chemistry.** Hedging at
+  k = 0, removed by five points; placement checks. → F2, T1–T3
+- **R3 — A handful beats practice, and answers where practice cannot.**
+  **UNIFAC resolves no group assignment for a single one of D3's 104
+  ionic-liquid systems**, and a correlation fitted to the target's own
+  measurements has nothing to fit at k = 0 on any dataset, while the models
+  answer every system and cross practice on all three — D1 at k = 0, D2 at
+  k = 2, D3 at k = 1. More context keeps helping and the interval tracks
+  the accuracy: 50 → 2,000 rows walks every method down and to the left,
+  and coverage stays in band rather than ranking anything.
+  → F3, `s36_unavailable.csv`, `s36_crossover.csv`
+- **R4 — What the error means in the units a separation is specified in.**
+  Bubble-point pressure, vapour composition and relative volatility over
+  the k ladder; worst case. → F4, `pxy_vle_d2_k_ladder.csv`
 - **R5 — Accurate but not consistent, and why.** Area test rejects 89–98%;
   the data itself is inconsistent; the consistent-fit floor (~0.013 ln γ) is
   where the models stand; a quarter-point of pressure; the differentiation
-  limit (TabDPT). → F1, F5, F8, `gibbs_duhem_*`
+  limit (TabDPT). **The result stays in the main text and its figures do
+  not** (user, 2026-12-03): the numbers are quoted from `gibbs_duhem_*`, and
+  the figures are S1, which shows the violation on three mixtures, and S2,
+  which counts it against the floor. → S1, S2, `gibbs_duhem_*`
 
 ## Results — half II, the design
 
@@ -122,8 +147,7 @@ methods, k ∈ {0, 1, 2}, three shot placements, three seeds, five draws, and
   is its bootstrap over the measurement scatter (median 2.4% of `R_min`) and,
   for purity, the 0.0105 mole fraction by which a constant-molar-overflow
   design misses its own spec when simulated.
-  → `process_chain` demo figures (one `works`, one `fails`),
-  `docs/log/2026-11-29-process-viability-pipeline.md` §2
+  → F5, and `docs/log/2026-11-29-process-viability-pipeline.md` §2
 
 - **R7 — One measurement makes the column buildable.** Four panels on one
   ladder: *did a design come out at all*, then reflux, purity and duty inside
@@ -137,7 +161,7 @@ methods, k ∈ {0, 1, 2}, three shot placements, three seeds, five draws, and
   Paired on the same mixture, a TFM is the better of the pair on
   **67–76%** of mixtures against UNIFAC and **76–82%** against an NRTL fit to
   the same k points.
-  → `process_viability.png`, `process_viability_process_tiera.csv`,
+  → F6, S4, `process_viability_process_tiera.csv`,
   `process_paired_process_tiera.csv`
 
   Three conditions stated in the same paragraph, not in a limitations list:
@@ -173,6 +197,31 @@ methods, k ∈ {0, 1, 2}, three shot placements, three seeds, five draws, and
   Gibbs–Duhem residual and the bubble point. Whatever a property benchmark
   says, the decision survives more than the residual suggests.
 
+## Supplement
+
+Ordered by the body rather than by the main message (user, 2026-12-03): R4
+reaches the coupling (R5) before anything reaches the pretraining control.
+
+- **S-A — The coupling, shown and then counted.** First what the violation
+  *is*: the model's second activity coefficient against the one integrating
+  its first implies, on three mixtures at k = 0, 2 and 5, with the gap
+  shaded — measurements shrink it and do not close it. Then the count:
+  accuracy against the area test at every rung with the Redlich–Kister
+  floor drawn, where a method below the band fits the measurements more
+  closely than any Gibbs–Duhem-consistent description of them can, and at
+  k = 5 the released models do, on 52–54% of mixtures. → S1, S2,
+  `gibbs_duhem_fit_floor_summary.csv`, `gibbs_duhem_accuracy.csv`,
+  `docs/log/2026-11-18-s36d-coupling-and-vle.md` §2, §7
+- **S-B — Building thermodynamics in does not help.** Matched pretraining
+  control: worst of three in 13 of 13 cells. The controlled evidence for
+  main message (b), which the main text states as sufficiency and does not
+  argue. → S3, `s34_headline.csv`,
+  `docs/log/2026-11-08-s34-continued-pretraining.md`
+- **S-C — The design ladder, one row per mixture.** The distribution behind
+  F6, and where the ranking reverses: the method that wins the aggregate is
+  not the method that wins every mixture. → S4,
+  `process_by_system_process_tiera.csv`
+
 ## Discussion
 
 What changes for practice; the two halves' one shared lesson — that a property
@@ -186,34 +235,96 @@ units of the decision.
 
 ## Figures, as currently planned
 
-| | content | source |
-|---|---|---|
-| F1 | schematic: practice vs measurements-as-context | — |
-| F2 | hedging at k = 0 and its removal | property half |
-| F3 | matched pretraining control | `s34_*` |
-| F4 | k ladder: pressure, y₁, α | `pxy_vle_d2_k` |
-| F5 | area test, consistent-fit floor | `gibbs_duhem_*` |
-| **F6** | **the chain for one mixture, works and fails side by side** | `reports/figures/process/demo/` |
-| **F7** | **the four-panel design ladder** | `process_viability.png` |
-| **F8** | **one row per mixture, three metrics** (shows the ranking reversing) | `process_systems_spread_k1.png` |
+Built by `experiments/paper_figures.py` into `reports/figures/paper/`, with
+the section, the claim, the owning script and a SHA-256 per panel in
+`reports/tables/paper/figure_manifest.csv`. Six are step figures promoted
+byte for byte; F1 is a schematic, F5 sets two step figures one above the
+other, and F6 is redrawn here because the step's own version carries all
+three shot placements.
+
+| | content | file | source |
+|---|---|---|---|
+| F1 | the two routes, then one mixture through ours: the data, the prediction, the x–y curve | `F1_context_schematic.png` | drawn in `paper_figures.py` from `pxy/pxy_demo_d2_spread_*` |
+| F2 | hedging at k = 0 and its removal | `F2_shrinkage_parity.png` | `parity/parity_d2_spread.png` |
+| F3 | what practice cannot answer, the D1–D3 ladder, and what the context buys | `F3_practice_and_context.png` | `s36_unavailable.csv`, `s36_learning_curve.csv`, `balance/balance_trajectory_*_spread_data.csv` |
+| F4 | k ladder: pressure, y₁, α | `F4_vle_k_ladder.png` | `pxy/pxy_vle_d2_k.png` |
+| **F5** | **the chain for two mixtures, read left to right; three outcomes in units of the reference's own resolution** | `F5_process_chain.png` | drawn by `report_process_chain.py` |
+| **F6** | **the four-panel design ladder, spread placement** | `F6_design_ladder.png` | `process_viability_process_tiera.csv` |
+| S1 | the Gibbs–Duhem violation shown, k = 0/2/5 (with S-A) | `S1_gibbs_duhem_demo.png` | `gibbs_duhem/gibbs_duhem_demo_d2_spread.png` |
+| S2 | area test, consistent-fit floor (with S-A) | `S2_area_test_floor.png` | `gibbs_duhem/gibbs_duhem_fit_d2_spread.png` |
+| S3 | matched pretraining control (with S-B) | `S3_pretraining_control.png` | `s36_variant_contrast.png` |
+| S4 | one row per mixture, three metrics (with S-C) | `S4_design_by_system.png` | `process/process_systems_spread_k1.png` |
+
+**One method set across the property half** (user, 2026-12-03): the four
+released models, XGBoost, UNIFAC and the k-point NRTL fit. XGBoost was in F4
+and missing from F2 and F3; it is in all three now, because it is the only
+method that reads the same table as the TFMs without being pretrained and so
+is what separates "the model" from "the data it was given".
+
+**Compound names in figures are capitalised** (user, 2026-12-03):
+`Styrene + Ethylbenzene`, with the locant keeping its case —
+`m-Xylene`, `tert-Butyl methyl ether`. One place:
+`thermotfm.reports.figures.compound_label`. **F2 and S1 still show the old
+lower-case names and the old type size**; both are owned by scripts that
+cannot be re-run on this machine without rewriting committed tables, so they
+need a cluster run.
+
+**Dataset names in figures are the datasets, not `D1`/`D2`/`D3`** (user,
+2026-12-03). The handles stay in the prose, the tables and the file names;
+a panel is read before the text around it, so it is headed *Ionic liquids*
+rather than *D3*. The one place the names live is
+`thermotfm.reports.figures.dataset_label`.
+
+**F3 is the only figure that leaves D2.** Everything else in the main text is
+`d2_thermoml`, and half II's 33 mixtures are a D2 subset, so F3 is where D1
+and D3 enter the argument at all. Its left panel is the availability claim in
+main message (a) — *on chemistries where practice returns nothing* — which a
+learning curve can only show as a line that is missing.
+
+**The main-text numbering is first-mention order** (user, 2026-12-03). R2
+reaches the VLE ladder and R3 the parity grid, so the ladder is F2 and the
+grid F3 even though the grid is the earlier result. The supplement is not
+reordered with them: S1 is first named where main message (b) hands its
+argument to the supplement, which is ahead of R4's reference to S2.
+`test_the_main_text_is_numbered_in_first_mention_order` pins the two that
+moved.
+
+Two figures the earlier numbering carried are no longer in the set and keep
+their step names: the Gibbs–Duhem mechanism panel
+(`s36b_gibbs_duhem_mechanism.png`) and accuracy against interval width
+without the context axis (`s24_accuracy_vs_coverage.png`) — F4 is the latter's
+successor, with the axis it lacked.
 
 ## Open before drafting
 
 1. NRTL-fit pressure, y₁ and α — the property headline is currently against
-   UNIFAC only. (Half II already has both baselines.)
+   UNIFAC only, and this is also why **F4 is the one property figure without
+   the fitted half of practice on it**: `pxy_vle_d2_k_ladder.csv` has no
+   `nrtl_fit_target` rows. (Half II already has both baselines.)
 2. A thermodynamics-specific ML baseline (GH-GNN on D1, HANNA on D2) for (b).
 3. Breadth: **option 1** run C1 (h^E) or C2 (v^E), or C3 (ternary), so P1 is
    evidence; **option 2** keep VLE as the demanding case and move the rest to
    the Discussion.
 4. Headline under random shot placement, not only spread — and in half II this
    is sharper than a robustness check, because placement is what decides R7.
-5. Whether R4 stays in the main text (it is (b)'s only controlled evidence).
+5. ~~Whether the matched pretraining control stays in the main text.~~
+   **Decided (user, 2026-12-03): it does not.** It is S-B in the
+   supplement, with S3 as its figure, and the main text states (b) as
+   sufficiency.
 6. **Half II: the ladder beyond k = 2**, where the NRTL fit is improving
    fastest and the k = 1 crossover has never been tested against a practice
    that keeps getting better.
 7. **Half II: the other 127 mixtures.** The 33 are the industrially named
    subset; extending needs step 4a inference re-run on the full set.
-8. **Whether half II is the paper or a section of it.** It is the half a
+8. ~~The main text is D2 only.~~ **Addressed (user, 2026-12-03) by F3**,
+   which carries the availability counts and the D1/D2/D3 ladder. What is
+   still D2-only is every *other* main-text figure, so a reviewer asking
+   "does the parity result hold on D1 and D3" is answered from the
+   supplement or not at all; the D1/D3 twins of F2 and F3's lower row
+   already exist in
+   `reports/figures/parity/` and `reports/figures/balance/` and would be
+   the cheapest supplement to add.
+9. **Whether half II is the paper or a section of it.** It is the half a
    chemical engineer reaches for first, and it is currently one dataset, one
    unit operation and one pressure regime. Splitting it into its own paper
    would let it carry a flash and a second unit; keeping it here is what makes

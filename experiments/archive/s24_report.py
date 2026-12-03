@@ -36,7 +36,7 @@ import pandas as pd
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import tables
-from thermotfm.reports.figures import FIGURE_DIR, PAPER_FIGURE_DIR, PAPER_TABLE_DIR, _color, _style
+from thermotfm.reports.figures import FIGURE_DIR, _color, _style
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 
@@ -328,7 +328,7 @@ def paper_accuracy_coverage_figure(acc: pd.DataFrame, cal: pd.DataFrame) -> Path
                 cov = float(row.coverage_90_mean.iloc[0])
                 pts[task] = (x, y, cov)
                 record.append({
-                    "figure": "F6_accuracy_vs_coverage", "split": split,
+                    "figure": "s24_accuracy_vs_coverage", "split": split,
                     "task": task, "k": int(task.rsplit("_k", 1)[-1]),
                     "method": method, "mae": x, "interval_width_90": y,
                     "coverage_90": cov, "in_band": bool(0.80 <= cov <= 0.95),
@@ -431,13 +431,13 @@ def paper_accuracy_coverage_figure(acc: pd.DataFrame, cal: pd.DataFrame) -> Path
         + "\nD1 and D3 are infinite-dilution data and D2 is "
         "finite-composition VLE, which is why the three panels sit at "
         "different scales. Every value, coverage included: "
-        "paper/F6_accuracy_vs_coverage_data.csv.",
+        "s24_accuracy_vs_coverage.csv.",
         ha="center", fontsize=7.6, color=INK, linespacing=1.5,
     )
     PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    rec.to_csv(PAPER_TABLE_DIR / "F6_accuracy_vs_coverage_data.csv", index=False)
-    path = PAPER_FIGURE_DIR / "F6_accuracy_vs_coverage.png"
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    rec.to_csv(TABLE_DIR / "s24_accuracy_vs_coverage.csv", index=False)
+    path = FIGURE_DIR / "s24_accuracy_vs_coverage.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     return path
@@ -719,7 +719,7 @@ def to_markdown(
 def load_predictions(runs=None):
     """``(predictions, availabilities, missing_runs)`` across the named runs.
 
-    Factored out of `main` so that `experiments/archive/paper_figures.py` draws the
+    Factored out of `main`, from when the paper collector drew the
     paper figures from **the same frame this report's tables come from**. It
     previously rebuilt an approximation of it -- one dataset's run directory,
     without the separate UNIFAC run and without dropping `REPLACED_METHODS` --

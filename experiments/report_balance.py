@@ -29,6 +29,7 @@ from thermotfm.reports.figures import (
     _color,
     _style,
     balance_name,
+    dataset_label,
     plain_log_ticks,
 )
 from thermotfm.tasks.cross_system import DEFAULT_N_CONTEXT, rung_from_task
@@ -953,7 +954,7 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame],
         ax.set_xlabel("Number of target measurements, $k$")
         # The dataset is a column header, so it is written once on the top
         # row rather than on both panels of the column.
-        ax.set_title(DATASETS[ds][1])
+        ax.set_title(dataset_label(ds))
         rows_k.append(g.assign(dataset=ds))
 
         # -- lower: the context axis, this file's sweep --------------------- #

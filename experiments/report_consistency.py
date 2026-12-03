@@ -27,17 +27,21 @@ from thermotfm.reports.figures import (
     DEMO_TABLE_DIR,
     DEMO_TYPE,
     FIGURE_DIR,
-    PAPER_FIGURE_DIR,
     PAPER_TABLE_DIR,
     _color,
     _style,
     demo_name,
     row_headers,
+    mixture_label,
 )
 
 EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s36b"
+
+#: The mechanism figure's stem. Built from PREFIX rather than written out,
+#: so it cannot be read as the name of a results/eval run.
+MECHANISM_FIGURE = f"{PREFIX}_gibbs_duhem_mechanism"
 
 #: The rungs, and the floor that makes them a ladder. Pinned against the sbatch
 #: and the configs by `tests/test_report_consistency.py`.
@@ -339,16 +343,6 @@ def _save_fig(fig_, name: str):
     return path
 
 
-def _save_paper_fig(fig_, name: str):
-    """Same as `_save_fig`, into the manuscript's own numbered-figure tree."""
-    PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
-    path = PAPER_FIGURE_DIR / name
-    fig_.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close(fig_)
-    return path
-
-
 def ladder_figure(curve: pd.DataFrame):
     """Every consistency axis against k, one panel each.
 
@@ -513,7 +507,7 @@ def mechanism_figure(method: str = MECHANISM_METHOD):
             ax.spines[spine].set_visible(False)
 
         summary.append({
-            "figure": "F1_gibbs_duhem_mechanism", "run": run, "method": method,
+            "figure": MECHANISM_FIGURE, "run": run, "method": method,
             "rank_label": label, "system_id": sid,
             "gd_integral_mismatch_stored": stored,
             "gd_integral_mismatch_recomputed_from_plot": recomputed,
@@ -530,19 +524,19 @@ def mechanism_figure(method: str = MECHANISM_METHOD):
                loc="upper center", bbox_to_anchor=(0.5, 0.335))
 
     pd.DataFrame(summary).to_csv(
-        PAPER_TABLE_DIR / "F1_gibbs_duhem_panels.csv", index=False
+        TABLE_DIR / "s36b_mechanism_panels.csv", index=False
     )
     pd.DataFrame(plotted).to_csv(
-        PAPER_TABLE_DIR / "F1_gibbs_duhem_curves.csv", index=False
+        TABLE_DIR / "s36b_mechanism_curves.csv", index=False
     )
     # Every method's value on the three drawn systems, so "is this model
     # representative?" is answerable from the committed files alone.
     cons[cons[schema.SYSTEM_ID].isin(picks.values())][
         ["method", "system_id", "gd_integral_mismatch", "gd_residual_norm",
          "pure_limit_max", "slope_oscillation"]
-    ].to_csv(PAPER_TABLE_DIR / "F1_gibbs_duhem_all_methods.csv", index=False)
+    ].to_csv(TABLE_DIR / "s36b_mechanism_all_methods.csv", index=False)
 
-    return _save_paper_fig(fig, "F1_gibbs_duhem_mechanism.png")
+    return _save_fig(fig, f"{MECHANISM_FIGURE}.png")
 
 
 #: The two rungs F7 contrasts, and the model drawn against the parametric
@@ -753,7 +747,8 @@ def curve_demo_figure(rule: str = "spread", *, stem: str | None = None,
     for row, (rank, band) in enumerate(order):
         sid = picks[rank]
         pts = measured[measured[schema.SYSTEM_ID] == sid]
-        name = f"{pts['comp1_name'].iloc[0]} + {pts['comp2_name'].iloc[0]}"
+        name = mixture_label(pts["comp1_name"].iloc[0],
+                             pts["comp2_name"].iloc[0])
         for col, k in enumerate(ks):
             ax = axes[row][col]
             cur = frames[k]

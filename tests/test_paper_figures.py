@@ -451,7 +451,9 @@ def test_shrinkage_figure_exists_beside_its_sidecar():
     assert (PARITY_FIGURES / "parity_d2_spread.png").exists()
 
 
-# -- F1: the Gibbs-Duhem mechanism figure ----------------------------------- #
+# -- the Gibbs-Duhem mechanism figure --------------------------------------- #
+# Not a numbered paper figure under the skeleton's plan; it stays a step
+# figure (`s36b_gibbs_duhem_mechanism.png`) and keeps its guards.
 
 
 def test_mechanism_figure_draws_the_curve_behind_the_published_number():
@@ -461,7 +463,7 @@ def test_mechanism_figure_draws_the_curve_behind_the_published_number():
     residual the paper quotes, and it must not be used. Equality here is what
     licenses the sentence "the shaded area is the quoted mismatch".
     """
-    panels = _rows("F1_gibbs_duhem_panels.csv")
+    panels = _rows("s36b_mechanism_panels.csv", step=True)
     assert len(panels) == 3, "best, median and worst"
     for r in panels:
         stored = float(r["gd_integral_mismatch_stored"])
@@ -478,8 +480,8 @@ def test_mechanism_panels_are_ranked_not_chosen():
     metric column for the drawn method — checked against the whole 40, not
     against the figure's own claim about itself.
     """
-    panels = {r["rank_label"]: r for r in _rows("F1_gibbs_duhem_panels.csv")}
-    allm = _rows("F1_gibbs_duhem_all_methods.csv")
+    panels = {r["rank_label"]: r for r in _rows("s36b_mechanism_panels.csv", step=True)}
+    allm = _rows("s36b_mechanism_all_methods.csv", step=True)
     method = panels["best"]["method"]
     drawn = {r["system_id"] for r in allm if r["method"] == method}
     assert drawn == {p["system_id"] for p in panels.values()}
@@ -492,8 +494,8 @@ def test_mechanism_panels_are_ranked_not_chosen():
 
 def test_mechanism_curves_sidecar_matches_the_panels():
     """Every plotted point is on disk, and only inside the truncation."""
-    curves = _rows("F1_gibbs_duhem_curves.csv")
-    panels = {r["rank_label"]: r for r in _rows("F1_gibbs_duhem_panels.csv")}
+    curves = _rows("s36b_mechanism_curves.csv", step=True)
+    panels = {r["rank_label"]: r for r in _rows("s36b_mechanism_panels.csv", step=True)}
     assert {r["rank_label"] for r in curves} == set(panels)
     for label, p in panels.items():
         pts = [r for r in curves if r["rank_label"] == label]
@@ -505,18 +507,19 @@ def test_mechanism_curves_sidecar_matches_the_panels():
 
 def test_the_other_methods_are_recorded_so_representativeness_is_checkable():
     """One model is drawn; the reader must be able to ask whether it is typical."""
-    allm = _rows("F1_gibbs_duhem_all_methods.csv")
+    allm = _rows("s36b_mechanism_all_methods.csv", step=True)
     methods = {r["method"] for r in allm}
     assert {"tabicl", "tabpfn", "causilo", "tabdpt"} <= methods
     assert "unifac" in methods, "the parametric reference belongs in the comparison"
 
 
-# -- F6: accuracy against interval width ------------------------------------ #
+# -- accuracy against interval width ---------------------------------------- #
+# Likewise a step figure (`s24_accuracy_vs_coverage.png`), not a numbered one.
 
 
 def test_accuracy_coverage_figure_matches_the_committed_accuracy_and_calibration():
     """Every plotted MAE, width and coverage must come from S2.4's own tables."""
-    side = _rows("F6_accuracy_vs_coverage_data.csv")
+    side = _rows("s24_accuracy_vs_coverage.csv", step=True)
     acc = {(r["split"], r["task"], r["method"]): r for r in _rows("s24_accuracy.csv", step=True)}
     cal = {(r["split"], r["task"], r["method"]): r for r in _rows("s24_calibration.csv", step=True)}
     assert side, "sidecar is empty"
@@ -539,7 +542,7 @@ def test_unifacs_interval_is_the_same_width_everywhere_which_is_why_it_is_exclud
     the rung. It does not vary at all, which is the evidence for excluding it
     from the calibration count.
     """
-    rows = [r for r in _rows("F6_accuracy_vs_coverage_data.csv")
+    rows = [r for r in _rows("s24_accuracy_vs_coverage.csv", step=True)
             if r["method"] == "unifac"]
     assert len(rows) >= 2
     widths = {round(float(r["interval_width_90"]), 9) for r in rows}
@@ -555,7 +558,7 @@ def test_the_in_band_column_is_the_band_and_the_named_misses_are_the_misses():
     those are, so a silent change shows up here rather than in a reviewer's
     reading.
     """
-    rows = _rows("F6_accuracy_vs_coverage_data.csv")
+    rows = _rows("s24_accuracy_vs_coverage.csv", step=True)
     assert rows, "sidecar is empty"
     for r in rows:
         cov = float(r["coverage_90"])
@@ -571,7 +574,7 @@ def test_the_in_band_column_is_the_band_and_the_named_misses_are_the_misses():
 
 def test_the_constant_baseline_is_the_figures_argument_and_its_numbers_hold():
     """Coverage ranks nothing: the mean-predictor is in band at many times the width."""
-    rows = [r for r in _rows("F6_accuracy_vs_coverage_data.csv")
+    rows = [r for r in _rows("s24_accuracy_vs_coverage.csv", step=True)
             if r["method"] == "constant"]
     assert rows
     covs = [float(r["coverage_90"]) for r in rows]
@@ -579,11 +582,11 @@ def test_the_constant_baseline_is_the_figures_argument_and_its_numbers_hold():
         "the figure's whole argument is that the mean-predictor is in band"
     )
     worst_mae = max(float(r["mae"]) for r in rows)
-    others = [float(r["mae"]) for r in _rows("F6_accuracy_vs_coverage_data.csv")
+    others = [float(r["mae"]) for r in _rows("s24_accuracy_vs_coverage.csv", step=True)
               if r["method"] != "constant"]
     assert worst_mae >= max(others), "`constant` should be the accuracy floor"
     narrow = min(float(r["interval_width_90"])
-                 for r in _rows("F6_accuracy_vs_coverage_data.csv")
+                 for r in _rows("s24_accuracy_vs_coverage.csv", step=True)
                  if r["method"] not in ("constant", "xgboost", "unifac"))
     assert min(float(r["interval_width_90"]) for r in rows) / narrow > 5, (
         "the width gap the figure rests on has closed"
@@ -591,15 +594,16 @@ def test_the_constant_baseline_is_the_figures_argument_and_its_numbers_hold():
 
 
 def test_the_accuracy_coverage_figure_covers_all_three_datasets():
-    splits = {r["split"] for r in _rows("F6_accuracy_vs_coverage_data.csv")}
-    assert len(splits) == 3, f"F6 covers only {sorted(splits)}"
+    splits = {r["split"] for r in _rows("s24_accuracy_vs_coverage.csv", step=True)}
+    assert len(splits) == 3, f"the figure covers only {sorted(splits)}"
 
 
 def test_accuracy_coverage_figure_exists():
-    assert (FIGURES / "F6_accuracy_vs_coverage.png").exists()
+    assert (STEP_FIGURES / "s24_accuracy_vs_coverage.png").exists()
 
 
-# -- F7: the curve demonstration -------------------------------------------- #
+# -- the curve demonstration ------------------------------------------------ #
+# Lives in reports/figures/demo/; the paper reaches it through R3's prose.
 
 
 def _demo():
@@ -735,7 +739,7 @@ def test_the_two_columns_show_the_same_systems():
 
 def test_curve_demo_figure_exists():
     _demo()  # skips when the k = 5 run has not been fetched back
-    assert (FIGURES / "F7_curve_demo.png").exists()
+    assert (DEMO_FIGURES / "demo_d2_spread.png").exists()
 
 
 # -- T2 / T3: does shot placement carry the result? ------------------------- #
@@ -1024,18 +1028,167 @@ def _manifest():
 
 
 def test_the_manifest_lists_the_whole_numbered_set_and_nothing_else():
-    """F1 to F7, each once, each named for its own number."""
+    """F1 to F7 then the S series, each once, each named for its own number."""
     rows = _manifest()
     ids = [r["figure"] for r in rows]
-    assert ids == [f"F{i}" for i in range(1, 8)], ids
+    assert ids == [f"F{i}" for i in range(1, 7)] + [f"S{i}" for i in range(1, 5)], ids
     for r in rows:
         assert r["file"].startswith(r["figure"] + "_"), r["file"]
         assert r["file"].endswith(".png")
         assert r["claim"].strip(), f"{r['figure']} supports no stated claim"
 
 
+def test_the_main_text_is_numbered_in_first_mention_order():
+    """The number a figure carries is where the text first reaches it.
+
+    Renumbered to this on 2026-12-03 (user). R2 reaches the VLE ladder and R3
+    the parity grid, so the ladder is F2 even though the grid is the earlier
+    result, and a reader meeting the figures in order meets them in the order
+    the argument needs them. The pairs below are the two that moved; a future
+    edit that reverts either has to say so here.
+    """
+    files = {r["figure"]: r["promoted_from"] for r in _manifest()}
+    assert files["F2"] == "parity/parity_d2_spread.png", files["F2"]
+    assert files["F4"] == "pxy/pxy_vle_d2_k.png", files["F4"]
+
+
+def test_the_main_text_is_numbered_without_a_gap():
+    """A main text numbered F1, F2, F4 is not a thing a journal accepts.
+
+    The supplement took the matched pretraining control on 2026-12-03 (user),
+    which is a figure out of the middle of the set, so this is the check that
+    the four after it actually moved down rather than leaving a hole.
+    """
+    main = [r["figure"] for r in _manifest() if r["section"] == "main"]
+    assert main == [f"F{i}" for i in range(1, len(main) + 1)], main
+    supp = [r["figure"] for r in _manifest() if r["section"] == "supplementary"]
+    assert supp == [f"S{i}" for i in range(1, len(supp) + 1)], supp
+    assert supp, "the supplement has no figure; the collector changed shape"
+
+
+def test_the_coverage_figure_counts_only_what_the_committed_table_counts():
+    """F3 is the availability claim, and a count it invents is the one
+    failure that would matter.
+
+    Every bar is checked back against `s36_unavailable.csv`, which is where
+    "UNIFAC answers none of D3's 104 systems" actually lives, and every
+    ladder point against `s36_learning_curve.csv`.
+    """
+    side = _rows("F3_practice_and_context_data.csv")
+    assert side, "F3 sidecar is empty"
+    unavail = _rows("s36_unavailable.csv", step=True)
+    served = {(r["dataset"], r["k"], r["method"]): r for r in unavail}
+    for r in side:
+        if r["panel"] != "coverage":
+            continue
+        if r["series"] == "tfm":
+            continue
+        key = (r["dataset"], "0", r["series"])
+        assert key in served, f"{key} is drawn but absent from s36_unavailable"
+        assert float(r["n_systems_served"]) == pytest.approx(
+            float(served[key]["n_systems_served"] or 0))
+
+    curve = {(r["dataset"], r["k"], r["method"]): r
+             for r in _rows("s36_learning_curve.csv", step=True)}
+    for r in side:
+        if r["panel"] != "ladder":
+            continue
+        key = (r["dataset"], str(int(float(r["k"]))), r["series"])
+        assert key in curve, f"{key} is plotted but absent from the curve table"
+        assert float(r["value"]) == pytest.approx(
+            float(curve[key]["median_mae_mean"]))
+
+
+def test_practice_answers_nothing_on_d3_which_is_why_the_figure_exists():
+    """The claim F3 is in the main text to carry.
+
+    UNIFAC resolves no group assignment for any of D3's 104 ionic-liquid
+    systems, and a correlation fitted to the target's own measurements has
+    nothing to fit at k = 0 on any dataset. If either stops being true the
+    figure is making a point the data no longer supports.
+    """
+    side = [r for r in _rows("F3_practice_and_context_data.csv")
+            if r["panel"] == "coverage"]
+    by = {(r["dataset"], r["series"]): r for r in side}
+    d3 = by[("d3", "unifac")]
+    assert float(d3["n_systems_served"]) == 0.0, d3
+    assert float(d3["n_systems_total"]) == 104.0, d3
+    for ds in ("d1", "d2", "d3"):
+        fit = by[(ds, "nrtl_fit_target")]
+        assert float(fit["n_systems_served"]) == 0.0, fit
+        tfm = by[(ds, "tfm")]
+        assert float(tfm["value"]) == 1.0, tfm
+
+
+def test_the_consistency_figure_is_in_the_supplement_and_only_there():
+    """R4 keeps the consistency result; the pictures behind it are S1 and S2.
+
+    The area test grid was a main figure until the trajectory took its slot
+    (user, 2026-12-03). It is the one figure in the project that carries the
+    conceded trade in the main message, so it has to still be somewhere, and
+    exactly once. The supplement is ordered by the body, so the coupling
+    comes before the pretraining control.
+    """
+    rows = {r["figure"]: r for r in _manifest()}
+    assert rows["S2"]["promoted_from"] == \
+        "gibbs_duhem/gibbs_duhem_fit_d2_spread.png"
+    assert rows["S2"]["section"] == "supplementary"
+    elsewhere = [r["figure"] for r in _manifest()
+                 if r["figure"] != "S2"
+                 and r["promoted_from"] == rows["S2"]["promoted_from"]]
+    assert not elsewhere, f"the area test grid is also {elsewhere}"
+    # The demonstration has to come before the count, which is the whole
+    # reason the supplement has two consistency figures and not one.
+    assert rows["S1"]["promoted_from"] == \
+        "gibbs_duhem/gibbs_duhem_demo_d2_spread.png"
+
+
+def test_the_context_trajectory_is_a_panel_of_the_coverage_figure():
+    """The trajectory is a panel of F3 now, drawn from the balance tables."""
+    rows = {r["figure"]: r for r in _manifest()}
+    assert rows["F3"]["promoted_from"] == "", rows["F3"]["promoted_from"]
+    for ds in ("d1", "d2", "d3"):
+        assert (STEP_TABLES / "balance"
+                / f"balance_trajectory_{ds}_spread_data.csv").exists(), (
+            f"F3's lower row has no sidecar for {ds}"
+        )
+
+
+def test_the_supplement_holds_the_controlled_evidence_for_message_b():
+    """Message (b) is stated as sufficiency in the main text and argued in
+    the supplement, so its one controlled comparison must be there and not
+    in the main sequence.
+    """
+    rows = {r["figure"]: r for r in _manifest()}
+    assert rows["S3"]["promoted_from"] == "s36_variant_contrast.png"
+    assert rows["S3"]["section"] == "supplementary"
+    assert "matched control" in rows["S3"]["claim"]
+    for r in _manifest():
+        if r["section"] == "main":
+            assert r["promoted_from"] != "s36_variant_contrast.png", (
+                f"{r['figure']} duplicates the supplementary control"
+            )
+
+
+def test_the_manifest_splits_the_set_into_the_papers_two_halves():
+    """`docs/PAPER_SKELETON.md` is in two halves and the figures follow it.
+
+    F1-F4 measure error in a property; F5-F6 measure whether a design taken
+    on that property is the design the measurements would have given. A
+    figure that cannot say which half it serves is a figure with no place in
+    the argument.
+    """
+    halves = {r["figure"]: r["half"] for r in _manifest()}
+    assert [halves[f"F{i}"] for i in range(1, 5)] == ["property"] * 4
+    assert [halves[f"F{i}"] for i in range(5, 7)] == ["design"] * 2
+    assert halves["S1"] == halves["S2"] == halves["S3"] == "property"
+    # The supplement is not one half's: S4 is the per-mixture distribution
+    # behind F6 and belongs to the design half with it.
+    assert halves["S4"] == "design"
+
+
 def test_a_promoted_figure_is_byte_identical_to_the_step_figure_it_names():
-    """Three of the seven are copies, and a copy can go stale in silence.
+    """Five of the eight are copies, and a copy can go stale in silence.
 
     The manifest records both hashes; if a step figure is re-rendered and the
     paper copy is not refreshed, the paper would carry a picture that no
@@ -1055,8 +1208,130 @@ def test_a_promoted_figure_is_byte_identical_to_the_step_figure_it_names():
         assert hashlib.sha256(here.read_bytes()).hexdigest() == r["sha256"]
         assert r["sha256"] == r["source_sha256"], (
             f"{r['figure']} has drifted from {r['promoted_from']}; "
-            "re-run experiments/archive/paper_figures.py"
+            "re-run experiments/paper_figures.py"
         )
+
+
+def test_the_lead_figure_demonstrates_on_a_mixture_that_is_not_the_best():
+    """F1 illustrates, and an illustration must not use the best case.
+
+    It draws the **median** of the three ranked P-x-y demonstrations, so
+    the panel shows a prediction that still has work to do at k = 0. If a
+    future edit switches it to `best`, the figure becomes an advertisement
+    and this says so.
+    """
+    side = _rows("F1_context_schematic_data.csv")
+    assert side, "F1 sidecar is empty"
+    assert {r["rank_label"] for r in side} == {"median"}, (
+        "F1 no longer demonstrates on the median-ranked mixture"
+    )
+    assert len({r["system_id"] for r in side}) == 1, (
+        "F1's three panels must be one mixture"
+    )
+
+
+def test_the_lead_figure_quotes_the_error_its_panel_prints():
+    """Panel (b) prints a bubble-point error per rung, and the three rungs
+    it prints have to be the ones it drew and the numbers have to be the
+    ranking table's.
+    """
+    side = _rows("F1_context_schematic_data.csv")
+    system = {r["system_id"] for r in side}.pop()
+    ranked = [r for r in _rows("pxy/pxy_demo_d2_spread_systems.csv", step=True)
+              if r["system_id"] == system]
+    assert ranked, "F1's mixture is not in the ranking table"
+    assert {r["rank_label"] for r in ranked} == {"median"}
+    ks = {int(r["k"]) for r in ranked}
+    assert {0, 2, 5} <= ks, ks
+    # The improvement the panel is there to show: the last rung is the best.
+    err = {int(r["k"]): float(r["P_mape_pct"]) for r in ranked}
+    assert err[5] < err[0], err
+
+
+def test_the_process_chain_draws_two_mixtures_one_of_each_kind():
+    """F5's whole content is a contrast, so it must actually hold both halves.
+
+    It was a montage of two committed step figures until 2026-12-03 (user)
+    and is now rendered as one six-panel grid, so the hash check that
+    guarded the montage is gone and this replaces it: the sidecar is the
+    only record of what the figure drew.
+    """
+    side = _rows("F5_process_chain_data.csv")
+    assert side, "F5 sidecar is empty"
+    systems = sorted({r["system"] for r in side})
+    assert len(systems) == 2, systems
+    assert {r["k"] for r in side} == {"1"}, "F5 is the k = 1 rung"
+    assert {r["placement"] for r in side} == {"spread"}
+    for r in side:
+        for key in ("reflux", "purity", "duty"):
+            float(r[key])  # every drawn deviation is a number
+
+
+def test_the_two_chain_mixtures_land_on_opposite_sides_of_the_band():
+    """One design inside the reference's own resolution and one outside.
+
+    If both landed the same way the figure would be making a contrast the
+    data does not support, which is exactly the error its title used to
+    carry: it said "outside on reflux alone" while the duty sat at 3.3
+    band widths.
+    """
+    import statistics
+
+    side = [r for r in _rows("F5_process_chain_data.csv")
+            if r["method"] == "tabpfn"]
+    assert side, "F5 sidecar has no tabpfn rows"
+    verdicts = {}
+    for system in {r["system"] for r in side}:
+        rows = [r for r in side if r["system"] == system]
+        verdicts[system] = {
+            key: abs(statistics.median(float(r[key]) for r in rows)) <= 1.0
+            for key in ("reflux", "purity", "duty")
+        }
+    inside = [s for s, v in verdicts.items() if all(v.values())]
+    outside = [s for s, v in verdicts.items() if not all(v.values())]
+    assert len(inside) == 1 and len(outside) == 1, verdicts
+    # The one that fails must fail on reflux: that is the quantity R6 says
+    # the diagnostic overstates, and the figure is its illustration.
+    assert not verdicts[outside[0]]["reflux"], verdicts[outside[0]]
+
+
+def test_every_figure_drawn_here_names_a_script_that_exists():
+    """`drawn_by` is how a reader gets from a picture back to its code."""
+    scripts = REPO / "experiments"
+    for r in _manifest():
+        assert (scripts / r["drawn_by"]).exists(), (
+            f"{r['figure']} names {r['drawn_by']}, which is not in experiments/"
+        )
+
+
+def test_the_design_ladder_prints_only_values_from_the_committed_table():
+    """F7 is drawn here rather than promoted, so its sidecar is the guard.
+
+    The step's own figure carries all three shot placements; the paper's
+    claim is about the spread one, so this script redraws that row. Redrawing
+    is where a value can be invented, and the sidecar is checked back against
+    `process_viability_process_tiera.csv` cell by cell.
+    """
+    side = _rows("F6_design_ladder_data.csv")
+    src = {}
+    for r in _rows("process/process_viability_process_tiera.csv", step=True):
+        src[(r["subset"], r["placement"], r["method"], r["path"], r["k"])] = r
+    assert side, "F7 sidecar is empty"
+    for r in side:
+        key = (r["subset"], r["placement"], r["method"], r["path"], str(int(float(r["k"]))))
+        assert key in src, f"{key} is plotted but absent from the step table"
+        assert float(r["value"]) == pytest.approx(float(src[key][r["panel"]]))
+
+
+def test_the_design_ladder_draws_the_spread_placement_only():
+    """The one-sided placements are R7's stated condition, not its claim."""
+    side = _rows("F6_design_ladder_data.csv")
+    assert {r["placement"] for r in side} == {"spread"}
+    assert {r["subset"] for r in side} == {"all"}
+    assert {int(float(r["k"])) for r in side} == {0, 1, 2}
+    panels = {r["panel"] for r in side}
+    assert "frac_with_column" in panels, "the feasibility gate is the first panel"
+    assert len(panels) == 4, sorted(panels)
 
 
 def test_every_figure_the_manifest_calls_present_is_actually_there():
@@ -1065,11 +1340,15 @@ def test_every_figure_the_manifest_calls_present_is_actually_there():
 
 
 def test_nothing_unnumbered_sits_in_the_paper_figure_tree():
-    """One naming scheme, so the manuscript can be assembled by listing."""
+    """One naming scheme, so the manuscript can be assembled by listing.
+
+    `F` for the main text and `S` for the supplement; anything else is a file
+    whose place in the paper nobody has decided.
+    """
     if not FIGURES.exists():
         pytest.skip("paper figure tree not built")
     stray = [f.name for f in FIGURES.iterdir()
-             if f.is_file() and not f.name.startswith("F")]
+             if f.is_file() and not f.name[0] in ("F", "S")]
     assert not stray, f"unnumbered files in the paper tree: {stray}"
 
 

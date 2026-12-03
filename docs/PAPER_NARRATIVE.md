@@ -818,11 +818,34 @@ for.* That belongs in the results section, not only in the limitations.
 
 ### The seven paper figures
 
+> **Superseded (2026-12-03).** The numbered set is now **F1-F7 plus a
+> supplementary S1 and S2**, and the numbers below no longer point at the
+> same pictures: `F1` is the schematic and `F5`-`F7` are the design half. The
+> current table is in `docs/PAPER_SKELETON.md`, and the authority is
+> `reports/tables/paper/figure_manifest.csv`, which carries a section, a
+> claim and a SHA-256 per figure. Three changes to note.
+>
+> 1. This table's `F1` left the set for the step tree as
+>    `s36b_gibbs_duhem_mechanism.png`.
+> 2. **The matched pretraining control is no longer main text** — main
+>    message (b) is argued in the supplement, so this table's `F3` is now
+>    `S1`, under a new section S-A.
+> 3. **The F8 proposal below was taken, and then moved**:
+>    `gibbs_duhem_fit_d2_spread` entered the set and displaced `F6` exactly as
+>    the paragraph predicted, and is now `S2` under S-B, because the main
+>    text's F4 went to the **balance trajectory** —
+>    `balance_trajectory_d2_spread.png`, which is this table's `F6` with the
+>    context axis it lacked. The axis-less original is
+>    `s24_accuracy_vs_coverage.png` in the step tree.
+>
+> The rest of this section is kept as written, because what each figure
+> carries is still the evidence index for the property half.
+
 All seven live in **`reports/figures/paper/`**, named `F1`–`F7`, with their
 sidecars in `reports/tables/paper/`. One command assembles the set:
 
 ```
-python experiments/archive/paper_figures.py
+python experiments/paper_figures.py
 ```
 
 Four are rendered for the paper; **F3, F4 and F5 are step figures promoted
