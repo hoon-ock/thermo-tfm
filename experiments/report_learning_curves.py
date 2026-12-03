@@ -8,6 +8,7 @@ parity grids. Writes the `parity` figure family.
 
 from __future__ import annotations
 
+import argparse
 import json
 
 import matplotlib
@@ -21,6 +22,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import grid as grid_io
+from thermotfm.reports import provenance
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.reports import tables
 from thermotfm.reports.figures import (
@@ -1684,9 +1686,27 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
     return path, pd.DataFrame(drawn)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    # `argv` is a parameter so the guards around `main` can be tested
+    # without pytest's own command line reaching argparse.
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--refresh-provenance", action="store_true",
+        help="the prediction runs were re-run on purpose: rewrite the "
+             "tables from them and record the new fingerprints",
+    )
+    args = parser.parse_args(argv)
+
     predictions, refusals, configs, all_rows = load()
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
+
+    # **Before anything is written.** The tables about to be overwritten
+    # were computed from particular prediction files; if those files are no
+    # longer what they were, overwriting replaces a published result with a
+    # different one and says nothing. See `thermotfm.reports.provenance`.
+    stamp = provenance.check(PREFIX, [c["run"] for c in configs],
+                             refresh=args.refresh_provenance,
+                             table_dir=TABLE_DIR)
 
     pair = pairing(all_rows)
     cov = coverage(predictions)
@@ -1698,6 +1718,12 @@ def main() -> None:
     refusals_table(predictions, refusals).to_csv(
         TABLE_DIR / f"{PREFIX}_unavailable.csv", index=False
     )
+    # Written with the tables, not before them: the fingerprint is a claim
+    # about what these tables were computed from, so it is only true once
+    # they have been.
+    print(f"  provenance -> "
+          f"{provenance.write(PREFIX, stamp, table_dir=TABLE_DIR).name}"
+          f"  ({int(stamp['present'].sum())} runs)")
 
     print("-- pairing")
     bad_ladder = pair[~pair["ladder_identical"].astype(bool)]

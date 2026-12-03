@@ -121,7 +121,7 @@ def test_main_refuses_a_broken_ladder(tmp_path, monkeypatch):
     monkeypatch.setattr(S36, "TABLE_DIR", tmp_path)
     monkeypatch.setattr(S36, "load", lambda: (frame, pd.DataFrame(), [], frame))
     with pytest.raises(SystemExit, match="not paired"):
-        S36.main()
+        S36.main([])
     # The guard tables are still written, so the failure is diagnosable.
     assert (tmp_path / "s36_pairing.csv").exists()
     assert not (tmp_path / "s36_learning_curve.csv").exists()
