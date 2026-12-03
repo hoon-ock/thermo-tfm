@@ -936,9 +936,12 @@ def paper_chain_figure(cases: list[dict], resolution: float, *,
                 centre = gi + (mi - (len(order) - 1) / 2) * span / len(order)
                 g = dev[dev["method"].eq(method)]
                 if g.empty:
+                    # In the method's own colour, not grey: an empty slot is
+                    # that method's result and the reader should be able to
+                    # tell whose without counting positions.
                     ax.text(centre, 0.0, "no\ndesign", rotation=90,
                             ha="center", va="center", fontsize=TYPE["note"],
-                            color="#999999", style="italic")
+                            color=COLOURS[method], style="italic")
                     continue
                 vals = g[key].to_numpy(dtype=float)
                 jitter = np.linspace(-0.055, 0.055, len(vals))
@@ -963,33 +966,22 @@ def paper_chain_figure(cases: list[dict], resolution: float, *,
         ax.set_xticklabels([lbl for _k, lbl in PAPER_OUTCOMES],
                            fontsize=TYPE["tick"])
         ax.set_xlim(-0.55, len(PAPER_OUTCOMES) - 0.45)
-        ax.set_ylabel("Deviation from the reference\n"
-                      "[multiples of its resolution]",
-                      fontsize=TYPE["axis"])
+        ax.set_ylabel("Deviation / resolution", fontsize=TYPE["axis"])
         ax.grid(alpha=0.25, axis="y")
 
         # -- the headers. The mixture over column 1, the verdict over
         # column 3: appended to one long title they ran off the panel on
         # the azeotropic mixture, whose name is twice as long.
-        # Two lines: at this type size the azeotropic mixture's name plus
-        # a pressure runs into the next panel.
         axes[row][0].set_title(
-            f"{mixture_label(record['comp1_name'], record['comp2_name'])}\n"
-            f"{record['P_Pa'] / 1000:.1f} kPa",
+            f"{mixture_label(record['comp1_name'], record['comp2_name'])}"
+            f"   {record['P_Pa'] / 1000:.1f} kPa",
             fontsize=TYPE["title"], loc="left")
-        # **The verdict is read off the panel, not written by hand.** The
-        # first version said "outside on reflux alone" for the azeotropic
-        # mixture, while its duty sat at 3.3 band widths -- true of the
-        # duty *ratio*, which is 1.24, and false of the quantity this
-        # panel draws. Deriving it from the drawn medians makes the two
-        # impossible to part.
-        tp = dev[dev["method"].eq("tabpfn")]
-        if not tp.empty:
-            out = [lbl.split("\n")[0].lower() for key, lbl in PAPER_OUTCOMES
-                   if abs(float(tp[key].median())) > 1.0]
-            verdict = ("inside the reference's resolution on all three"
-                       if not out else "outside it on " + " and ".join(out))
-            ax.set_title(verdict, fontsize=TYPE["title"], loc="left")
+        # **No verdict title** (user, 2026-12-03). An earlier version wrote
+        # one, derived from the drawn medians so it could not contradict
+        # them; it is the caption's sentence, not the panel's, and the
+        # shaded band already says inside from outside. The medians it was
+        # computed from are in `F5_process_chain_data.csv`, and the test
+        # that the two mixtures land on opposite sides reads them there.
 
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
