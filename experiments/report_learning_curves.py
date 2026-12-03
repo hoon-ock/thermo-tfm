@@ -171,7 +171,14 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
     # `constant` rides in all three passes as the pairing check's instrument;
     # keep one copy per cell for the tables.
     floor = joined["method"] == "constant"
-    keep = floor & joined["run"].str.contains("_base_")
+    # **The `pass` column, not the run name** (fixed 2026-12-03). This
+    # sniffed for `_base_` in the run name, which is the identical trap the
+    # pairing check above records climbing out of: the base pass is a grid
+    # cell now and is called `d1_spread_n1000`, so the test matched nothing
+    # and `constant` was dropped from every cell. It is the floor the other
+    # methods are read against, and its absence is why a local re-run came
+    # back with 9 methods where the committed tables have 10.
+    keep = floor & (joined["pass"] == "base")
     predictions = joined[~floor | keep].reset_index(drop=True)
     refusals = (
         pd.concat(refused, ignore_index=True) if refused else pd.DataFrame()
