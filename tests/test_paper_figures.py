@@ -1267,6 +1267,58 @@ def test_the_process_chain_draws_two_mixtures_one_of_each_kind():
             float(r[key])  # every drawn deviation is a number
 
 
+def test_f5s_two_mixtures_are_the_ones_its_criteria_select():
+    """F5 picks two of eight candidates, and the criteria must be checkable.
+
+    They were not, until 2026-12-03 (user's question): the `works` row had
+    been inherited with no stated reason and the `fails` row was a quotation
+    from the skeleton. Both are now rules, scored for every candidate in
+    `F5_chain_selection.csv`:
+
+    * `works` — inside the reference's own resolution on all three outcomes,
+      and the **least** flattering of those that are;
+    * `fails` — the only candidate where current practice produces no column
+      at all, which is what puts three empty slots in the third column.
+    """
+    rows = _rows("F5_chain_selection.csv")
+    assert len(rows) >= 4, rows
+    drawn = {r["group"]: r for r in rows if r["drawn_in_F5"] == "True"}
+    assert set(drawn) == {"works", "fails"}, sorted(drawn)
+
+    inside = [r for r in rows
+              if r["group"] == "works" and r["inside_all_three"] == "True"]
+    assert inside, "no works candidate is inside the band; F5 has no contrast"
+    worst = max(inside, key=lambda r: abs(float(r["reflux_median"])))
+    assert drawn["works"]["system"] == worst["system"], (
+        f"F5 draws {drawn['works']['system']} where the stated rule picks "
+        f"{worst['system']}"
+    )
+
+    no_design = [r for r in rows
+                 if r["group"] == "fails" and int(r["n_designs_unifac"]) == 0]
+    assert len(no_design) == 1, (
+        "the `fails` criterion is 'the only candidate practice cannot "
+        f"design', and {len(no_design)} candidates qualify"
+    )
+    assert drawn["fails"]["system"] == no_design[0]["system"]
+
+
+def test_f5s_fails_row_is_not_the_most_dramatic_failure():
+    """An illustration must not be chosen for its size.
+
+    The drawn `fails` mixture is second of four by reflux error, not first.
+    If it ever becomes the worst, the row is advertising.
+    """
+    rows = [r for r in _rows("F5_chain_selection.csv") if r["group"] == "fails"]
+    by_size = sorted(rows, key=lambda r: abs(float(r["reflux_median"])),
+                     reverse=True)
+    drawn = [r for r in rows if r["drawn_in_F5"] == "True"]
+    assert len(drawn) == 1
+    assert by_size[0]["system"] != drawn[0]["system"], (
+        f"F5 draws the largest failure, {drawn[0]['system']}"
+    )
+
+
 def test_the_two_chain_mixtures_land_on_opposite_sides_of_the_band():
     """One design inside the reference's own resolution and one outside.
 

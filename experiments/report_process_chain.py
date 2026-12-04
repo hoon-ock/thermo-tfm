@@ -813,6 +813,65 @@ def _paper_deviations(case: dict, resolution: float) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def paper_selection_table(cases: list[dict], resolution: float, *,
+                          placement: str = "spread", k: int = 1,
+                          chosen: dict[str, str] | None = None
+                          ) -> pd.DataFrame:
+    """Every demonstration candidate, scored on the criteria F5 picks by.
+
+    **Written because the picking was not recorded** (user's question,
+    2026-12-03). The eight candidates are themselves the extremes of the 33
+    -- the config says so in its own comment -- and F5 takes two of them.
+    Which two, and why, lived in a comment in the collector and in nothing
+    a reader could check. This is that, per candidate:
+
+    * the drawn model's median deviation in each of the three design
+      outcomes, in units of the reference design's own resolution;
+    * `inside_all_three`, which is the `works` criterion;
+    * `n_designs_unifac`, which is the `fails` criterion -- the mixture
+      chosen is the only candidate where current practice produces no
+      column at all, so the figure's third column carries three empty
+      slots and the design half inherits F3's availability point.
+
+    `chosen` marks the rows F5 actually drew, so the table answers "why
+    these" and "what else was available" in one place.
+    """
+    by_system = pd.read_csv(TABLE_DIR / "process_by_system_process_tiera.csv")
+    by_system["mix"] = (by_system["comp1_name"] + " + "
+                        + by_system["comp2_name"]).str.lower()
+    rows = []
+    for case in cases:
+        dev = _paper_deviations(case, resolution)
+        own = dev[dev["method"].eq(DEMO_METHOD)]
+        if own.empty:
+            continue
+        record = case["record"]
+        mix = f"{record['comp1_name']} + {record['comp2_name']}".lower()
+        # **The same cell the figure draws**, and an absent row means
+        # zero designs rather than unknown -- a method that produced
+        # nothing has nothing to be summarised, which is the whole point
+        # of the `fails` criterion.
+        u = by_system[(by_system["mix"] == mix)
+                      & by_system["method"].eq("unifac")
+                      & by_system["metric"].eq("rel_r_min")
+                      & by_system["placement"].eq(placement)
+                      & by_system["k"].eq(k)]
+        medians = {k: float(own[k].median())
+                   for k in ("reflux", "purity", "duty")}
+        rows.append({
+            "system": own["system"].iloc[0],
+            "system_id": case["sid"],
+            "group": case["group"],
+            "method": DEMO_METHOD,
+            **{f"{k}_median": v for k, v in medians.items()},
+            "inside_all_three": all(abs(v) <= 1.0 for v in medians.values()),
+            "n_designs_unifac": int(u["n_designs"].iloc[0]) if len(u) else 0,
+            "drawn_in_F5": (chosen or {}).get(case["group"]) == case["sid"],
+        })
+    out = pd.DataFrame(rows)
+    return out.sort_values(["group", "reflux_median"]).reset_index(drop=True)
+
+
 def paper_chain_figure(cases: list[dict], resolution: float, *,
                        placement: str, k: int):
     """The paper's F5: the chain for two mixtures, one that works and one

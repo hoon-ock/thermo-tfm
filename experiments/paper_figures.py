@@ -76,9 +76,20 @@ PROCESS_TAG = "process_tiera"
 #: `styrene p-xylene`'s 0.919 / 0.228 / 0.916), for the same reason F1
 #: demonstrates on the median-ranked mixture and not the best.
 #:
-#: `dimethyl carbonate + isopropanol` stays the `fails` row: it is the
-#: skeleton's named case, and under TabICL it still fails the way the point
-#: requires — reflux and duty outside at 2.7, the distillate inside at 0.26.
+#: The `fails` row is `dimethyl carbonate + isopropanol`, and the criterion
+#: is **the only candidate where current practice produces no column at
+#: all** (`n_designs_unifac` 0 against 15 for the other three), so the
+#: figure's third column carries three empty slots and the design half
+#: inherits F3's availability point. It is also the skeleton's named case,
+#: and it is deliberately *not* the most dramatic failure — second of the
+#: four by reflux error, behind `methyl acetate + methanol` — so the row
+#: illustrates rather than advertises. Under TabICL it still fails the way
+#: the point requires: reflux and duty outside at 2.7, distillate inside at
+#: 0.26.
+#:
+#: Both criteria are scored for every candidate in
+#: `reports/tables/paper/F5_chain_selection.csv`, which is what makes this
+#: paragraph checkable rather than a claim.
 #: The patterns are the config's own (`demo_systems` in
 #: `configs/eval/process_tiera.yaml`), which match on "<comp1> <comp2>" with
 #: no separator.
@@ -580,13 +591,21 @@ def chain_figure():
     """
     chain = _load("report_process_chain.py")
     try:
-        cases, _config, resolution = chain.collect(
+        # Every candidate, not only the two drawn: the selection table has
+        # to show what was available as well as what was taken.
+        every, _config, resolution = chain.collect(
+            None, PROCESS_TAG, CHAIN_PLACEMENT, CHAIN_K, None)
+        cases, _config, _res = chain.collect(
             None, PROCESS_TAG, CHAIN_PLACEMENT, CHAIN_K,
             ",".join(p for p, _role in CHAIN_MIXTURES),
         )
     except (FileNotFoundError, ValueError):
         return None
     by_group = {c["group"]: c for c in cases}
+    chain.paper_selection_table(
+        every, resolution, placement=CHAIN_PLACEMENT, k=CHAIN_K,
+        chosen={g: c["sid"] for g, c in by_group.items()},
+    ).to_csv(PAPER_TABLE_DIR / "F5_chain_selection.csv", index=False)
     ordered = [by_group[role] for _p, role in CHAIN_MIXTURES
                if role in by_group]
     if len(ordered) != len(CHAIN_MIXTURES):
