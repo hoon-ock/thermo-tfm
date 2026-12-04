@@ -17,11 +17,7 @@ Engineering*.
 > with no retraining or fitting, and on chemistries where practice returns
 > nothing.
 >
-> **(b)** The capability does not have to be built for the domain: it comes
-> from generic pretraining, and adding thermodynamics to the training did not
-> improve it.
->
-> **(c)** Those predictions are good enough to size a distillation column. With
+> **(b)** Those predictions are good enough to size a distillation column. With
 > one measurement spread across the composition range, a column designed on a
 > TFM prediction reaches its specification as often as one designed on the
 > measurements themselves — and more often than one designed on UNIFAC.
@@ -30,19 +26,19 @@ Conceded up front: the predicted curves fail the standard consistency test on
 nine mixtures in ten — a measured trade, resolved in R5 and **priced in the
 units of a design in R8**.
 
-State (b) as **sufficiency**, never as "domain priors hurt" (one architecture,
-one recipe). State (c) with its placement condition attached: the advantage is
-real where the measurements are spread across the composition range and absent
-where they are confined to one end.
+State (b) with its placement condition attached: the advantage is real where
+the measurements are spread across the composition range and absent where
+they are confined to one end.
 
-**(b) is argued in the supplement, not the main text** (user, 2026-12-03).
-The main message keeps the sentence, because sufficiency is what the rest of
-the paper rests on — every result is obtained without a domain prior. What
-moves is the controlled comparison behind it: one architecture and one recipe
-cannot carry a main-text result, and a matched pretraining control is a
-methods argument rather than a chemical-engineering one. The control and its
-figure go to the supplement as S-B and S3; the main text states (b) and
-points there. This settles open item 5 below.
+**There is no longer a main message about the pretraining prior** (user,
+2026-12-03). It read *"the capability does not have to be built for the
+domain"*, and it is not a message of this manuscript: everything in (a) and
+(b) is already obtained without a domain prior, so sufficiency is shown by
+the paper rather than claimed by it, and a sentence that says "we also tried
+adding thermodynamics" invites a reader to weigh one architecture and one
+recipe as though it settled something. The matched control stays in the
+supplement as **S-B / S3**, a supplementary result in its own right and not
+the evidence for a headline. This also settles open item 5 below.
 
 ## The paper is in two halves
 
@@ -93,7 +89,7 @@ If other property types are added (option 1 below), prefer a title that names
   purity and paid for in energy, and nothing in a property benchmark says how
   an error in ln γ lands there. The paper therefore ends at a column, not at a
   residual.
-- **P5 — What we show.** (a), (b), (c), and the consistency trade in one
+- **P5 — What we show.** (a), (b), and the consistency trade in one
   sentence.
 
 ## Results — half I, the property
@@ -217,9 +213,10 @@ reaches the coupling (R5) before anything reaches the pretraining control.
   `gibbs_duhem_fit_floor_summary.csv`, `gibbs_duhem_accuracy.csv`,
   `docs/log/2026-11-18-s36d-coupling-and-vle.md` §2, §7
 - **S-B — Building thermodynamics in does not help.** Matched pretraining
-  control: worst of three in 12 of 12 cells. The controlled evidence for
-  main message (b), which the main text states as sufficiency and does not
-  argue. → S3, `s34_headline.csv`,
+  control: worst of three in 12 of 12 cells. A supplementary result in its
+  own right — the main text makes no claim about domain priors, so this
+  answers the reader who asks whether anyone tried, not a headline. One
+  architecture, one recipe; state it as that. → S3, `s34_headline.csv`,
   `docs/log/2026-11-08-s34-continued-pretraining.md`
 - **S-C — The design ladder, one row per mixture.** The distribution behind
   F6, and where the ranking reverses: the method that wins the aggregate is
@@ -296,15 +293,13 @@ is what separates "the model" from "the data it was given".
 **Compound names in figures are capitalised** (user, 2026-12-03):
 `Styrene + Ethylbenzene`, with the locant keeping its case —
 `m-Xylene`, `tert-Butyl methyl ether`. One place:
-`thermotfm.reports.figures.compound_label`. **S1 and S2 still show the old
-type size, and S1 the old lower-case names.** Their owning script
-(`report_gibbs_duhem.py`) can be re-run — the results mirror the cluster —
-but doing so rewrites the `gibbs_duhem_*` tables, which predate the
-2026-11-22 re-run exactly as the `s36_*` ones did. The claims survive the
-rewrite (area test rejected 89.0–98.3% → 89.0–97.4%; the frozen models at
-k = 5 sit at 0.87–0.99× the consistent-fit floor → 0.85–0.98×, below it on
-52–54% either way) but the third digit of every stochastic method moves.
-**Not done; the user's call**, the same one taken for `s36` on 2026-12-03.
+`thermotfm.reports.figures.compound_label`. **All ten figures now carry the
+same type and the same naming**: the `gibbs_duhem_*` family was regenerated
+on 2026-12-03 so that S1 and S2 could pick them up, which moved the area
+test rejected from 89.0–98.3% to 89.0–97.4% and the frozen models at k = 5
+from 0.87–0.99× the consistent-fit floor to 0.85–0.98× (below it on 52–54%
+either way, and the floor itself unchanged).
+`docs/log/2026-12-03-s36-regenerated.md`.
 
 **Dataset names in figures are the datasets, not `D1`/`D2`/`D3`** (user,
 2026-12-03). The handles stay in the prose, the tables and the file names;
@@ -343,16 +338,18 @@ successor, with the axis it lacked.
    UNIFAC only, and this is also why **F4 is the one property figure without
    the fitted half of practice on it**: `pxy_vle_d2_k_ladder.csv` has no
    `nrtl_fit_target` rows. (Half II already has both baselines.)
-2. A thermodynamics-specific ML baseline (GH-GNN on D1, HANNA on D2) for (b).
+2. A thermodynamics-specific ML baseline (GH-GNN on D1, HANNA on D2), which
+   would sharpen (a) against domain ML rather than against practice alone.
 3. Breadth: **option 1** run C1 (h^E) or C2 (v^E), or C3 (ternary), so P1 is
    evidence; **option 2** keep VLE as the demanding case and move the rest to
    the Discussion.
 4. Headline under random shot placement, not only spread — and in half II this
    is sharper than a robustness check, because placement is what decides R7.
 5. ~~Whether the matched pretraining control stays in the main text.~~
-   **Decided (user, 2026-12-03): it does not.** It is S-B in the
-   supplement, with S3 as its figure, and the main text states (b) as
-   sufficiency.
+   **Decided (user, 2026-12-03): it does not, and the main message about
+   domain priors is dropped with it.** The control is S-B in the
+   supplement, with S3 as its figure; the main text claims nothing about
+   pretraining priors and simply never uses one.
 6. **Half II: the ladder beyond k = 2**, where the NRTL fit is improving
    fastest and the k = 1 crossover has never been tested against a practice
    that keeps getting better.

@@ -112,9 +112,10 @@ CHAIN_K = 1
 #: * `S1`, `S2` -- the coupling, shown and then counted. R4 keeps the
 #:   consistency result in the main text and quotes it from `gibbs_duhem_*`;
 #:   only the pictures are here.
-#: * `S3` -- main message (b), that the capability does not have to be built
-#:   for the domain, is argued here rather than in the main text, and the
-#:   matched pretraining control is its only controlled evidence.
+#: * `S3` -- the matched pretraining control. It supported a main message
+#:   about domain priors until that message was dropped (user, 2026-12-03);
+#:   it stays as a supplementary result answering the reader who asks
+#:   whether anyone tried building thermodynamics in.
 #: * `S4` -- the per-mixture distribution behind F6.
 #:
 #: **The supplement is ordered by the body, not by the main message** (user,
@@ -185,9 +186,9 @@ FIGURES = (
      "building thermodynamics into the pretraining did not help: against a "
      "matched control that differs only in prior content, the thermodynamic "
      "variant is the worst of frozen / control / thermodynamic on all three "
-     "datasets and every rung. Supplementary: it is the controlled evidence "
-     "for main message (b), which the main text states as sufficiency rather "
-     "than argues",
+     "datasets and every rung. Supplementary, and no longer the evidence "
+     "for a headline: the main text makes no claim about domain priors "
+     "(user, 2026-12-03), it simply never uses one",
      "report_learning_curves.py", ("s36_variant_contrast.png",)),
     ("S4", "S4_design_by_system.png", "design",
      "the design ladder one row per mixture, which is where the ranking "

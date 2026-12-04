@@ -88,3 +88,30 @@ to here.
   (one grid cell, two satellites) but reopens what `590c31b` closed.
 - S3.6's own log quotes `s36_*` numbers that have moved by the amounts
   above. Superseded, not corrected.
+
+---
+
+## Addendum — the `gibbs_duhem_*` family, same treatment
+
+Regenerated on the same decision (user, 2026-12-03), for the same reason:
+the tables predated the 2026-11-22 re-run and the figures promoted from
+them — S1 and S2 — were the last two in the paper set still carrying the
+old type size, and S1 the old lower-case compound names.
+
+Published claims against regenerated, from
+`reports/tables/gibbs_duhem/`:
+
+| | published | regenerated |
+|---|---|---|
+| frozen models at k = 5, ln γ MAE ÷ consistent-fit floor | 0.87–0.99× | **0.85–0.98×** |
+| below that floor | 52–54% | **52–54%** |
+| area test rejected, learned methods | 89.0–98.3% | **89.0–97.4%** |
+| thermodynamic variant at k = 5 ÷ floor | 1.85× | **1.84×** |
+| the consistent-fit floor itself | — | **unchanged to the digit** |
+
+The floor does not move because it is least-squares on the measurements and
+nothing about it is stochastic. Everything that does move is a method whose
+inference is, and the largest single-cell movement is 11% relative on an
+area-test median — larger than `s36`'s third digit, and still not enough to
+touch a claim. `docs/log/2026-11-18-s36d-coupling-and-vle.md` is superseded
+in the same way S3.6's log is: left as the record of its date.

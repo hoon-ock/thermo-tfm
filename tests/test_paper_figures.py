@@ -1155,10 +1155,13 @@ def test_the_context_trajectory_is_a_panel_of_the_coverage_figure():
         )
 
 
-def test_the_supplement_holds_the_controlled_evidence_for_message_b():
-    """Message (b) is stated as sufficiency in the main text and argued in
-    the supplement, so its one controlled comparison must be there and not
-    in the main sequence.
+def test_the_pretraining_control_is_supplementary_and_appears_once():
+    """The matched control is a supplementary result, not a headline.
+
+    It carried a main message about domain priors until that message was
+    dropped (user, 2026-12-03). What has to stay true is that the one
+    controlled comparison exists, is in the supplement, and is not also
+    duplicated into the main sequence.
     """
     rows = {r["figure"]: r for r in _manifest()}
     assert rows["S3"]["promoted_from"] == "s36_variant_contrast.png"
