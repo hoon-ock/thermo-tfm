@@ -145,7 +145,13 @@ A **bound on what "few-shot" can mean in this domain**, which the accuracy refra
 - **RQ5 (Practical value)**: With k = 0, 1, 2, 5, 10 measurements on the target system, does it beat current practice (UNIFAC → NRTL fitted to k points)?
   - *Stage 1 answer (toy TFM, toy-real)*: **no below k ≈ 10.** The TFM wins at k = 10, on interpolation and on temperature extrapolation, and loses at k ≤ 5. Part of this is irreducible — see the noise-floor bound in Section 1.
   - *Stage 3 answer (S3.6, 2026-11-11)*: **yes for the frozen production TFMs,
-    no for either of this project's own proposals.** TabPFN, TabICL and Causilo
+    no for either of this project's own proposals.**
+    > **Counts restated (2026-12-03).** The D2 `k = 10` rung was retired by
+    > `590c31b` — it was crashing the run — and the tables caught up on
+    > 2026-12-03, so the ladder is 11 cells and not 12: the frozen models
+    > beat practice in **9 of 11**, `tabicl_thermo` in 1 of 11, `fb_three`
+    > in 0 of 11. Every crossover below still holds and TabDPT's on D3
+    > improves to k = 1. `docs/log/2026-12-03-s36-regenerated.md` TabPFN, TabICL and Causilo
     beat practice in 10 of 12 cells counting only wins that clear the seed
     scatter, crossing over at k = 0 on D1, k = 2 on D2 and k = 1 on D3 — so the
     Stage 1 bound was a property of the toy architecture, not of the problem.

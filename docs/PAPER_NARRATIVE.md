@@ -856,7 +856,7 @@ records both hashes and a test fails if a copy ever drifts from its source.
 | | file | what it carries | movement |
 |---|---|---|---|
 | **F1** | `F1_gibbs_duhem_mechanism.png` | the model's two activity coefficients beside the one that integrating the first implies — the gap *is* the violation | I |
-| **F2** | `parity_d2_spread.png`, promoted | parity on D2 at 0, 2 and 5 measurements of the same systems: slope 0.66–0.71 → 0.90–0.91 → 0.83–0.98, against a k-point NRTL fit and UNIFAC unmoving at 0.93 → 0.94. Two measurements close 64–74% of the gap when spread, **46–57% when drawn at random** | I + III |
+| **F2** | `parity_d2_spread.png`, promoted | parity on D2 at 0, 2 and 5 measurements of the same systems: slope 0.66–0.71 → 0.90–0.91 → 0.83–0.98, against a k-point NRTL fit and UNIFAC unmoving at 0.93 → 0.94. Two measurements close 65–74% of the gap when spread, **46–57% when drawn at random** | I + III |
 | | the parity family | ten grids in `reports/figures/parity/`, named `parity_<dataset>_<rule>[_<axis>]`. F2 is `parity_d2_spread` promoted | I + III |
 | **T2** | `T2_shot_placement.csv` (a table) | the same ladder with the k shots drawn instead of spread. The released models lose a third of the gain; the k-point NRTL fit *gains* (pooled MAE 0.402 → 0.166 at k = 2), so the spread rule was differentially favourable to the in-context learners | I + III |
 | **T3** | `T3_curve_by_half.csv` (a table) | F7's curves with the measurements confined to x₁ ≤ 0.5. In the half it never saw, TabICL at k = 2 scores 0.0136 against 0.0120 spread and 0.0251 with no measurement — the curve still reaches, at 1.14× | I + III |
@@ -900,7 +900,7 @@ same systems.
 
 | | what two measurements buy |
 |---|---|
-| spread, interpolating (F2) | 64–74% of the distance to parity |
+| spread, interpolating (F2) | 65–74% of the distance to parity |
 | **drawn at random** (`parity_d2_random`, T2) | **46–57%** |
 | one-sided, extrapolating (`parity_*_onesided_*`, S3.5 RQ3) | the k = 0 → 5 gain is only 18% as large to begin with, though 71–106% of it still arrives by k = 2 |
 

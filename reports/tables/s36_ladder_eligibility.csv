@@ -1,4 +1,4 @@
 dataset,split,n_systems,k_max_run,min_rows_run,n_eligible_at_min_rows_run,min_rows_for_k10,n_eligible_for_k10,median_rows_per_system
 d1,d1_brouwer,6416,5,10,190,15,94,3
-d2,d2_thermoml,1912,10,15,1416,15,1416,21
+d2,d2_thermoml,1912,5,10,1780,15,1416,21
 d3,d3_ilthermo,8881,5,10,382,15,96,6
