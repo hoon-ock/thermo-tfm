@@ -590,28 +590,36 @@ def chain_figure():
     normal state of a fresh checkout.
     """
     chain = _load("report_process_chain.py")
+    patterns = ",".join(p for p, _role in CHAIN_MIXTURES)
     try:
-        # Every candidate, not only the two drawn: the selection table has
-        # to show what was available as well as what was taken.
+        # Every candidate at the selection rung, for the selection table;
+        # then the two drawn mixtures at both rungs F5 shows.
         every, _config, resolution = chain.collect(
             None, PROCESS_TAG, CHAIN_PLACEMENT, CHAIN_K, None)
-        cases, _config, _res = chain.collect(
-            None, PROCESS_TAG, CHAIN_PLACEMENT, CHAIN_K,
-            ",".join(p for p, _role in CHAIN_MIXTURES),
-        )
+        cases_by_k = {
+            k: chain.collect(None, PROCESS_TAG, CHAIN_PLACEMENT, k,
+                             patterns)[0]
+            for k, _style in chain.PAPER_RUNGS
+        }
     except (FileNotFoundError, ValueError):
         return None
+    cases = cases_by_k[CHAIN_K]
     by_group = {c["group"]: c for c in cases}
     chain.paper_selection_table(
         every, resolution, placement=CHAIN_PLACEMENT, k=CHAIN_K,
         chosen={g: c["sid"] for g, c in by_group.items()},
     ).to_csv(PAPER_TABLE_DIR / "F5_chain_selection.csv", index=False)
-    ordered = [by_group[role] for _p, role in CHAIN_MIXTURES
-               if role in by_group]
-    if len(ordered) != len(CHAIN_MIXTURES):
+    ordered_sids = [by_group[role]["sid"] for _p, role in CHAIN_MIXTURES
+                    if role in by_group]
+    if len(ordered_sids) != len(CHAIN_MIXTURES):
         return None
+    # Same row order at every rung.
+    cases_by_k = {
+        k: [c for sid in ordered_sids for c in v if c["sid"] == sid]
+        for k, v in cases_by_k.items()
+    }
     path, drawn = chain.paper_chain_figure(
-        ordered, resolution, placement=CHAIN_PLACEMENT, k=CHAIN_K)
+        cases_by_k, resolution, placement=CHAIN_PLACEMENT)
     if path is None:
         return None
     drawn.to_csv(PAPER_TABLE_DIR / "F5_process_chain_data.csv", index=False)

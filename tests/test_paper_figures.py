@@ -1260,11 +1260,41 @@ def test_the_process_chain_draws_two_mixtures_one_of_each_kind():
     assert side, "F5 sidecar is empty"
     systems = sorted({r["system"] for r in side})
     assert len(systems) == 2, systems
-    assert {r["k"] for r in side} == {"1"}, "F5 is the k = 1 rung"
+    assert {int(r["k"]) for r in side} == {1, 2}, "F5 draws both rungs"
     assert {r["placement"] for r in side} == {"spread"}
     for r in side:
         for key in ("reflux", "purity", "duty"):
             float(r[key])  # every drawn deviation is a number
+
+
+def test_the_second_measurement_helps_the_works_row_and_not_the_fails_row():
+    """Why F5 draws two rungs rather than one (user, 2026-12-03).
+
+    The point of the extra rung is that it separates the two mixtures
+    further: one more measurement should move the design that was already
+    close, and not rescue the one that was not. If both moved the same way
+    the rung would be decoration.
+    """
+    import statistics
+
+    rows = [r for r in _rows("F5_process_chain_data.csv")
+            if r["method"] == "tabicl"]
+    by = {}
+    for r in rows:
+        by.setdefault((r["system"], int(r["k"])), []).append(
+            abs(float(r["reflux"])))
+    systems = {s for s, _k in by}
+    assert len(systems) == 2, systems
+    moved = {s: statistics.median(by[(s, 1)]) - statistics.median(by[(s, 2)])
+             for s in systems}
+    helped = [s for s, d in moved.items() if d > 0.1]
+    assert len(helped) == 1, (
+        f"the extra measurement should separate the rows, not move both: "
+        f"{ {s: round(d, 3) for s, d in moved.items()} }"
+    )
+    # And the one it helps is the one that was inside to begin with.
+    selection = {r["system"]: r for r in _rows("F5_chain_selection.csv")}
+    assert selection[helped[0]]["group"] == "works", helped
 
 
 def test_f5s_two_mixtures_are_the_ones_its_criteria_select():
@@ -1329,9 +1359,10 @@ def test_the_two_chain_mixtures_land_on_opposite_sides_of_the_band():
     """
     import statistics
 
+    # At the selection rung: that is where the two criteria were applied.
     side = [r for r in _rows("F5_process_chain_data.csv")
-            if r["method"] == "tabicl"]
-    assert side, "F5 sidecar has no tabicl rows"
+            if r["method"] == "tabicl" and int(r["k"]) == 1]
+    assert side, "F5 sidecar has no tabicl rows at k = 1"
     verdicts = {}
     for system in {r["system"] for r in side}:
         rows = [r for r in side if r["system"] == system]

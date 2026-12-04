@@ -872,71 +872,113 @@ def paper_selection_table(cases: list[dict], resolution: float, *,
     return out.sort_values(["group", "reflux_median"]).reset_index(drop=True)
 
 
-def paper_chain_figure(cases: list[dict], resolution: float, *,
-                       placement: str, k: int):
-    """The paper's F5: the chain for two mixtures, one that works and one
-    that does not, read left to right.
+#: The two rungs F5 draws, and how each is drawn. One measurement against
+#: two, inside the same six panels rather than in four rows (user,
+#: 2026-12-03) -- the figure's complaint was always its height.
+PAPER_RUNGS = (
+    (1, {"alpha": 0.40, "lw": 1.6, "ms": 7.0, "fill": False}),
+    (2, {"alpha": 1.00, "lw": 2.2, "ms": 9.0, "fill": True}),
+)
 
-    **Six panels, not ten** (user, 2026-12-03). The manuscript figure used
-    to be two copies of `_figure` stacked, which is ten panels, two
-    legends, two titles and a page and a half of height -- and the
-    comparison it exists to make ran vertically, across the larger of the
-    two gaps. Here the chain runs along the row, which is the reading
-    direction, and the two mixtures are the two rows, so the contrast is
-    one eye movement.
+#: Methods that read no measurement, so a rung is not an axis for them.
+#: Drawn **once**, at full strength, with no `k` in the label. UNIFAC's
+#: curve is bit-identical at k = 1 and k = 2 -- S3.5 measured its k delta
+#: at exactly +0.000 -- and drawing it twice would say the opposite of one
+#: of this project's own results.
+RUNG_BLIND = frozenset({"unifac"})
 
-    The compression is in the third column: the three outcome strips become
-    one axis in units of the reference's own resolution. See
-    :func:`_paper_deviations`.
+
+def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
+                       *, placement: str):
+    """The paper's F5: the chain for two mixtures at two rungs, read left
+    to right.
+
+    **Six panels, not ten and not twelve** (user, 2026-12-03). The figure
+    was two copies of `_figure` stacked -- ten panels, two legends, a page
+    and a half of height -- and the comparison it exists for ran down the
+    long axis. The chain now runs along the row, which is the reading
+    direction, and the two mixtures are the two rows. Adding k = 2 as two
+    more rows would have undone exactly what that bought, so both rungs sit
+    inside the same panels: faint and thin is one measurement, solid and
+    thick is two.
+
+    The compression that makes room is in the third column -- three outcome
+    strips become one axis in units of the reference design's own
+    resolution (:func:`_paper_deviations`) -- and, now that each method
+    appears twice, the per-draw scatter is replaced by a median with an
+    interquartile bar. Six positions per metric with a cloud on each was
+    unreadable; six medians is not.
+
+    **The reference curve is not drawn in column 1** (user, 2026-12-03).
+    The measured points are in that panel already, so a smooth line through
+    them was the one piece of ink that said nothing a reader could not
+    already see. It stays in column 2, where nothing else represents the
+    measurement and where the pinch, the intercept `b` and therefore
+    `R_min` are read off it; and it is the zero line of column 3
+    throughout.
 
     Nothing about the calculation changes -- `collect` is the same loader
     `main` uses, so these are the same curves, the same chosen repeat and
-    the same designs as the per-mixture figures in `reports/figures/
-    process/demo/`.
+    the same designs as the per-mixture figures in
+    `reports/figures/process/demo/`.
     """
-    if len(cases) != 2:
+    rungs = [k for k, _style in PAPER_RUNGS if k in cases_by_k]
+    if not rungs:
         return None, pd.DataFrame()
+    first_rung = rungs[0]
+    rows_of = {c["sid"]: c for c in cases_by_k[first_rung]}
+    order_sids = [c["sid"] for c in cases_by_k[first_rung]]
+    if len(order_sids) != 2:
+        return None, pd.DataFrame()
+
     inner = np.linspace(0.0, 1.0, 401)[1:-1]
-    fig, axes = plt.subplots(2, 3, figsize=(16.2, 9.2),
-                             gridspec_kw={"width_ratios": (1.0, 1.0, 0.85)},
+    fig, axes = plt.subplots(2, 3, figsize=(16.6, 9.4),
+                             gridspec_kw={"width_ratios": (1.0, 1.0, 0.92)},
                              squeeze=False)
     drawn_rows = []
+    style_of = dict(PAPER_RUNGS)
 
-    for row, case in enumerate(cases):
-        record, problem = case["record"], case["problem"]
-        obs, xy_ref = case["obs"], case["xy_ref"]
-        curves, cell, ref = case["curves"], case["cell"], case["ref"]
-        shot_rows, sid = case["shot_rows"], case["sid"]
+    for row, sid in enumerate(order_sids):
+        base = rows_of[sid]
+        record, problem = base["record"], base["problem"]
+        obs, xy_ref = base["obs"], base["xy_ref"]
         lk = problem.light_key
         name_lk = compound_label(record[f"comp{lk}_name"])
         first = row == 0
-
-        # -- (1) the curve each method predicted
-        ax = axes[row][0]
         x_obs = spec.to_light_key(obs["x1"], lk)
         y_obs = spec.to_light_key(obs["y1"], lk)
+
+        # -- (1) the curve each method predicted, at both rungs
+        ax = axes[row][0]
         ax.plot(x_obs, reference.ln_alpha_measured(x_obs, y_obs), "o", ms=5,
                 mfc="none", mec="#111111",
                 label="Measured" if first else None)
-        y_ref_lk = spec.light_key_curve(xy_ref.y1, lk)(inner)
-        ax.plot(inner, reference.ln_alpha_measured(inner, y_ref_lk), "-",
-                color="#111111", lw=2.4,
-                label="Reference (measured)" if first else None)
-        for method, _path, label in LINES:
-            curve = curves.get(method)
-            if curve is None:
+        for k in rungs:
+            case = {c["sid"]: c for c in cases_by_k[k]}.get(sid)
+            if case is None:
                 continue
-            y_lk = spec.light_key_curve(curve.y1_of, lk)(inner)
-            ax.plot(inner, reference.ln_alpha_measured(inner, y_lk),
-                    STYLES[method], color=COLOURS[method], lw=1.9,
-                    label=label if first else None)
-        if shot_rows.size:
-            ax.plot(x_obs[shot_rows],
-                    reference.ln_alpha_measured(x_obs, y_obs)[shot_rows],
-                    "o", ms=9, mfc="none", mec=SHOT_COLOUR, mew=2.2, zorder=6,
-                    label=(f"The {shot_rows.size} measurement"
-                           f"{'s' if shot_rows.size != 1 else ''} given")
-                    if first else None)
+            st = style_of[k]
+            for method, _path, label in LINES:
+                blind = method in RUNG_BLIND
+                if blind and k != rungs[-1]:
+                    continue
+                curve = case["curves"].get(method)
+                if curve is None:
+                    continue
+                y_lk = spec.light_key_curve(curve.y1_of, lk)(inner)
+                ax.plot(inner, reference.ln_alpha_measured(inner, y_lk),
+                        STYLES[method], color=COLOURS[method],
+                        lw=2.2 if blind else st["lw"],
+                        alpha=1.0 if blind else st["alpha"],
+                        label=(label if blind else f"{label}, $k$ = {k}")
+                        if first else None)
+            shot_rows = case["shot_rows"]
+            if shot_rows.size:
+                ax.plot(x_obs[shot_rows],
+                        reference.ln_alpha_measured(x_obs, y_obs)[shot_rows],
+                        "o", ms=st["ms"] + 1.0, mfc="none", mec=SHOT_COLOUR,
+                        mew=2.0, alpha=st["alpha"], zorder=6,
+                        label=f"the $k$ = {k} measurements" if first else None)
         ax.axhline(0.0, color="#999999", lw=1.0)
         if problem.x_azeotrope is not None:
             ax.axvline(problem.x_azeotrope, color="#A03050", lw=1.2, ls="--")
@@ -946,39 +988,56 @@ def paper_chain_figure(cases: list[dict], resolution: float, *,
         ax.set_xlabel(f"$x$   (Light key: {name_lk})", fontsize=TYPE["axis"])
         ax.set_ylabel(r"$\ln\alpha_{12}$", fontsize=TYPE["axis"])
         ax.grid(alpha=0.25)
+        ax.set_title(
+            f"{mixture_label(record['comp1_name'], record['comp2_name'])}"
+            f"   {record['P_Pa'] / 1000:.1f} kPa",
+            fontsize=TYPE["title"], loc="left")
 
-        # -- (2) the design that came out
+        # -- (2) the design that came out, at both rungs
         ax = axes[row][1]
         x_d = problem.x_distillate
         ax.plot([0, 1], [0, 1], color="#BBBBBB", lw=1.0)
         ax.plot(inner, spec.light_key_curve(xy_ref.y1, lk)(inner), "-",
-                color="#111111", lw=2.4)
+                color="#111111", lw=2.2,
+                label="Reference (measured)" if first else None)
         ax.axvline(problem.z_feed, color="#555555", lw=1.0, ls=(0, (4, 3)))
 
-        def _line(y_lk_of, colour, *, style=":", lw=1.3):
+        def _line(y_lk_of, colour, *, style=":", lw=1.3, alpha=1.0):
             y_star = float(np.asarray(y_lk_of(np.array([problem.z_feed])))[0])
             if abs(x_d - problem.z_feed) <= 1e-12:
                 return float("nan")
             slope = (x_d - y_star) / (x_d - problem.z_feed)
             b = x_d - slope * x_d
-            ax.plot([0.0, x_d], [b, x_d], linestyle=style, color=colour, lw=lw)
-            ax.plot([problem.z_feed], [y_star], "o", ms=5, color=colour)
+            ax.plot([0.0, x_d], [b, x_d], linestyle=style, color=colour,
+                    lw=lw, alpha=alpha)
+            ax.plot([problem.z_feed], [y_star], "o", ms=5, color=colour,
+                    alpha=alpha)
             return b
 
-        designed = set(cell["method"])
-        for method, _path, _label in LINES:
-            curve = curves.get(method)
-            if curve is None:
+        for k in rungs:
+            case = {c["sid"]: c for c in cases_by_k[k]}.get(sid)
+            if case is None:
                 continue
-            y_lk_of = spec.light_key_curve(curve.y1_of, lk)
-            ax.plot(inner, y_lk_of(inner), STYLES[method],
-                    color=COLOURS[method], lw=1.9)
-            # The curve is drawn, the construction only where a design came
-            # out: a method whose azeotrope falls inside the required span
-            # has no feasible minimum reflux, and an operating line for it
-            # would contradict the empty slot it carries in column 3.
-            if method in designed:
-                _line(y_lk_of, COLOURS[method])
+            st = style_of[k]
+            designed = set(case["cell"]["method"])
+            for method, _path, _label in LINES:
+                blind = method in RUNG_BLIND
+                if blind and k != rungs[-1]:
+                    continue
+                curve = case["curves"].get(method)
+                if curve is None:
+                    continue
+                y_lk_of = spec.light_key_curve(curve.y1_of, lk)
+                ax.plot(inner, y_lk_of(inner), STYLES[method],
+                        color=COLOURS[method],
+                        lw=2.2 if blind else st["lw"],
+                        alpha=1.0 if blind else st["alpha"])
+                # The curve is drawn, the construction only where a design
+                # came out: a method whose azeotrope falls inside the
+                # required span has no feasible minimum reflux.
+                if method in designed:
+                    _line(y_lk_of, COLOURS[method],
+                          alpha=1.0 if blind else st["alpha"])
         _line(spec.light_key_curve(xy_ref.y1, lk), "#A03050",
               style=(0, (5, 2)), lw=1.6)
         ax.plot([x_d], [x_d], "D", ms=6, color="#A03050", zorder=6)
@@ -994,40 +1053,51 @@ def paper_chain_figure(cases: list[dict], resolution: float, *,
         ax.set_ylabel("$y$", fontsize=TYPE["axis"])
         ax.grid(alpha=0.25)
 
-        # -- (3) what came out of the column, in band units
+        # -- (3) what came out of the column, both rungs, in band units
         ax = axes[row][2]
-        dev = _paper_deviations(case, resolution)
-        dev["system_id"] = sid
-        drawn_rows.append(dev)
         order = [m for m, _p, _l in LINES]
-        span = 0.62
+        # `(method, rung)` positions: a method that reads no measurement
+        # gets one, drawn at the last rung.
+        positions = [(m, k) for m in order for k in rungs
+                     if not (m in RUNG_BLIND and k != rungs[-1])]
+        span = 0.74
+        slots = len(positions)
         ax.axhspan(-1.0, 1.0, color="#999999", alpha=0.16, zorder=0)
         ax.axhline(0.0, color="#A03050", lw=1.3, ls="--", zorder=1)
         for gi, (key, _label) in enumerate(PAPER_OUTCOMES):
-            for mi, method in enumerate(order):
-                centre = gi + (mi - (len(order) - 1) / 2) * span / len(order)
-                g = dev[dev["method"].eq(method)]
-                if g.empty:
-                    # In the method's own colour, not grey: an empty slot is
-                    # that method's result and the reader should be able to
-                    # tell whose without counting positions.
-                    ax.text(centre, 0.0, "no\ndesign", rotation=90,
-                            ha="center", va="center", fontsize=TYPE["note"],
-                            color=COLOURS[method], style="italic")
-                    continue
-                vals = g[key].to_numpy(dtype=float)
-                jitter = np.linspace(-0.055, 0.055, len(vals))
-                ax.scatter(centre + jitter, vals, s=36,
-                           color=COLOURS[method], alpha=0.8,
-                           edgecolor="white", linewidth=0.5, zorder=3)
-                ax.scatter([centre], [np.median(vals)], marker="_", s=330,
-                           linewidth=2.2, color=COLOURS[method], zorder=4)
+            for slot, (method, k) in enumerate(positions):
+                if True:
+                    centre = gi + (slot - (slots - 1) / 2) * span / slots
+                    case = {c["sid"]: c for c in cases_by_k[k]}.get(sid)
+                    if case is None:
+                        continue
+                    dev = _paper_deviations(case, resolution)
+                    dev["system_id"], dev["k"] = sid, k
+                    if gi == 0:
+                        drawn_rows.append(dev)
+                    g = dev[dev["method"].eq(method)]
+                    st = (dict(style_of[k], alpha=1.0, fill=True)
+                          if method in RUNG_BLIND else style_of[k])
+                    if g.empty:
+                        if k == rungs[-1]:
+                            ax.text(centre, 0.0, "no\ndesign", rotation=90,
+                                    ha="center", va="center",
+                                    fontsize=TYPE["note"],
+                                    color=COLOURS[method], style="italic")
+                        continue
+                    vals = g[key].to_numpy(dtype=float)
+                    lo_q, med, hi_q = np.percentile(vals, [25, 50, 75])
+                    # **A median with an interquartile bar, not a cloud.**
+                    # Six positions per metric with every repeat drawn was
+                    # unreadable; the repeats are all in the sidecar.
+                    ax.plot([centre, centre], [lo_q, hi_q], "-",
+                            color=COLOURS[method], lw=2.0,
+                            alpha=st["alpha"], zorder=3)
+                    ax.plot([centre], [med], "o", ms=st["ms"],
+                            color=COLOURS[method],
+                            mfc=COLOURS[method] if st["fill"] else "white",
+                            mew=1.8, zorder=4)
         ax.set_yscale("symlog", linthresh=2.0, linscale=0.8)
-        # **Plain tick labels, at the numbers a reader needs.** A symlog
-        # axis labels itself `1.46664 x 10^0`, which is six digits of
-        # precision on a quantity whose whole content is "inside 1 or
-        # not". The band edges are labelled explicitly so the grey region
-        # can be read without the caption.
         lo, hi = ax.get_ylim()
         ticks = [t for t in (-300, -100, -30, -10, -3, -1, 0, 1, 3, 10, 30,
                              100, 300) if lo <= t <= hi]
@@ -1041,31 +1111,22 @@ def paper_chain_figure(cases: list[dict], resolution: float, *,
         ax.set_ylabel("Deviation / resolution", fontsize=TYPE["axis"])
         ax.grid(alpha=0.25, axis="y")
 
-        # -- the headers. The mixture over column 1, the verdict over
-        # column 3: appended to one long title they ran off the panel on
-        # the azeotropic mixture, whose name is twice as long.
-        axes[row][0].set_title(
-            f"{mixture_label(record['comp1_name'], record['comp2_name'])}"
-            f"   {record['P_Pa'] / 1000:.1f} kPa",
-            fontsize=TYPE["title"], loc="left")
-        # **No verdict title** (user, 2026-12-03). An earlier version wrote
-        # one, derived from the drawn medians so it could not contradict
-        # them; it is the caption's sentence, not the panel's, and the
-        # shaded band already says inside from outside. The medians it was
-        # computed from are in `F5_process_chain_data.csv`, and the test
-        # that the two mixtures land on opposite sides reads them there.
-
-    handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=len(labels),
-               frameon=False, bbox_to_anchor=(0.5, -0.02),
-               fontsize=TYPE["legend"], handlelength=2.2, columnspacing=1.6)
-    fig.tight_layout(rect=(0, 0.045, 1, 1.0), w_pad=3.4, h_pad=3.4)
+    handles, labels = [], []
+    for source in (axes[0][0], axes[0][1]):
+        h, l = source.get_legend_handles_labels()
+        handles += h
+        labels += l
+    fig.legend(handles, labels, loc="lower center",
+               ncol=min(len(labels), 5), frameon=False,
+               bbox_to_anchor=(0.5, -0.06), fontsize=TYPE["legend"],
+               handlelength=2.2, columnspacing=1.6)
+    fig.tight_layout(rect=(0, 0.09, 1, 1.0), w_pad=3.4, h_pad=3.4)
     figures.PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = figures.PAPER_FIGURE_DIR / "F5_process_chain.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
     out = pd.concat(drawn_rows, ignore_index=True)
-    out["placement"], out["k"] = placement, k
+    out["placement"] = placement
     out["figure"] = "F5_process_chain"
     return path, out
 
