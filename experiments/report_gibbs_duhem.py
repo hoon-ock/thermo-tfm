@@ -719,6 +719,17 @@ def measured_summary(measured: pd.DataFrame) -> pd.DataFrame:
     Both halves belong in the same row. The measured sets fail the band often,
     and a structurally consistent curve read at the same sparse points fails
     it too -- so the honest statement is the pair, not either number alone.
+
+    **Which band applies is a property of the data, and these sets are not all
+    one kind.** ``D <= 2`` is the isothermal test; Herington's composite
+    ``|D - J| <= 10`` is the one for data taken along a pressure. ``J`` is built
+    from the temperature span of the rows actually scored, so a windowed set
+    that happens to sit at one temperature has ``J = 0`` and is isothermal
+    whatever the original measurement intended. Scoring the whole population
+    under the composite therefore hands a band five times looser to the subset
+    that does not need it, which is why the split is counted here rather than
+    left to a reader: ``n_isothermal_rows`` is the count at ``J < 1``, and each
+    subgroup carries its pass rate under both bands.
     """
     if "too_few_rows" not in measured.columns or "area_test_D_pct" not in measured:
         return pd.DataFrame()
@@ -743,9 +754,49 @@ def measured_summary(measured: pd.DataFrame) -> pd.DataFrame:
                 "herington_pass_rate": float(ok["herington_pass"].mean()),
                 "D_limit_pct": consistency.AREA_TEST_D_LIMIT,
                 "herington_DJ_limit": consistency.HERINGTON_DJ_LIMIT,
+                **_band_split(ok),
             }
         ]
     )
+
+
+#: A windowed set whose rows span less than this in ``J`` is read as
+#: isothermal. Not zero, because ``J`` is a percentage built from a
+#: temperature ratio and a set spanning a fraction of a kelvin is isothermal
+#: for every purpose the area test has.
+ISOTHERMAL_J_PCT = 1.0
+
+
+def _band_split(ok: pd.DataFrame) -> dict[str, float]:
+    """The isothermal/isobaric split of the scored sets, each under both bands.
+
+    The paper rests a defence of the models' rejection rate on how often the
+    measurements themselves are accepted, so which band that acceptance was
+    scored under has to be visible rather than pooled away.
+    """
+    iso = ok[ok["herington_J_pct"] < ISOTHERMAL_J_PCT]
+    nio = ok[ok["herington_J_pct"] >= ISOTHERMAL_J_PCT]
+    out: dict[str, float] = {
+        "isothermal_J_limit_pct": ISOTHERMAL_J_PCT,
+        "n_J_exactly_zero": int((ok["herington_J_pct"] == 0.0).sum()),
+        "n_isothermal_rows": int(len(iso)),
+        "n_isobaric_rows": int(len(nio)),
+    }
+    for name, g in (("isothermal", iso), ("isobaric", nio)):
+        out[f"{name}_pass_rate_D"] = (
+            float(g["area_test_pass"].mean()) if len(g) else float("nan")
+        )
+        out[f"{name}_pass_rate_herington"] = (
+            float(g["herington_pass"].mean()) if len(g) else float("nan")
+        )
+    #: Each subgroup judged by the band that applies to it, pooled -- the one
+    #: number the paper should quote if it quotes only one.
+    n = len(ok)
+    if n:
+        out["pass_rate_applicable_band"] = float(
+            (int(iso["area_test_pass"].sum()) + int(nio["herington_pass"].sum())) / n
+        )
+    return out
 
 
 # -- aggregates ------------------------------------------------------------- #
