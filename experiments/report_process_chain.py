@@ -1047,7 +1047,33 @@ def _panel_construction(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
     ax.grid(alpha=0.25)
 
 
-def _panel_outcome(ax, sid, cases_by_k, rungs, resolution) -> pd.DataFrame:
+def _outcome_limits(cases_by_k, rungs, resolution, *, pad: float = 0.12):
+    """One y range for every outcome panel in the figure.
+
+    **The rows are meant to be compared** (user, 2026-12-03), and a panel
+    that scales to its own data defeats that: the `works` row and the
+    `fails` row were drawn on different axes, so a deviation that looked
+    the same height was three times the size. The range spans every bar
+    every panel draws, padded in the symlog's own units so nothing sits on
+    the frame.
+    """
+    lo, hi = -1.0, 1.0            # the band is always in view
+    for k in rungs:
+        for case in cases_by_k.get(k, []):
+            dev = _paper_deviations(case, resolution)
+            for key, _label in PAPER_OUTCOMES:
+                for _method, g in dev.groupby("method"):
+                    vals = g[key].to_numpy(dtype=float)
+                    if not len(vals):
+                        continue
+                    q = np.percentile(vals, [25, 75])
+                    lo, hi = min(lo, float(q[0])), max(hi, float(q[1]))
+    span = max(abs(lo), abs(hi))
+    return -span * (1.0 + pad), span * (1.0 + pad)
+
+
+def _panel_outcome(ax, sid, cases_by_k, rungs, resolution,
+                   *, ylim=None) -> pd.DataFrame:
     """Column 3: the three outcomes, in units of the reference's resolution.
 
     A median with an interquartile bar, not a cloud: with each method at
@@ -1094,7 +1120,7 @@ def _panel_outcome(ax, sid, cases_by_k, rungs, resolution) -> pd.DataFrame:
                     mfc=COLOURS[method] if st["fill"] else "white",
                     mew=1.8, zorder=4)
     ax.set_yscale("symlog", linthresh=2.0, linscale=0.8)
-    lo, hi = ax.get_ylim()
+    lo, hi = ylim if ylim is not None else ax.get_ylim()
     ticks = [t for t in (-300, -100, -30, -10, -3, -1, 0, 1, 3, 10, 30,
                          100, 300) if lo <= t <= hi]
     ax.set_yticks(ticks)
@@ -1147,13 +1173,15 @@ def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
                              gridspec_kw={"width_ratios": (1.0, 1.0, 0.92)},
                              squeeze=False)
     drawn_rows = []
+    shared = _outcome_limits(cases_by_k, rungs, resolution)
     for row, (sid, k) in enumerate(rows):
         first = row == 0
         one = [k]
         _panel_curve(axes[row][0], sid, cases_by_k, one, legend=first)
         _panel_construction(axes[row][1], sid, cases_by_k, one, legend=first)
         drawn_rows.append(
-            _panel_outcome(axes[row][2], sid, cases_by_k, one, resolution))
+            _panel_outcome(axes[row][2], sid, cases_by_k, one, resolution,
+                           ylim=shared))
         record = _rung_cases(cases_by_k, sid)[k]["record"]
         axes[row][0].set_title(
             f"{mixture_label(record['comp1_name'], record['comp2_name'])}"
@@ -1194,6 +1222,7 @@ def paper_chain_panels(cases_by_k: dict[int, list[dict]], resolution: float
     if not rungs:
         return []
     PANEL_DIR.mkdir(parents=True, exist_ok=True)
+    shared = _outcome_limits(cases_by_k, rungs, resolution)
     written = []
     for sid in _row_order(cases_by_k, rungs):
         for k in rungs:
@@ -1203,7 +1232,8 @@ def paper_chain_panels(cases_by_k: dict[int, list[dict]], resolution: float
             for key, column_title in PANEL_TITLES:
                 fig, ax = plt.subplots(figsize=(7.6, 6.2))
                 if key == "outcome":
-                    _panel_outcome(ax, sid, cases_by_k, [k], resolution)
+                    _panel_outcome(ax, sid, cases_by_k, [k], resolution,
+                                   ylim=shared)
                 else:
                     PANEL_DRAW[key](ax, sid, cases_by_k, [k], legend=True)
                     ax.legend(frameon=False, fontsize=TYPE["note"],
