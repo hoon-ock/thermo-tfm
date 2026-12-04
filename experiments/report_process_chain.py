@@ -966,8 +966,8 @@ def _panel_curve(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
                     reference.ln_alpha_measured(x_obs, y_obs)[shots],
                     "o", ms=st["ms"] + 1.0, mfc="none", mec=SHOT_COLOUR,
                     mew=2.0, alpha=st["alpha"], zorder=6,
-                    label=("the measurements given" if len(rungs) == 1
-                           else f"the $k$ = {k} measurements")
+                    label=("$k$ points given" if len(rungs) == 1
+                           else f"$k$ = {k} points given")
                     if legend else None)
     ax.axhline(0.0, color="#999999", lw=1.0)
     if problem.x_azeotrope is not None:
@@ -986,15 +986,12 @@ def _panel_construction(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
     """Column 2: the x-y curve and the McCabe-Thiele read-off."""
     per_k = _rung_cases(cases_by_k, sid)
     base = per_k[rungs[0]]
-    record, problem, xy_ref = base["record"], base["problem"], base["xy_ref"]
+    record, problem = base["record"], base["problem"]
     lk = problem.light_key
     inner = np.linspace(0.0, 1.0, 401)[1:-1]
     x_d = problem.x_distillate
 
     ax.plot([0, 1], [0, 1], color="#BBBBBB", lw=1.0)
-    ax.plot(inner, spec.light_key_curve(xy_ref.y1, lk)(inner), "-",
-            color="#111111", lw=2.2,
-            label="Reference (measured)" if legend else None)
     ax.axvline(problem.z_feed, color="#555555", lw=1.0, ls=(0, (4, 3)))
 
     def _line(y_lk_of, colour, *, style=":", lw=1.3, alpha=1.0):
@@ -1032,8 +1029,16 @@ def _panel_construction(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
             if method in designed:
                 _line(y_lk_of, COLOURS[method],
                       alpha=1.0 if blind else st["alpha"])
-    _line(spec.light_key_curve(xy_ref.y1, lk), "#A03050", style=(0, (5, 2)),
-          lw=1.6)
+    # **The reference is not drawn in either curve panel** (user,
+    # 2026-12-03). Its curve went from column 1 first, as ink duplicating
+    # the measured points beside it; it now goes from column 2 too, and
+    # its McCabe-Thiele construction goes with it -- an operating line
+    # whose equilibrium curve is not on the page is a line from nowhere.
+    # What stays is the spec marker at `(x_D, x_D)`, which belongs to the
+    # separation and not to any method, and the formula box, which
+    # explains the constructions that remain. The reference has not
+    # disappeared from the figure: it is the zero line of column 3, and
+    # every number there is measured against it.
     ax.plot([x_d], [x_d], "D", ms=6, color="#A03050", zorder=6)
     ax.text(0.03, 0.96, r"$R_{min} = x_D\,/\,b - 1$", transform=ax.transAxes,
             fontsize=TYPE["note"], ha="left", va="top",
