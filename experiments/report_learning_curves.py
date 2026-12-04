@@ -1503,11 +1503,27 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
         # "Any learned method", not "Any TFM": XGBoost joined this figure
         # on 2026-12-03 and it declines nothing either, so the bar is about
         # the whole learned column against the two forms of practice.
-        ("tfm", "Any learned method", "#1baf7a"),
+        # **Not TabPFN's green.** `#1baf7a` is exactly `METHOD_COLORS
+        # ["tabpfn"]`, and TabPFN is a line in the same figure, so the bar
+        # read as "TabPFN answers everything" rather than "every learned
+        # method does". A slate that belongs to no method says the right
+        # thing.
+        ("tfm", "Any learned method", "#55707e"),
         ("unifac", method_label("unifac"), _color("unifac")),
         # Short, because this label is written **outside** its bar -- the
         # bar is at zero, which is the result -- and the full
         # "NRTL fit (k points)" runs off the top of the panel.
+        # **Two different zeros share this panel, and that is known**
+        # (user, 2026-12-03, after reading it as a contradiction). UNIFAC's
+        # zero on D3 holds at every rung -- no group assignment for an
+        # ionic liquid, ever. This one holds at k = 0 only: a correlation
+        # fitted to the target's own measurements has nothing to fit when
+        # there are none, and from k = 1 it serves all 104
+        # (`s36_unavailable.csv`), which is why the ladder's black line
+        # starts at k = 1 rather than at 0. The qualifier is in the label,
+        # which is written over the first dataset group only; the caption
+        # has to carry the distinction. Dropping the bar was the
+        # alternative and was declined -- the current version stands.
         ("nrtl_fit_target", "NRTL fit, $k=0$", _color("nrtl_fit_target")),
     ]
 
@@ -1540,8 +1556,15 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
         # series over three groups is nine bars; a legend to decode them
         # either sits over the bars, which all reach either 1.00 or zero, or
         # over the dataset ticks. Writing the name in the bar costs nothing.
-        for x, h, (n, n_total) in zip(xs + offset, heights, counts, strict=True):
-            text = f"{label}  {n:.0f}/{n_total:.0f}"
+        for gi, (x, h, (n, n_total)) in enumerate(
+                zip(xs + offset, heights, counts, strict=True)):
+            # **The series is named once, over the first dataset; the other
+            # two groups carry the count alone** (user, 2026-12-03). Nine
+            # full labels was most of the ink in the panel, and the name
+            # does not change across groups. What the counts are counting
+            # belongs in the caption.
+            text = (f"{label}  {n:.0f}/{n_total:.0f}" if gi == 0
+                    else f"{n:.0f}/{n_total:.0f}")
             if h and h > 0.45:
                 ax.text(x, h - 0.03, text, ha="center", va="top",
                         fontsize=12.5, color="white", rotation=90, zorder=3)
@@ -1556,8 +1579,6 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
     ax.set_ylim(0, 1.24)
     ax.set_yticks([0.0, 0.25, 0.5, 0.75, 1.0])
     ax.set_ylabel("Fraction of systems answered")
-    ax.set_title("Can the method answer at all?\n"
-                 "(distinct systems over three seeds)", fontsize=15.5)
     ax.grid(axis="y", alpha=0.25)
 
     # -- upper row: the k ladder, one panel per dataset.
@@ -1581,16 +1602,11 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
                               "series": method, "k": int(r.k),
                               "value": float(r.median_mae_mean),
                               "std": float(r.median_mae_std)})
-        missing = [m for m in PRACTICE if m not in set(sub["method"])]
-        if missing:
-            n_total = total.get(ds) or float("nan")
-            note = ("no form of practice answers\nany of these systems"
-                    if len(missing) == len(PRACTICE)
-                    else f"{method_label(missing[0])}: no answer\n"
-                         f"on any of the {n_total:.0f} systems")
-            ax.text(0.5, 0.04, note, transform=ax.transAxes, ha="center",
-                    va="bottom", fontsize=14.0, color=_color(missing[0]),
-                    style="italic", linespacing=1.3)
+        # **No in-panel note for an absent method** (user, 2026-12-03).
+        # That UNIFAC answers none of D3's systems is the left panel's
+        # whole subject -- it is the `0/104` bar -- so repeating it over
+        # the ladder was the same fact twice, in prose, on top of the data.
+        # The caption carries it.
         ax.set_yscale("log")
         ax.set_xticks(sorted(sub["k"].unique()))
         # One label under the row, on the middle panel: at the type size
@@ -1620,13 +1636,10 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
                    transform=key_ax.transAxes)
     key_ax.text(0.30, 0.16, "coverage outside\n0.80–0.95", va="center",
                 fontsize=14.0, transform=key_ax.transAxes, linespacing=1.3)
-    # A reader will look for practice on this axis and must be told why it
-    # is not there, in the figure rather than in a caption.
-    key_ax.text(0.0, -0.04,
-                "Practice is absent from this row: its\n"
-                "interval is attached rather than its own.",
-                va="center", fontsize=12.5, color="#666666",
-                transform=key_ax.transAxes, linespacing=1.35, style="italic")
+    # **Why practice is absent from this row goes in the caption** (user,
+    # 2026-12-03). It is a sentence about what an interval is, not a key to
+    # reading the panel; the filter itself is `uncertainty_source` in the
+    # data and is documented at the loop that applies it.
 
     # -- lower row: accuracy against interval width, per dataset.
     for ax, ds in zip(axes[1][1:], datasets, strict=True):
