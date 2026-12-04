@@ -289,6 +289,26 @@ def _mark_corroboration(agreement: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _n_exceeding_band(agreement: pd.DataFrame, *, tier_a_only: bool = False,
+                      corroborated_only: bool = False) -> int:
+    """Mixtures where a re-derivation misses the reference by more than its band.
+
+    The band is that mixture's own bootstrap spread in ``R_min``, so this is the
+    count the phrase "the pass band is narrower than the reference's own
+    uncertainty" stands on. ``corroborated_only`` restricts it to the subset the
+    paper repeats its headline on, which is how the subset is shown to narrow
+    the gap without closing it.
+    """
+    g = agreement
+    if tier_a_only:
+        g = g[g["tier_a"].astype(bool)]
+    if corroborated_only:
+        g = g[g["corroborated"].fillna(False).astype(bool)]
+    band = g["boot_r_min_sd"] / g["free_r_min"]
+    worst = g[["rel_r_min_nrtl", "rel_r_min_rk"]].max(axis=1)
+    return int((worst > band).sum())
+
+
 def _profile(designs: pd.DataFrame, agreement: pd.DataFrame,
              sensitivity: pd.DataFrame) -> pd.DataFrame:
     """Every aggregate the log quotes, written by the script that produced them."""
@@ -345,6 +365,14 @@ def _profile(designs: pd.DataFrame, agreement: pd.DataFrame,
         ("n_corroborated", int(three["corroborated"].sum())),
         ("n_corroborated_tier_a",
          int(three.loc[three["corroborated"], "tier_a"].astype(bool).sum())),
+        # The pass band a design is judged inside is each mixture's own bootstrap
+        # spread, and it is narrower than the disagreement between two
+        # independent re-derivations of the same reference. Counted here rather
+        # than at a terminal, because the paper quotes both numbers: the
+        # corroborated subset narrows the gap and does not close it.
+        ("n_tier_a_exceeding_band", _n_exceeding_band(three, tier_a_only=True)),
+        ("n_corroborated_exceeding_band",
+         _n_exceeding_band(three, tier_a_only=True, corroborated_only=True)),
         ("shot_sensitivity_rows", len(rel)),
         ("shot_sensitivity_rel_median", float(rel["rel"].median())),
         ("shot_sensitivity_rel_p90", float(rel["rel"].quantile(0.90))),

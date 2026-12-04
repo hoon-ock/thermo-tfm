@@ -25,6 +25,8 @@ n_azeotrope_agrees_nrtl,156.0
 n_azeotrope_agrees_rk,149.0
 n_corroborated,90.0
 n_corroborated_tier_a,17.0
+n_tier_a_exceeding_band,25.0
+n_corroborated_exceeding_band,10.0
 shot_sensitivity_rows,1650.0
 shot_sensitivity_rel_median,0.0027472588511227
 shot_sensitivity_rel_p90,0.014953668163523809

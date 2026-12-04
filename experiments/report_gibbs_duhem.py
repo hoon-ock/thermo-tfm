@@ -535,6 +535,11 @@ MIN_FLOOR_ROWS = 8
 #: already been flat for three orders.
 FLOOR_ORDER = 4
 
+#: The most flexible coupled fit the sweep reaches. Reported beside
+#: ``FLOOR_ORDER`` so the floor cannot be read as a bound: fewer systems carry
+#: a fit this flexible, so the two columns are not scored on the same mixtures.
+FLOOR_ORDER_HI = max(FLOOR_ORDERS)
+
 
 #: Both design matrices, and the solve, are `thermotfm.eval.floors`: the
 #: coupled one is a Redlich-Kister ``G^E`` differentiated into both
@@ -667,10 +672,14 @@ def floor_summary(floor: pd.DataFrame) -> pd.DataFrame:
 def accuracy_against_consistency(per: pd.DataFrame, floor: pd.DataFrame) -> pd.DataFrame:
     """Per method and rung: how well it fits, how consistent it is, and the floor.
 
-    The table the figure draws. ``below_floor_rate`` is the one to read twice:
-    a method under the floor is fitting the measurements **more closely than
-    any Gibbs-Duhem-consistent description of them can**, which it can only do
-    by not being one.
+    The table the figure draws. ``below_floor_rate`` is the one to read twice,
+    and the obvious reading of it is wrong: a method under the floor fits the
+    measurements more closely than a **FLOOR_ORDER-parameter** consistent
+    description of them, which takes flexibility and not inconsistency. The
+    coupled fit keeps improving with order -- 0.0164 at five parameters, 0.0129
+    at nine -- so the floor is one flexibility rather than a bound. The
+    ``*_hi`` columns repeat the comparison at ``FLOOR_ORDER_HI`` on the thinner
+    set of systems that supports it, which is what makes that readable.
     """
     cols = ("ln_gamma1_mae", "ln_gamma2_mae", "ln_gamma_mae",
             "ln_gamma_mae_asymmetry", "area_test_D_pct", "gd_integral_mismatch")
@@ -685,16 +694,21 @@ def accuracy_against_consistency(per: pd.DataFrame, floor: pd.DataFrame) -> pd.D
                "n_seeds": int(g["seed"].nunique())}
         for c in have:
             row[f"{c}_median"] = float(g[c].median())
-        if len(fl) and col in fl.columns:
-            j = g.merge(fl[[schema.SYSTEM_ID, col]], on=schema.SYSTEM_ID, how="inner")
+        for order, sfx in ((FLOOR_ORDER, ""), (FLOOR_ORDER_HI, "_hi")):
+            fo = floor[floor["order"] == order] if len(floor) else pd.DataFrame()
+            if not len(fo) or col not in fo.columns:
+                continue
+            j = g.merge(fo[[schema.SYSTEM_ID, col]], on=schema.SYSTEM_ID, how="inner")
             j = j.dropna(subset=["ln_gamma_mae", col])
-            if len(j):
-                row["floor_mae_median"] = float(j[col].median())
-                row["below_floor_rate"] = float((j["ln_gamma_mae"] < j[col]).mean())
-                row["mae_over_floor"] = float(
-                    (j["ln_gamma_mae"] / j[col].replace(0.0, np.nan)).median()
-                )
-                row["n_floor_systems"] = int(j[schema.SYSTEM_ID].nunique())
+            if not len(j):
+                continue
+            row[f"floor_order{sfx}"] = int(order)
+            row[f"floor_mae_median{sfx}"] = float(j[col].median())
+            row[f"below_floor_rate{sfx}"] = float((j["ln_gamma_mae"] < j[col]).mean())
+            row[f"mae_over_floor{sfx}"] = float(
+                (j["ln_gamma_mae"] / j[col].replace(0.0, np.nan)).median()
+            )
+            row[f"n_floor_systems{sfx}"] = int(j[schema.SYSTEM_ID].nunique())
         rows.append(row)
     return pd.DataFrame(rows).sort_values(["method", "k"]).reset_index(drop=True)
 
