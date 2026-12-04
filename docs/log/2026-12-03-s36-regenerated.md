@@ -80,11 +80,11 @@ to here.
 
 ## Open
 
-- **The ladder is shorter than the plan's.** §8 of `RESEARCH_PLAN.md` still
-  specifies "k = 0, 1, 2, 5, 10" as the learning-curve ladder, and no
-  dataset now runs k = 10. Either the plan's ladder should say 0–5, or
-  `min_rows` on D2 should be raised to clear k = 10 and the rung re-run. The
-  second is cheap — one grid cell and two satellites — but it reopens a
-  question that `590c31b` closed.
+- ~~The ladder is shorter than the plan's.~~ **Settled (user, 2026-12-03):
+  the plan's ladder is 0–5.** RQ5 and §8 now say so, with the reason
+  attached; the S3.6 checklist entry keeps "0, 1, 2, 5, 10" because that is
+  what the step ran, and carries a pointer here. Raising `min_rows` on D2
+  to resurrect the rung was the alternative and was not taken — it is cheap
+  (one grid cell, two satellites) but reopens what `590c31b` closed.
 - S3.6's own log quotes `s36_*` numbers that have moved by the amounts
   above. Superseded, not corrected.

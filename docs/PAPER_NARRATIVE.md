@@ -458,9 +458,9 @@ is wider: 1.85× for the thermodynamic variant against 1.20× for the control
 (§5). **The prior did not make the model more thermodynamic; it made it less
 accurate.** (`gibbs_duhem_area_ladder.csv`, `gibbs_duhem_accuracy.csv`)
 
-**The three-way comparison separates two different costs.** Across all **13**
+**The three-way comparison separates two different costs.** Across all **12**
 test cells the thermodynamic version is the worst of {released, control,
-thermodynamic}, and the **control is behind the released model in 12 of 13**.
+thermodynamic}, and the **control is behind the released model in 11 of 12**.
 So further training at this recipe cost accuracy by itself, and the
 thermodynamic data cost more on top of that. (`s36_variant_contrast.csv`)
 
@@ -477,8 +477,9 @@ TabICL's own 512 × 60,000.
 ## 4. Movement III — Route B: thermodynamics in the context
 
 **Off-the-shelf models beat current practice, and they do it early.** Counting
-only wins larger than run-to-run noise, TabPFN, TabICL and Causilo beat
-practice in **10 of 12** cells and TabDPT in 9. The number of measurements
+only wins larger than run-to-run noise, all four released models — TabPFN,
+TabICL, Causilo and TabDPT — beat practice in **9 of 11** cells. The number
+of measurements
 needed before a model is ahead and stays ahead: **none on D1, two on D2, one on
 D3**. (`s36_headline.csv`, `s36_crossover.csv`)
 

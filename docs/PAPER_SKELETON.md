@@ -213,7 +213,7 @@ reaches the coupling (R5) before anything reaches the pretraining control.
   `gibbs_duhem_fit_floor_summary.csv`, `gibbs_duhem_accuracy.csv`,
   `docs/log/2026-11-18-s36d-coupling-and-vle.md` §2, §7
 - **S-B — Building thermodynamics in does not help.** Matched pretraining
-  control: worst of three in 13 of 13 cells. The controlled evidence for
+  control: worst of three in 12 of 12 cells. The controlled evidence for
   main message (b), which the main text states as sufficiency and does not
   argue. → S3, `s34_headline.csv`,
   `docs/log/2026-11-08-s34-continued-pretraining.md`
