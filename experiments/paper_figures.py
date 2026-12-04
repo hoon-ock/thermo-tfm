@@ -620,6 +620,12 @@ def chain_figure():
     }
     path, drawn = chain.paper_chain_figure(
         cases_by_k, resolution, placement=CHAIN_PLACEMENT)
+    # The same six panels as separate files, for judging one at a time.
+    # Outside the paper tree on purpose; see `paper_chain_panels`.
+    panels = chain.paper_chain_panels(cases_by_k, resolution)
+    if panels:
+        print(f"  {len(panels)} standalone chain panel(s) -> "
+              f"{panels[0].parent.relative_to(REPO_ROOT)}")
     if path is None:
         return None
     drawn.to_csv(PAPER_TABLE_DIR / "F5_process_chain_data.csv", index=False)
