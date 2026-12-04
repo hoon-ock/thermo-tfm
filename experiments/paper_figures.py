@@ -63,15 +63,27 @@ PROCESS_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 PROCESS_TAG = "process_tiera"
 
 #: The two mixtures F5 draws, as `(name pattern, role)`, in row order. One
-#: design that lands inside the reference's resolution and one that does not,
-#: both at the rung R6's claim is made on. `dimethyl carbonate + isopropanol`
-#: is the named case in the skeleton: its minimum reflux is +211% wrong while
-#: its duty and distillate still land where the reference's do.
+#: design that lands inside the reference's own resolution and one that does
+#: not, both at the rung R7's claim is made on.
+#:
+#: **Chosen against the drawn model, not inherited** (2026-12-03). The
+#: `works` row was `styrene ethylbenzene` while the figure drew TabPFN; on
+#: TabICL that mixture lands at 1.013 and 1.014 band widths — just *outside*
+#: — and the contrast the figure exists for would have quietly collapsed
+#: into "far outside against barely outside". Two of the config's four
+#: `works` candidates are inside on all three metrics under TabICL, and this
+#: is the **less** flattering of them (0.946 / 0.173 / 0.945 against
+#: `styrene p-xylene`'s 0.919 / 0.228 / 0.916), for the same reason F1
+#: demonstrates on the median-ranked mixture and not the best.
+#:
+#: `dimethyl carbonate + isopropanol` stays the `fails` row: it is the
+#: skeleton's named case, and under TabICL it still fails the way the point
+#: requires — reflux and duty outside at 2.7, the distillate inside at 0.26.
 #: The patterns are the config's own (`demo_systems` in
 #: `configs/eval/process_tiera.yaml`), which match on "<comp1> <comp2>" with
-#: no separator -- so "styrene + ethylbenzene" matches nothing.
+#: no separator.
 CHAIN_MIXTURES = (
-    ("styrene ethylbenzene", "works"),
+    ("m-xylene styrene", "works"),
     ("dimethyl carbonate isopropanol", "fails"),
 )
 CHAIN_PLACEMENT = "spread"

@@ -285,8 +285,8 @@ def test_the_title_claim_that_two_measurements_do_most_of_the_work():
     assert all(0.55 < c < 0.85 for c in closed.values()), closed
     # The title prints min-max as whole percents, paired by method. Pairing
     # by sorted order instead crosses models and printed 68-70% for a real
-    # 64-74%, so the pairing is what this line actually guards.
-    assert round(min(closed.values()) * 100) == 64
+    # 65-74%, so the pairing is what this line actually guards.
+    assert round(min(closed.values()) * 100) == 65
     assert round(max(closed.values()) * 100) == 74
     # and the middle rung is where most of it happens, which is the point
     for m, c in closed.items():
@@ -782,7 +782,7 @@ def test_f2s_title_range_is_the_one_in_the_placement_table():
     assert len(rows) == 4, rows
     spread = [float(r["gap_closed_spread"]) for r in rows]
     random_ = [float(r["gap_closed_random"]) for r in rows]
-    assert (round(min(spread) * 100), round(max(spread) * 100)) == (64, 74)
+    assert (round(min(spread) * 100), round(max(spread) * 100)) == (65, 74)
     assert (round(min(random_) * 100), round(max(random_) * 100)) == (46, 57)
     assert max(random_) < min(spread), (
         "placement no longer matters; the title's two ranges would overlap"
@@ -1278,8 +1278,8 @@ def test_the_two_chain_mixtures_land_on_opposite_sides_of_the_band():
     import statistics
 
     side = [r for r in _rows("F5_process_chain_data.csv")
-            if r["method"] == "tabpfn"]
-    assert side, "F5 sidecar has no tabpfn rows"
+            if r["method"] == "tabicl"]
+    assert side, "F5 sidecar has no tabicl rows"
     verdicts = {}
     for system in {r["system"] for r in side}:
         rows = [r for r in side if r["system"] == system]

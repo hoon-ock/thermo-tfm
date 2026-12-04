@@ -17,7 +17,7 @@ and calls no model and no simulator: the curves are re-solved from the saved
 the scored table before the figure is written.
 
 **The repeat drawn is a typical one, not the best one** -- the draw whose
-TabPFN error is closest to its own median over the cell. The other repeats
+TabICL error is closest to its own median over the cell. The other repeats
 are all in panels 3 to 5 as points, so the reader can see the one that was
 singled out inside the distribution it came from.
 
@@ -92,22 +92,35 @@ def purity_resolution() -> float:
     profile = pd.read_csv(PROFILE_PATH).set_index("quantity")["value"]
     return float(profile.loc["abs_shortfall_median"])
 
+#: The released model these figures demonstrate on. **TabICL, and chosen
+#: rather than inherited** (user, 2026-12-03). It was TabPFN since the
+#: figure was first drawn, with no reason recorded anywhere -- and TabPFN
+#: is the best of the four frozen models on every design metric at the rung
+#: drawn here (reflux pass 0.317 against 0.281-0.295,
+#: `process_viability_process_tiera.csv`), so an illustrative figure was
+#: quietly showing the best case. Two reasons for TabICL: it sits in the
+#: middle of the four, and it is what `report_consistency.py` and
+#: `report_gibbs_duhem.py` already set as their own `DEMO_METHOD`, so the
+#: paper's demonstrations are now one model's story rather than two.
+DEMO_METHOD = "tabicl"
+
 #: `(method, path, label)` for the three lines. `practice`/`nrtl_k` is NRTL
 #: fitted to the k measurements; `unifac` reads none of them.
 LINES = (
-    ("tabpfn", "tfm_direct", "TabPFN"),
+    (DEMO_METHOD, "tfm_direct", "TabICL"),
     ("practice", "nrtl_k", "NRTL fit (k points)"),
     ("unifac", "tfm_direct", "UNIFAC"),
 )
-COLOURS = {"tabpfn": figures._color("tabpfn"), "practice": "#111111",
+COLOURS = {DEMO_METHOD: figures._color(DEMO_METHOD), "practice": "#111111",
            "unifac": figures._color("unifac")}
-STYLES = {"tabpfn": "-", "practice": "--", "unifac": "-."}
+STYLES = {DEMO_METHOD: "-", "practice": "--", "unifac": "-."}
 SHOT_COLOUR = "#1D7A5F"
 
 #: Short names for the category axes of panels (c)-(e). The panels are a
 #: third of the figure's width and "NRTL fit (k points)" runs into its
 #: neighbours there; the legend carries the full name.
-SHORT_LABELS = {"tabpfn": "TabPFN", "practice": "NRTL fit", "unifac": "UNIFAC"}
+SHORT_LABELS = {DEMO_METHOD: "TabICL", "practice": "NRTL fit",
+                "unifac": "UNIFAC"}
 
 
 def collect(run: str | None, tag: str, placement: str, k: int,
@@ -216,16 +229,16 @@ def collect(run: str | None, tag: str, placement: str, k: int,
                     f"{recorded:.4f}. The figure would not be describing the "
                     "designs it draws."
                 )
-        if cell.empty or not (cell["method"] == "tabpfn").any():
+        if cell.empty or not (cell["method"] == DEMO_METHOD).any():
             print(f"  (nothing to draw for {record['comp1_name']} + "
                   f"{record['comp2_name']})")
             continue
 
-        # **A typical repeat, not the best one.** The draw whose TabPFN error
+        # **A typical repeat, not the best one.** The draw whose TabICL error
         # is closest to its own median over the cell, so the curves drawn are
         # the ones a reader would most often get rather than ones that
         # flatter. The other repeats stay visible as points in panels 3-5.
-        tp = cell[cell["method"].eq("tabpfn")]
+        tp = cell[cell["method"].eq(DEMO_METHOD)]
         target = tp["rel_r_min"].median()
         pick = tp.iloc[(tp["rel_r_min"] - target).abs().argsort().iloc[0]]
         seed, draw = int(pick["seed"]), int(pick["draw"])
@@ -728,7 +741,7 @@ def _figure(args, record, problem, obs, xy_ref, shot_rows, curves, cell, ref,
     # the same frame was a chance for the two to disagree.
     print(f"\n{record['comp1_name']} + {record['comp2_name']} -- "
           f"curves drawn at seed {seed}, draw {draw} "
-          "(the repeat closest to TabPFN's own median)")
+          "(the repeat closest to TabICL's own median)")
     print(f"reference: R_min {ref_r:.4f}  stages {int(ref['ref_n_stages'])}  "
           f"x_D reached {spec_x - float(ref['distillate_shortfall']):.4f}  "
           f"duty {ref_duty:.2f} kJ/mol")
