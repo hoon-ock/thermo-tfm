@@ -619,6 +619,11 @@ def _demo_systems(measured: pd.DataFrame, candidates) -> dict[str, str]:
 ONE_SIDED_RUNGS = (2, 5)
 ONE_SIDED_CUTOFF = 0.5
 
+#: The widening ceiling `DenseGridTask` was given when these grids were
+#: built. Scoring has to use the same one or it reads a different window than
+#: the model saw.
+CURVE_WINDOW_K = 8.0
+
 
 def curve_by_half(cutoff: float = ONE_SIDED_CUTOFF) -> pd.DataFrame:
     """T3: does the drawn curve still reach the half it was not measured in?
@@ -630,49 +635,101 @@ def curve_by_half(cutoff: float = ONE_SIDED_CUTOFF) -> pd.DataFrame:
     half extrapolation.
 
     The error is against the **measurements**, not against another model: the
-    predicted curve is interpolated onto each measured composition within the
-    grid's own temperature window, averaged per system, then the median over
-    systems. Reported per half so the shown and unseen sides are separable,
-    with the k = 0 rung as the reference both are measured against.
+    predicted curve is interpolated onto each measured composition the grid was
+    built on, averaged per system, then the median over systems. Reported per
+    half so the shown and unseen sides are separable, with the k = 0 rung as the
+    reference both are measured against.
+
+    Three things here were wrong until 2026-12-04 and all three inflated the
+    contrast this table is read for.
+
+    **The k shots were scored.** Nothing excluded them, so a shot sitting in a
+    half deflated that half's error -- and under ``spread`` the shots are spread
+    over composition, so they landed in *both* halves while the one-sided run's
+    landed only in the lower one. The comparison was between a contaminated
+    column and a clean one. They are now reconstructed exactly as the bubble
+    point reconstructs them and dropped from the score.
+
+    **The window was a bare temperature filter.** ``|T_K - T| <= 8`` is not the
+    rule the grid was built with: ``DenseGridTask.select_rows`` widens the window
+    when too few rows sit at the grid temperature, so the filter showed one point
+    where the model saw eleven, and dropped whole systems that the task kept.
+    The task's own selector is used now, which is what the demonstration panels
+    and the bubble point already did.
+
+    **One seed was reported as if it were the run.** ``seed=0`` only, while
+    Methods makes the seed the unit of replication. All seeds are pooled now and
+    the across-seed standard deviation is reported beside each cell, so a reader
+    can apply the paper's own win rule to this table.
     """
     from thermotfm.datasets.synthetic_splits import load_split
+    from thermotfm.eval import guards
+    from thermotfm.tasks.dense_grid import DEFAULT_N_GRID, DenseGridTask
 
     measured = load_split(SPLIT)
+    task = DenseGridTask(n_grid=DEFAULT_N_GRID, max_window_K=CURVE_WINDOW_K)
     rows = []
     by_rule = {"spread": _read("curves", "spread"),
                "one-sided": _read("curves", "onesided")}
+    #: The shot restriction each run actually applied, so the reconstruction
+    #: drops the rows the model was given and not some other rows.
+    shot_window = {"spread": None, "one-sided": (0.0, cutoff)}
     wanted = [("spread", k) for k in KS]
     wanted += [("one-sided", k) for k in (0, *ONE_SIDED_RUNGS)]
     for rule, k in wanted:
-        drawn = _slice(by_rule[rule], k=k, seed=0)
+        drawn = _slice(by_rule[rule], k=k)
         if not len(drawn):
             continue
-        cur = drawn
-        for method, gm in cur.groupby("method"):
-            lo, hi, n = [], [], 0
-            for sid, g in gm.groupby(schema.SYSTEM_ID):
-                g = g.sort_values("x1")
-                T = float(g["T_K"].iloc[0])
-                m = measured[(measured[schema.SYSTEM_ID] == sid)
-                             & ((measured["T_K"] - T).abs() <= 8.0)]
-                if m.empty:
-                    continue
-                err = np.abs(
-                    np.interp(m["x1"].to_numpy(), g["x1"].to_numpy(),
-                              g["ln_gamma1"].to_numpy())
-                    - m["ln_gamma1"].to_numpy()
-                )
-                shown = m["x1"].to_numpy() <= cutoff
-                if shown.any():
-                    lo.append(float(err[shown].mean()))
-                if (~shown).any():
-                    hi.append(float(err[~shown].mean()))
-                n += 1
+        for method, gm in drawn.groupby("method"):
+            per_seed = []
+            for seed, gs in gm.groupby("seed"):
+                lo, hi, n, n_drop = [], [], 0, 0
+                for sid, g in gs.groupby(schema.SYSTEM_ID):
+                    g = g.sort_values("x1")
+                    T = float(g["T_K"].iloc[0])
+                    pts = measured[measured[schema.SYSTEM_ID] == sid]
+                    pts = pts.reset_index(drop=True)
+                    if pts.empty:
+                        continue
+                    picked, _ = task.select_rows(pts, T)
+                    shots = guards.shot_row_indices(
+                        pts, T, int(k), window_K=CURVE_WINDOW_K,
+                        n_grid=DEFAULT_N_GRID, x_range=shot_window[rule],
+                    )
+                    keep = [i for i in picked if i not in set(shots)]
+                    n_drop += len(picked) - len(keep)
+                    if not keep:
+                        continue
+                    m = pts.iloc[keep]
+                    err = np.abs(
+                        np.interp(m["x1"].to_numpy(), g["x1"].to_numpy(),
+                                  g["ln_gamma1"].to_numpy())
+                        - m["ln_gamma1"].to_numpy()
+                    )
+                    shown = m["x1"].to_numpy() <= cutoff
+                    if shown.any():
+                        lo.append(float(err[shown].mean()))
+                    if (~shown).any():
+                        hi.append(float(err[~shown].mean()))
+                    n += 1
+                per_seed.append({
+                    "seed": int(seed),
+                    "shown": float(np.median(lo)) if lo else np.nan,
+                    "unseen": float(np.median(hi)) if hi else np.nan,
+                    "n": n, "n_shot_excluded": n_drop,
+                })
+            if not per_seed:
+                continue
+            ps = pd.DataFrame(per_seed)
             rows.append({
                 "shots": rule, "k": k, "method": method, "cutoff": cutoff,
-                "mae_shown_half": float(np.median(lo)) if lo else None,
-                "mae_unseen_half": float(np.median(hi)) if hi else None,
-                "n_systems": n,
+                "mae_shown_half": float(ps["shown"].mean()),
+                "mae_shown_half_std": float(ps["shown"].std(ddof=0)),
+                "mae_unseen_half": float(ps["unseen"].mean()),
+                "mae_unseen_half_std": float(ps["unseen"].std(ddof=0)),
+                "n_systems": int(ps["n"].max()),
+                "n_seeds": int(len(ps)),
+                "n_rows_shot_excluded": int(ps["n_shot_excluded"].sum()),
             })
     return pd.DataFrame(rows)
 
