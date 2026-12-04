@@ -104,11 +104,13 @@ error means in the units a separation is specified in. The old R2 carried
 the VLE quantities and the availability claim together; they are R3 and R4
 now, and the old R3 is R2.
 
-- **R1 — A general model as a property estimator.** The two routes
-  (practice vs. measurements-as-context) and then one mixture through ours:
-  what is measured, what the model predicts from a handful of it, and the
-  x–y curve a column is stepped off. Setup in brief; consistency named and
-  deferred to R5. → F1
+- **R1 — A general model as a property estimator.** What goes into the
+  model (a table, with the row asked for left empty) and what comes back (a
+  distribution, not a number — which is where the interval and the word
+  *coverage* come from); then one mixture through it. Setup in brief;
+  consistency named and deferred to R5. F1's third band previews half II,
+  so the reader meets the column before R5 asks them to care about it.
+  → F1
 - **R2 — Measurements identify the mixture, not the chemistry.** Hedging at
   k = 0, removed by five points; placement checks. → F2, T1–T3
 - **R3 — A handful beats practice, and answers where practice cannot.**
@@ -147,7 +149,9 @@ methods, k ∈ {0, 1, 2}, three shot placements, three seeds, five draws, and
   is its bootstrap over the measurement scatter (median 2.4% of `R_min`) and,
   for purity, the 0.0105 mole fraction by which a constant-molar-overflow
   design misses its own spec when simulated.
-  → F5, and `docs/log/2026-11-29-process-viability-pipeline.md` §2
+  → F5 (two mixtures × k = 1 and 2; one measurement moves the design that
+  was already close and does not rescue the one that was not),
+  `docs/log/2026-11-29-process-viability-pipeline.md` §2
 
 - **R7 — One measurement makes the column buildable.** Four panels on one
   ladder: *did a design come out at all*, then reflux, purity and duty inside
@@ -235,25 +239,53 @@ units of the decision.
 
 ## Figures, as currently planned
 
-Built by `experiments/paper_figures.py` into `reports/figures/paper/`, with
-the section, the claim, the owning script and a SHA-256 per panel in
+**This is the set (user, 2026-12-03).** Built by
+`experiments/paper_figures.py` into `reports/figures/paper/`, with the
+section, the claim, the owning script and a SHA-256 per panel in
 `reports/tables/paper/figure_manifest.csv`. Six are step figures promoted
-byte for byte; F1 is a schematic, F5 sets two step figures one above the
-other, and F6 is redrawn here because the step's own version carries all
-three shot placements.
+byte for byte; F1, F3, F5 and F6 are drawn for the paper from committed
+tables and saved results.
 
 | | content | file | source |
 |---|---|---|---|
-| F1 | the two routes, then one mixture through ours: the data, the prediction, the x–y curve | `F1_context_schematic.png` | drawn in `paper_figures.py` from `pxy/pxy_demo_d2_spread_*` |
-| F2 | hedging at k = 0 and its removal | `F2_shrinkage_parity.png` | `parity/parity_d2_spread.png` |
-| F3 | what practice cannot answer, the D1–D3 ladder, and what the context buys | `F3_practice_and_context.png` | `s36_unavailable.csv`, `s36_learning_curve.csv`, `balance/balance_trajectory_*_spread_data.csv` |
+| F1 | three bands: **what the model is given** (the context table, with the asked-for row empty) and **what comes back** (a distribution, where the 90% interval and coverage come from); then one mixture through it — measured, predicted at k = 0/2/5, the x–y curve; then **how the prediction is used**, with the McCabe–Thiele construction drawn | `F1_context_schematic.png` | `paper_figures.py`, from `pxy/pxy_demo_d2_spread_*` |
+| F2 | hedging at k = 0 and its removal: parity on D2, 7 methods × k = 0/2/5 | `F2_shrinkage_parity.png` | `parity/parity_d2_spread.png` |
+| F3 | what practice cannot answer at all, the D1–D3 k ladder, and what more context buys | `F3_practice_and_context.png` | `s36_unavailable.csv`, `s36_learning_curve.csv`, `balance/balance_trajectory_*_spread_data.csv` |
 | F4 | k ladder: pressure, y₁, α | `F4_vle_k_ladder.png` | `pxy/pxy_vle_d2_k.png` |
-| **F5** | **the chain for two mixtures, read left to right; three outcomes in units of the reference's own resolution** | `F5_process_chain.png` | drawn by `report_process_chain.py` |
+| **F5** | **the chain, twelve panels: two mixtures × k = 1 and 2, read left to right — ln α₁₂, the McCabe–Thiele read-off, and the three outcomes in units of the reference design's own resolution on one shared axis** | `F5_process_chain.png` | `report_process_chain.py` |
 | **F6** | **the four-panel design ladder, spread placement** | `F6_design_ladder.png` | `process_viability_process_tiera.csv` |
 | S1 | the Gibbs–Duhem violation shown, k = 0/2/5 (with S-A) | `S1_gibbs_duhem_demo.png` | `gibbs_duhem/gibbs_duhem_demo_d2_spread.png` |
 | S2 | area test, consistent-fit floor (with S-A) | `S2_area_test_floor.png` | `gibbs_duhem/gibbs_duhem_fit_d2_spread.png` |
 | S3 | matched pretraining control (with S-B) | `S3_pretraining_control.png` | `s36_variant_contrast.png` |
 | S4 | one row per mixture, three metrics (with S-C) | `S4_design_by_system.png` | `process/process_systems_spread_k1.png` |
+
+### What the captions must carry
+
+Explanatory text was taken **out** of the figures on purpose (user,
+2026-12-03): it belongs beside them, where whoever writes the caption can
+edit it, and inside the axes it costs the space the data needs. What was
+removed, and therefore what a caption has to say:
+
+- **F1.** The McCabe–Thiele panel is drawn on a constant-relative-volatility
+  curve, **not on a mixture** — it shows the method, and no axis there
+  carries a number. The three middle panels are one real mixture, the
+  **median** of three ranked demonstrations rather than the best.
+- **F2.** The hexagon colour is the **logarithm of the bin count**; both
+  axes are linear in ln γ. There is no colour bar.
+- **F3.** The left panel holds **two different zeros**: UNIFAC's `0/104` on
+  the ionic liquids holds at *every* rung, while the k-point NRTL fit's
+  `0/N` holds **at k = 0 only** — it serves every system from k = 1, which
+  is why the ladder's black line starts there. Its denominator is
+  **distinct systems pooled over three seeds**, not per seed. Practice is
+  absent from the lower row because its interval is *attached* (a hand-set
+  σ, a residual plug-in) rather than intrinsic — plan §1's correction of
+  2026-11-06.
+- **F5.** The reference design is not drawn in either curve column; it is
+  the **zero line of the third column**, and every deviation there is
+  measured against it. The ±1 band is the reference's own resolution.
+- **S4, F6.** The pass band is narrower than the reference's own
+  uncertainty on 16 of 33 mixtures; the `corroborated` subset is the
+  17 where two independent re-derivations agree.
 
 **One method set across the property half** (user, 2026-12-03): the four
 released models, XGBoost, UNIFAC and the k-point NRTL fit. XGBoost was in F4
@@ -264,10 +296,15 @@ is what separates "the model" from "the data it was given".
 **Compound names in figures are capitalised** (user, 2026-12-03):
 `Styrene + Ethylbenzene`, with the locant keeping its case —
 `m-Xylene`, `tert-Butyl methyl ether`. One place:
-`thermotfm.reports.figures.compound_label`. **F2 and S1 still show the old
-lower-case names and the old type size**; both are owned by scripts that
-cannot be re-run on this machine without rewriting committed tables, so they
-need a cluster run.
+`thermotfm.reports.figures.compound_label`. **S1 and S2 still show the old
+type size, and S1 the old lower-case names.** Their owning script
+(`report_gibbs_duhem.py`) can be re-run — the results mirror the cluster —
+but doing so rewrites the `gibbs_duhem_*` tables, which predate the
+2026-11-22 re-run exactly as the `s36_*` ones did. The claims survive the
+rewrite (area test rejected 89.0–98.3% → 89.0–97.4%; the frozen models at
+k = 5 sit at 0.87–0.99× the consistent-fit floor → 0.85–0.98×, below it on
+52–54% either way) but the third digit of every stochastic method moves.
+**Not done; the user's call**, the same one taken for `s36` on 2026-12-03.
 
 **Dataset names in figures are the datasets, not `D1`/`D2`/`D3`** (user,
 2026-12-03). The handles stay in the prose, the tables and the file names;
@@ -281,13 +318,18 @@ and D3 enter the argument at all. Its left panel is the availability claim in
 main message (a) — *on chemistries where practice returns nothing* — which a
 learning curve can only show as a line that is missing.
 
-**The main-text numbering is first-mention order** (user, 2026-12-03). R2
-reaches the VLE ladder and R3 the parity grid, so the ladder is F2 and the
-grid F3 even though the grid is the earlier result. The supplement is not
-reordered with them: S1 is first named where main message (b) hands its
-argument to the supplement, which is ahead of R4's reference to S2.
-`test_the_main_text_is_numbered_in_first_mention_order` pins the two that
-moved.
+**The main-text numbering is first-mention order** and now matches it
+exactly: R1 → F1, R2 → F2, R3 → F3, R4 → F4, R5 → F5, R6 → F6. A reader
+meeting the figures in order meets them in the order the argument needs
+them. `test_the_main_text_is_numbered_in_first_mention_order` and
+`test_the_main_text_is_numbered_without_a_gap` hold that.
+
+**The supplement follows its own section order, not first mention** (user,
+2026-12-03): S-A takes S1 and S2, S-B takes S3, S-C takes S4. So S4 is
+reached from R6 before S3 is reached from S-B. That is deliberate — the
+supplement is read as its own document, in its own order — but it is the
+one place the two orderings disagree, and a journal that renumbers
+supplementary figures by first mention would move S3 after S4.
 
 Two figures the earlier numbering carried are no longer in the set and keep
 their step names: the Gibbs–Duhem mechanism panel

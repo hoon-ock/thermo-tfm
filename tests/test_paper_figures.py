@@ -1041,11 +1041,12 @@ def test_the_manifest_lists_the_whole_numbered_set_and_nothing_else():
 def test_the_main_text_is_numbered_in_first_mention_order():
     """The number a figure carries is where the text first reaches it.
 
-    Renumbered to this on 2026-12-03 (user). R2 reaches the VLE ladder and R3
-    the parity grid, so the ladder is F2 even though the grid is the earlier
-    result, and a reader meeting the figures in order meets them in the order
-    the argument needs them. The pairs below are the two that moved; a future
-    edit that reverts either has to say so here.
+    Renumbered to this on 2026-12-03 (user) and then settled when the
+    coverage figure was inserted: R1 reaches F1, R2 the parity grid, R3 the
+    coverage figure, R4 the VLE ladder. A reader meeting the figures in
+    order meets them in the order the argument needs them. The two pinned
+    below are the ones whose numbers moved; a future edit that swaps either
+    has to say so here and in the skeleton.
     """
     files = {r["figure"]: r["promoted_from"] for r in _manifest()}
     assert files["F2"] == "parity/parity_d2_spread.png", files["F2"]
