@@ -1,0 +1,3 @@
+fit_column,model_rung,order_lo,order_hi,n_systems_paired,median_lo,median_hi,n_hi_lower,frac_hi_lower
+coupled_mae,all_rows,4,8,65,0.01667762652842851,0.012944870558047529,65,1.0
+coupled_mae_k5,5,4,8,65,0.017751004716494257,0.013239745671713158,64,0.9846153846153847

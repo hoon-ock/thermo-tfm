@@ -636,6 +636,41 @@ def consistency_floor(per: pd.DataFrame, split: str = SPLIT,
     return frame[[c for c in ordered if c in frame.columns]]
 
 
+def floor_paired(floor: pd.DataFrame, lo: int = FLOOR_ORDER,
+                 hi: int = FLOOR_ORDER_HI) -> pd.DataFrame:
+    """The two orders compared on the mixtures that carry both.
+
+    ``floor_summary`` reports each order over whatever systems support it, so
+    its rows sit on different sets and a reader subtracting them is comparing
+    populations. This pairs them per system, which is the form the claim "more
+    flexibility lowers the floor" actually needs. ``*_k5`` is the column that
+    matches a model scored at five measurements, because it excludes the same
+    five rows.
+    """
+    if floor.empty or "order" not in floor.columns:
+        return pd.DataFrame()
+    rows = []
+    for col, rung in (("coupled_mae", None), ("coupled_mae_k5", 5)):
+        if col not in floor.columns:
+            continue
+        a = floor[floor["order"] == lo][[schema.SYSTEM_ID, col]]
+        b = floor[floor["order"] == hi][[schema.SYSTEM_ID, col]]
+        j = a.merge(b, on=schema.SYSTEM_ID, suffixes=("_lo", "_hi")).dropna()
+        if not len(j):
+            continue
+        rows.append({
+            "fit_column": col,
+            "model_rung": rung if rung is not None else "all_rows",
+            "order_lo": lo, "order_hi": hi,
+            "n_systems_paired": int(j[schema.SYSTEM_ID].nunique()),
+            "median_lo": float(j[f"{col}_lo"].median()),
+            "median_hi": float(j[f"{col}_hi"].median()),
+            "n_hi_lower": int((j[f"{col}_hi"] < j[f"{col}_lo"]).sum()),
+            "frac_hi_lower": float((j[f"{col}_hi"] < j[f"{col}_lo"]).mean()),
+        })
+    return pd.DataFrame(rows)
+
+
 def floor_summary(floor: pd.DataFrame) -> pd.DataFrame:
     """Median coupled and uncoupled residual against order, and the gap.
 
@@ -644,6 +679,12 @@ def floor_summary(floor: pd.DataFrame) -> pd.DataFrame:
     parameters and so does the uncoupled one, while the distance between them
     barely moves. That is what makes it a property of the data rather than of
     the basis.
+
+    **Each row is a different set of mixtures**, because a thin system cannot
+    carry a high order and drops out: 83 at five parameters, 65 at nine. So the
+    two medians cannot be subtracted, and the one claim that needs them
+    subtracted -- that more flexibility lowers the floor, rather than the floor
+    being a bound -- needs a paired row. :func:`floor_paired` writes it.
     """
     if floor.empty:
         return pd.DataFrame()
@@ -1658,6 +1699,7 @@ def main() -> None:
     if len(floor):
         write(floor, "gibbs_duhem_fit_floor")
         write(floor_sum, "gibbs_duhem_fit_floor_summary")
+        write(floor_paired(floor), "gibbs_duhem_fit_floor_paired")
     write(acc, "gibbs_duhem_accuracy")
     summary, joined = link(per)
     if len(summary):
