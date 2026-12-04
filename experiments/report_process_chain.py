@@ -878,6 +878,23 @@ PAPER_RUNGS = (
     (2, {"alpha": 1.00, "lw": 2.2, "ms": 9.0, "fill": True}),
 )
 
+#: How a panel draws when it carries **one** rung, which is how F5 draws
+#: since the twelve-panel split (user, 2026-12-03). The faint/thin style
+#: above exists to tell two overlaid rungs apart; a row that holds one
+#: rung and says so in its title needs neither, and drawing k = 1 at 40%
+#: opacity only made half the figure look washed out.
+SOLO_STYLE = {"alpha": 1.00, "lw": 2.2, "ms": 9.0, "fill": True}
+
+
+def _rung_style(rungs, k):
+    """The style for rung `k`, given everything drawn in this panel."""
+    return SOLO_STYLE if len(rungs) == 1 else dict(PAPER_RUNGS)[k]
+
+
+def _rung_suffix(rungs, k):
+    """`", k = 2"` when two rungs share a panel, nothing when one does."""
+    return "" if len(rungs) == 1 else f", $k$ = {k}"
+
 #: Methods that read no measurement, so a rung is not an axis for them.
 #: Drawn **once**, at full strength, with no `k` in the label. UNIFAC's
 #: curve is bit-identical at k = 1 and k = 2 -- S3.5 measured its k delta
@@ -920,7 +937,6 @@ def _panel_curve(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
     inner = np.linspace(0.0, 1.0, 401)[1:-1]
     x_obs = spec.to_light_key(obs["x1"], lk)
     y_obs = spec.to_light_key(obs["y1"], lk)
-    style_of = dict(PAPER_RUNGS)
 
     ax.plot(x_obs, reference.ln_alpha_measured(x_obs, y_obs), "o", ms=5,
             mfc="none", mec="#111111", label="Measured" if legend else None)
@@ -928,7 +944,7 @@ def _panel_curve(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
         case = per_k.get(k)
         if case is None:
             continue
-        st = style_of[k]
+        st = _rung_style(rungs, k)
         for method, _path, label in LINES:
             blind = method in RUNG_BLIND
             if blind and k != rungs[-1]:
@@ -941,7 +957,8 @@ def _panel_curve(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
                     STYLES[method], color=COLOURS[method],
                     lw=2.2 if blind else st["lw"],
                     alpha=1.0 if blind else st["alpha"],
-                    label=(label if blind else f"{label}, $k$ = {k}")
+                    label=(label if blind
+                           else f"{label}{_rung_suffix(rungs, k)}")
                     if legend else None)
         shots = case["shot_rows"]
         if shots.size:
@@ -949,7 +966,9 @@ def _panel_curve(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
                     reference.ln_alpha_measured(x_obs, y_obs)[shots],
                     "o", ms=st["ms"] + 1.0, mfc="none", mec=SHOT_COLOUR,
                     mew=2.0, alpha=st["alpha"], zorder=6,
-                    label=f"the $k$ = {k} measurements" if legend else None)
+                    label=("the measurements given" if len(rungs) == 1
+                           else f"the $k$ = {k} measurements")
+                    if legend else None)
     ax.axhline(0.0, color="#999999", lw=1.0)
     if problem.x_azeotrope is not None:
         ax.axvline(problem.x_azeotrope, color="#A03050", lw=1.2, ls="--")
@@ -970,7 +989,6 @@ def _panel_construction(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
     record, problem, xy_ref = base["record"], base["problem"], base["xy_ref"]
     lk = problem.light_key
     inner = np.linspace(0.0, 1.0, 401)[1:-1]
-    style_of = dict(PAPER_RUNGS)
     x_d = problem.x_distillate
 
     ax.plot([0, 1], [0, 1], color="#BBBBBB", lw=1.0)
@@ -995,7 +1013,7 @@ def _panel_construction(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
         case = per_k.get(k)
         if case is None:
             continue
-        st = style_of[k]
+        st = _rung_style(rungs, k)
         designed = set(case["cell"]["method"])
         for method, _path, _label in LINES:
             blind = method in RUNG_BLIND
@@ -1037,7 +1055,6 @@ def _panel_outcome(ax, sid, cases_by_k, rungs, resolution) -> pd.DataFrame:
     unreadable. Every repeat is in the sidecar.
     """
     per_k = _rung_cases(cases_by_k, sid)
-    style_of = dict(PAPER_RUNGS)
     order = [m for m, _p, _l in LINES]
     positions = [(m, k) for m in order for k in rungs
                  if not (m in RUNG_BLIND and k != rungs[-1])]
@@ -1061,8 +1078,8 @@ def _panel_outcome(ax, sid, cases_by_k, rungs, resolution) -> pd.DataFrame:
             if dev is None:
                 continue
             g = dev[dev["method"].eq(method)]
-            st = (dict(style_of[k], alpha=1.0, fill=True)
-                  if method in RUNG_BLIND else style_of[k])
+            st = (dict(_rung_style(rungs, k), alpha=1.0, fill=True)
+                  if method in RUNG_BLIND else _rung_style(rungs, k))
             if g.empty:
                 if k == rungs[-1]:
                     ax.text(centre, 0.0, "no\ndesign", rotation=90,
@@ -1102,10 +1119,21 @@ def _row_order(cases_by_k, rungs):
 
 def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
                        *, placement: str):
-    """F5: the chain for two mixtures at two rungs, read left to right.
+    """F5: the chain for two mixtures at two rungs — twelve panels.
 
-    Six panels, composed from the same three panel functions the
-    standalone versions use, so the grid and the singles cannot drift.
+    **One row per (mixture, rung)** (user, 2026-12-03). The rungs were
+    briefly overlaid inside six panels, to keep the height the move from
+    ten panels to six had bought; overlaid, each panel carried two of
+    everything and the figure became hard to read in a different way than
+    it had been tall. A row that draws one rung draws one set of curves,
+    and the comparison a reader makes — this mixture at k = 1 against the
+    same mixture at k = 2, directly below — is again one eye movement.
+
+    The rows are mixture-major, so the two rungs of a mixture are
+    adjacent and the two mixtures do not interleave.
+
+    Composed from the same three panel functions the standalone versions
+    use, so the grid and the singles cannot drift.
     """
     rungs = [k for k, _s in PAPER_RUNGS if k in cases_by_k]
     if not rungs:
@@ -1113,21 +1141,24 @@ def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
     sids = _row_order(cases_by_k, rungs)
     if len(sids) != 2:
         return None, pd.DataFrame()
+    rows = [(sid, k) for sid in sids for k in rungs]
 
-    fig, axes = plt.subplots(2, 3, figsize=(16.6, 9.4),
+    fig, axes = plt.subplots(len(rows), 3, figsize=(16.6, 4.7 * len(rows)),
                              gridspec_kw={"width_ratios": (1.0, 1.0, 0.92)},
                              squeeze=False)
     drawn_rows = []
-    for row, sid in enumerate(sids):
+    for row, (sid, k) in enumerate(rows):
         first = row == 0
-        _panel_curve(axes[row][0], sid, cases_by_k, rungs, legend=first)
-        _panel_construction(axes[row][1], sid, cases_by_k, rungs, legend=first)
+        one = [k]
+        _panel_curve(axes[row][0], sid, cases_by_k, one, legend=first)
+        _panel_construction(axes[row][1], sid, cases_by_k, one, legend=first)
         drawn_rows.append(
-            _panel_outcome(axes[row][2], sid, cases_by_k, rungs, resolution))
-        record = _rung_cases(cases_by_k, sid)[rungs[0]]["record"]
+            _panel_outcome(axes[row][2], sid, cases_by_k, one, resolution))
+        record = _rung_cases(cases_by_k, sid)[k]["record"]
         axes[row][0].set_title(
             f"{mixture_label(record['comp1_name'], record['comp2_name'])}"
-            f"   {record['P_Pa'] / 1000:.1f} kPa",
+            f"   {record['P_Pa'] / 1000:.1f} kPa"
+            f"   ·   $k$ = {k}",
             fontsize=TYPE["title"], loc="left")
 
     handles, labels = [], []
@@ -1137,9 +1168,9 @@ def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
         labels += l
     fig.legend(handles, labels, loc="lower center",
                ncol=min(len(labels), 5), frameon=False,
-               bbox_to_anchor=(0.5, -0.06), fontsize=TYPE["legend"],
+               bbox_to_anchor=(0.5, -0.025), fontsize=TYPE["legend"],
                handlelength=2.2, columnspacing=1.6)
-    fig.tight_layout(rect=(0, 0.09, 1, 1.0), w_pad=3.4, h_pad=3.4)
+    fig.tight_layout(rect=(0, 0.035, 1, 1.0), w_pad=3.4, h_pad=3.4)
     figures.PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = figures.PAPER_FIGURE_DIR / "F5_process_chain.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
@@ -1152,14 +1183,12 @@ def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
 
 def paper_chain_panels(cases_by_k: dict[int, list[dict]], resolution: float
                        ) -> list:
-    """The same six panels, each as its own file, for choosing between.
+    """The grid's panels, each as its own file, for judging one at a time.
 
-    Asked for on 2026-12-03: the grid is hard to judge at a glance, and a
-    panel seen at full size is a different question from a panel seen at a
-    sixth of the page. These are **not** paper figures -- they live outside
-    `reports/figures/paper/`, which `paper_figures.py` prunes to the
-    planned set -- and they share every line of drawing code with the grid,
-    so choosing from them chooses something that already exists.
+    Exactly the panels F5 draws -- one per (mixture, rung, step) -- through
+    the same functions, so choosing from these chooses something that
+    already exists. They live outside `reports/figures/paper/`, which
+    `paper_figures.py` prunes to the planned set.
     """
     rungs = [k for k, _s in PAPER_RUNGS if k in cases_by_k]
     if not rungs:
@@ -1167,27 +1196,29 @@ def paper_chain_panels(cases_by_k: dict[int, list[dict]], resolution: float
     PANEL_DIR.mkdir(parents=True, exist_ok=True)
     written = []
     for sid in _row_order(cases_by_k, rungs):
-        case = _rung_cases(cases_by_k, sid)[rungs[0]]
-        record, group = case["record"], case["group"] or "mixture"
-        name = mixture_label(record["comp1_name"], record["comp2_name"])
-        for key, column_title in PANEL_TITLES:
-            fig, ax = plt.subplots(figsize=(7.6, 6.2))
-            if key == "outcome":
-                _panel_outcome(ax, sid, cases_by_k, rungs, resolution)
-            else:
-                PANEL_DRAW[key](ax, sid, cases_by_k, rungs, legend=True)
-                ax.legend(frameon=False, fontsize=TYPE["note"],
-                          loc="best", handlelength=2.0)
-            ax.set_title(f"{name}   {record['P_Pa'] / 1000:.1f} kPa\n"
-                         f"{column_title}",
-                         fontsize=TYPE["title"], loc="left")
-            fig.tight_layout()
-            stem = "_".join([group, record["comp1_name"],
-                             record["comp2_name"], key]).replace(" ", "-")
-            out = PANEL_DIR / f"{stem}.png"
-            fig.savefig(out, dpi=180, bbox_inches="tight")
-            plt.close(fig)
-            written.append(out)
+        for k in rungs:
+            case = _rung_cases(cases_by_k, sid)[k]
+            record, group = case["record"], case["group"] or "mixture"
+            name = mixture_label(record["comp1_name"], record["comp2_name"])
+            for key, column_title in PANEL_TITLES:
+                fig, ax = plt.subplots(figsize=(7.6, 6.2))
+                if key == "outcome":
+                    _panel_outcome(ax, sid, cases_by_k, [k], resolution)
+                else:
+                    PANEL_DRAW[key](ax, sid, cases_by_k, [k], legend=True)
+                    ax.legend(frameon=False, fontsize=TYPE["note"],
+                              loc="best", handlelength=2.0)
+                ax.set_title(f"{name}   {record['P_Pa'] / 1000:.1f} kPa"
+                             f"   ·   $k$ = {k}\n{column_title}",
+                             fontsize=TYPE["title"], loc="left")
+                fig.tight_layout()
+                stem = "_".join([group, record["comp1_name"],
+                                 record["comp2_name"], f"k{k}", key]
+                                ).replace(" ", "-")
+                out = PANEL_DIR / f"{stem}.png"
+                fig.savefig(out, dpi=180, bbox_inches="tight")
+                plt.close(fig)
+                written.append(out)
     return written
 
 
