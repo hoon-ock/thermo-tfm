@@ -393,31 +393,205 @@ def _input_output(ax) -> None:
             color="#777777")
 
 
+#: The illustrative equilibrium curve the pipeline strip is drawn on:
+#: constant relative volatility, `y = a x / (1 + (a - 1) x)`. **Not a
+#: mixture.** The strip shows *how* a column is stepped off, and a real
+#: mixture there would invite the reader to take the stage count for a
+#: result; the separation drawn is the textbook one, with no numbers on
+#: either axis. Every real curve in this paper is in a panel with data
+#: behind it.
+MT_ALPHA = 2.5
+MT_XD, MT_XB, MT_ZF = 0.95, 0.05, 0.50
+MT_REFLUX_FACTOR = 1.5
+
+
+def _mt_equilibrium(x):
+    return MT_ALPHA * x / (1.0 + (MT_ALPHA - 1.0) * x)
+
+
+def _mt_inverse(y):
+    return y / (MT_ALPHA - (MT_ALPHA - 1.0) * y)
+
+
+def _mccabe_thiele():
+    """``(rectifying, stripping, staircase)`` for the illustrative curve.
+
+    A saturated-liquid feed, so the q-line is vertical at `z_F` and the
+    pinch is where it meets the equilibrium curve. The minimum reflux
+    follows from the rectifying line through `(x_D, x_D)` and that pinch;
+    the drawn reflux is `1.5 R_min`, which is the factor the design half
+    uses. The staircase is stepped the way it is read: horizontal to the
+    equilibrium curve, vertical to whichever operating line applies.
+    """
+    y_pinch = _mt_equilibrium(MT_ZF)
+    r_min = (MT_XD - y_pinch) / (y_pinch - MT_ZF)
+    r = MT_REFLUX_FACTOR * r_min
+    slope = r / (r + 1.0)
+    intercept = MT_XD / (r + 1.0)
+
+    def rectifying(x):
+        return slope * x + intercept
+
+    y_feed = rectifying(MT_ZF)
+    s_slope = (y_feed - MT_XB) / (MT_ZF - MT_XB)
+
+    def stripping(x):
+        return MT_XB + s_slope * (x - MT_XB)
+
+    steps, x_cur, y_cur = [], MT_XD, MT_XD
+    for _ in range(40):
+        x_eq = _mt_inverse(y_cur)
+        if x_eq <= MT_XB or x_eq >= x_cur:
+            break
+        steps.append(((x_cur, y_cur), (x_eq, y_cur)))     # horizontal
+        y_next = rectifying(x_eq) if x_eq > MT_ZF else stripping(x_eq)
+        y_next = max(y_next, MT_XB)
+        steps.append(((x_eq, y_cur), (x_eq, y_next)))     # vertical
+        x_cur, y_cur = x_eq, y_next
+    return rectifying, stripping, steps
+
+
+def _inset(ax, rect):
+    """Map unit data coordinates into a sub-rectangle of a 0-1 axes."""
+    x0, y0, w, h = rect
+
+    def place(xs, ys):
+        return (x0 + np.asarray(xs, dtype=float) * w,
+                y0 + np.asarray(ys, dtype=float) * h)
+
+    ax.add_patch(Rectangle((x0, y0), w, h, facecolor="white",
+                           edgecolor="#bbbbbb", linewidth=1.0, zorder=2))
+    return place
+
+
+def _draw_xy(ax, rect) -> None:
+    """The isobaric x-y curve: equilibrium against the 45 degree line."""
+    place = _inset(ax, rect)
+    grid = np.linspace(0, 1, 200)
+    ax.plot(*place([0, 1], [0, 1]), "-", color="#bbbbbb", lw=1.0, zorder=3)
+    ax.plot(*place(grid, _mt_equilibrium(grid)), "-", color=TFM_COLOR,
+            lw=2.0, zorder=4)
+    ax.text(rect[0] + 0.012, rect[1] + rect[3] - 0.03, "$y$", ha="left",
+            va="top", fontsize=SCHEMATIC_TYPE["note"], color="#555555")
+    ax.text(rect[0] + rect[2] - 0.012, rect[1] + 0.02, "$x$", ha="right",
+            va="bottom", fontsize=SCHEMATIC_TYPE["note"], color="#555555")
+
+
+def _draw_mccabe_thiele(ax, rect) -> None:
+    """The same curve with the construction a stage count is read from."""
+    place = _inset(ax, rect)
+    grid = np.linspace(0, 1, 200)
+    rectifying, stripping, steps = _mccabe_thiele()
+    ax.plot(*place([0, 1], [0, 1]), "-", color="#bbbbbb", lw=1.0, zorder=3)
+    ax.plot(*place(grid, _mt_equilibrium(grid)), "-", color=TFM_COLOR,
+            lw=2.0, zorder=4)
+    # Operating lines and the saturated-liquid q-line.
+    upper = np.linspace(MT_ZF, MT_XD, 50)
+    lower = np.linspace(MT_XB, MT_ZF, 50)
+    ax.plot(*place(upper, rectifying(upper)), "-", color="#A03050", lw=1.5,
+            zorder=5)
+    ax.plot(*place(lower, stripping(lower)), "-", color="#A03050", lw=1.5,
+            zorder=5)
+    ax.plot(*place([MT_ZF, MT_ZF], [MT_ZF, rectifying(MT_ZF)]), "--",
+            color="#555555", lw=1.1, zorder=5)
+    for (xa, ya), (xb, yb) in steps:
+        ax.plot(*place([xa, xb], [ya, yb]), "-", color="#333333", lw=1.1,
+                zorder=6)
+    for x, label, align in ((MT_XB, "$x_B$", "left"),
+                            (MT_ZF, "$z_F$", "center"),
+                            (MT_XD, "$x_D$", "right")):
+        ax.plot(*place([x], [x]), "o", ms=4.0, color="#A03050", zorder=7)
+        tx, ty = place([x], [0.0])
+        ax.text(float(tx[0]), float(ty[0]) - 0.035, label, ha=align,
+                va="top", fontsize=SCHEMATIC_TYPE["note"], color="#A03050")
+    # Below the staircase, where the panel is empty: the curve and the
+    # steps occupy the upper left and the operating lines the diagonal.
+    ax.annotate("one step =\none stage",
+                xy=(rect[0] + rect[2] * 0.26, rect[1] + rect[3] * 0.50),
+                xytext=(rect[0] + rect[2] * 0.52, rect[1] + rect[3] * 0.17),
+                arrowprops={"arrowstyle": "->", "color": "#333333",
+                            "lw": 1.1, "shrinkB": 2},
+                fontsize=SCHEMATIC_TYPE["note"], color="#333333",
+                ha="left", va="bottom", linespacing=1.25)
+
+
+def _draw_column(ax, rect) -> None:
+    """A tray column with the three streams the outcomes are read from."""
+    x0, y0, w, h = rect
+    body_w = w * 0.34
+    bx = x0 + (w - body_w) / 2
+    ax.add_patch(FancyBboxPatch(
+        (bx, y0 + h * 0.10), body_w, h * 0.78,
+        boxstyle="round,pad=0.004,rounding_size=0.012", linewidth=1.6,
+        edgecolor="#333333", facecolor="white", zorder=3))
+    for i in range(6):
+        ty = y0 + h * (0.20 + 0.115 * i)
+        ax.plot([bx + body_w * 0.12, bx + body_w * 0.88], [ty, ty], "-",
+                color="#999999", lw=1.0, zorder=4)
+    # Feed in, distillate over the top, bottoms out of the reboiler.
+    _arrow(ax, bx - w * 0.40, y0 + h * 0.50, bx, y0 + h * 0.50,
+           color="#555555", lw=1.3)
+    ax.text(bx - w * 0.44, y0 + h * 0.50, "feed", ha="right", va="center",
+            fontsize=SCHEMATIC_TYPE["note"], color="#555555")
+    _arrow(ax, bx + body_w / 2, y0 + h * 0.88, bx + body_w / 2,
+           y0 + h * 1.02, color=TFM_COLOR, lw=1.3)
+    ax.text(bx + body_w / 2 + 0.008, y0 + h * 1.03, "distillate $x_D$",
+            ha="left", va="bottom", fontsize=SCHEMATIC_TYPE["note"],
+            color=TFM_COLOR)
+    _arrow(ax, bx + body_w / 2, y0 + h * 0.10, bx + body_w / 2, y0 - h * 0.04,
+           color="#555555", lw=1.3)
+    ax.text(bx + body_w / 2 + 0.008, y0 - h * 0.05, "bottoms",
+            ha="left", va="top", fontsize=SCHEMATIC_TYPE["note"],
+            color="#555555")
+
+
 def _pipeline(ax) -> None:
-    """How a predicted curve becomes a column, in the order it happens."""
+    """How a predicted curve becomes a column, drawn rather than named.
+
+    **The middle of this strip is the method itself** (user, 2026-12-03).
+    It was five labelled boxes, and "McCabe-Thiele: R_min, stages" is a
+    name rather than a picture -- a reader who does not already know the
+    construction learns nothing from it. The equilibrium curve, the two
+    operating lines, the q-line and the staircase are now drawn, so the
+    step from a predicted x-y curve to a stage count is visible.
+
+    Drawn on a constant-relative-volatility curve and not on a mixture;
+    see :data:`MT_ALPHA`. No axis carries a number.
+    """
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.axis("off")
-    steps = [
-        (0.012, 0.150, r"$\ln\gamma(T, x_1)$" "\non a grid"),
-        (0.196, 0.150, "isobaric\n$x$–$y$ curve"),
-        (0.380, 0.150, "McCabe–Thiele:\n$R_{min}$, stages"),
-        (0.564, 0.150, "rigorous MESH\ncolumn"),
-        (0.748, 0.240, "reflux\ndistillate purity\nreboiler duty"),
+
+    top, height = 0.30, 0.52
+    _box(ax, 0.008, top, 0.118, height,
+         r"$\ln\gamma(T, x_1)$" "\non a grid", color=TFM_COLOR,
+         size=SCHEMATIC_TYPE["note"])
+    _draw_xy(ax, (0.185, top, 0.135, height))
+    _draw_mccabe_thiele(ax, (0.395, top, 0.175, height))
+    _draw_column(ax, (0.645, top, 0.120, height))
+    _box(ax, 0.838, top, 0.154, height,
+         "reflux\ndistillate purity\nreboiler duty", color="#333333",
+         fill="#f4f4f4", lw=1.3, size=SCHEMATIC_TYPE["note"])
+
+    captions = [
+        (0.067, "predicted"),
+        (0.2525, "isobaric $x$–$y$"),
+        (0.4825, "McCabe–Thiele"),
+        (0.705, "rigorous MESH"),
+        (0.915, "what it reached"),
     ]
-    for i, (x, w, text) in enumerate(steps):
-        last = i == len(steps) - 1
-        _box(ax, x, 0.30, w, 0.56, text,
-             color=TFM_COLOR if not last else "#333333",
-             fill="#ffffff" if not last else "#f4f4f4",
-             lw=1.8 if not last else 1.3, size=SCHEMATIC_TYPE["note"])
-        if not last:
-            _arrow(ax, x + w + 0.004, 0.58, steps[i + 1][0] - 0.004, 0.58,
-                   color="#777777", lw=1.4)
-    ax.text(0.012, 1.02, "How the prediction is used",
+    for x, text in captions:
+        ax.text(x, top - 0.175, text, ha="center", va="top",
+                fontsize=SCHEMATIC_TYPE["note"], color="#333333")
+    for a, b in ((0.126, 0.185), (0.320, 0.395), (0.570, 0.645),
+                 (0.765, 0.838)):
+        _arrow(ax, a + 0.004, top + height / 2, b - 0.004, top + height / 2,
+               color="#777777", lw=1.4)
+
+    ax.text(0.008, 1.03, "How the prediction is used",
             ha="left", va="bottom", fontsize=SCHEMATIC_TYPE["lane"],
             weight="bold", color="#333333")
-    ax.text(0.988, 0.17,
+    ax.text(0.992, top - 0.30,
             "each read against a design built from the measured curve alone",
             ha="right", va="top", fontsize=SCHEMATIC_TYPE["note"],
             color="#555555", style="italic")
@@ -457,8 +631,8 @@ def schematic_figure() -> Path | None:
                       str(systems["system"].iloc[0]).split("+"))
     temperature = float(systems["T_grid_K"].iloc[0])
 
-    fig = plt.figure(figsize=(16.0, 14.2))
-    grid = fig.add_gridspec(3, 3, height_ratios=(0.96, 1.0, 0.34),
+    fig = plt.figure(figsize=(16.0, 16.4))
+    grid = fig.add_gridspec(3, 3, height_ratios=(0.96, 1.0, 0.78),
                             hspace=0.42, wspace=0.30)
     _input_output(fig.add_subplot(grid[0, :]))
     axes = [fig.add_subplot(grid[1, i]) for i in range(3)]

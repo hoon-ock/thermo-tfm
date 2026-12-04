@@ -1310,8 +1310,15 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
         ax.set_xticks(range(len(ks)))
         ax.set_xticklabels([str(int(k)) for k in ks])
         ax.set_xlim(-0.3, len(ks) - 0.7)
-        ax.set_xlabel("k measurements on the target system")
-        ax.set_ylabel(r"median per-system MAE of $\ln\gamma$ (log)")
+        # **One label each, and short** (user, 2026-12-03). The y label
+        # was a sentence -- "median per-system MAE of ln gamma (log)" --
+        # repeated on all three panels, where it ran into the neighbouring
+        # axis and its own tick numbers. The log scale announces itself in
+        # the ticks and does not need saying.
+        if ds == datasets[len(datasets) // 2]:
+            ax.set_xlabel("$k$ measurements")
+        if ds == datasets[0]:
+            ax.set_ylabel(r"MAE of $\ln\gamma$")
         ax.set_title(dataset_label(ds))
         ax.grid(alpha=0.22, which="both")
         ax.set_axisbelow(True)
@@ -1387,8 +1394,15 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
         ax.set_xticks(x)
         ax.set_xticklabels([str(k) for k in ks])
         ax.set_xlim(-0.3, len(ks) - 0.7)
-        ax.set_xlabel("k measurements on the target system")
-        ax.set_ylabel(r"median per-system MAE of $\ln\gamma$ (log)")
+        # **One label each, and short** (user, 2026-12-03). The y label
+        # was a sentence -- "median per-system MAE of ln gamma (log)" --
+        # repeated on all three panels, where it ran into the neighbouring
+        # axis and its own tick numbers. The log scale announces itself in
+        # the ticks and does not need saying.
+        if ds == datasets[len(datasets) // 2]:
+            ax.set_xlabel("$k$ measurements")
+        if ds == datasets[0]:
+            ax.set_ylabel(r"MAE of $\ln\gamma$")
         ax.set_title(dataset_label(ds))
         ax.grid(alpha=0.22, which="both")
         ax.set_axisbelow(True)
@@ -1396,10 +1410,16 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
             ax.spines[spine].set_visible(False)
 
     handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.tight_layout(rect=(0, 0.25, 1, 0.93))
-    # Six entries on one row, so the caption below it is never reached.
-    fig.legend(handles, labels, frameon=False, ncol=6,
-               loc="upper center", bbox_to_anchor=(0.5, 0.225))
+    # **Wrapped to the width of the panels** (user, 2026-12-03). Six
+    # entries on one row made a legend wider than the three axes above it,
+    # which reads as a caption rather than a key and forced a quarter of
+    # the figure to be reserved for it. Three columns is two short rows
+    # under the middle panel's width.
+    ncol = 3 if len(labels) > 4 else len(labels)
+    fig.tight_layout(rect=(0, 0.12, 1, 0.96))
+    fig.legend(handles, labels, frameon=False, ncol=ncol,
+               loc="upper center", bbox_to_anchor=(0.5, 0.115),
+               columnspacing=1.8, handlelength=2.2)
     return _save_fig(fig, "s36_variant_contrast.png")
 
 
