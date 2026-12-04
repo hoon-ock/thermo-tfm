@@ -976,7 +976,7 @@ def paper_shrinkage_figure(
                         transform=ax.transAxes, fontsize=11.5, va="top",
                         color="#333333", linespacing=1.3)
             elif method == "nrtl_fit_target" and k == 0:
-                ax.text(0.5, 0.5, "nothing to fit\nwith no measurements",
+                ax.text(0.5, 0.5, "no measurement",
                         transform=ax.transAxes, ha="center", va="center",
                         fontsize=11.5, color="#888888", style="italic")
             record.append({
@@ -999,7 +999,15 @@ def paper_shrinkage_figure(
                 # beside a legend saying `TabPFN` is two names for one thing.
                 ax.set_title(method_label(method))
             if c == 0:
-                ax.set_ylabel(r"Predicted $\ln\gamma$")
+                # **One label for the grid, not one per row and column**
+                # (user, 2026-12-03). Every panel shares both axes, so the
+                # quantity is stated once -- on the middle row and the
+                # middle column -- and the rest of the edge is left to the
+                # tick numbers and the row headers.
+                if r == len(task_names) // 2:
+                    ax.set_ylabel(r"Predicted $\ln\gamma$")
+                else:
+                    ax.set_ylabel(" ")
                 # The rung had the y-axis label; the quantity has it now, so
                 # k becomes a row header outside it, as in the balance
                 # ladder. Anchored to the label rather than to the axes, so
@@ -1011,8 +1019,11 @@ def paper_shrinkage_figure(
                             color="#333333")
             else:
                 ax.set_yticklabels([])
+            # The tick numbers belong to the whole bottom row; only the
+            # axis *name* is written once, under the middle column.
             if r == len(task_names) - 1:
-                ax.set_xlabel(r"Measured $\ln\gamma$")
+                if c == len(methods) // 2:
+                    ax.set_xlabel(r"Measured $\ln\gamma$")
             else:
                 ax.set_xticklabels([])
 
