@@ -14,7 +14,15 @@ logs/
 
 # The manuscript is its own git repository (Overleaf working copy), so the
 # parent repo ignores it. Figures there are copies of reports/figures/paper/.
-paper/
+#
+# **Anchored** (2026-12-05). Written `paper/`, the pattern matches a directory
+# of that name at any depth, so `reports/figures/paper/` and
+# `reports/tables/paper/` were ignored too. Already-tracked files were
+# unaffected, which is why nobody noticed: only *new* artifacts went missing,
+# silently -- `si_tier_a_table.tex` from the Tier A table commit, and three
+# figures and two sidecars from the renumbering. A leading slash ties the
+# pattern to the repository root, where the manuscript actually is.
+/paper/
 
 # Python
 __pycache__/
