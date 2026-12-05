@@ -1,25 +1,25 @@
 constraint,dataset,status,n_systems_eligible,n_systems_scored,frac_infinite_dilution,measurable_reason,artifact
-accuracy,D1,measured,6416,50,1.0,,s24_accuracy.csv
-accuracy,D2,measured,956,50,0.0,,s24_accuracy.csv
+accuracy,D1,measured,956,50,0.0,,s24_accuracy.csv
+accuracy,D2,measured,6416,50,1.0,,s24_accuracy.csv
 accuracy,D3,measured,8881,50,0.9679,,s24_accuracy.csv
-calibration,D1,measured,6416,50,1.0,,s24_calibration.csv
-calibration,D2,measured,956,50,0.0,,s24_calibration.csv
+calibration,D1,measured,956,50,0.0,,s24_calibration.csv
+calibration,D2,measured,6416,50,1.0,,s24_calibration.csv
 calibration,D3,measured,8881,50,0.9679,,s24_calibration.csv
-component_order_symmetry,D1,undefined,0,0,1.0,component order is not a symmetry at infinite dilution (see the D1 data card); swapping the pair changes the measured quantity,
-component_order_symmetry,D2,measured,956,40,0.0,via the paired dense grid's two independent pure-component anchors,s25_order_symmetry.csv
+component_order_symmetry,D1,measured,956,40,0.0,via the paired dense grid's two independent pure-component anchors,s25_order_symmetry.csv
+component_order_symmetry,D2,undefined,0,0,1.0,component order is not a symmetry at infinite dilution (see the D2 data card); swapping the pair changes the measured quantity,
 component_order_symmetry,D3,not_measured,0,0,0.9679,"D3 stores no swapped orderings -- a missing measurement, not physics",
-curve_shape_oscillation,D1,undefined,0,0,1.0,"needs a composition curve; this dataset sits at x1 = 0, so the metric is undefined rather than passed",
-curve_shape_oscillation,D2,measured,956,40,0.0,,s24b_oscillation_pass_rate.csv
+curve_shape_oscillation,D1,measured,956,40,0.0,,s24b_oscillation_pass_rate.csv
+curve_shape_oscillation,D2,undefined,0,0,1.0,"needs a composition curve; this dataset sits at x1 = 0, so the metric is undefined rather than passed",
 curve_shape_oscillation,D3,undefined,0,0,0.9679,"needs a composition curve; this dataset sits at x1 = 0, so the metric is undefined rather than passed",
-deviation_class_bias,D1,measured,6416,50,1.0,"banded on ln gamma at infinite dilution, a different quantity from D2's mean GE/RT: a directional control, not a replication",s25_deviation_bias.csv
-deviation_class_bias,D2,measured,956,50,0.0,banded on the committed mean GE/RT deviation label,s25_deviation_bias.csv
+deviation_class_bias,D1,measured,956,50,0.0,banded on the committed mean GE/RT deviation label,s25_deviation_bias.csv
+deviation_class_bias,D2,measured,6416,50,1.0,"banded on ln gamma at infinite dilution, a different quantity from D1's mean GE/RT: a directional control, not a replication",s25_deviation_bias.csv
 deviation_class_bias,D3,measured,8881,50,0.9679,"banded on mean ln gamma, 96.8% of it at infinite dilution: a directional control, not a replication",s25_deviation_bias.csv
-gibbs_duhem,D1,undefined,0,0,1.0,"needs a composition curve; this dataset sits at x1 = 0, so the metric is undefined rather than passed",
-gibbs_duhem,D2,measured,956,40,0.0,,"s24b_consistency.csv, s25_consistency_by_deviation.csv"
+gibbs_duhem,D1,measured,956,40,0.0,,"s24b_consistency.csv, s25_consistency_by_deviation.csv"
+gibbs_duhem,D2,undefined,0,0,1.0,"needs a composition curve; this dataset sits at x1 = 0, so the metric is undefined rather than passed",
 gibbs_duhem,D3,undefined,0,0,0.9679,"needs a composition curve; this dataset sits at x1 = 0, so the metric is undefined rather than passed",
-pure_component_limits,D1,undefined,0,0,1.0,"needs a composition curve; this dataset sits at x1 = 0, so the metric is undefined rather than passed",
-pure_component_limits,D2,measured,956,40,0.0,,"s24b_consistency.csv, s25_consistency_by_deviation.csv"
+pure_component_limits,D1,measured,956,40,0.0,,"s24b_consistency.csv, s25_consistency_by_deviation.csv"
+pure_component_limits,D2,undefined,0,0,1.0,"needs a composition curve; this dataset sits at x1 = 0, so the metric is undefined rather than passed",
 pure_component_limits,D3,undefined,0,0,0.9679,"needs a composition curve; this dataset sits at x1 = 0, so the metric is undefined rather than passed",
-shrinkage_fidelity,D1,measured,6416,50,1.0,,s24_shrinkage.csv
-shrinkage_fidelity,D2,measured,956,50,0.0,,s24_shrinkage.csv
+shrinkage_fidelity,D1,measured,956,50,0.0,,s24_shrinkage.csv
+shrinkage_fidelity,D2,measured,6416,50,1.0,,s24_shrinkage.csv
 shrinkage_fidelity,D3,measured,8881,50,0.9679,,s24_shrinkage.csv

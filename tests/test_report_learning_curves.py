@@ -5,7 +5,7 @@ curves that look like curves and are not:
 
 * **rungs resting on different mixtures.** `CrossSystemTask` defaults to a
   k-dependent eligibility floor, which made k = 0 and k = 10 share 1 of 50
-  query systems on D1. S2.6 measured 0.045 of MAE movement from a partition
+  query systems on D2. S2.6 measured 0.045 of MAE movement from a partition
   change alone, against a k effect of 0.021-0.146 -- so an unpaired ladder
   reports its own sampling noise with a plausible shape. The report must
   **refuse**, not warn.
@@ -14,7 +14,7 @@ curves that look like curves and are not:
   whichever single method happens to be present would make the comparison
   change meaning along the x-axis.
 * **a pooled mean dressed as a per-system one.** Three recorded errors in this
-  project came from that substitution; D2 systems carry 16 to several hundred
+  project came from that substitution; D1 systems carry 16 to several hundred
   query rows, so the two statistics disagree by construction.
 
 Fixtures are in-memory frames matching the saved schema, so these run with no
@@ -87,7 +87,7 @@ def _rows(dataset, run, method, seed, k, systems, *, y=0.0, pred=0.0, n_rows=4,
 def test_pairing_accepts_a_paired_ladder():
     rows = []
     for k in (0, 1, 2, 5):
-        rows += _rows("d2", "d2_spread_n1000", "constant", 0, k, ["a", "b", "c"])
+        rows += _rows("d1", "d1_spread_n1000", "constant", 0, k, ["a", "b", "c"])
     pair = S36.pairing(pd.DataFrame(rows))
     assert pair["ladder_identical"].all()
     assert pair["passes_identical"].all()
@@ -96,8 +96,8 @@ def test_pairing_accepts_a_paired_ladder():
 
 def test_pairing_catches_a_resampled_ladder():
     """The exact failure the default eligibility floor produces."""
-    rows = _rows("d2", "d2_spread_n1000", "constant", 0, 0, ["a", "b", "c"])
-    rows += _rows("d2", "d2_spread_n1000", "constant", 0, 10, ["a", "d", "e"])
+    rows = _rows("d1", "d1_spread_n1000", "constant", 0, 0, ["a", "b", "c"])
+    rows += _rows("d1", "d1_spread_n1000", "constant", 0, 10, ["a", "d", "e"])
     pair = S36.pairing(pd.DataFrame(rows))
     assert not pair["ladder_identical"].any()
     assert set(pair["ladder_n_shared"]) == {1}
@@ -106,8 +106,8 @@ def test_pairing_catches_a_resampled_ladder():
 def test_pairing_catches_passes_that_saw_different_systems():
     """The base and S3.4 passes are separate runs; the proposal's curve is only
     readable against practice's if they queried the same mixtures."""
-    rows = _rows("d2", "d2_spread_n1000", "constant", 0, 5, ["a", "b", "c"])
-    rows += _rows("d2", "variant_thermo_d2_n1000", "constant", 0, 5, ["a", "b", "x"])
+    rows = _rows("d1", "d1_spread_n1000", "constant", 0, 5, ["a", "b", "c"])
+    rows += _rows("d1", "variant_thermo_d1_n1000", "constant", 0, 5, ["a", "b", "x"])
     pair = S36.pairing(pd.DataFrame(rows))
     assert not pair["passes_identical"].any()
     assert pair["n_passes"].iloc[0] == 2
@@ -115,8 +115,8 @@ def test_pairing_catches_passes_that_saw_different_systems():
 
 def test_main_refuses_a_broken_ladder(tmp_path, monkeypatch):
     """Refuse, not warn: a plausible-looking wrong curve is the worst outcome."""
-    rows = _rows("d2", "d2_spread_n1000", "constant", 0, 0, ["a", "b"])
-    rows += _rows("d2", "d2_spread_n1000", "constant", 0, 5, ["a", "z"])
+    rows = _rows("d1", "d1_spread_n1000", "constant", 0, 0, ["a", "b"])
+    rows += _rows("d1", "d1_spread_n1000", "constant", 0, 5, ["a", "z"])
     frame = pd.DataFrame(rows)
     monkeypatch.setattr(S36, "TABLE_DIR", tmp_path)
     monkeypatch.setattr(S36, "load", lambda: (frame, pd.DataFrame(), [], frame))
@@ -138,8 +138,8 @@ def test_median_over_systems_is_not_the_pooled_mean():
     Reporting the first as if it were the second is the error this project
     recorded three times.
     """
-    rows = _rows("d2", "d2_spread_n1000", "m", 0, 0, ["small"], y=1.0, pred=0.0, n_rows=2)
-    rows += _rows("d2", "d2_spread_n1000", "m", 0, 0, ["big"], y=0.0, pred=0.0, n_rows=98)
+    rows = _rows("d1", "d1_spread_n1000", "m", 0, 0, ["small"], y=1.0, pred=0.0, n_rows=2)
+    rows += _rows("d1", "d1_spread_n1000", "m", 0, 0, ["big"], y=0.0, pred=0.0, n_rows=98)
     per_seed = S36._per_seed(pd.DataFrame(rows))
     assert len(per_seed) == 1
     assert per_seed["pooled_mae"].iloc[0] == pytest.approx(0.02)
@@ -154,7 +154,7 @@ def _curve(entries):
     return pd.DataFrame(
         [
             {
-                "dataset": "d2",
+                "dataset": "d1",
                 "k": k,
                 "method": m,
                 "median_mae_mean": mae,
@@ -204,7 +204,7 @@ def test_crossover_needs_a_sustained_win():
     followed by a loss is noise."""
     versus = pd.DataFrame(
         [
-            {"dataset": "d2", "method": "m", "k": k, "beats_practice": w,
+            {"dataset": "d1", "method": "m", "k": k, "beats_practice": w,
              "clears_seed_scatter": w}
             for k, w in [(0, False), (1, True), (2, False), (5, True), (10, True)]
         ]
@@ -217,7 +217,7 @@ def test_crossover_needs_a_sustained_win():
 def test_crossover_is_none_when_it_never_wins():
     versus = pd.DataFrame(
         [
-            {"dataset": "d2", "method": "m", "k": k, "beats_practice": False,
+            {"dataset": "d1", "method": "m", "k": k, "beats_practice": False,
              "clears_seed_scatter": False}
             for k in (0, 1, 2, 5, 10)
         ]
@@ -230,7 +230,7 @@ def _versus(entries):
     """`entries` is (k, method, beats, clears)."""
     return pd.DataFrame(
         [
-            {"dataset": "d2", "k": k, "method": m,
+            {"dataset": "d1", "k": k, "method": m,
              "beats_practice": b, "clears_seed_scatter": c}
             for k, m, b, c in entries
         ]
@@ -349,13 +349,13 @@ def test_the_practice_envelope_the_figure_draws_is_the_table_column():
 
 
 _SPLITS = Path(__file__).resolve().parents[1] / "data" / "splits"
-needs_d1 = pytest.mark.skipif(
-    not (_SPLITS / "d1_brouwer.parquet").exists(),
-    reason="D1 split not built; run experiments/build_d1.py",
+needs_d2 = pytest.mark.skipif(
+    not (_SPLITS / "d2_brouwer.parquet").exists(),
+    reason="D2 split not built; run experiments/build_d2.py",
 )
 
 
-@needs_d1
+@needs_d2
 def test_ladder_eligibility_separates_the_two_floors():
     """The number that justifies stopping must be the k = 10 floor, not the run's.
 
@@ -371,12 +371,12 @@ def test_ladder_eligibility_separates_the_two_floors():
         assert row.n_eligible_for_k10 <= row.n_eligible_at_min_rows_run, (
             "a higher floor cannot admit more systems"
         )
-    d1 = elig[elig["dataset"] == "d1"]
-    if len(d1):
-        r = d1.iloc[0]
+    d2 = elig[elig["dataset"] == "d2"]
+    if len(d2):
+        r = d2.iloc[0]
         assert r["min_rows_run"] == 10 and r["min_rows_for_k10"] == 15
         assert r["n_eligible_for_k10"] < r["n_eligible_at_min_rows_run"], (
-            "on D1 the two floors must differ; that difference is the reason "
+            "on D2 the two floors must differ; that difference is the reason "
             "the ladder stops at k = 5"
         )
 

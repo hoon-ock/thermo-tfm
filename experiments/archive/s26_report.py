@@ -10,12 +10,12 @@ after the 2026-11-06 correction the GP is one of only three Stage 1 methods
 whose uncertainty is intrinsic enough to be compared at all -- yet every GP
 number in this project comes from Framing A on 12 toy-real systems.
 
-This reads one cell, run properly: D2, `pair` hold-out, k = 0, three seeds,
+This reads one cell, run properly: D1, `pair` hold-out, k = 0, three seeds,
 Framing B, 1,000-row cross-system context.
 
 **Every method ran in that cell, and the pairing is the reason.**
 `CrossSystemTask.stream_key` stopped including `k` after the S2.4 sweeps, so a
-fresh run draws a different query sample than `s24_d2` did. A GP-only run
+fresh run draws a different query sample than `s24_d1` did. A GP-only run
 would have been cross-sample with the numbers it exists to be compared against
 -- the UNIFAC confound S2.5 flagged and carried. So S2.6 re-ran the other seven
 methods alongside, and `s26_vs_s24.csv` is the only place the two runs meet,
@@ -58,7 +58,7 @@ PREFIX = "s26"
 #: One run per seed, as S2.4b did, so an interrupted machine costs one seed.
 RUNS = ("s26_gp_s0", "s26_gp_s1", "s26_gp_s2")
 
-SPLIT = "d2_thermoml"
+SPLIT = "d1_thermoml"
 TASK = "xsys_pair_k0"
 SUBJECT = "gp"
 
@@ -407,7 +407,7 @@ def partition_match() -> pd.DataFrame:
     mine = _subject_systems(EVAL_DIR / RUNS[0], multi=RUNS)
     rows = []
     for other, label in ((EVAL_DIR / "s33_ablation", "s33_ablation"),
-                         (EVAL_DIR / "s24_d2", "s24_d2")):
+                         (EVAL_DIR / "s24_d1", "s24_d1")):
         theirs = _subject_systems(other)
         if theirs is None:
             continue
@@ -648,7 +648,7 @@ def dissociation_figure(cons: pd.DataFrame, rate: pd.DataFrame):
     )
     ax.set_title(
         "S2.6 \u00b7 smoothness is not consistency"
-        + "\n" + "D2 xsys_pair_k0, 3 seeds, the same 50 systems for every method",
+        + "\n" + "D1 xsys_pair_k0, 3 seeds, the same 50 systems for every method",
         fontsize=10,
     )
     fig.tight_layout()
@@ -799,7 +799,7 @@ def _save_fig(fig, name: str):
 def _markdown(frames: dict[str, pd.DataFrame], configs: list[dict]) -> str:
     elapsed = sum(float(c.get("elapsed_seconds", 0.0)) for c in configs)
     parts = [
-        f"# S2.6 — the GP baseline on D2 `{TASK}`\n",
+        f"# S2.6 — the GP baseline on D1 `{TASK}`\n",
         f"{len(configs)} seeds, {elapsed / 3600:.2f} h CPU total. "
         "Every method ran in the same cell so the comparison is paired; these "
         "rows are **not** poolable with S2.4's, whose partition differs.\n",

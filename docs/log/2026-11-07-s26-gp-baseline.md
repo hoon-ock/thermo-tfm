@@ -37,7 +37,7 @@ uncertainty is intrinsic enough to be compared at all. Every GP number in the
 project came from Framing A on 12 toy-real systems — the frozen TFMs' worst
 case, which S2.4b showed was overstating their failure several-fold.
 
-So: one cell, run properly. D2, `pair` hold-out, k = 0, Framing B, 1,000-row
+So: one cell, run properly. D1, `pair` hold-out, k = 0, Framing B, 1,000-row
 cross-system context, three seeds. Scoped to the plain GP by the user
 (2026-11-07); see §8 for what that leaves open.
 
@@ -187,7 +187,7 @@ The Stage 2 synthesis says of the toy thermo-prior arm against the frozen TFMs:
 | against | seed 0 | seed 1 | seed 2 | identical |
 |---|---|---|---|---|
 | `s33_ablation` | 50 / 50 shared | 50 / 50 | 50 / 50 | **yes** |
-| `s24_d2` | 3 / 50 | 0 / 50 | 3 / 50 | no |
+| `s24_d1` | 3 / 50 | 0 / 50 | 3 / 50 | no |
 
 Both S2.6 and S3.3 ran after the `stream_key` fix; S2.4 predates it. The proof
 the join is sound is `constant`, which is the partition and nothing else: its
@@ -238,7 +238,7 @@ row into `s25_failure_fingerprint.png`. It would be wrong three times over, and
 this run is what measures how wrong.
 
 **The grid is 12 cells and the GP has one.** S2.4 spans three datasets × four
-tasks; S2.6 ran `d2_thermoml` × `xsys_pair_k0`. Eleven empty slots in a figure
+tasks; S2.6 ran `d1_thermoml` × `xsys_pair_k0`. Eleven empty slots in a figure
 read as *"the GP failed there"*, not *"the GP was not run there"* — the same
 confusion §2 of the Stage 2 synthesis exists to prevent, running in the
 opposite direction.
@@ -258,7 +258,7 @@ would appear to settle.
 blanks, they are undefined quantities.
 
 The trap worth naming is `s25_failure_fingerprint`, because its columns are
-keyed on `d2_pair_k0` — *the same cell* S2.6 measured. That makes a GP row look
+keyed on `d1_pair_k0` — *the same cell* S2.6 measured. That makes a GP row look
 like a one-line addition. It is the same cell and a different sample, which is
 the most expensive kind of near-miss. The GP's numbers live in the S2.6 tables
 and figures, and nowhere else.
@@ -272,7 +272,7 @@ and figures, and nowhere else.
   of exactly that. **The nearest competitor to this project's approach — a
   physics prediction with a data-driven residual correction — therefore remains
   unmeasured.** Scoped out by the user (2026-11-07); recorded, not closed.
-- **One cell.** D2, `pair`, k = 0. Nothing here speaks to D1, D3, the component
+- **One cell.** D1, `pair`, k = 0. Nothing here speaks to D2, D3, the component
   or family hold-outs, or k > 0.
 - **S2.6 is not poolable with S2.4**, and the size of that gap is now known
   rather than assumed: every shared method's MAE is *lower* in S2.6, by 0.012
@@ -283,7 +283,7 @@ and figures, and nowhere else.
 - **40 of 96 held-out systems** for consistency, the same cluster sample S2.4b
   used and recorded.
 - **Three seeds**, and the GP's seed std measures the partition only.
-- **UNIFAC is not predicting blind on D2** — its Dortmund parameters were
+- **UNIFAC is not predicting blind on D1** — its Dortmund parameters were
   regressed on data including these systems.
 
 ## 9. Cost
@@ -322,7 +322,7 @@ prints them — and no claim in this log rests on them beyond this paragraph.*
 **Not established.**
 
 - **Anything about a UNIFAC-mean GP**, the baseline the plan actually names.
-- Whether the GP's smoothness advantage survives on D1, D3, or other hold-outs.
+- Whether the GP's smoothness advantage survives on D2, D3, or other hold-outs.
 - Whether the four TFMs differ in calibration at all: their coverage error bars
   overlap heavily in `s26_coverage_vs_width.png`, and this run does not
   separate them.

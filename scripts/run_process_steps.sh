@@ -38,7 +38,7 @@ step () { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 [ -x "$FROZEN" ] || die "no frozen python at $FROZEN (set THERMO_FROZEN_PYTHON)"
 
 if [ "$WHICH" = all ] || [ "$WHICH" = 1 ]; then
-  step "step 1: select and freeze the D2 systems  [frozen env]"
+  step "step 1: select and freeze the D1 systems  [frozen env]"
   "$FROZEN" experiments/select_process_systems.py
   step "step 1b: mark the industrially significant subset  [frozen env]"
   "$FROZEN" experiments/select_tier_a.py
@@ -46,7 +46,7 @@ fi
 
 if [ "$WHICH" = all ] || [ "$WHICH" = 2 ]; then
   [ -x "$DESIGN" ] || die "no design python at $DESIGN -- see the header for how to build it"
-  [ -f data/splits/process_d2.json ] || die "step 1 has not run: data/splits/process_d2.json is missing"
+  [ -f data/splits/process_d1.json ] || die "step 1 has not run: data/splits/process_d1.json is missing"
   step "step 2: design, and check it against BioSTEAM  [design env]"
   # BioSTEAM's vessel-sizing warnings are expected on these laboratory-scale
   # flows and drown everything else, so they are filtered rather than silenced
@@ -56,7 +56,7 @@ if [ "$WHICH" = all ] || [ "$WHICH" = 2 ]; then
 fi
 
 if [ "$WHICH" = all ] || [ "$WHICH" = 3 ]; then
-  [ -f data/splits/process_d2.json ] || die "step 1 has not run"
+  [ -f data/splits/process_d1.json ] || die "step 1 has not run"
   [ -f reports/tables/process/design_agreement.csv ] \
     || die "step 2 has not run: the degenerate-spec exclusion comes from it"
   step "step 3: model-free reference designs and their bootstrap  [frozen env]"
@@ -64,7 +64,7 @@ if [ "$WHICH" = all ] || [ "$WHICH" = 3 ]; then
 fi
 
 if [ "$WHICH" = all ] || [ "$WHICH" = 4 ]; then
-  [ -f data/splits/process_d2_reference.json ] || die "step 3 has not run"
+  [ -f data/splits/process_d1_reference.json ] || die "step 3 has not run"
   step "step 4 dry run: build every context and query, call no model  [frozen env]"
   "$FROZEN" experiments/predict_process_curves.py \
     --config configs/eval/process_s4.yaml --dry-run | tail -5
@@ -89,7 +89,7 @@ fi
 
 if [ "$WHICH" = all ] || [ "$WHICH" = 5 ]; then
   [ -x "$DESIGN" ] || die "no design python at $DESIGN -- see the header"
-  [ -f data/splits/process_d2_reference.json ] || die "step 3 has not run"
+  [ -f data/splits/process_d1_reference.json ] || die "step 3 has not run"
   step "step 5: run the reference designs in a rigorous MESH column  [design env]"
   # Only the reference designs here. Adding --methods simulates step 4's
   # designs too, which needs step 4 to have run on the cluster first.

@@ -2,18 +2,9 @@ base: s16_toy_real.yaml
 run_name: d2_random
 
 seeds: [0, 1, 2]
-splits: [d2_thermoml]
+splits: [d2_brouwer]
 
 max_systems: null
-
-# The dense grid is scored on 40 held-out systems, not on every eligible one.
-# Without this the cap is absent and all ~900 held-out D2 systems are scored at
-# every rung -- the configs this replaces measured 40, so the published medians
-# are medians over 40, and scoring a different set would compare a number
-# against a differently-constituted version of itself. Cost is the other half:
-# each system costs two conditionings x 201 grid points x every method, and
-# this run multiplies that by five rungs and three seeds.
-max_systems_consistency: 40
 
 methods:
   # Current practice, both halves.
@@ -30,20 +21,14 @@ methods:
   - {type: xgboost, name: xgboost}
   - {type: constant, name: constant}
 
-# `min_rows: 15` where D1 and D3 use 10. The floor is k_max + the 5 query rows
-# every rung keeps, and D2's published ladder ran to k = 10, so its pool was
-# selected at 15. The ladder now stops at 5, which would make 10 the matching
-# floor -- but moving it would select a different pool than every committed D2
-# number was measured on, so it stays where it was and this says so.
+# `min_rows` IS WHAT MAKES THE LADDER A LADDER. Eligibility is fixed across
+# rungs, so every rung scores the same systems and the curve measures k rather
+# than the partition. The floor is k_max + the 5 query rows every rung keeps.
 tasks:
-  - {type: cross_system, holdout: pair, k: 1, min_rows: 15, shot_rule: random}
-  - {type: cross_system, holdout: pair, k: 2, min_rows: 15, shot_rule: random}
-  - {type: cross_system, holdout: pair, k: 5, min_rows: 15, shot_rule: random}
+  - {type: cross_system, holdout: pair, k: 1, min_rows: 10, shot_rule: random}
+  - {type: cross_system, holdout: pair, k: 2, min_rows: 10, shot_rule: random}
+  - {type: cross_system, holdout: pair, k: 5, min_rows: 10, shot_rule: random}
 
-# No curves under the drawn rule. The grid draws one curve per system, and a
-# drawn shot set would differ between the two conditionings of a Gibbs-Duhem
-# pair -- so the pair would stop being two readings of one experiment. The
-# ladder is scored with the rule; the curves are left to the other two.
 dense_grid: null
 cross_system_context: null
 cross_prior: null

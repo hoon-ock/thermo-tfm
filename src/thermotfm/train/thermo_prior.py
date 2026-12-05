@@ -104,10 +104,10 @@ def build_thermo_prior(
 
 #: Molecules in the prior's cast. Large enough that a model cannot memorise the
 #: pool, small enough that each one recurs in many mixtures -- which is the
-#: whole point of cross-system. D2 has 302 molecules across 956 systems, so this
+#: whole point of cross-system. D1 has 302 molecules across 956 systems, so this
 DEFAULT_POOL_SIZE = 512
 
-#: Conditions per system inside a cross-system table. D2's median system has 21
+#: Conditions per system inside a cross-system table. D1's median system has 21
 #: points; this is deliberately smaller so that one table holds many systems.
 DEFAULT_ROWS_PER_SYSTEM = 10
 

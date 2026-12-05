@@ -55,17 +55,17 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.process import bubble, isobar, mccabe, paths, reference, spec
 from thermotfm.reports import figures
 
-SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
-REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
+REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
 RESULT_ROOT = REPO_ROOT / "results" / "process"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 FIGURE_DIR = REPO_ROOT / "reports" / "figures" / "process"
 
-#: The two worked examples, by component names as D2 spells them. Named rather
+#: The two worked examples, by component names as D1 spells them. Named rather
 #: than ranked: picking the system where a method happens to do best would make
 #: the demonstration an advertisement.
 DEMO_SYSTEMS = (
@@ -502,7 +502,7 @@ def main() -> None:
             raise SystemExit(f"missing {path.relative_to(REPO_ROOT)}; run step 4a")
     grids = pd.concat([pd.read_parquet(p) for p in grid_paths], ignore_index=True)
 
-    table = d2.load()
+    table = d1.load()
     base = table[~table["system_id"].str.endswith("_swapped")]
 
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
@@ -518,7 +518,7 @@ def main() -> None:
         if not hits:
             print(f"  skipped: no selected system for {name_a} + {name_b}")
             continue
-        # Component names are not unique keys -- D2 has three styrene pairs --
+        # Component names are not unique keys -- D1 has three styrene pairs --
         # so a silent `hits[0]` could draw one system and annotate it with
         # another's numbers. Sorted for determinism and reported when it bites.
         hits.sort()

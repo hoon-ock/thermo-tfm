@@ -42,7 +42,7 @@ def _curves(system_id: str, seeds: tuple[int, ...], methods=("tabpfn", "tabicl")
                     {
                         "method": method,
                         "seed": seed,
-                        "split": "d2_thermoml",
+                        "split": "d1_thermoml",
                         "system_id": system_id,
                         "model_name": "experiment",
                         "T_K": 330.0,
@@ -66,7 +66,7 @@ def test_one_seed_per_panel() -> None:
     """
     pytest.importorskip("pyarrow")
     module = _report_module()
-    system_id = "d2::A|B"
+    system_id = "d1::A|B"
     curves = _curves(system_id, seeds=(0, 1))
 
     picked = module.stratified_curve_systems(curves)
@@ -90,8 +90,8 @@ def test_strata_span_the_non_ideality_range() -> None:
     """Panels must not all come from one end of the GE/RT ranking."""
     pytest.importorskip("pyarrow")
     module = _report_module()
-    if not (REPO_ROOT / "data/splits/d2_thermoml.parquet").exists():
-        pytest.skip("D2 split not built")
+    if not (REPO_ROOT / "data/splits/d1_thermoml.parquet").exists():
+        pytest.skip("D1 split not built")
 
     ge = module.measured_ge_over_rt()
     ranked = ge.sort_values()

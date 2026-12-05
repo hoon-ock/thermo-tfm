@@ -212,7 +212,7 @@ class CrossSystemTask(Task):
         self._last_train = train
 
         # Eligibility before the cap, not after. A system with k or fewer rows
-        # cannot support this task, and D1's median system has 3 points -- so
+        # cannot support this task, and D2's median system has 3 points -- so
         # sampling first and skipping later spent 50 slots to yield 2 usable
         eligible = self._eligible_systems(base, held_out)
         n_eligible = len(eligible)
@@ -315,7 +315,7 @@ class CrossSystemTask(Task):
         out: dict[str, Any] = {"context_rows": int(len(pool))}
         bands = deviation.label_rows(train).loc[pool.index]
         if bands.isna().all():
-            # No composition axis (D1, almost all of D3): report the size and
+            # No composition axis (D2, almost all of D3): report the size and
             # say nothing about classes that do not exist here.
             return out
         out["context_mean_y"] = float(

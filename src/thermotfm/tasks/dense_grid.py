@@ -32,7 +32,7 @@ def temperature_grid(lo: float, hi: float, n: int = DEFAULT_N_GRID) -> np.ndarra
 
 
 #: How close a row's composition must be to the grid's held composition to
-#: serve as a shot on the temperature axis. D1 sits at x1 = 0 exactly and D3's
+#: serve as a shot on the temperature axis. D2 sits at x1 = 0 exactly and D3's
 #: drawn systems are fixed-composition, so this only ever excludes rows from a
 X1_SHOT_TOL = 1e-6
 
@@ -211,7 +211,7 @@ class DenseGridTask(Task):
         X, y = self.featurizer.transform(table)
 
         if axis == "T":
-            # D1 sits at x1 = 0 and D3's systems barely move in composition,
+            # D2 sits at x1 = 0 and D3's systems barely move in composition,
             # so there the curve worth drawing is against temperature. One
             # curve, not two: neither split has a finite ln gamma2, which is
             if mirror_grid:

@@ -22,12 +22,12 @@ import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.generators.nrtl import NRTLParams, ln_gammas
 from thermotfm.process import bubble, isobar, mccabe, paths, shots, spec
 from thermotfm.process.task import condition_grid, temperature_bracket
 
-SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
+SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 
 #: The discarded draw rule: evenly spaced row positions jittered by one.
@@ -55,7 +55,7 @@ def main() -> None:
     selection = {
         r["system_id"]: r for r in json.loads(SELECTION_PATH.read_text())["systems"]
     }
-    table = d2.load()
+    table = d1.load()
     base_all = table[~table["system_id"].str.endswith("_swapped")]
     rows: list[dict] = []
 

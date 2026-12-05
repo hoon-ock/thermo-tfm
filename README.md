@@ -26,8 +26,8 @@ reused, so a result always refers to the same held-out systems.
 
 ```bash
 python experiments/fetch_d3.py            # download the ionic-liquid records
-python experiments/build_d1.py            # -> data/splits/d1_brouwer.parquet
-python experiments/build_d2.py
+python experiments/build_d2.py            # -> data/splits/d2_brouwer.parquet
+python experiments/build_d1.py
 python experiments/build_d3.py
 python experiments/data_overview.py       # what the measurements look like
 ```
@@ -42,7 +42,7 @@ change without a model being called again.
 
 ```bash
 sbatch --array=0-62%4 scripts/predict.sbatch
-python experiments/run_inference.py --config configs/eval/d2_spread.yaml   # one cell
+python experiments/run_inference.py --config configs/eval/d1_spread.yaml   # one cell
 ```
 
 One job, 63 tasks. `k`, the seed and the swept axis are columns of what a task
@@ -61,7 +61,7 @@ Rerun a subset by its indices — `--array=24-29` — rather than the whole swee
 | dataset | D1, D2, D3 |
 | shot rule | `spread` evenly across the mixture's range · `random` drawn · `onesided` confined to one half |
 | context size | 50, 100, 200, 500, 1000, 2000 rows from other mixtures |
-| k | 0, 1, 2, 5 (and 10 on D2) measurements of the target mixture |
+| k | 0, 1, 2, 5 (and 10 on D1) measurements of the target mixture |
 
 ### What a run writes
 
@@ -70,8 +70,8 @@ Rerun a subset by its indices — `--array=24-29` — rather than the whole swee
 | file | contents |
 |---|---|
 | `predictions.parquet` | the model at compositions where a measurement exists: measured value, mean, standard deviation, 90% bounds, log-probability |
-| `curves.parquet` | the model where no measurement exists — 201 points along one axis, set by `dense_grid.axis`. D2 sweeps composition on 40 mixtures per rung; D1 and D3 sweep temperature (and D3 also composition), because they sit at fixed composition or have no second coefficient |
-| `consistency.parquet` | pure-component limits, Gibbs–Duhem, smoothness. **D2 only**: the couplings need both coefficients on one grid, which needs the component-swapped twin D1 and D3 do not have. A curve is still drawn there — it is scored against its own measurements instead |
+| `curves.parquet` | the model where no measurement exists — 201 points along one axis, set by `dense_grid.axis`. D1 sweeps composition on 40 mixtures per rung; D2 and D3 sweep temperature (and D3 also composition), because they sit at fixed composition or have no second coefficient |
+| `consistency.parquet` | pure-component limits, Gibbs–Duhem, smoothness. **D1 only**: the couplings need both coefficients on one grid, which needs the component-swapped twin D2 and D3 do not have. A curve is still drawn there — it is scored against its own measurements instead |
 | `config.json` | the **resolved** config, so a run says what produced it |
 
 Methods: the released tabular foundation models (`models/frozen/`), and
@@ -147,8 +147,8 @@ Three, all open, each with a card in [`docs/data_cards/`](docs/data_cards):
 
 | | source | property |
 |---|---|---|
-| D1 | Brouwer et al. (2021), curated by Winter et al. (2022) | infinite-dilution activity coefficients over temperature |
-| D2 | NIST ThermoML, own curation | binary low-pressure VLE → activity coefficients at finite composition |
+| D2 | Brouwer et al. (2021), curated by Winter et al. (2022) | infinite-dilution activity coefficients over temperature |
+| D1 | NIST ThermoML, own curation | binary low-pressure VLE → activity coefficients at finite composition |
 | D3 | NIST ILThermo | ionic-liquid mixtures |
 
 ## Layout

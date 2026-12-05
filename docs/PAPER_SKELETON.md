@@ -113,14 +113,14 @@ now, and the old R3 is R2.
   **UNIFAC resolves no group assignment for a single one of D3's 104
   ionic-liquid systems**, and a correlation fitted to the target's own
   measurements has nothing to fit at k = 0 on any dataset, while the models
-  answer every system and cross practice on all three — D1 at k = 0, D2 at
-  k = 2, D3 at k = 1. More context keeps helping and the interval tracks
+  answer every system and cross practice on all three — D1 at k = 2, D2 at
+  k = 0, D3 at k = 1. More context keeps helping and the interval tracks
   the accuracy: 50 → 2,000 rows walks every method down and to the left,
   and coverage stays in band rather than ranking anything.
   → F3, `s36_unavailable.csv`, `s36_crossover.csv`
 - **R4 — What the error means in the units a separation is specified in.**
   Bubble-point pressure, vapour composition and relative volatility over
-  the k ladder; worst case. → F4, `pxy_vle_d2_k_ladder.csv`
+  the k ladder; worst case. → F4, `pxy_vle_d1_k_ladder.csv`
 - **R5 — Accurate but not consistent, and why.** Area test rejects 89–98%;
   the data itself is inconsistent; the consistent-fit floor (~0.013 ln γ) is
   where the models stand; a quarter-point of pressure; the differentiation
@@ -131,7 +131,7 @@ now, and the old R3 is R2.
 
 ## Results — half II, the design
 
-All of half II is 33 industrially named low-pressure binaries from D2, seven
+All of half II is 33 industrially named low-pressure binaries from D1, seven
 methods, k ∈ {0, 1, 2}, three shot placements, three seeds, five draws, and
 **25,592 designs each simulated in a rigorous MESH column**.
 
@@ -245,16 +245,16 @@ tables and saved results.
 
 | | content | file | source |
 |---|---|---|---|
-| F1 | three bands: **what the model is given** (the context table, with the asked-for row empty) and **what comes back** (a distribution, where the 90% interval and coverage come from); then one mixture through it — measured, predicted at k = 0/2/5, the x–y curve; then **how the prediction is used**, with the McCabe–Thiele construction drawn | `F1_context_schematic.png` | `paper_figures.py`, from `pxy/pxy_demo_d2_spread_*` |
-| F2 | hedging at k = 0 and its removal: parity on D2, 7 methods × k = 0/2/5 | `F2_shrinkage_parity.png` | `parity/parity_d2_spread.png` |
+| F1 | two bands (user, 2026-12-05): **what the model is given** — the context rows marked, the asked-for row marked and empty — and what comes back, a distribution; then **one pipeline** from the predicted ln γ through the x–y curve, the McCabe–Thiele construction, the column and the three outcomes | `F1_context_schematic.png` | `paper_figures.py`, from `pxy/pxy_demo_d1_spread_*` |
+| F2 | hedging at k = 0 and its removal: parity on D1, 7 methods × k = 0/2/5 | `F2_shrinkage_parity.png` | `parity/parity_d1_spread.png` |
 | F3 | what practice cannot answer at all, the D1–D3 k ladder, and what more context buys | `F3_practice_and_context.png` | `s36_unavailable.csv`, `s36_learning_curve.csv`, `balance/balance_trajectory_*_spread_data.csv` |
-| F4 | k ladder: pressure, y₁, α | `F4_vle_k_ladder.png` | `pxy/pxy_vle_d2_k.png` |
-| **F5** | **the chain, twelve panels: two mixtures × k = 1 and 2, read left to right — ln α₁₂, the McCabe–Thiele read-off, and the three outcomes in units of the reference design's own resolution on one shared axis** | `F5_process_chain.png` | `report_process_chain.py` |
-| **F6** | **the four-panel design ladder, spread placement** | `F6_design_ladder.png` | `process_viability_process_tiera.csv` |
-| S1 | the Gibbs–Duhem violation shown, k = 0/2/5 (with S-A) | `S1_gibbs_duhem_demo.png` | `gibbs_duhem/gibbs_duhem_demo_d2_spread.png` |
-| S2 | area test, consistent-fit floor (with S-A) | `S2_area_test_floor.png` | `gibbs_duhem/gibbs_duhem_fit_d2_spread.png` |
+| F4 | k ladder: pressure, y₁, α | `F4_vle_k_ladder.png` | `pxy/pxy_vle_d1_k.png` |
+| **F5** | **the design half in one figure (user, 2026-12-05): (a, b) two mixtures at k = 1, read left to right — ln α₁₂, the McCabe–Thiele read-off, and the three outcomes in units of the reference design's own resolution; (c–f) the four-panel design ladder, spread placement.** k = 2 moved to S5 | `F5_process_chain.png` | `report_process_chain.py`, `process_viability_process_tiera.csv` |
+| S1 | the Gibbs–Duhem violation shown, k = 0/2/5 (with S-A) | `S1_gibbs_duhem_demo.png` | `gibbs_duhem/gibbs_duhem_demo_d1_spread.png` |
+| S2 | area test, consistent-fit floor (with S-A) | `S2_area_test_floor.png` | `gibbs_duhem/gibbs_duhem_fit_d1_spread.png` |
 | S3 | matched pretraining control (with S-B) | `S3_pretraining_control.png` | `s36_variant_contrast.png` |
-| S4 | one row per mixture, three metrics (with S-C) | `S4_design_by_system.png` | `process/process_systems_spread_k1.png` |
+| S4 | one row per mixture, three metrics (with S-C) | `S4_design_by_system_spread_k1.png` | `process/process_systems_spread_k1.png` |
+| S5 | the two chains of F5 at the rungs above k = 1 | `S5_process_chain_rungs.png` | `report_process_chain.py` |
 
 ### What the captions must carry
 
@@ -307,8 +307,8 @@ a panel is read before the text around it, so it is headed *Ionic liquids*
 rather than *D3*. The one place the names live is
 `thermotfm.reports.figures.dataset_label`.
 
-**F3 is the only figure that leaves D2.** Everything else in the main text is
-`d2_thermoml`, and half II's 33 mixtures are a D2 subset, so F3 is where D1
+**F3 is the only figure that leaves D1.** Everything else in the main text is
+`d1_thermoml`, and half II's 33 mixtures are a D1 subset, so F3 is where D2
 and D3 enter the argument at all. Its left panel is the availability claim in
 main message (a) — *on chemistries where practice returns nothing* — which a
 learning curve can only show as a line that is missing.
@@ -336,9 +336,9 @@ successor, with the axis it lacked.
 
 1. NRTL-fit pressure, y₁ and α — the property headline is currently against
    UNIFAC only, and this is also why **F4 is the one property figure without
-   the fitted half of practice on it**: `pxy_vle_d2_k_ladder.csv` has no
+   the fitted half of practice on it**: `pxy_vle_d1_k_ladder.csv` has no
    `nrtl_fit_target` rows. (Half II already has both baselines.)
-2. A thermodynamics-specific ML baseline (GH-GNN on D1, HANNA on D2), which
+2. A thermodynamics-specific ML baseline (HANNA on D1, GH-GNN on D2), which
    would sharpen (a) against domain ML rather than against practice alone.
 3. Breadth: **option 1** run C1 (h^E) or C2 (v^E), or C3 (ternary), so P1 is
    evidence; **option 2** keep VLE as the demanding case and move the rest to
@@ -355,11 +355,11 @@ successor, with the axis it lacked.
    that keeps getting better.
 7. **Half II: the other 127 mixtures.** The 33 are the industrially named
    subset; extending needs step 4a inference re-run on the full set.
-8. ~~The main text is D2 only.~~ **Addressed (user, 2026-12-03) by F3**,
+8. ~~The main text is D1 only.~~ **Addressed (user, 2026-12-03) by F3**,
    which carries the availability counts and the D1/D2/D3 ladder. What is
-   still D2-only is every *other* main-text figure, so a reviewer asking
-   "does the parity result hold on D1 and D3" is answered from the
-   supplement or not at all; the D1/D3 twins of F2 and F3's lower row
+   still D1-only is every *other* main-text figure, so a reviewer asking
+   "does the parity result hold on D2 and D3" is answered from the
+   supplement or not at all; the D2/D3 twins of F2 and F3's lower row
    already exist in
    `reports/figures/parity/` and `reports/figures/balance/` and would be
    the cheapest supplement to add.

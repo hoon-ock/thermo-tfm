@@ -1,0 +1,61 @@
+# S2.5a: is the deviation-class failure the context, or the model?
+#
+# S2.5 measured that every frozen TFM is biased by about +0.20 on D1's
+# negative-deviation systems, tracks none of the within-band variation, and
+# gets the sign wrong on 39-58% of rows. S2.4b proposed that they shrink
+# toward the positive-deviation behaviour that dominates the data; S2.5
+# refuted that as *sufficient*, because D2 and D3 are equally
+# positive-dominated and do not fail. This run tests whether it is
+# **necessary**, by changing only the class mix of the context.
+#
+# Three arms on one partition, so the comparison is paired per system:
+#
+#   natural   ~108 / 166 / 726 rows negative / near-ideal / positive
+#   bal        333 / 333 / 334
+#   negrich    700 / 150 / 150
+#
+# The natural arm is re-run here rather than taken from s25_deviation_bias.csv.
+# The S2.4 sweep predates commit 519d59a and holds out different systems, so
+# its numbers are not a paired control for these.
+#
+# Balancing is itself a confound: it moves the context mean y from about +0.22
+# to -0.12, and a model that merely shrinks toward the context mean would look
+# less biased without having learned anything. Two controls separate that from
+# a real fix. `constant` predicts the context mean, so its change across arms
+# *is* the pure mean-shift effect, and every delta is reported net of it.
+# `unifac` ignores the context entirely, so its change must be ~0 -- if it is
+# not, the arms are not paired and the run is void.
+base: s16_toy_real.yaml
+run_name: s25a_d1
+
+seeds: [0, 1, 2]
+
+splits:
+  - d1_thermoml
+
+max_systems: null
+max_systems_consistency: null
+
+methods:
+  - {type: tabpfn,  name: tabpfn,  device: cpu}
+  - {type: tabicl,  name: tabicl,  device: cpu}
+  - {type: causilo, name: causilo, device: cpu}
+  - {type: tabdpt,  name: tabdpt,  device: cpu}
+  - {type: xgboost, name: xgboost}       # fits the context, but not in-context
+  - {type: unifac,  name: unifac}        # invariance check: must not move
+  - {type: constant, name: constant}     # the mean-shift control
+
+tasks:
+  - {type: cross_system, holdout: pair, k: 0}
+  - {type: cross_system_balanced, holdout: pair, k: 0, label: bal,
+     quotas: {positive: 0.334, near_ideal: 0.333, negative: 0.333}}
+  - {type: cross_system_balanced, holdout: pair, k: 0, label: negrich,
+     quotas: {positive: 0.15, near_ideal: 0.15, negative: 0.70}}
+
+# Out of scope: `runner.run_consistency` re-implements the context draw rather
+# than delegating to the task, so a balanced consistency grid would need a
+# second refactor. The deviation bias is an accuracy statistic.
+dense_grid: null
+
+cross_prior: null
+prior_difficulty: null

@@ -14,7 +14,7 @@ worth GPU time at all:
 3. **Does the prior cover the negative-deviation band** Stage 2 failed on?
 4. **Can generation keep a GPU fed?** This sizes S3.4's `--cpus-per-task`.
 
-**On the comparisons against D2 in `s32_descriptor_distributions.csv` and
+**On the comparisons against D1 in `s32_descriptor_distributions.csv` and
 `s32_deviation_coverage.csv`:** they are diagnostics and are never fed back.
 Under the leakage rule recorded 2026-11-05 the generator uses physical ranges
 only, so a mismatch is reported rather than tuned away -- the precedent is
@@ -49,7 +49,7 @@ from thermotfm.utils.seeding import rng_for
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s32"
-D2_SPLIT = REPO_ROOT / "data" / "splits" / "d2_thermoml.parquet"
+D1_SPLIT = REPO_ROOT / "data" / "splits" / "d1_thermoml.parquet"
 
 #: The configured prior, unchanged from configs/prior/thermo_acm.yaml.
 WEIGHTS = {"nrtl": 0.5, "wilson": 0.5}
@@ -346,7 +346,7 @@ def design_diagnostics(n_tables: int = 10, n_systems: int = 200) -> pd.DataFrame
 
 
 def deviation_coverage(n_systems: int = 600) -> pd.DataFrame:
-    """Prior vs D2 deviation mix. A diagnostic; the weights are not tuned to it."""
+    """Prior vs D1 deviation mix. A diagnostic; the weights are not tuned to it."""
     rows = []
     for label, weights in (
         ("prior (nrtl 0.5 / wilson 0.5)", WEIGHTS),
@@ -372,12 +372,12 @@ def deviation_coverage(n_systems: int = 600) -> pd.DataFrame:
                 **{f"n_{k}": v for k, v in counts.items()},
             }
         )
-    if D2_SPLIT.exists():
-        counts = deviation.class_counts(pd.read_parquet(D2_SPLIT))
+    if D1_SPLIT.exists():
+        counts = deviation.class_counts(pd.read_parquet(D1_SPLIT))
         total = sum(counts.values()) or 1
         rows.append(
             {
-                "source": "D2 real (diagnostic reference, not a target)",
+                "source": "D1 real (diagnostic reference, not a target)",
                 "n_systems": total,
                 **{f"frac_{k}": round(v / total, 4) for k, v in counts.items()},
                 **{f"n_{k}": v for k, v in counts.items()},
@@ -386,20 +386,20 @@ def deviation_coverage(n_systems: int = 600) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# -- 4. descriptor distributions vs D2 ------------------------------------ #
+# -- 4. descriptor distributions vs D1 ------------------------------------ #
 
 
 def descriptor_distributions(n_components: int = 2000) -> pd.DataFrame:
-    """Per-descriptor synthetic vs D2 summary. **Diagnostic only.**"""
+    """Per-descriptor synthetic vs D1 summary. **Diagnostic only.**"""
     rng = rng_for(0, "s32/desc")
     pool = ComponentPool(rng, n_components)
     syn = pd.DataFrame([c.descriptors for c in pool.components])
     rows = []
     real = None
-    if D2_SPLIT.exists():
-        d2 = pd.read_parquet(D2_SPLIT)
+    if D1_SPLIT.exists():
+        d1 = pd.read_parquet(D1_SPLIT)
         cols = [f"c1_{n}" for n in DESCRIPTOR_NAMES]
-        real = d2.drop_duplicates("comp1")[cols].rename(columns=lambda c: c[3:])
+        real = d1.drop_duplicates("comp1")[cols].rename(columns=lambda c: c[3:])
     for name in DESCRIPTOR_NAMES:
         s = syn[name]
         row = {
@@ -414,10 +414,10 @@ def descriptor_distributions(n_components: int = 2000) -> pd.DataFrame:
             r = real[name]
             row.update(
                 {
-                    "d2_min": round(float(r.min()), 3),
-                    "d2_median": round(float(r.median()), 3),
-                    "d2_max": round(float(r.max()), 3),
-                    "median_ratio_synth_over_d2": (
+                    "d1_min": round(float(r.min()), 3),
+                    "d1_median": round(float(r.median()), 3),
+                    "d1_max": round(float(r.max()), 3),
+                    "median_ratio_synth_over_d1": (
                         round(float(s.median() / r.median()), 3) if r.median() else np.nan
                     ),
                 }
@@ -427,7 +427,7 @@ def descriptor_distributions(n_components: int = 2000) -> pd.DataFrame:
 
 
 def descriptor_correlations(n_components: int = 2000, top: int = 8) -> pd.DataFrame:
-    """Top collinear pairs, synthetic vs D2. The structure a model must read."""
+    """Top collinear pairs, synthetic vs D1. The structure a model must read."""
     rng = rng_for(0, "s32/corr")
     pool = ComponentPool(rng, n_components)
     syn = pd.DataFrame([c.descriptors for c in pool.components])
@@ -447,11 +447,11 @@ def descriptor_correlations(n_components: int = 2000, top: int = 8) -> pd.DataFr
 
     rows = [{"source": "synthetic", "rank": i + 1, "a": a, "b": b, "abs_corr": round(v, 3)}
             for i, (a, b, v) in enumerate(pairs(syn))]
-    if D2_SPLIT.exists():
-        d2 = pd.read_parquet(D2_SPLIT)
+    if D1_SPLIT.exists():
+        d1 = pd.read_parquet(D1_SPLIT)
         cols = [f"c1_{n}" for n in DESCRIPTOR_NAMES]
-        real = d2.drop_duplicates("comp1")[cols].rename(columns=lambda c: c[3:])
-        rows += [{"source": "D2 real", "rank": i + 1, "a": a, "b": b, "abs_corr": round(v, 3)}
+        real = d1.drop_duplicates("comp1")[cols].rename(columns=lambda c: c[3:])
+        rows += [{"source": "D1 real", "rank": i + 1, "a": a, "b": b, "abs_corr": round(v, 3)}
                  for i, (a, b, v) in enumerate(pairs(real))]
     return pd.DataFrame(rows)
 
@@ -604,11 +604,11 @@ def design_corrections_figure(diag: pd.DataFrame) -> None:
     plt.close(fig)
 
 
-def prior_vs_d2_figure(cov: pd.DataFrame, dist: pd.DataFrame) -> None:
-    """What the prior shares with D2 and where it departs.
+def prior_vs_d1_figure(cov: pd.DataFrame, dist: pd.DataFrame) -> None:
+    """What the prior shares with D1 and where it departs.
 
     Both panels are diagnostics. Under the leakage rule the generator is not
-    calibrated against D2, so a gap here is reported, not closed -- the D2 row
+    calibrated against D1, so a gap here is reported, not closed -- the D1 row
     is drawn as a reference, never as a target.
     """
     fig, axes = plt.subplots(1, 2, figsize=(13, 3.6), gridspec_kw={"width_ratios": [1.0, 1.25]})
@@ -633,7 +633,7 @@ def prior_vs_d2_figure(cov: pd.DataFrame, dist: pd.DataFrame) -> None:
                        fontsize=8)
     ax.set_xlim(0, 1)
     ax.set_xlabel("share of systems", fontsize=9)
-    ax.set_title("A  deviation mix — the prior carries 2.7× D2's negative band", fontsize=9, loc="left")
+    ax.set_title("A  deviation mix — the prior carries 2.7× D1's negative band", fontsize=9, loc="left")
     handles = [plt.Line2D([], [], marker="s", linestyle="", markersize=7,
                           color=BAND_COLOR[b], label=b) for b in ("negative", "near_ideal", "positive")]
     ax.legend(handles=handles, fontsize=7.5, loc="lower center", bbox_to_anchor=(0.5, -0.46),
@@ -641,19 +641,19 @@ def prior_vs_d2_figure(cov: pd.DataFrame, dist: pd.DataFrame) -> None:
 
     ax = axes[1]
     # Paired medians, not their ratio. MolLogP's medians straddle zero
-    # (synthetic -0.7 against D2 +1.5), so a ratio is negative there and a log
+    # (synthetic -0.7 against D1 +1.5), so a ratio is negative there and a log
     # axis drops the point without saying so -- the first version of this
     # panel listed the descriptor with no marker beside it. Showing both
     # values on a symmetric-log axis states the gap without inventing a
     # quantity that is undefined for a sign change.
-    d = dist.dropna(subset=["d2_median"]).copy()
-    d = d.sort_values("d2_median")
+    d = dist.dropna(subset=["d1_median"]).copy()
+    d = d.sort_values("d1_median")
     yy = np.arange(len(d))
     for i, row in enumerate(d.itertuples()):
-        ax.plot([row.synth_median, row.d2_median], [i, i], color="#cfcdc8",
+        ax.plot([row.synth_median, row.d1_median], [i, i], color="#cfcdc8",
                 linewidth=1.6, zorder=2, solid_capstyle="round")
-    ax.scatter(d["d2_median"], yy, s=42, color=ROLE_COLOR["replaced"],
-               edgecolor="white", linewidth=0.7, zorder=3, label="D2 (reference)")
+    ax.scatter(d["d1_median"], yy, s=42, color=ROLE_COLOR["replaced"],
+               edgecolor="white", linewidth=0.7, zorder=3, label="D1 (reference)")
     ax.scatter(d["synth_median"], yy, s=42, color=ROLE_COLOR["shipped"],
                edgecolor="white", linewidth=0.7, zorder=4, label="synthetic")
     ax.axvline(0.0, color=INK, linewidth=1.0, zorder=1)
@@ -665,18 +665,18 @@ def prior_vs_d2_figure(cov: pd.DataFrame, dist: pd.DataFrame) -> None:
     )
     ax.set_xscale("symlog", linthresh=1.0)
     ax.set_xlabel("median value   (symmetric log; * = integer count)", fontsize=9)
-    ax.set_title("B  descriptor scale — the size block runs about half D2's", fontsize=9, loc="left")
+    ax.set_title("B  descriptor scale — the size block runs about half D1's", fontsize=9, loc="left")
     ax.grid(axis="x", alpha=0.25, linewidth=0.5)
     ax.set_axisbelow(True)
     ax.legend(fontsize=7.5, loc="lower right", frameon=False)
 
     fig.suptitle(
-        "S3.2 — prior against D2. Diagnostics only: under the leakage rule the generator "
+        "S3.2 — prior against D1. Diagnostics only: under the leakage rule the generator "
         "is not calibrated to these, so gaps are recorded rather than closed.",
         fontsize=10,
     )
     fig.tight_layout()
-    fig.savefig(FIGURE_DIR / f"{PREFIX}_prior_vs_d2.png", dpi=150, bbox_inches="tight")
+    fig.savefig(FIGURE_DIR / f"{PREFIX}_prior_vs_d1.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -699,8 +699,8 @@ def main() -> None:
 
     design_corrections_figure(artifacts["design_diagnostics"])
     print(f"wrote reports/figures/{PREFIX}_design_corrections.png")
-    prior_vs_d2_figure(artifacts["deviation_coverage"], artifacts["descriptor_distributions"])
-    print(f"wrote reports/figures/{PREFIX}_prior_vs_d2.png")
+    prior_vs_d1_figure(artifacts["deviation_coverage"], artifacts["descriptor_distributions"])
+    print(f"wrote reports/figures/{PREFIX}_prior_vs_d1.png")
 
 
 if __name__ == "__main__":

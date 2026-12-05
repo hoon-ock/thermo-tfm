@@ -9,7 +9,7 @@
 #SBATCH --output=logs/slurm-s35c5-%A_%a.out
 #
 # S3.5 Stage C5: S3.4's two continued-pretrained TabICLv2 variants on the
-# synthetic splits, which unlike real D2 carry an exact ground-truth curve.
+# synthetic splits, which unlike real D1 carry an exact ground-truth curve.
 #
 # One output directory per cell. S3.4's first evaluation ran three seeds
 # against one fixed `run_name` and lost two of them.

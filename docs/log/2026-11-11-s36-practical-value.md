@@ -5,7 +5,7 @@
 **The frozen Tier 1 TFMs win, and the crossover is far earlier than Stage 1
 allowed.** Counting only wins that clear the larger seed std, TabPFN, TabICL
 and Causilo beat practice in **10 of 12** cells and TabDPT in 9, with a
-sustained crossover on **all three** datasets: k = 0 on D1, k = 2 on D2, k = 1
+sustained crossover on **all three** datasets: k = 0 on D2, k = 2 on D1, k = 1
 on D3. Stage 1's bound — *"no below k ≈ 10"* — was a property of the toy
 architecture in Framing A, not of the problem.
 
@@ -22,7 +22,7 @@ every cell the same sign. S3.4 measured this on its own hold-outs; the k ladder
 reproduces it with practice in the same frame.
 
 **And practice has a pathology of its own that the baseline's definition
-absorbed.** On D2 at k = 2 the k-point NRTL fit reaches 0.2301, level with
+absorbed.** On D1 at k = 2 the k-point NRTL fit reaches 0.2301, level with
 predicting a constant (0.2074): two parameters fitted to exactly two points,
 zero degrees of freedom. Because practice is taken as `min(unifac,
 nrtl_fit_target)` at each k, that cell's practice is UNIFAC's 0.0580 and the
@@ -38,8 +38,8 @@ configs `configs/eval/s36_*.yaml`.
 
 ## 1. What ran
 
-Framing B, `pair` hold-out, cross-system context, k = 0, 1, 2, 5, 10 on D2 and
-k = 0, 1, 2, 5 on D1 and D3. Three passes, because `--model-path` rewrites
+Framing B, `pair` hold-out, cross-system context, k = 0, 1, 2, 5, 10 on D1 and
+k = 0, 1, 2, 5 on D2 and D3. Three passes, because `--model-path` rewrites
 every tabicl-typed method in a config and so the two S3.4 checkpoints cannot
 share a run with each other or with the frozen `tabicl` row:
 
@@ -68,26 +68,26 @@ posed against.
 `passes_identical`. So the rungs of each ladder rest on the same mixtures, and
 the three passes queried the same mixtures at each k. This is not decoration:
 without `min_rows` the eligibility floor moves with k, and on these splits
-k = 0 and k = 10 would have shared 27 of 50 query systems on D2 and 1 of 50 on
-D1, while S2.6 measured 0.045 of MAE movement from a partition change alone —
+k = 0 and k = 10 would have shared 27 of 50 query systems on D1 and 1 of 50 on
+D2, while S2.6 measured 0.045 of MAE movement from a partition change alone —
 larger than most of the k effects below. `report_learning_curves.py` refuses to write a
 learning curve if this check fails.
 
 **Coverage, and a denominator that is not in the artifacts.** Systems scored
-per seed: D1 14 / 19 / 23, D2 **50** every seed, D3 34 / 37 / 42. D2's 50 is
+per seed: D2 14 / 19 / 23, D1 **50** every seed, D3 34 / 37 / 42. D1's 50 is
 the `n_query_systems` cap biting (`DEFAULT_N_QUERY_SYSTEMS = 50`), not its
 eligible pool, which is larger — and the saved predictions carry no
-eligibility column, so no S3.6 artifact records it. **D2's 50 must not be read
-as "50 of 50".** On D1 and D3 the cap does not bind, so there the two counts
-coincide. A D1 cell from 14 systems and a D2 cell from 50 are not the same
+eligibility column, so no S3.6 artifact records it. **D1's 50 must not be read
+as "50 of 50".** On D2 and D3 the cap does not bind, so there the two counts
+coincide. A D2 cell from 14 systems and a D1 cell from 50 are not the same
 evidence, and the per-cell counts are in `s36_coverage.csv`.
 
 **Refusals are recorded, not silently dropped** (`s36_unavailable.csv`):
 
 - `nrtl_fit_target` declines every system at k = 0 on all three datasets —
-  51 on D1, 140 on D2, 104 on D3. Nothing to fit. That is the comparison, not
+  51 on D2, 140 on D1, 104 on D3. Nothing to fit. That is the comparison, not
   a hole in it: practice at k = 0 *is* UNIFAC.
-- UNIFAC declines 6 of 51 systems on D1 and 8 of 140 on D2 (no modified-UNIFAC
+- UNIFAC declines 6 of 51 systems on D2 and 8 of 140 on D1 (no modified-UNIFAC
   group assignment), and **all 104 on D3** — it cannot resolve the
   phosphonium-cation SMILES. So on D3 practice has no k = 0 answer at all, and
   `s36_vs_practice.csv` has no D3 k = 0 rows. Every TFM produces one there
@@ -97,7 +97,7 @@ evidence, and the per-cell counts are in `s36_coverage.csv`.
 
 Per-system MAE, median over systems, then mean ± std over the three seeds:
 `median_mae`. `pooled_mae` is carried in `s36_learning_curve.csv` alongside it
-for continuity with S2.4 and S3.5 but is not the headline. D2 systems run from
+for continuity with S2.4 and S3.5 but is not the headline. D1 systems run from
 16 to several hundred query rows, so a row-weighted pooled mean lets the
 largest few decide every comparison — the substitution that produced three
 recorded errors in this project.
@@ -121,41 +121,41 @@ From `s36_headline.csv` — cells are (dataset, k) pairs where practice exists,
 | `fb_three` | **proposed** | 0 | **0** | **0** |
 | XGBoost | reference | 0 | 0 | 0 |
 
-Crossover k, clearing scatter (`s36_crossover.csv`): **D1 = 0** for TabPFN,
-TabICL, Causilo and TabDPT; **D2 = 2** for all four; **D3 = 1** for TabPFN,
+Crossover k, clearing scatter (`s36_crossover.csv`): **D2 = 0** for TabPFN,
+TabICL, Causilo and TabDPT; **D1 = 2** for all four; **D3 = 1** for TabPFN,
 TabICL and Causilo, 5 for TabDPT.
 
 `reports/figures/s36_learning_curves.png` draws all three ladders. Two things
 live in its geometry and not in the tables: **how** the crossover is reached —
-on D2 the frozen TFMs almost touch practice at k = 1 and clear it at k = 2,
+on D1 the frozen TFMs almost touch practice at k = 1 and clear it at k = 2,
 which is a different claim from "crossover = 2" — and the **kink in the
 envelope** at that same k, where practice reverts to UNIFAC because the
 two-point fit has blown up (§8). Each method's crossover is ringed.
 
-On D1 the TFMs beat practice with **no measurements at all** — TabICL 0.1766
-against UNIFAC's 0.2245 at k = 0, outside UNIFAC's own 0.0246 seed std. D1 is
+On D2 the TFMs beat practice with **no measurements at all** — TabICL 0.1766
+against UNIFAC's 0.2245 at k = 0, outside UNIFAC's own 0.0246 seed std. D2 is
 infinite dilution, the regime where UNIFAC is weakest and where cross-system
-context is most informative. On D2, where UNIFAC is strongest (0.0593 at k = 0,
+context is most informative. On D1, where UNIFAC is strongest (0.0593 at k = 0,
 better than every learned method), the TFMs need two measurements; from k = 2
 TabICL runs 0.0299 → 0.0160 → 0.0113 against a practice that moves 0.0580 →
 0.0233 → 0.0174.
 
-**UNIFAC does not move with k**: 0.0593 → 0.0581 on D2 across the whole ladder,
+**UNIFAC does not move with k**: 0.0593 → 0.0581 on D1 across the whole ladder,
 with an interval width fixed at 0.658 at every k. S3.5 reported the same thing
 as a k delta of exactly +0.000. It is the reason practice needs its second
 half at all.
 
 ## 5. The two proposals · **1 of 12 and 0 of 12**
 
-`tabicl_thermo` wins exactly one cell — D2 at k = 2, −0.0134 against UNIFAC —
+`tabicl_thermo` wins exactly one cell — D1 at k = 2, −0.0134 against UNIFAC —
 and then loses again at k = 5 (+0.0052) and k = 10 (+0.0079), so it has no
-crossover by Stage 1's sustained-win rule. On D1 it loses all four cells and on
+crossover by Stage 1's sustained-win rule. On D2 it loses all four cells and on
 D3 all three.
 
 `fb_three` — the toy architecture carrying the Framing B thermodynamic prior
 S3.3 selected (`thermo_frac` 1.00, three models) — never wins a cell on any
-dataset. Its D2 curve is 0.1569 → 0.0771 where frozen TabICL runs 0.0686 →
-0.0113, a factor of 2.3 at k = 0 widening to 6.8 at k = 10. On D1 and D3 it is
+dataset. Its D1 curve is 0.1569 → 0.0771 where frozen TabICL runs 0.0686 →
+0.0113, a factor of 2.3 at k = 0 widening to 6.8 at k = 10. On D2 and D3 it is
 further behind still (0.8165 and 0.6891 at k = 0). The toy architecture scaled
 to Framing B does not compete with production TFMs, and S3.3's choice of prior
 settings does not change that.
@@ -178,7 +178,7 @@ and the band above it, between the control and the thermodynamic variant, is
 what the **prior** cost on top. Practice runs through as a dashed line, so the
 k at which the thermodynamic variant falls behind it is visible per dataset.
 
-| | D1 k=0 | D1 k=5 | D2 k=0 | D2 k=10 | D3 k=0 | D3 k=5 |
+| | D2 k=0 | D2 k=5 | D1 k=0 | D1 k=10 | D3 k=0 | D3 k=5 |
 |---|---|---|---|---|---|---|
 | frozen | 0.1766 | 0.0996 | 0.0686 | 0.0113 | 0.1819 | 0.0713 |
 | control | 0.2334 | 0.1073 | 0.0728 | 0.0158 | 0.2072 | 0.0982 |
@@ -187,7 +187,7 @@ k at which the thermodynamic variant falls behind it is visible per dataset.
 `thermo_is_worst` is `True` in **every one of the 13 cells**. `thermo` −
 `frozen` runs +0.0082 to +0.1008 and `thermo` − `control` +0.0065 to +0.0931,
 all positive. The ordering frozen < control < thermodynamic holds in all 13
-cells but one: D2 at k = 1, where the control (0.0351) edges the frozen model
+cells but one: D1 at k = 1, where the control (0.0351) edges the frozen model
 (0.0363) — by 0.0012, which is inside both seed stds.
 
 Two things follow. **Continued pretraining at this recipe costs accuracy even
@@ -208,10 +208,10 @@ Two things worth recording. **TabDPT's coverage collapses as it sharpens**:
 on D3 it runs 1.000 → 0.738 → 0.650 → 0.495 as k goes 0 → 5, with width 1.189 →
 0.099. It becomes the sharpest method and badly overconfident at the same time.
 **`tabicl_thermo` buys coverage with width**, exactly as S3.4 found: 1.000
-coverage in every cell at widths 0.473 → 0.181 on D2 against the frozen model's
+coverage in every cell at widths 0.473 → 0.181 on D1 against the frozen model's
 0.336 → 0.075 — roughly double, for coverage that is already saturated.
 `nrtl_fit_target` is the only method that under-covers while being accurate
-(0.815 at k = 5 and 0.872 at k = 10 on D2), which is the overconfidence the
+(0.815 at k = 5 and 0.872 at k = 10 on D1), which is the overconfidence the
 Stage 1 synthesis predicted for a residual plug-in interval that ignores
 parameter uncertainty.
 
@@ -219,7 +219,7 @@ parameter uncertainty.
 
 `nrtl_fit` adapts its form to what the context supports: one point → the
 `symmetric` form with `tau12 = tau21` (one parameter); two or more → the
-`constant` form with `tau12`, `tau21` independent of T (two parameters). On D2
+`constant` form with `tau12`, `tau21` independent of T (two parameters). On D1
 the switch happens one point too early:
 
 | k | 1 | 2 | 5 | 10 |
@@ -232,14 +232,14 @@ of freedom, an exactly determined system that interpolates its two points and
 is unconstrained everywhere else. The result is level with predicting a
 constant, and the gap to `constant` (0.0227) is inside `constant`'s own seed
 std (0.0252), so the honest statement is *as bad as the floor*, not *worse than
-it*. D1 and D3 do not show this because their targets span far more (their
+it*. D2 and D3 do not show this because their targets span far more (their
 `constant` baselines are 1.4806 and 1.3591), so even a wild fit beats the floor
 there.
 
 Taking practice as `min(unifac, nrtl_fit_target)` at each k means a
 practitioner's actual choice is the baseline, so this cell's practice is
 UNIFAC's 0.0580 rather than the degenerate fit. Had practice been defined as
-"the NRTL fit once k > 0", every TFM would have won k = 2 on D2 by a factor of
+"the NRTL fit once k > 0", every TFM would have won k = 2 on D1 by a factor of
 8 and the comparison would have been measuring a conditioning failure.
 
 ## 9. What this does **not** show
@@ -254,19 +254,19 @@ UNIFAC's 0.0580 rather than the degenerate fit. Had practice been defined as
   to their own formulation; `nrtl_fit`'s interval here is still the residual
   plug-in, and the delta-method or bootstrap interval the synthesis asked for
   before ranking it was not built.
-- **Not a statement about k > 10, or about k = 10 outside D2.** D1 and D3 stop
-  at k = 5 by design: only **94 of 6,416** D1 systems and **96 of 8,881** D3
+- **Not a statement about k > 10, or about k = 10 outside D1.** D2 and D3 stop
+  at k = 5 by design: only **94 of 6,416** D2 systems and **96 of 8,881** D3
   systems carry more than the 15 rows a k = 10 rung needs, which would leave
   8–16 systems per seed — less evidence than the seed scatter it would be read
   against. (The ladder as run needs only 11 rows, which 190 and 382 systems
   clear; those two counts were attached to the 15-row sentence in the configs
   until this was measured. `s36_ladder_eligibility.csv`.)
-- **Not a D2-wide result.** 50 systems per seed, the cap, out of a larger
+- **Not a D1-wide result.** 50 systems per seed, the cap, out of a larger
   eligible pool this step did not record.
 - **Not a consistency or OOD result.** No dense grid was run; those axes are
   S2.4b, S2.6, S3.3 at k = 0 and S3.5.
 - **No GP.** Excluded on cost: 3 seeds × ~70 systems is about 33 GP-hours
-  against roughly 6 for everything else (`configs/eval/s36_d2.yaml`). The
+  against roughly 6 for everything else (`configs/eval/s36_d1.yaml`). The
   UNIFAC-mean-function GP that plan §8 actually names remains unbuilt.
 - **The optional half of the step was not done**: refitting NRTL to TFM
   predictions for process simulators (`RESEARCH_PLAN.md` S3.6).

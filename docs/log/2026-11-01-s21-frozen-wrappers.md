@@ -243,7 +243,7 @@ the table of what "no physics" costs.
   share an environment with this one. The only Tier 1 model whose distribution
   API is still unverified.
 * **TabFM, HANNA, GH-GNN, SPT-NRTL, matrix completion** — out of scope by the
-  entry decision; HANNA and GH-GNN matter most, and belong with D1 in S2.2.
+  entry decision; HANNA and GH-GNN matter most, and belong with D2 in S2.2.
 * **Native binned logits for TabPFN and TabICL.** Both expose
   `output_type="full"`, the same bar-distribution representation the toy TFM's
   Riemann head uses, which would avoid the quantile round-trip entirely. Not

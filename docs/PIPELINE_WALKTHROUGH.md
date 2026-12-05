@@ -35,13 +35,13 @@ the liquid (`x1`), and its fraction in the vapour (`y1`).
 | 361.41 | 101.30 | 0.6390 | 0.8170 |
 | 355.80 | 101.30 | 0.9010 | 0.9570 |
 
-Five of this mixture's 62 rows, from `data/splits/d2_thermoml.parquet`. Read the
+Five of this mixture's 62 rows, from `data/splits/d1_thermoml.parquet`. Read the
 bold one: *boil a liquid that is 37.63 % benzene at 1 atm; it boils at 369.41 K
 and gives off a vapour that is 59.59 % benzene.*
 
 That is all a flask, a thermometer and a composition analyser produce. Across
 the archive: **52,186 rows, 1,912 mixtures, 302 molecules**
-(`data/splits/d2_thermoml.manifest.json`).
+(`data/splits/d1_thermoml.manifest.json`).
 
 ## Step 1 — four numbers become two activity coefficients
 
@@ -197,7 +197,7 @@ benzene + toluene at 1 atm,  feed 50 %  →  top 95 %,  bottom 2 %
     16 trays, feed on the 6th from the top
 ```
 
-From `data/splits/process_d2_reference.json`. Figure:
+From `data/splits/process_d1_reference.json`. Figure:
 `results/explain/pipeline_2_design.png`.
 
 ## Check — does the design actually work?

@@ -50,7 +50,7 @@ import pandas as pd
 from thermotfm.config import REPO_ROOT
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
-REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
 
 #: The reference designs' own absolute shortfall, median over the 159 that
 #: converge (`mesh_profile.csv`). M1 passes a design whose simulated purity is

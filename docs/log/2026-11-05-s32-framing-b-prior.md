@@ -12,7 +12,7 @@ verification is the result of this step as much as the generator is.
 Reproduce with `python experiments/archive/s32_prior_report.py` (~3 min, CPU, no GPU).
 Tables: `reports/tables/s32_*.csv`. Figures:
 `reports/figures/s32_design_corrections.png` (the three errors and their fixes)
-and `s32_prior_vs_d2.png` (the two diagnostics against real data).
+and `s32_prior_vs_d1.png` (the two diagnostics against real data).
 
 ---
 
@@ -58,7 +58,7 @@ consistency metric, `CrossSystemFeaturizer`, and S3.1's `--prior_dir` writer.
 
 `base.swap_components` predated Framing B and swapped only schema columns, so
 on a table carrying `c1_*`/`c2_*` it relabelled the components while leaving the
-descriptors pointing at the old molecules. The D2 loader had worked around it
+descriptors pointing at the old molecules. The D1 loader had worked around it
 with a private wrapper whose docstring names the bug. Rather than copy that
 wrapper into the generator, the behaviour moved into `swap_components` itself —
 so no future caller can forget. `_swap_with_descriptors` now delegates.
@@ -169,7 +169,7 @@ this is the number that sizes `--cpus-per-task`.
 
 ---
 
-## 4. Diagnostics against D2 — reported, not corrected
+## 4. Diagnostics against D1 — reported, not corrected
 
 Under the leakage rule (user, 2026-11-05) the generator uses **physical ranges
 only**, and comparisons with real data are never fed back. Two are recorded.
@@ -179,13 +179,13 @@ only**, and comparisons with real data are never fed back. Two are recorded.
 | | positive | near-ideal | negative |
 |---|---|---|---|
 | prior (nrtl 0.5 / wilson 0.5) | 0.546 | 0.116 | **0.338** |
-| D2 real *(reference, not a target)* | 0.716 | 0.159 | 0.126 |
+| D1 real *(reference, not a target)* | 0.716 | 0.159 | 0.126 |
 
-The prior carries **2.7× D2's share of negative-deviation systems** — which is
+The prior carries **2.7× D1's share of negative-deviation systems** — which is
 the band every frozen TFM failed on in Stage 2, so the target is abundantly
 covered. The cause is isolated and already in the S1.1 log: Wilson alone is
 0.37 / 0.16 / 0.47 because its `Λ_ij = (V_j/V_i)·exp(−λ_ij/RT)` volume
-prefactor produces an athermal regime. **Down-weighting Wilson to match D2 is
+prefactor produces an athermal regime. **Down-weighting Wilson to match D1 is
 exactly what the leakage rule forbids**, and S1.7a is the precedent — a
 coverage gap measured and deliberately left, because tuning a prior against our
 own simulator's scores optimises for the simulator.
@@ -196,16 +196,16 @@ own simulator's scores optimises for the simulator.
 * The **collinearity is right**, and it was not imposed — it falls out of
   descriptors sharing a latent driver. Top synthetic pairs are
   `LabuteASA~HeavyAtomCount` 0.99, `Chi0v~LabuteASA` 0.99, `LabuteASA~MolMR`
-  0.99; D2's are `Chi0v~MolMR` 0.98, `Chi0v~LabuteASA` 0.98,
+  0.99; D1's are `Chi0v~MolMR` 0.98, `Chi0v~LabuteASA` 0.98,
   `LabuteASA~HeavyAtomCount` 0.97. Same pairs, same order of magnitude.
 * The **nine count descriptors are integral and non-negative**, asserted.
-* **The size block runs about half D2's**: synthetic median `HeavyAtomCount` 3
+* **The size block runs about half D1's**: synthetic median `HeavyAtomCount` 3
   against 7, `MolWt` 47 against 101. This traces to Stage 1's latent
   molar-volume distribution — log-uniform over a physically correct
-  [18, 250] cm³/mol, which medians near 54 while D2's molecules are mostly
+  [18, 250] cm³/mol, which medians near 54 while D1's molecules are mostly
   C5–C8. The one coefficient that is mine, volume per heavy atom, was fixed
   against ten real solvents (water through heptane, mean error 0.56 heavy
-  atoms) rather than against D2. **Recentring the volume distribution on D2's
+  atoms) rather than against D1. **Recentring the volume distribution on D1's
   molecules is the forbidden move, so the gap stands and is recorded here as a
   sim-to-real risk for S3.4.**
 
@@ -222,7 +222,7 @@ with model-form diversity across tables.
 **Not established.** Whether pretraining on it helps anything. That is S3.4,
 and S3.2 only shows the prior is worth the GPU time.
 
-**Carried as risks.** The synthetic molecules are about half the size of D2's,
+**Carried as risks.** The synthetic molecules are about half the size of D1's,
 and the prior over-represents negative deviation by 2.7×; both follow from the
 leakage rule and both are reasons transfer could disappoint. The matched
 42-feature control arm exists and shares shapes, but `GeneralPrior` produces no
@@ -241,7 +241,7 @@ system — whether the control needs a matched quirk is open.
 | Descriptor-aware swap | `src/thermotfm/generators/base.py` |
 | The design ablation | `reports/tables/s32_design_diagnostics.csv` |
 | The other checks | `reports/tables/s32_*.csv` |
-| Figures | `reports/figures/s32_design_corrections.png`, `s32_prior_vs_d2.png` |
+| Figures | `reports/figures/s32_design_corrections.png`, `s32_prior_vs_d1.png` |
 | Report script | `experiments/archive/s32_prior_report.py` |
 | Tests (13) | `tests/test_cross_system_prior.py` |
 | The gate this follows | `docs/log/2026-11-05-s31-pretraining-access.md` |

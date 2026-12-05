@@ -54,7 +54,7 @@ tasks:
   - {type: cross_system, holdout: pair, k: 5}
 
 # These splits store exact generator parameters, so the consistency table gets
-# a `ground_truth` row -- the ceiling S3.3 and S3.4 never had, because real D2
+# a `ground_truth` row -- the ceiling S3.3 and S3.4 never had, because real D1
 # has no exact curve. Geometry identical to S2.4b and S3.3.
 dense_grid:
   framing_b: true

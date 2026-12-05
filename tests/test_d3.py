@@ -141,8 +141,8 @@ def test_schema_validates() -> None:
 def test_no_swapping_and_no_second_activity_coefficient() -> None:
     """The ionic liquid is non-volatile, so its activity is never reported.
 
-    A swapped row would carry a NaN target -- the same prohibition as D1, for a
-    different reason, and the opposite of D2.
+    A swapped row would carry a NaN target -- the same prohibition as D2, for a
+    different reason, and the opposite of D1.
     """
     t = d3.load()
     assert not t[schema.SYSTEM_ID].str.endswith("_swapped").any()
@@ -151,7 +151,7 @@ def test_no_swapping_and_no_second_activity_coefficient() -> None:
 
 @split_required
 def test_the_dataset_actually_contains_ionic_liquids() -> None:
-    """The entire point of D3, and the thing D1 and D2 turned out to lack."""
+    """The entire point of D3, and the thing D2 and D1 turned out to lack."""
     t = d3.load()
     ils = t.loc[t["c2_family"] == "ionic_liquid", schema.COMP2].nunique()
     assert ils >= 50, f"only {ils} distinct ionic liquids"

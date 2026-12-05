@@ -23,13 +23,13 @@ without saying where it goes and which argument it serves.
 | | file | built |
 |---|---|---|
 | F1 | `F1_context_schematic.png` | drawn here: schematic strip + three panels on one mixture |
-| F2 | `F2_shrinkage_parity.png` | promoted from `parity/parity_d2_spread.png` |
+| F2 | `F2_shrinkage_parity.png` | promoted from `parity/parity_d1_spread.png` |
 | F3 | `F3_practice_and_context.png` | drawn here from `s36_unavailable.csv`, `s36_learning_curve.csv`, `balance/balance_trajectory_*` |
-| F4 | `F4_vle_k_ladder.png` | promoted from `pxy/pxy_vle_d2_k.png` |
+| F4 | `F4_vle_k_ladder.png` | promoted from `pxy/pxy_vle_d1_k.png` |
 | F5 | `F5_process_chain.png` | drawn by `report_process_chain.py` |
 | F6 | `F6_design_ladder.png` | drawn by `report_process_viability.py` |
-| S1 | `S1_gibbs_duhem_demo.png` | promoted from `gibbs_duhem/gibbs_duhem_demo_d2_spread.png` |
-| S2 | `S2_area_test_floor.png` | promoted from `gibbs_duhem/gibbs_duhem_fit_d2_spread.png` |
+| S1 | `S1_gibbs_duhem_demo.png` | promoted from `gibbs_duhem/gibbs_duhem_demo_d1_spread.png` |
+| S2 | `S2_area_test_floor.png` | promoted from `gibbs_duhem/gibbs_duhem_fit_d1_spread.png` |
 | S3 | `S3_pretraining_control.png` | promoted from `s36_variant_contrast.png` |
 | S4 | `S4_design_by_system.png` | promoted from `process/process_systems_spread_k1.png` |
 
@@ -83,7 +83,7 @@ More followed, for different reasons, all on 2026-12-03 and all the user's:
   pretraining control was S1 while the Main message block counted as its
   first mention; R5 reaches the coupling before anything reaches the
   control, so the order is demonstration, count, control, per-mixture.
-- **Dataset names in figures are the datasets.** `D1`/`D2`/`D3` stay in the
+- **Dataset names in figures are the datasets.** `D2`/`D1`/`D3` stay in the
   prose, the tables and the file names; a panel is headed *Ionic liquids*.
   The names live once, in `thermotfm.reports.figures.dataset_label`, and
   `report_learning_curves.py` and `report_balance.py` read them from there.
@@ -109,18 +109,18 @@ picture the paper wants, and re-rendering it here would mean a second
 implementation of the same plot that can disagree with the first. The manifest
 records both hashes and `tests/test_paper_figures.py` fails if they part.
 
-### F3, the one figure that leaves D2
+### F3, the one figure that leaves D1
 
-Every other main-text figure is `d2_thermoml`, and half II's 33 mixtures are
-a D2 subset, so without F3 the whole main text would be one dataset and
+Every other main-text figure is `d1_thermoml`, and half II's 33 mixtures are
+a D1 subset, so without F3 the whole main text would be one dataset and
 message (a)'s *"on chemistries where practice returns nothing"* would have no
 picture at all. The counts it draws were in a committed table and in nothing
 else (`s36_unavailable.csv`):
 
 | | UNIFAC serves / declines | k-point NRTL fit at k = 0 |
 |---|---|---|
-| D1 | 45 / 6 | serves 0 of 51 |
-| D2 | 132 / 8 | serves 0 of 140 |
+| D2 | 45 / 6 | serves 0 of 51 |
+| D1 | 132 / 8 | serves 0 of 140 |
 | **D3** | **0 / 104, at every rung** | serves 0 of 104 |
 
 The denominators are **distinct systems over the three seeds**, which is what
@@ -236,7 +236,7 @@ F3's availability bar is now "Any learned method" rather than "Any TFM" —
 XGBoost declines nothing either.
 
 **The mirror-image gap is still open**: F4 has no `nrtl_fit_target`. That is
-a data gap rather than a drawing choice — `pxy_vle_d2_k_ladder.csv` has no
+a data gap rather than a drawing choice — `pxy_vle_d1_k_ladder.csv` has no
 rows for it — so putting current practice's fitted half on the VLE ladder
 needs `report_vle.py` to compute it. It is listed in the skeleton's open
 items as the NRTL-fit pressure/y₁/α baseline, which is the same thing.

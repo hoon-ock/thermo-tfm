@@ -329,12 +329,12 @@ def test_random_shots_keep_the_partition_the_spread_rule_draws():
     from thermotfm.tasks.registry import build_task
     from thermotfm.utils.seeding import rng_for
 
-    df = load_split("d2_thermoml")
+    df = load_split("d1_thermoml")
 
     def systems_and_shots(rule, k):
         t = build_task({"type": "cross_system", "holdout": "pair", "k": k,
                         "min_rows": 15, "shot_rule": rule})
-        rng = rng_for(0, f"task/{t.stream_key}/d2_thermoml")
+        rng = rng_for(0, f"task/{t.stream_key}/d1_thermoml")
         out = [(i.system_id, tuple(np.round(i.y_ctx[-k:], 12))) for i in
                t.instances(df, rng)]
         return t.name, out
@@ -355,15 +355,15 @@ def test_the_default_shot_rule_is_bit_identical_to_the_old_behaviour():
     from thermotfm.tasks.registry import build_task
     from thermotfm.utils.seeding import rng_for
 
-    df = load_split("d2_thermoml")
+    df = load_split("d1_thermoml")
     for k in (0, 2, 5):
         a, b = (
             build_task({"type": "cross_system", "holdout": "pair", "k": k,
                         "min_rows": 15, **extra})
             for extra in ({}, {"shot_rule": "spread"})
         )
-        ia = list(a.instances(df, rng_for(0, f"task/{a.stream_key}/d2_thermoml")))
-        ib = list(b.instances(df, rng_for(0, f"task/{b.stream_key}/d2_thermoml")))
+        ia = list(a.instances(df, rng_for(0, f"task/{a.stream_key}/d1_thermoml")))
+        ib = list(b.instances(df, rng_for(0, f"task/{b.stream_key}/d1_thermoml")))
         assert len(ia) == len(ib)
         for x, y in zip(ia, ib):
             assert x.system_id == y.system_id
@@ -382,7 +382,7 @@ def test_one_sided_dense_grid_shots_mirror_on_the_swapped_half():
     from thermotfm.datasets.synthetic_splits import load_split
     from thermotfm.tasks.dense_grid import DenseGridTask, paired_dense_grid
 
-    df = load_split("d2_thermoml")
+    df = load_split("d1_thermoml")
     for sid in sorted(df["system_id"].unique()):
         b = df[df["system_id"] == sid]
         if len(b) >= 10 and (b["x1"] <= 0.5).sum() >= 3 and (b["x1"] > 0.5).sum() >= 3:
@@ -415,7 +415,7 @@ def test_the_temperature_axis_leaves_the_composition_path_bit_identical():
     from thermotfm.datasets.synthetic_splits import load_split
     from thermotfm.tasks.dense_grid import DenseGridTask, paired_dense_grid
 
-    df = load_split("d2_thermoml")
+    df = load_split("d1_thermoml")
     for sid in sorted(df["system_id"].unique()):
         b = df[df["system_id"] == sid]
         if len(b) >= 10 and (b["x1"] <= 0.5).sum() >= 3 and (b["x1"] > 0.5).sum() >= 3:
@@ -438,15 +438,15 @@ def test_the_temperature_axis_leaves_the_composition_path_bit_identical():
 
 
 def test_the_temperature_grid_spans_the_systems_own_range_at_fixed_composition():
-    """D1 has no composition axis, so the curve worth drawing is against T."""
+    """D2 has no composition axis, so the curve worth drawing is against T."""
     import numpy as np
     from thermotfm.datasets.synthetic_splits import load_split
     from thermotfm.tasks.dense_grid import DenseGridTask
 
-    d1 = load_split("d1_brouwer")
-    span = d1.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min())
+    d2 = load_split("d2_brouwer")
+    span = d2.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min())
     sid = span.idxmax()
-    table = d1[d1["system_id"] == sid].reset_index(drop=True)
+    table = d2[d2["system_id"] == sid].reset_index(drop=True)
     task = DenseGridTask(n_grid=51)
     inst = task.build(sid, table, np.random.default_rng(0),
                       context=(np.zeros((3, 2)), np.zeros(3)), k=2, axis="T")
@@ -463,15 +463,15 @@ def test_the_temperature_grid_spans_the_systems_own_range_at_fixed_composition()
 
 
 def test_a_mirrored_temperature_grid_is_refused():
-    """There is no swapped twin on D1 or D3, so mirroring is meaningless."""
+    """There is no swapped twin on D2 or D3, so mirroring is meaningless."""
     import numpy as np
     import pytest as _pytest
     from thermotfm.datasets.synthetic_splits import load_split
     from thermotfm.tasks.dense_grid import DenseGridTask
 
-    d1 = load_split("d1_brouwer")
-    sid = d1.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min()).idxmax()
-    table = d1[d1["system_id"] == sid].reset_index(drop=True)
+    d2 = load_split("d2_brouwer")
+    sid = d2.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min()).idxmax()
+    table = d2[d2["system_id"] == sid].reset_index(drop=True)
     with _pytest.raises(ValueError, match="no mirrored twin"):
         DenseGridTask(n_grid=11).build(
             sid, table, np.random.default_rng(0), mirror_grid=True,
@@ -479,25 +479,25 @@ def test_a_mirrored_temperature_grid_is_refused():
 
 
 def test_temperature_shots_spread_along_the_drawn_curve_not_one_isotherm():
-    """The regression that made k = 2 behave as k = 1 on D1 and D3.
+    """The regression that made k = 2 behave as k = 1 on D2 and D3.
 
     On the composition axis a shot must lie on the isotherm being drawn, so
     the pool is `select_rows(table, T)`. Carried onto the temperature axis
     that is backwards: the sweep *is* the curve, and confining the shots to
     one temperature level put both of a k = 2 run within a few K of each
     other -- at the identical temperature for 9 of the 15 systems the first
-    D1/D3 demonstration runs drew.
+    D2/D3 demonstration runs drew.
     """
     import numpy as np
     from thermotfm.datasets.synthetic_splits import load_split
     from thermotfm.tasks.dense_grid import DenseGridTask
 
-    d1 = load_split("d1_brouwer")
-    span = d1.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min())
+    d2 = load_split("d2_brouwer")
+    span = d2.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min())
     # Several systems, not just the widest: the defect was worst where many
     # rows sat on one level.
     for sid in span.sort_values(ascending=False).index[:5]:
-        table = d1[d1["system_id"] == sid].reset_index(drop=True)
+        table = d2[d2["system_id"] == sid].reset_index(drop=True)
         task = DenseGridTask(n_grid=21)
         inst = task.build(sid, table, np.random.default_rng(0),
                           context=(np.zeros((3, 2)), np.zeros(3)), k=2,
@@ -524,9 +524,9 @@ def test_composition_axis_shot_selection_is_unchanged():
     from thermotfm.datasets.synthetic_splits import load_split
     from thermotfm.tasks.dense_grid import DenseGridTask
 
-    d2 = load_split("d2_thermoml")
-    sid = d2.groupby("system_id").size().idxmax()
-    table = d2[d2["system_id"] == sid].reset_index(drop=True)
+    d1 = load_split("d1_thermoml")
+    sid = d1.groupby("system_id").size().idxmax()
+    table = d1[d1["system_id"] == sid].reset_index(drop=True)
     ctx = (np.zeros((3, 2)), np.zeros(3))
     for window in (None, (0.0, 0.5)):
         inst = DenseGridTask(n_grid=21).build(
@@ -576,10 +576,10 @@ def test_best_covered_isotherm_is_opt_in_and_picks_the_populated_level():
         DenseGridTask(temperature_rule="widest")
 
 
-def test_d1_cannot_carry_a_composition_curve_and_d3_barely_can():
+def test_d2_cannot_carry_a_composition_curve_and_d3_barely_can():
     """The eligibility rule behind `s36tx_d3`, checked against the splits.
 
-    D1's x1 takes one value in all of its rows, so a composition curve there
+    D2's x1 takes one value in all of its rows, so a composition curve there
     is undefined rather than unavailable -- a statement the config and the
     figure caption both make, and the sort of statement that should fail
     loudly if a future split changes underneath it.
@@ -588,8 +588,8 @@ def test_d1_cannot_carry_a_composition_curve_and_d3_barely_can():
     from thermotfm import schema
     from thermotfm.datasets.synthetic_splits import load_split
 
-    d1 = load_split("d1_brouwer")
-    assert d1["x1"].nunique() == 1
+    d2 = load_split("d2_brouwer")
+    assert d2["x1"].nunique() == 1
 
     d3 = load_split("d3_ilthermo")
     span = d3.groupby(schema.SYSTEM_ID)["x1"].agg(lambda s: s.max() - s.min())
@@ -604,7 +604,7 @@ def test_a_fractional_shot_window_means_the_same_thing_on_both_axes():
     """`shot_x_range` cannot express "the cooler half" and this can.
 
     An absolute composition window works because every system shares [0, 1].
-    An absolute temperature window does not: one D1 system spans 273-373 K
+    An absolute temperature window does not: one D2 system spans 273-373 K
     and another 293-556 K, so "T <= 350 K" is the whole curve for one and a
     third of the other. The window is therefore a fraction of each system's
     own swept range.
@@ -613,11 +613,11 @@ def test_a_fractional_shot_window_means_the_same_thing_on_both_axes():
     from thermotfm.datasets.synthetic_splits import load_split
     from thermotfm.tasks.dense_grid import DenseGridTask
 
-    d1 = load_split("d1_brouwer")
-    span = d1.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min())
+    d2 = load_split("d2_brouwer")
+    span = d2.groupby("system_id")["T_K"].agg(lambda s: s.max() - s.min())
     ctx = (np.zeros((3, 2)), np.zeros(3))
     for sid in span.sort_values(ascending=False).index[:5]:
-        table = d1[d1["system_id"] == sid].reset_index(drop=True)
+        table = d2[d2["system_id"] == sid].reset_index(drop=True)
         task = DenseGridTask(n_grid=21)
         lo, hi = float(table["T_K"].min()), float(table["T_K"].max())
         inst = task.build(sid, table, np.random.default_rng(0), context=ctx,
@@ -659,7 +659,7 @@ def test_the_fractional_window_is_mirrored_for_the_swapped_half():
     the swapped half's x1 is 1 - x1, so taking the lower fraction of both
     anchors ln gamma1 in the dilute end of the mixture and ln gamma2 in the
     concentrated end. The residual between them would then describe two
-    different experiments. Before this was mirrored, 665 of 668 D2 pairs saw
+    different experiments. Before this was mirrored, 665 of 668 D1 pairs saw
     opposite halves; the reflection brings it onto the same footing as
     `shot_x_range`, whose window the caller already flips.
     """
@@ -669,11 +669,11 @@ def test_the_fractional_window_is_mirrored_for_the_swapped_half():
     from thermotfm.tasks.dense_grid import DenseGridTask, paired_dense_grid
     from thermotfm.tasks.featurize import CrossSystemFeaturizer
 
-    d2 = load_split("d2_thermoml")
+    d1 = load_split("d1_thermoml")
     by = {str(k): v.reset_index(drop=True)
-          for k, v in d2.groupby(schema.SYSTEM_ID)}
+          for k, v in d1.groupby(schema.SYSTEM_ID)}
     task = DenseGridTask(n_grid=21, featurizer=CrossSystemFeaturizer())
-    ctx = task.featurizer.transform(d2.head(40))
+    ctx = task.featurizer.transform(d1.head(40))
 
     def shots(inst):
         n = inst.meta["n_target_shots"]
@@ -699,11 +699,11 @@ def test_the_fractional_window_is_mirrored_for_the_swapped_half():
         compared += 1
         if compared == 25:
             break
-    assert compared == 25, "too few D2 pairs built to make the check mean anything"
+    assert compared == 25, "too few D1 pairs built to make the check mean anything"
 
 
 def test_the_curve_sweep_draws_on_the_splits_with_no_pair():
-    """D1 and D3 have no swapped twin, so their curves come from this path.
+    """D2 and D3 have no swapped twin, so their curves come from this path.
 
     The paired path drops every system where the twin is looked up, which is
     why these two datasets' curve demonstrations used to live in a separate
@@ -720,7 +720,7 @@ def test_the_curve_sweep_draws_on_the_splits_with_no_pair():
     from thermotfm.tasks.featurize import CrossSystemFeaturizer
 
     methods = [Method(*build_method({"type": "constant", "name": "constant"}))]
-    for name, axes in (("d1_spread", ("T",)), ("d3_spread", ("T", "x"))):
+    for name, axes in (("d2_spread", ("T",)), ("d3_spread", ("T", "x"))):
         cfg = load_config(REPO_ROOT / f"configs/eval/{name}.yaml")
         grid = dict(cfg.dense_grid.to_dict())
         declared = grid.pop("axis")
@@ -764,16 +764,16 @@ def test_a_drawn_shot_rule_is_refused_on_both_curve_paths():
                             shot_rule="random")
     task = DenseGridTask(n_grid=11)
     with pytest.raises(ValueError, match="no dense-grid equivalent"):
-        run_consistency([], ["d2_thermoml"], [0], task=task,
+        run_consistency([], ["d1_thermoml"], [0], task=task,
                         cross_system=cross, verbose=False)
     with pytest.raises(ValueError, match="no curve equivalent"):
-        run_curve_sweep([], ["d1_brouwer"], [0], task=task,
+        run_curve_sweep([], ["d2_brouwer"], [0], task=task,
                         cross_system=cross, axis="T", verbose=False)
     # And a one-sided task must not be handed a second window to obey.
     onesided = CrossSystemTask(holdout="pair", k=2, n_context=50,
                                shot_rule="onesided", shot_axis="x")
     with pytest.raises(ValueError, match="two answers to one question"):
-        run_consistency([], ["d2_thermoml"], [0], task=task,
+        run_consistency([], ["d1_thermoml"], [0], task=task,
                         cross_system=onesided, shot_fraction=0.5,
                         verbose=False)
     assert np.isfinite(onesided.shot_fraction)
@@ -786,7 +786,7 @@ def test_a_context_and_a_query_from_different_featurizers_are_refused():
     raises on the concatenation as soon as a shot is added -- but at k = 0
     nothing is concatenated, so nothing raises, and a method that ignores its
     features returns a curve drawn from a fit it could not have made. Eight
-    D1/D3 cells were produced that way before the grid checked the widths.
+    D2/D3 cells were produced that way before the grid checked the widths.
     """
     import numpy as np
     import pytest
@@ -796,10 +796,10 @@ def test_a_context_and_a_query_from_different_featurizers_are_refused():
     from thermotfm.tasks.dense_grid import DenseGridTask
     from thermotfm.tasks.featurize import CrossSystemFeaturizer
 
-    d1 = load_split("d1_brouwer")
-    sid = str(d1.groupby(schema.SYSTEM_ID).size().idxmax())
-    table = d1[d1[schema.SYSTEM_ID] == sid].reset_index(drop=True)
-    wide = CrossSystemFeaturizer().transform(d1.head(40))
+    d2 = load_split("d2_brouwer")
+    sid = str(d2.groupby(schema.SYSTEM_ID).size().idxmax())
+    table = d2[d2[schema.SYSTEM_ID] == sid].reset_index(drop=True)
+    wide = CrossSystemFeaturizer().transform(d2.head(40))
 
     # The within-system default builds narrow queries: refuse the wide context.
     narrow = DenseGridTask(n_grid=11)

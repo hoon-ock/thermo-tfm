@@ -1,18 +1,18 @@
-# S2.4b — Thermodynamic consistency of frozen TFMs on D2 (2026-11-04)
+# S2.4b — Thermodynamic consistency of frozen TFMs on D1 (2026-11-04)
 
 The half of RQ1 that S2.4 left out. S2.4 measured accuracy and calibration;
 this measures whether the curves those models draw could have come from a
 thermodynamic model at all.
 
-**Run.** 3 seeds × 7 methods × ~40 held-out D2 systems, each scored on both
+**Run.** 3 seeds × 7 methods × ~40 held-out D1 systems, each scored on both
 component orderings over a 201-point composition grid: 818 curves, 2033 s +
-2114 s + 2048 s. D2 only — the metrics need both activity coefficients across
-composition, and D1/D3 sit at `x1 → 0` where they are undefined rather than
+2114 s + 2048 s. D1 only — the metrics need both activity coefficients across
+composition, and D2/D3 sit at `x1 → 0` where they are undefined rather than
 passed.
 
 All numbers below are in `reports/tables/s24b_consistency.csv`,
 `s24b_oscillation_pass_rate.csv` and `s24b_framing_a_vs_b.csv`; the figure is
-`reports/figures/s24b_d2_consistency_curves.png`.
+`reports/figures/s24b_d1_consistency_curves.png`.
 
 ## The setup, and why it is not S2.1 again
 
@@ -23,7 +23,7 @@ case — two feature columns and 1–10"* context rows. Framing A is the toy
 model's home turf and the production models' disadvantage.
 
 S2.4b removes that excuse. Framing B: 42 feature columns (20 descriptors per
-component, plus `T_K` and `x1`), and a **1,000-row context drawn from other D2
+component, plus `T_K` and `x1`), and a **1,000-row context drawn from other D1
 systems** on the same `pair` hold-out the S2.4 accuracy sweep used. The target
 system contributes nothing (`k = 0`), so this is cross-system generalisation,
 not interpolation.
@@ -48,8 +48,8 @@ before S2.5.
 
 **This is not a clean ablation and must not be quoted as one.** Three things
 change between the columns at once: the feature set, the context, and the
-systems. Of toy_real's 12 systems, 8 appear somewhere in D2 but only **1 of
-the 108 scored here** — D2's `pair` hold-out was drawn without reference to
+systems. Of toy_real's 12 systems, 8 appear somewhere in D1 but only **1 of
+the 108 scored here** — D1's `pair` hold-out was drawn without reference to
 Stage 1 (`s24b_framing_overlap.csv`). The comparison bounds the direction and
 rough size of the effect; isolating the framing would need Framing A re-run on
 these same systems, which was not done.
@@ -83,7 +83,7 @@ Three qualifications on that table:
 2. **UNIFAC's 1.00 is free.** It is a two-parameter functional form; it cannot
    oscillate. This is the Stage 1 finding (parametric models get consistency
    from their form and pay for it in rigidity) reappearing unchanged, not
-   evidence that UNIFAC predicts well. Its D2 accuracy is in `s24_accuracy.csv`.
+   evidence that UNIFAC predicts well. Its D1 accuracy is in `s24_accuracy.csv`.
 3. **XGBoost got *worse* than in Framing A** (ratio 2.36, the only ratio above
    1 among the data-driven methods). A tree model answers with a step function;
    given 42 columns it has more places to put steps. The figure shows this
@@ -135,7 +135,7 @@ of them by predicting nothing.
 > figure was wrong; the numbers were not. `tests/test_s24b_report.py` now fails
 > against the old grouping with exactly the 402-vs-201 shape.
 
-`reports/figures/s24b_d2_consistency_curves.png`, rebuilt: 6 systems chosen by
+`reports/figures/s24b_d1_consistency_curves.png`, rebuilt: 6 systems chosen by
 **stratified sampling on measured `GE/RT`** (two per band, listed with their
 values in `s24b_curve_systems.csv`) rather than the first six in `system_id`
 order, which had given six panels with two distinct first components. Each
@@ -162,7 +162,7 @@ cannot, and it is **not** about consistency:
 This is a qualitative reading of six panels, not a measurement — accuracy is
 S2.4's job and was measured there properly. But it points the same way as
 S2.4's shrinkage finding on the identical condition (`s24_shrinkage.csv`,
-D2 `xsys_pair_k0` slopes 0.498–0.558), and D2 is the only one of the three
+D1 `xsys_pair_k0` slopes 0.498–0.558), and D1 is the only one of the three
 datasets with negative-deviation systems at all. **If it holds up under
 measurement it is a sharper statement than "the models shrink": they shrink
 toward the positive-deviation behaviour that dominates the data.** Worth
@@ -197,7 +197,7 @@ testing properly in S2.5.
 
 ## Status and what this does not settle
 
-RQ1 now has both halves on D2: accuracy and calibration in S2.4, consistency
+RQ1 now has both halves on D1: accuracy and calibration in S2.4, consistency
 here. Ready for the **S2.5 direction decision, which is the user's to make**.
 
 Carried forward, unresolved:
@@ -219,7 +219,7 @@ Carried forward, unresolved:
   Median non-ideality is comparable, so the sample is not systematically
   easier or harder — but it covers **roughly half the chemical families** the
   cap dropped. The pass rates above describe a chemically narrower slice than
-  "D2 held-out". Removing this would mean scoring all 96 systems (~82 min/seed
+  "D1 held-out". Removing this would mean scoring all 96 systems (~82 min/seed
   against 34); **the user decided on 2026-11-04 not to re-run**, so it is
   recorded rather than fixed.
 - **3 seeds**, and TabICL's pass-rate std of 0.24 is large against the gap it

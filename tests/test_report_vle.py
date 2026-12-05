@@ -116,7 +116,7 @@ def test_the_decoupling_figure_needs_both_halves(tmp_path, monkeypatch):
     """It is the contrast or it is nothing: no consistency table, no figure."""
     monkeypatch.setattr(S36C, "FIGURE_DIR", tmp_path)
     summary = pd.DataFrame(
-        {"run_family": ["s36b_base_d2"], "k": [0], "method": ["tabicl"],
+        {"run_family": ["s36b_base_d1"], "k": [0], "method": ["tabicl"],
          "P_mape_pct_mean": [3.3], "P_mape_pct_std": [0.4]}
     )
     assert S36C.decoupling_figure(summary, tmp_path / "absent.csv") is None
@@ -127,8 +127,8 @@ def test_the_two_s34_variants_are_renamed_to_match_the_consistency_table():
     distinguishes them, and the left panel keys on the S3.6b names."""
     summary = pd.DataFrame(
         {
-            "run_family": ["variant_thermo_d2_n1000", "variant_general_d2_n1000",
-                           "d2_spread_n1000", "variant_thermo_d2_n1000"],
+            "run_family": ["variant_thermo_d1_n1000", "variant_general_d1_n1000",
+                           "d1_spread_n1000", "variant_thermo_d1_n1000"],
             "k": [0, 0, 0, 0],
             "method": ["tabicl_s34", "tabicl_s34", "constant", "constant"],
             "P_mape_pct_mean": [4.1, 3.5, 17.0, 17.0],
@@ -246,5 +246,5 @@ def test_the_round_trip_gate_covers_the_vapour_composition_too():
     assert "y1_max_abs_err" in rt
     # The table's own gamma, pressure and y1 are not a consistent set -- it is
     # a fixture -- so this asserts the column exists and is finite, not that it
-    # closes. The closing case is the real D2 data, which `main` gates on.
+    # closes. The closing case is the real D1 data, which `main` gates on.
     assert np.isfinite(rt["y1_max_abs_err"]).all()

@@ -8,7 +8,7 @@ import pandas as pd
 from thermotfm import schema
 
 #: Below this magnitude of mean ``GE/RT`` a system counts as near-ideal.
-#: Set in the D2 report and reproduced here; see the module docstring.
+#: Set in the D1 report and reproduced here; see the module docstring.
 DEVIATION_THRESHOLD = 0.02
 
 #: Decimals the per-system mean is rounded to before thresholding.
@@ -24,7 +24,7 @@ def ge_over_rt(df: pd.DataFrame) -> pd.Series:
 
 
 def mean_ge_over_rt(df: pd.DataFrame) -> pd.Series:
-    """Mean ``GE/RT`` per system, rounded as the committed D2 table rounds it."""
+    """Mean ``GE/RT`` per system, rounded as the committed D1 table rounds it."""
     usable = df.dropna(subset=[schema.LN_GAMMA1, schema.LN_GAMMA2, schema.X1])
     if usable.empty:
         return pd.Series(dtype=float)

@@ -65,7 +65,7 @@ TRIVIAL_IF_COLLAPSED = (
 )
 
 #: The split the ladder runs on; also the source of the collapse denominator.
-SPLIT = "d2_thermoml"
+SPLIT = "d1_thermoml"
 
 #: A predicted curve spanning less than this fraction of the data's own range
 #: Is reported as collapsed rather than as consistent.
@@ -81,7 +81,7 @@ METRICS = (
 
 
 #: The dataset and context size every figure here is drawn at.
-DATASET = "d2"
+DATASET = "d1"
 N_CONTEXT = 1000
 
 #: ``pass -> source``. The base pass is a grid cell; the two variants are runs
@@ -558,7 +558,7 @@ DEMO_SEED = 0
 #: Nothing to list: `reports.grid` attaches the shared k = 0 to every rule,
 #: so the one-sided demonstration reads its own cell and gets both rungs.
 
-#: The window `s36bx_d2` drew its shots from, mirrored into the ring
+#: The window `s36bx_d1` drew its shots from, mirrored into the ring
 #: reconstruction so the marks say what the run actually did.
 DEMO_SHOT_WINDOW = (0.0, 0.5)
 
@@ -750,7 +750,7 @@ def curve_demo_figure(rule: str = "spread", *, stem: str | None = None,
     a context -- so any difference between the two columns is those points.
 
     **The right rung is k = 2** (user, 2026-11-13), matching F2's headline:
-    two measurements close 64-74% of the distance to parity on D2, so the
+    two measurements close 64-74% of the distance to parity on D1, so the
     diagram a reader is shown is the one at the rung where most of the
     correction has already happened. The k = 5 run is still on disk; passing
     `runs={0: ..., 5: ...}` draws it.

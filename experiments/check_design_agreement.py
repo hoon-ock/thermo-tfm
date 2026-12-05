@@ -34,7 +34,7 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.generators.nrtl import NRTLParams
 from thermotfm.process import bubble, column, mccabe, spec
 
-SPLIT_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
+SPLIT_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 
 #: Systems where the vapour leaving the feed already meets the distillate spec

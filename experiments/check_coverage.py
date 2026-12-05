@@ -44,17 +44,17 @@ REQUIREMENTS = [
     # --- parity -----------------------------------------------------------
     ("parity", "cell", {"dataset": "*", "rule": "spread", "size": "*"},
      "report_learning_curves.py, report_context_size.py"),
-    ("parity", "rung", {"dataset": "d1", "rungs": (0, 1, 2, 5)},
-     "report_learning_curves.py KS"),
     ("parity", "rung", {"dataset": "d2", "rungs": (0, 1, 2, 5)},
+     "report_learning_curves.py KS"),
+    ("parity", "rung", {"dataset": "d1", "rungs": (0, 1, 2, 5)},
      "report_learning_curves.py KS"),
     ("parity", "rung", {"dataset": "d3", "rungs": (0, 1, 2, 5)},
      "report_learning_curves.py KS"),
-    ("parity", "run", {"name": "ood_d2"},
+    ("parity", "run", {"name": "ood_d1"},
      "report_learning_curves.py one_sided_predictions"),
-    ("parity", "run", {"name": "ood_d1"}, "report_learning_curves.py"),
+    ("parity", "run", {"name": "ood_d2"}, "report_learning_curves.py"),
     ("parity", "run", {"name": "ood_d3"}, "report_learning_curves.py"),
-    ("parity", "run", {"name": "variant_d2"},
+    ("parity", "run", {"name": "variant_d1"},
      "report_learning_curves.py VARIANTS"),
     # --- balance ----------------------------------------------------------
     ("balance", "cell", {"dataset": "*", "rule": "*", "size": "*"},
@@ -64,13 +64,13 @@ REQUIREMENTS = [
                                      "nrtl_fit_target", "constant")},
      "report_balance.py INTRINSIC, FLAT"),
     # --- demo -------------------------------------------------------------
-    ("demo", "curve", {"dataset": "d2", "axis": "x", "rule": "spread"},
+    ("demo", "curve", {"dataset": "d1", "axis": "x", "rule": "spread"},
      "report_consistency.py"),
-    ("demo", "curve", {"dataset": "d2", "axis": "x", "rule": "onesided"},
+    ("demo", "curve", {"dataset": "d1", "axis": "x", "rule": "onesided"},
      "report_consistency.py DEMO_RUNS_ONESIDED"),
-    ("demo", "curve", {"dataset": "d1", "axis": "T", "rule": "spread"},
+    ("demo", "curve", {"dataset": "d2", "axis": "T", "rule": "spread"},
      "report_shot_placement.py DEMOS"),
-    ("demo", "curve", {"dataset": "d1", "axis": "T", "rule": "onesided"},
+    ("demo", "curve", {"dataset": "d2", "axis": "T", "rule": "onesided"},
      "report_shot_placement.py DEMOS"),
     ("demo", "curve", {"dataset": "d3", "axis": "T", "rule": "spread"},
      "report_shot_placement.py DEMOS"),
@@ -81,23 +81,23 @@ REQUIREMENTS = [
     ("demo", "curve", {"dataset": "d3", "axis": "x", "rule": "onesided"},
      "report_shot_placement.py DEMOS"),
     # --- gibbs_duhem ------------------------------------------------------
-    ("gibbs_duhem", "curve", {"dataset": "d2", "axis": "x", "rule": "spread"},
+    ("gibbs_duhem", "curve", {"dataset": "d1", "axis": "x", "rule": "spread"},
      "report_gibbs_duhem.py"),
-    ("gibbs_duhem", "curve", {"dataset": "d2", "axis": "x", "rule": "onesided"},
+    ("gibbs_duhem", "curve", {"dataset": "d1", "axis": "x", "rule": "onesided"},
      "report_gibbs_duhem.py ONE_SIDED_RUNS"),
-    ("gibbs_duhem", "curve", {"dataset": "d2", "axis": "x", "rule": "spread",
+    ("gibbs_duhem", "curve", {"dataset": "d1", "axis": "x", "rule": "spread",
                               "rungs": (0, 2, 5)},
      "report_gibbs_duhem.py KS -- the grid's own rungs, not the ladder's"),
-    ("gibbs_duhem", "run", {"name": "variant_d2"},
+    ("gibbs_duhem", "run", {"name": "variant_d1"},
      "report_gibbs_duhem.py PASSES"),
     # --- pxy --------------------------------------------------------------
-    ("pxy", "curve", {"dataset": "d2", "axis": "x", "rule": "spread"},
+    ("pxy", "curve", {"dataset": "d1", "axis": "x", "rule": "spread"},
      "report_vle.py PXY_RUNS"),
-    ("pxy", "curve", {"dataset": "d2", "axis": "x", "rule": "onesided"},
+    ("pxy", "curve", {"dataset": "d1", "axis": "x", "rule": "onesided"},
      "report_vle.py PXY_RUNS_ONESIDED"),
-    ("pxy", "cell", {"dataset": "d2", "rule": "spread", "size": "*"},
+    ("pxy", "cell", {"dataset": "d1", "rule": "spread", "size": "*"},
      "report_vle.py CONTEXT_FAMILY"),
-    ("pxy", "run", {"name": "variant_d2"}, "report_vle.py VARIANT_FROM_FAMILY"),
+    ("pxy", "run", {"name": "variant_d1"}, "report_vle.py VARIANT_FROM_FAMILY"),
 ]
 
 
@@ -176,7 +176,7 @@ def impossible(name: str, cfg: dict) -> list[str]:
 
     # The paired path sweeps composition; its metrics are defined there only.
     axes = _curve_axes(cfg) if grid_cfg else set()
-    paired = any(sp == "d2_thermoml" for sp in cfg.get("splits") or [])
+    paired = any(sp == "d1_thermoml" for sp in cfg.get("splits") or [])
     if paired and axes - {"x"}:
         bad.append(f"axis {sorted(axes - {'x'})} on a split with "
                    "component-swapped twins (run_inference)")

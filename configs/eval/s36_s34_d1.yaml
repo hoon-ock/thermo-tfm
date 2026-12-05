@@ -1,4 +1,4 @@
-# S3.6 (RQ5): the S3.4 continued-pretrained TabICLv2 on the k ladder, d1_brouwer.
+# S3.6 (RQ5): the S3.4 continued-pretrained TabICLv2 on the k ladder, d1_thermoml.
 #
 # Separate from `s36_d1.yaml` for a mechanical reason, not a scientific one:
 # `--model-path` rewrites **every** tabicl-typed method in a config, so the
@@ -22,7 +22,7 @@ base: s16_toy_real.yaml
 run_name: s36_s34_d1
 
 seeds: [0, 1, 2]
-splits: [d1_brouwer]
+splits: [d1_thermoml]
 
 max_systems: null
 
@@ -31,10 +31,11 @@ methods:
   - {type: constant, name: constant}
 
 tasks:
-  - {type: cross_system, holdout: pair, k: 0, min_rows: 10}
-  - {type: cross_system, holdout: pair, k: 1, min_rows: 10}
-  - {type: cross_system, holdout: pair, k: 2, min_rows: 10}
-  - {type: cross_system, holdout: pair, k: 5, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 0,  min_rows: 15}
+  - {type: cross_system, holdout: pair, k: 1,  min_rows: 15}
+  - {type: cross_system, holdout: pair, k: 2,  min_rows: 15}
+  - {type: cross_system, holdout: pair, k: 5,  min_rows: 15}
+  - {type: cross_system, holdout: pair, k: 10, min_rows: 15}
 
 dense_grid: null
 cross_system_context: null

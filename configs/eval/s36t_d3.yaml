@@ -1,7 +1,7 @@
 # Curve demonstrations for D3 on the temperature axis.
 #
-# The composition demonstrations (`demo_d2_*`) cannot exist here. They draw
-# ln gamma1 and ln gamma2 against x1, and D3 has neither: D1 sits at
+# The composition demonstrations (`demo_d1_*`) cannot exist here. They draw
+# ln gamma1 and ln gamma2 against x1, and D3 has neither: D2 sits at
 # x1 = 0 exactly with no finite ln gamma2, D3 has no finite ln gamma2 either
 # and 57 of its 8,881 systems span more than 0.3 in composition. The query
 # grid is temperature instead, at the system's own composition, and the
@@ -42,7 +42,7 @@ tasks: []
 cross_prior: null
 prior_difficulty: null
 
-# The curve runs on a temperature grid: D1 sits at x1 = 0 and D3's systems
+# The curve runs on a temperature grid: D2 sits at x1 = 0 and D3's systems
 # barely move in composition, so temperature is the only axis where a curve
 # is a curve. No `framing_b` flag -- `s36t_curve_demo.py` always uses the
 # Framing B featurizer, because a cross-system context is what k = 0 means.

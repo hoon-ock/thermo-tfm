@@ -51,6 +51,7 @@ from matplotlib.patches import (FancyArrowPatch,  # noqa: E402
 
 from thermotfm.config import REPO_ROOT  # noqa: E402
 from thermotfm.reports.figures import (FIGURE_DIR,  # noqa: E402
+                                       TYPE, panel_tag,
                                        METHOD_COLORS, PAPER_FIGURE_DIR,
                                        PAPER_TABLE_DIR, compound_label)
 
@@ -100,6 +101,13 @@ CHAIN_MIXTURES = (
 CHAIN_PLACEMENT = "spread"
 CHAIN_K = 1
 
+#: F5 carries the claim -- one measurement, two mixtures -- and the rungs
+#: above it are the dose response, which is a supplementary question
+#: (user, 2026-12-05).
+CHAIN_MAIN_RUNGS = (1,)
+CHAIN_SUPPLEMENT_RUNGS = (2, 5)
+CHAIN_SUPPLEMENT_STEM = "S5_process_chain_rungs"
+
 #: ``(id, filename, half, claim, source script, sources)``. ``sources`` are
 #: step figures relative to `reports/figures/`; one of them, copied byte for
 #: byte, means the figure is promoted. Empty means it is rendered here.
@@ -141,7 +149,7 @@ FIGURES = (
      "towards the mean (slope 0.69) and five points remove it (0.95), with "
      "UNIFAC and the k-point NRTL fit as controls; the other seven grids of "
      "the family are in reports/figures/parity/",
-     "report_learning_curves.py", ("parity/parity_d2_spread.png",)),
+     "report_learning_curves.py", ("parity/parity_d1_spread.png",)),
     ("F3", "F3_practice_and_context.png", "property",
      "what practice cannot answer, what target measurements buy, and what "
      "context measurements buy, on D1-D3: UNIFAC resolves no group "
@@ -154,18 +162,15 @@ FIGURES = (
      "a handful of measurements beats practice on all three VLE quantities: "
      "bubble-point pressure, vapour composition and relative volatility, "
      "against UNIFAC which cannot read a measurement",
-     "report_vle.py", ("pxy/pxy_vle_d2_k.png",)),
+     "report_vle.py", ("pxy/pxy_vle_d1_k.png",)),
     ("F5", "F5_process_chain.png", "design",
-     "the chain from a predicted activity coefficient to a simulated column, "
-     "read left to right, for one mixture whose design lands inside the "
-     "reference's own resolution and one whose reflux does not while its "
-     "duty and distillate still do",
+     "the design half in one figure: the chain from a predicted activity "
+     "coefficient to a simulated column, read left to right, for one mixture "
+     "whose design lands inside the reference's own resolution and one whose "
+     "reflux does not while its duty and distillate still do; then the "
+     "ladder, where one measurement spread across the composition range "
+     "makes the column buildable more often than UNIFAC does",
      "report_process_chain.py", ()),
-    ("F6", "F6_design_ladder.png", "design",
-     "one measurement spread across the composition range makes the column "
-     "buildable: a design comes out, and its reflux, purity and duty land "
-     "inside the reference's own resolution more often than UNIFAC's do",
-     "report_process_viability.py", ()),
     ("S1", "S1_gibbs_duhem_demo.png", "property",
      "what the coupling violation is, on three mixtures ranked best, median "
      "and worst, at k = 0, 2 and 5: the model's second activity coefficient "
@@ -173,7 +178,7 @@ FIGURES = (
      "Measurements shrink the gap and do not close it -- S2 then counts "
      "it over every mixture against the floor",
      "report_gibbs_duhem.py",
-     ("gibbs_duhem/gibbs_duhem_demo_d2_spread.png",)),
+     ("gibbs_duhem/gibbs_duhem_demo_d1_spread.png",)),
     ("S2", "S2_area_test_floor.png", "property",
      "accurate but not consistent: the Redlich-Kister area test rejects the "
      "predicted curves at every rung while their accuracy reaches the floor "
@@ -181,7 +186,7 @@ FIGURES = (
      "R4 keeps the result and quotes it from `gibbs_duhem_*`; S1 shows "
      "the violation and this counts it",
      "report_gibbs_duhem.py",
-     ("gibbs_duhem/gibbs_duhem_fit_d2_spread.png",)),
+     ("gibbs_duhem/gibbs_duhem_fit_d1_spread.png",)),
     ("S3", "S3_pretraining_control.png", "property",
      "building thermodynamics into the pretraining did not help: against a "
      "matched control that differs only in prior content, the thermodynamic "
@@ -190,13 +195,19 @@ FIGURES = (
      "for a headline: the main text makes no claim about domain priors "
      "(user, 2026-12-03), it simply never uses one",
      "report_learning_curves.py", ("s36_variant_contrast.png",)),
-    ("S4", "S4_design_by_system.png", "design",
+    ("S4", "S4_design_by_system_spread_k1.png", "design",
      "the design ladder one row per mixture, which is where the ranking "
      "reverses: the method that wins the aggregate is not the method that "
      "wins every mixture. Supplementary (user, 2026-12-03) -- F6 carries "
      "the result and this is the distribution behind it",
      "report_process_viability.py",
      ("process/process_systems_spread_k1.png",)),
+    ("S5", "S5_process_chain_rungs.png", "design",
+     "the same two chains as F5 at the rungs above the one it draws: what a "
+     "second measurement, and a fifth, do to the curve, the construction and "
+     "the three outcomes. F5 carries the claim at k = 1 and this is the dose "
+     "response behind it",
+     "report_process_chain.py", ()),
 )
 
 #: The main text, in order, and the supplement. Derived from `FIGURES` so the
@@ -228,7 +239,11 @@ def _load(script: str):
 #: Type sizes for the schematic strip. Above the repository default, because
 #: that half of the figure is nearly all type and a reader takes it in at a
 #: glance.
-SCHEMATIC_TYPE = {"lane": 16.5, "box": 15.0, "note": 13.5, "arrow": 13.5}
+#: The schematic's own names, pointed at the one scale in `figures.TYPE`
+#: (user, 2026-12-05): F1 used to be set two points smaller than every
+#: figure beside it.
+SCHEMATIC_TYPE = {"lane": TYPE["title"], "box": TYPE["box"],
+                  "note": TYPE["note"], "arrow": TYPE["note"]}
 
 TFM_COLOR = METHOD_COLORS["tabpfn"]
 UNIFAC_COLOR = METHOD_COLORS["unifac"]
@@ -238,7 +253,7 @@ NRTL_COLOR = METHOD_COLORS["nrtl_fit_target"]
 #: the three ranked demonstrations, not the best one** -- the whole figure is
 #: an illustration, and illustrating with the best case is the one thing an
 #: illustration must not do. Its bubble-point error runs 5.56% -> 4.57% ->
-#: 0.36% over the rungs (`pxy_demo_d2_spread_systems.csv`), so the rung where
+#: 0.36% over the rungs (`pxy_demo_d1_spread_systems.csv`), so the rung where
 #: the measurements actually land is visible rather than asserted.
 F1_RANK = "median"
 F1_RUNGS = (0, 2, 5)
@@ -250,7 +265,7 @@ F1_RUNGS = (0, 2, 5)
 #: carry all three; the `ln gamma` ones carry no pressure and no vapour
 #: composition, so they cannot reach the process panel at all.
 PXY_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "pxy"
-PXY_DEMO = "pxy_demo_d2_spread"
+PXY_DEMO = "pxy_demo_d1_spread"
 
 
 def _box(ax, x, y, w, h, text, *, color, fill="#ffffff", lw=1.6,
@@ -293,11 +308,13 @@ def _input_output(ax) -> None:
     ax.axis("off")
 
     # -- the input table.
-    cols = [(0.030, 0.105, "comp-1\ndescriptors"),
-            (0.140, 0.105, "comp-2\ndescriptors"),
-            (0.250, 0.050, "$T$"),
-            (0.305, 0.050, "$x_1$"),
-            (0.365, 0.070, r"$\ln\gamma$")]
+    # The table sits right of centre-left so the two block names fit beside
+    # it, horizontally, where they are read without turning the page.
+    cols = [(0.145, 0.092, "comp-1\ndescriptors"),
+            (0.247, 0.092, "comp-2\ndescriptors"),
+            (0.349, 0.046, "$T$"),
+            (0.405, 0.046, "$x_1$"),
+            (0.461, 0.064, r"$\ln\gamma$")]
     top, row_h, n_ctx = 0.80, 0.082, 4
     for x, w, head in cols:
         ax.text(x + w / 2, top + 0.035, head, ha="center", va="bottom",
@@ -330,28 +347,35 @@ def _input_output(ax) -> None:
             ax.plot([xg + wg * 0.4 - 0.012, xg + wg * 0.4 + 0.012],
                     [y - row_h * 0.39] * 2, "-", color="#7f9bb0", lw=1.6,
                     zorder=3)
-    ax.text(0.030, top - (n_ctx + 1) * row_h - 0.015,
-            "measured rows — other mixtures, and this one",
-            ha="left", va="top", fontsize=SCHEMATIC_TYPE["note"],
-            color="#44687f")
-    ax.text(0.448, top - n_ctx * row_h - row_h * 0.39,
-            "the row\nasked for", ha="left", va="center",
-            fontsize=SCHEMATIC_TYPE["note"], color="#c2662a",
-            linespacing=1.2)
-    ax.text(0.030, 1.055, "What the model is given — one table",
-            ha="left", va="bottom", fontsize=SCHEMATIC_TYPE["lane"],
-            weight="bold", color="#333333")
+    # **Two marks, not two sentences** (user, 2026-12-05). What the table is
+    # saying is which rows are given and which row is asked for, and a label
+    # beside each block says it in two words.
+    left = cols[0][0]
+    ctx_hi, ctx_lo = top + 0.004, top - (n_ctx - 1) * row_h - row_h * 0.78
+    q_hi = top - n_ctx * row_h + 0.004
+    q_lo = q_hi - row_h * 0.78 - 0.004
+    # A rule down each block's left edge with its name beside it: which rows
+    # are given, and which row is being asked about.
+    for lo, hi, colour, text in (
+            (ctx_lo, ctx_hi, "#44687f", "Context"),
+            (q_lo, q_hi, "#c2662a", "New\nsystem\npredict"),
+    ):
+        ax.plot([left - 0.014] * 2, [lo, hi], "-", color=colour, lw=2.4,
+                solid_capstyle="butt", zorder=3)
+        ax.text(left - 0.026, 0.5 * (lo + hi), text, ha="right", va="center",
+                fontsize=SCHEMATIC_TYPE["note"], color=colour,
+                linespacing=1.2)
 
     # -- the model.
-    _box(ax, 0.548, 0.48, 0.140, 0.30,
+    _box(ax, 0.600, 0.48, 0.140, 0.30,
          "Tabular\nfoundation model\n\nas released,\nnothing fitted",
          color=TFM_COLOR, fill="#f3fbf8", lw=2.1,
          size=SCHEMATIC_TYPE["note"])
-    _arrow(ax, 0.512, 0.63, 0.548, 0.63, color=TFM_COLOR)
-    _arrow(ax, 0.688, 0.63, 0.712, 0.63, color=TFM_COLOR)
+    _arrow(ax, 0.556, 0.63, 0.600, 0.63, color=TFM_COLOR)
+    _arrow(ax, 0.740, 0.63, 0.768, 0.63, color=TFM_COLOR)
 
     # -- the output: a distribution, which is where the interval comes from.
-    gx0, gx1, gy0, gy1 = 0.710, 0.930, 0.40, 0.84
+    gx0, gx1, gy0, gy1 = 0.766, 0.966, 0.40, 0.84
     t = np.linspace(-3.4, 3.4, 241)
     dens = np.exp(-0.5 * t ** 2)
     x = gx0 + (t - t[0]) / (t[-1] - t[0]) * (gx1 - gx0)
@@ -372,26 +396,11 @@ def _input_output(ax) -> None:
                             "lw": 1.3})
     ax.text(mid, gy0 - 0.085, "90% interval", ha="center", va="top",
             fontsize=SCHEMATIC_TYPE["note"], color=TFM_COLOR)
-    ax.text(mid, gy0 - 0.165,
-            "how often it contains the measurement\nis the coverage F3 reports",
-            ha="center", va="top", fontsize=SCHEMATIC_TYPE["note"],
-            color="#555555", style="italic", linespacing=1.25)
     ax.text(mid, gy1 + 0.035, "median", ha="center", va="bottom",
             fontsize=SCHEMATIC_TYPE["note"], color=TFM_COLOR)
     ax.text(gx1 + 0.012, gy0, r"$\ln\gamma$", ha="left", va="center",
             fontsize=SCHEMATIC_TYPE["note"], color="#333333")
-    ax.text(0.710, 1.055,
-            "What comes back — a distribution, not a number",
-            ha="left", va="bottom", fontsize=SCHEMATIC_TYPE["lane"],
-            weight="bold", color=TFM_COLOR)
 
-    # -- practice, as the branch that stops early.
-    ax.text(0.030, 0.045,
-            "Current practice reads one column of this table or the other: "
-            "UNIFAC the structure and no measurement, an NRTL fit the $k$ "
-            "measurements and nothing else.",
-            ha="left", va="center", fontsize=SCHEMATIC_TYPE["note"],
-            color="#777777")
 
 
 #: The illustrative equilibrium curve the pipeline strip is drawn on:
@@ -465,13 +474,58 @@ def _inset(ax, rect):
     return place
 
 
-def _draw_xy(ax, rect) -> None:
-    """The isobaric x-y curve: equilibrium against the 45 degree line."""
+def _unit(values):
+    """`values` scaled onto [0, 1] for drawing inside a unit sub-rectangle."""
+    v = np.asarray(values, dtype=float)
+    lo, hi = float(np.nanmin(v)), float(np.nanmax(v))
+    return (v - lo) / (hi - lo) if hi > lo else np.full_like(v, 0.5)
+
+
+def _draw_ln_gamma(ax, rect, curve) -> None:
+    """The model's two activity coefficients against composition.
+
+    **The first stage of the pipeline is the real prediction**, so the strip
+    begins with the quantity the paper measures rather than with a box
+    naming it. Both coefficients are drawn on one axis -- the pair is what
+    modified Raoult's law consumes at the next stage, and it is also what
+    the consistency metrics are about.
+
+    No tick numbers: the shape is the statement, and every number in this
+    paper sits in a panel with an axis.
+    """
     place = _inset(ax, rect)
-    grid = np.linspace(0, 1, 200)
+    x = curve["x1"].to_numpy(float)
+    both = np.concatenate([curve["ln_gamma1"].to_numpy(float),
+                           curve["ln_gamma2"].to_numpy(float)])
+    scaled = _unit(both)
+    n = len(x)
+    ax.plot(*place(x, scaled[:n]), "-", color=TFM_COLOR, lw=2.0, zorder=4)
+    ax.plot(*place(x, scaled[n:]), "-", color=TFM_COLOR, lw=2.0, zorder=4,
+            alpha=0.45)
+    ax.text(rect[0] + 0.010, rect[1] + rect[3] - 0.03, r"$\ln\gamma$",
+            ha="left", va="top", fontsize=SCHEMATIC_TYPE["note"],
+            color="#555555")
+    ax.text(rect[0] + rect[2] - 0.010, rect[1] + 0.02, "$x$", ha="right",
+            va="bottom", fontsize=SCHEMATIC_TYPE["note"], color="#555555")
+
+
+def _draw_xy(ax, rect, curve=None) -> None:
+    """The isobaric x-y curve: equilibrium against the 45 degree line.
+
+    Drawn from `curve` when one is given -- the vapour composition the
+    previous stage's coefficients imply, for the mixture the strip follows
+    -- and from the illustrative constant-volatility curve otherwise.
+    """
+    place = _inset(ax, rect)
     ax.plot(*place([0, 1], [0, 1]), "-", color="#bbbbbb", lw=1.0, zorder=3)
-    ax.plot(*place(grid, _mt_equilibrium(grid)), "-", color=TFM_COLOR,
-            lw=2.0, zorder=4)
+    if curve is None:
+        grid = np.linspace(0, 1, 200)
+        ax.plot(*place(grid, _mt_equilibrium(grid)), "-", color=TFM_COLOR,
+                lw=2.0, zorder=4)
+    else:
+        ax.plot(*place(curve["x1"].to_numpy(float),
+                       curve["y1_pred"].to_numpy(float)),
+                "-", color=TFM_COLOR, lw=2.0, zorder=4)
     ax.text(rect[0] + 0.012, rect[1] + rect[3] - 0.03, "$y$", ha="left",
             va="top", fontsize=SCHEMATIC_TYPE["note"], color="#555555")
     ax.text(rect[0] + rect[2] - 0.012, rect[1] + 0.02, "$x$", ha="right",
@@ -546,56 +600,61 @@ def _draw_column(ax, rect) -> None:
             color="#555555")
 
 
-def _pipeline(ax) -> None:
-    """How a predicted curve becomes a column, drawn rather than named.
+def _pipeline(ax, curve=None, label: str | None = None) -> None:
+    """From the predicted activity coefficients to a column, in one strip.
 
-    **The middle of this strip is the method itself** (user, 2026-12-03).
-    It was five labelled boxes, and "McCabe-Thiele: R_min, stages" is a
-    name rather than a picture -- a reader who does not already know the
-    construction learns nothing from it. The equilibrium curve, the two
-    operating lines, the q-line and the staircase are now drawn, so the
-    step from a predicted x-y curve to a stage count is visible.
+    **One pipeline, not a data row and a schematic row** (user,
+    2026-12-05). F1 used to carry three data panels above a five-box
+    strip, which read as a result followed by a diagram; the question the
+    lead figure has to answer is how the predicted `ln gamma` becomes a
+    design, and that is one left-to-right chain.
 
-    Drawn on a constant-relative-volatility curve and not on a mixture;
-    see :data:`MT_ALPHA`. No axis carries a number.
+    The first two stages are the real prediction for the mixture `label`
+    names -- the two coefficients, and the vapour composition modified
+    Raoult's law turns them into. The three after it are the construction,
+    drawn on a constant-relative-volatility curve rather than on that
+    mixture (see :data:`MT_ALPHA`): the strip shows *how* a column is
+    stepped off, and a staircase on a real curve invites the stage count to
+    be read as a result. F5 is where a real mixture is carried through.
+
+    No axis in the strip carries a number.
     """
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.axis("off")
 
     top, height = 0.30, 0.52
-    _box(ax, 0.008, top, 0.118, height,
-         r"$\ln\gamma(T, x_1)$" "\non a grid", color=TFM_COLOR,
-         size=SCHEMATIC_TYPE["note"])
-    _draw_xy(ax, (0.185, top, 0.135, height))
-    _draw_mccabe_thiele(ax, (0.395, top, 0.175, height))
-    _draw_column(ax, (0.645, top, 0.120, height))
-    _box(ax, 0.838, top, 0.154, height,
+    _draw_ln_gamma(ax, (0.012, top, 0.135, height), curve) if curve is not None \
+        else _box(ax, 0.012, top, 0.135, height,
+                  r"$\ln\gamma(T, x_1)$" "\non a grid", color=TFM_COLOR,
+                  size=SCHEMATIC_TYPE["note"])
+    _draw_xy(ax, (0.205, top, 0.135, height), curve)
+    _draw_mccabe_thiele(ax, (0.400, top, 0.175, height))
+    _draw_column(ax, (0.650, top, 0.120, height))
+    _box(ax, 0.840, top, 0.152, height,
          "reflux\ndistillate purity\nreboiler duty", color="#333333",
          fill="#f4f4f4", lw=1.3, size=SCHEMATIC_TYPE["note"])
 
     captions = [
-        (0.067, "predicted"),
-        (0.2525, "isobaric $x$–$y$"),
-        (0.4825, "McCabe–Thiele"),
-        (0.705, "rigorous MESH"),
-        (0.915, "what it reached"),
+        (0.0795, "predicted by the model"),
+        (0.2725, "isobaric $x$–$y$"),
+        (0.4875, "McCabe–Thiele"),
+        (0.710, "rigorous MESH"),
+        (0.916, "what it reached"),
     ]
     for x, text in captions:
         ax.text(x, top - 0.175, text, ha="center", va="top",
                 fontsize=SCHEMATIC_TYPE["note"], color="#333333")
-    for a, b in ((0.126, 0.185), (0.320, 0.395), (0.570, 0.645),
-                 (0.765, 0.838)):
+    for a, b in ((0.147, 0.205), (0.340, 0.400), (0.575, 0.650),
+                 (0.770, 0.840)):
         _arrow(ax, a + 0.004, top + height / 2, b - 0.004, top + height / 2,
                color="#777777", lw=1.4)
 
-    ax.text(0.008, 1.03, "How the prediction is used",
-            ha="left", va="bottom", fontsize=SCHEMATIC_TYPE["lane"],
-            weight="bold", color="#333333")
-    ax.text(0.992, top - 0.30,
-            "each read against a design built from the measured curve alone",
-            ha="right", va="top", fontsize=SCHEMATIC_TYPE["note"],
-            color="#555555", style="italic")
+    # Which mixture the first two stages are, and at which rung -- the only
+    # place in the strip where anything is named.
+    if label:
+        ax.text(0.012, top + height + 0.085, label, ha="left", va="bottom",
+                fontsize=SCHEMATIC_TYPE["note"], color="#555555")
 
 
 def _pxy_demo() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] | None:
@@ -615,136 +674,87 @@ def _pxy_demo() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] | None:
 
 
 def schematic_figure() -> Path | None:
-    """F1: how the two routes differ, then one mixture through ours.
+    """F1: what the model is given, and how what it returns becomes a column.
 
-    **The schematic alone was not enough** (user, 2026-12-03). A reader who
-    meets the paper at its first figure should see the data, a prediction
-    and the step to a column, not three boxes and an arrow -- the boxes say
-    what is claimed and the panels say what it looks like.
+    Two bands. The first is the input and the output: a table whose rows
+    are the context and whose last row is the system being asked about,
+    the model as released, and a predictive distribution rather than a
+    number. The second is the pipeline that distribution feeds -- the
+    predicted pair of activity coefficients, the vapour composition they
+    imply, the construction a stage count is read from, the column, and
+    the three quantities a design is judged on.
+
+    **It was three data panels above a five-box strip until 2026-12-05**
+    (user). The panels read as a result rather than as a step, and the
+    strip beneath repeated in boxes what they had just shown. One chain
+    says the same thing once.
+
+    The first two stages are the real prediction for the median-ranked
+    demonstration mixture at the top rung; everything after them is the
+    construction, drawn without numbers. Returns `None` when the P-x-y
+    demonstration tables are absent, which is the state of a fresh
+    checkout.
     """
     demo = _pxy_demo()
     if demo is None:
         return None
-    points, curves, systems = demo
-    # The ranking table stores the pair as one string; capitalise each
-    # component the way a journal sets it.
+    _points, curves, systems = demo
     name = " + ".join(compound_label(part.strip()) for part in
                       str(systems["system"].iloc[0]).split("+"))
     temperature = float(systems["T_grid_K"].iloc[0])
 
-    fig = plt.figure(figsize=(16.0, 16.4))
-    grid = fig.add_gridspec(3, 3, height_ratios=(0.96, 1.0, 0.78),
-                            hspace=0.42, wspace=0.30)
-    _input_output(fig.add_subplot(grid[0, :]))
-    axes = [fig.add_subplot(grid[1, i]) for i in range(3)]
-    _pipeline(fig.add_subplot(grid[2, :]))
+    rung = F1_RUNGS[-1]
+    curve = curves[(curves["k"] == rung) & (curves["method"] == "tabicl")]
+    curve = curve.sort_values("x1")
+    if curve.empty or "ln_gamma1" not in curve:
+        return None
 
-    # The measurements are the same at every rung; only which of them the
-    # model was shown changes, so one rung's rows are the measured set.
-    obs = points[points["k"] == F1_RUNGS[0]].sort_values("x1")
-    shots = points[(points["k"] == F1_RUNGS[1]) & points["is_shot"]]
-
-    # -- (a) what a measurement set is.
-    ax = axes[0]
-    ax.plot(obs["x1"], obs["P_kPa"], "o", ms=5, mfc="none", mec="#111111",
-            label="measured, against $x_1$ (liquid)")
-    ax.plot(obs["y1"], obs["P_kPa"], "s", ms=5, mfc="#111111",
-            mec="#111111", alpha=0.55,
-            label="measured, against $y_1$ (vapour)")
-    ax.set_xlabel("$x_1$, $y_1$   [mol/mol]")
-    ax.set_ylabel("Pressure   [kPa]")
-    ax.set_title("a   What is measured", loc="left", fontsize=16.5)
-    # A frame here, not elsewhere: this panel's points run diagonally and
-    # the legend sits on top of two of them whichever corner it picks.
-    ax.legend(fontsize=13.0, loc="best", framealpha=0.92,
-              facecolor="white", edgecolor="#dddddd")
-    ax.grid(alpha=0.25)
-
-    # -- (b) what the model predicts, rung by rung.
-    ax = axes[1]
-    ax.plot(obs["x1"], obs["P_kPa"], "o", ms=4.5, mfc="none", mec="#111111",
-            zorder=2)
-    shades = {0: 0.30, 2: 0.60, 5: 1.0}
-    for k in F1_RUNGS:
-        g = curves[(curves["k"] == k) & (curves["method"] == "tabicl")]
-        if g.empty:
-            continue
-        ax.plot(g["x1"], g["P_kPa"], "-", color=TFM_COLOR,
-                alpha=shades.get(k, 1.0), lw=2.0, zorder=3,
-                label=f"TabICL, $k$ = {k}")
-    u = curves[(curves["k"] == F1_RUNGS[0]) & (curves["method"] == "unifac")]
-    if not u.empty:
-        ax.plot(u["x1"], u["P_kPa"], "-.", color=UNIFAC_COLOR, lw=1.6,
-                zorder=3, label="UNIFAC")
-    if not shots.empty:
-        ax.plot(shots["x1"], shots["P_kPa"], "o", ms=10, mfc="none",
-                mec=TFM_COLOR, mew=2.2, zorder=5,
-                label=f"the {len(shots)} given at $k$ = 2")
-    ax.set_xlabel("$x_1$   [mol/mol]")
-    ax.set_ylabel("Bubble-point pressure   [kPa]")
-    # **The rungs differ by less than the line width here, and the figure
-    # says so in numbers rather than letting the eye conclude they are the
-    # same.** This mixture is the median of the three ranked
-    # demonstrations, so most of the correction arrives between k = 2 and
-    # k = 5; on the best of the three it has arrived by k = 2 and on the
-    # worst the k = 0 curve misses visibly. Quoted from
-    # `pxy_demo_d2_spread_systems.csv`, which is what ranked them.
-    err = {int(r.k): float(r.P_mape_pct) for r in systems.itertuples()}
-    note = "\n".join(
-        f"$k$ = {k}:  {err[k]:.2f}% in $P$" for k in F1_RUNGS if k in err)
-    if note:
-        ax.text(0.03, 0.97, note, transform=ax.transAxes, ha="left",
-                va="top", fontsize=13.0, color="#333333", linespacing=1.35)
-    ax.set_title("b   What the model predicts", loc="left",
-                 fontsize=16.5)
-    ax.legend(frameon=False, fontsize=12.5, loc="best")
-    ax.grid(alpha=0.25)
-
-    # -- (c) the surface a column is designed on.
-    ax = axes[2]
-    ax.plot([0, 1], [0, 1], color="#bbbbbb", lw=1.0)
-    ax.plot(obs["x1"], obs["y1"], "o", ms=5, mfc="none", mec="#111111",
-            zorder=4, label="measured")
-    for k in (F1_RUNGS[0], F1_RUNGS[-1]):
-        g = curves[(curves["k"] == k) & (curves["method"] == "tabicl")]
-        if g.empty:
-            continue
-        ax.plot(g["x1"], g["y1_pred"], "-", color=TFM_COLOR,
-                alpha=shades.get(k, 1.0), lw=2.0, zorder=3,
-                label=f"TabICL, $k$ = {k}")
-    ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
-    ax.set_xlabel("$x_1$   [mol/mol]")
-    ax.set_ylabel("$y_1$   [mol/mol]")
-    ax.set_title("c   The design curve", loc="left",
-                 fontsize=16.5)
-    ax.legend(frameon=False, fontsize=13.0, loc="lower right")
-    ax.grid(alpha=0.25)
-
-    for ax in axes:
-        ax.tick_params(labelsize=14.0)
-    # One header over the three panels, placed from the axes' own box.
-    # A second title line on panel (a) ran under panel (b)'s title, and a
-    # hand-placed `fig.text` landed inside panel (b).
-    top = max(ax.get_position().y1 for ax in axes)
-    fig.text(0.5, top + 0.055, f"{name}   ·   {temperature:.1f} K",
-             ha="center", va="bottom", fontsize=17.0, color="#333333")
+    fig = plt.figure(figsize=(16.0, 8.4))
+    # The two bands draw inside the middle of their own axes, so a positive
+    # gap between them reads as a hole; they are pulled together instead.
+    grid = fig.add_gridspec(2, 1, height_ratios=(1.0, 0.92), hspace=-0.16)
+    _input_output(fig.add_subplot(grid[0]))
+    _pipeline(fig.add_subplot(grid[1]), curve=curve,
+              label=f"{name}   ·   {temperature:.1f} K   ·   $k$ = {rung}")
     PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = PAPER_FIGURE_DIR / "F1_context_schematic.png"
     fig.savefig(path, dpi=180, bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
-    # The sidecar: every point and curve the three panels drew.
-    drawn = pd.concat([
-        obs.assign(panel="a_and_c", series="measured"),
-        curves[curves["k"].isin(F1_RUNGS)].assign(panel="b_and_c"),
-        shots.assign(panel="b", series="shot"),
-    ], ignore_index=True)
-    drawn["figure"] = "F1_context_schematic"
-    drawn["rank_label"] = F1_RANK
+    # The sidecar: the curve the first two stages drew.
+    drawn = curve.assign(figure="F1_context_schematic", panel="pipeline")
     drawn.to_csv(PAPER_TABLE_DIR / "F1_context_schematic_data.csv",
                  index=False)
     return path
+
+def _row_legend(fig, axes, *, sources, ncol, pad) -> None:
+    """A legend under a band of rows, placed from that band's own box.
+
+    The combined design figure has two vocabularies -- the chain's curves
+    and the ladder's methods -- and one legend at the foot of the page
+    would make a reader scan past the rows it belongs to.
+    """
+    handles, labels = [], []
+    for source in sources:
+        h, l = source.get_legend_handles_labels()
+        for handle, label in zip(h, l, strict=True):
+            if label not in labels:
+                handles.append(handle)
+                labels.append(label)
+    if not handles:
+        return
+    bottom = min(ax.get_position().y0 for row in axes for ax in row)
+    fig.legend(handles, labels, loc="upper center", ncol=ncol, frameon=False,
+               bbox_to_anchor=(0.5, bottom - pad), fontsize=TYPE["legend"],
+               handlelength=2.2, columnspacing=1.6)
+
+
+def _chain_legend(fig, axes) -> None:
+    _row_legend(fig, axes, sources=(axes[0][0], axes[0][1]), ncol=5, pad=0.030)
+
+
+def _ladder_legend(fig, axes) -> None:
+    _row_legend(fig, axes, sources=(axes[0][0],), ncol=6, pad=0.052)
 
 
 def chain_figure():
@@ -767,16 +777,23 @@ def chain_figure():
     chain = _load("report_process_chain.py")
     patterns = ",".join(p for p, _role in CHAIN_MIXTURES)
     try:
-        # Every candidate at the selection rung, for the selection table;
-        # then the two drawn mixtures at both rungs F5 shows.
+        # Every candidate at the selection rung, for the selection table.
         every, _config, resolution = chain.collect(
             None, PROCESS_TAG, CHAIN_PLACEMENT, CHAIN_K, None)
-        cases_by_k = {
-            k: chain.collect(None, PROCESS_TAG, CHAIN_PLACEMENT, k,
-                             patterns)[0]
-            for k, _style in chain.PAPER_RUNGS
-        }
     except (FileNotFoundError, ValueError):
+        return None
+    # Then the drawn mixtures at each rung the paper has a style for. A rung
+    # the sweep was never run at is skipped rather than failing the figure:
+    # `configs/eval/process_s4.yaml` stops at k = 2, so k = 5 is absent until
+    # it is run, and the supplement draws whichever of its rungs exist.
+    cases_by_k = {}
+    for k, _style in chain.PAPER_RUNGS:
+        try:
+            cases_by_k[k] = chain.collect(
+                None, PROCESS_TAG, CHAIN_PLACEMENT, k, patterns)[0]
+        except (FileNotFoundError, ValueError):
+            continue
+    if CHAIN_K not in cases_by_k:
         return None
     cases = cases_by_k[CHAIN_K]
     by_group = {c["group"]: c for c in cases}
@@ -793,9 +810,65 @@ def chain_figure():
         k: [c for sid in ordered_sids for c in v if c["sid"] == sid]
         for k, v in cases_by_k.items()
     }
+    # **F5 and F6 are one figure** (user, 2026-12-05). The chain says what
+    # the method does to one mixture and the ladder says how often it does
+    # it; they were two figures making one argument, and a reader had to
+    # hold the first while reading the second. Three rows: a chain per
+    # mixture, then the ladder.
+    head_path = PROCESS_TABLE_DIR / f"process_viability_{PROCESS_TAG}.csv"
+    ladder_rows = pd.DataFrame()
+    n_chain = len(CHAIN_MIXTURES)
+    fig = plt.figure(figsize=(16.6, 4.7 * n_chain + 6.4))
+    # Generous row gaps: each band carries its own legend underneath it, and
+    # the ladder's titles are two lines deep.
+    gs = fig.add_gridspec(n_chain + 1, 12,
+                          height_ratios=[1.0] * n_chain + [0.96],
+                          hspace=0.78, wspace=1.5)
+    chain_axes = [[fig.add_subplot(gs[r, 0:4]), fig.add_subplot(gs[r, 4:8]),
+                   fig.add_subplot(gs[r, 8:12])] for r in range(n_chain)]
     path, drawn = chain.paper_chain_figure(
-        cases_by_k, resolution, placement=CHAIN_PLACEMENT)
-    # The same six panels as separate files, for judging one at a time.
+        cases_by_k, resolution, placement=CHAIN_PLACEMENT,
+        rungs=CHAIN_MAIN_RUNGS, axes=chain_axes, legend=False)
+    if drawn.empty:
+        plt.close(fig)
+        return None
+    _chain_legend(fig, chain_axes)
+    if head_path.exists():
+        viability = _load("report_process_viability.py")
+        ladder_axes = [[fig.add_subplot(gs[n_chain, c * 3:(c + 1) * 3])
+                        for c in range(4)]]
+        _, ladder_rows = viability.paper_ladder_figure(
+            pd.read_csv(head_path), axes=ladder_axes, legend=False,
+            xlabel=False, letter_from=n_chain)
+        if not ladder_rows.empty:
+            # One axis label for the row, centred under it: four copies of
+            # "Number of measurements, k" run into each other at this width.
+            box = [ax.get_position() for ax in ladder_axes[0]]
+            fig.text(0.5 * (box[0].x0 + box[-1].x1),
+                     min(b_.y0 for b_ in box) - 0.016,
+                     "Number of measurements, $k$", ha="center", va="top",
+                     fontsize=TYPE["axis"])
+            _ladder_legend(fig, ladder_axes)
+            ladder_rows.to_csv(
+                PAPER_TABLE_DIR / "F5_design_ladder_data.csv", index=False)
+    PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = PAPER_FIGURE_DIR / "F5_process_chain.png"
+    fig.savefig(path, dpi=180, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    # The rungs above the claim, in the supplement: same two mixtures, same
+    # three panels, the dose response rather than the result.
+    s_path, s_drawn = chain.paper_chain_figure(
+        cases_by_k, resolution, placement=CHAIN_PLACEMENT,
+        rungs=CHAIN_SUPPLEMENT_RUNGS, stem=CHAIN_SUPPLEMENT_STEM)
+    if s_path is not None:
+        s_drawn.to_csv(PAPER_TABLE_DIR / f"{CHAIN_SUPPLEMENT_STEM}_data.csv",
+                       index=False)
+        missing = [k for k in CHAIN_SUPPLEMENT_RUNGS if k not in cases_by_k]
+        if missing:
+            print(f"  {CHAIN_SUPPLEMENT_STEM}: no saved grid at "
+                  f"k = {', '.join(str(k) for k in missing)} -- drawn without "
+                  f"{'that rung' if len(missing) == 1 else 'those rungs'}")
+    # The same panels as separate files, for judging one at a time.
     # Outside the paper tree on purpose; see `paper_chain_panels`.
     panels = chain.paper_chain_panels(cases_by_k, resolution)
     if panels:
@@ -842,21 +915,10 @@ def render() -> list[str]:
     else:
         missing.append("F3")
 
+    # F5 is the whole design half now: the chain rows and the ladder.
     chain = chain_figure()
     if chain is None:
         missing.append("F5")
-
-    head_path = PROCESS_TABLE_DIR / f"process_viability_{PROCESS_TAG}.csv"
-    if head_path.exists():
-        viability = _load("report_process_viability.py")
-        path, drawn = viability.paper_ladder_figure(pd.read_csv(head_path))
-        if path is None:
-            missing.append("F6")
-        else:
-            drawn.to_csv(PAPER_TABLE_DIR / "F6_design_ladder_data.csv",
-                         index=False)
-    else:
-        missing.append("F6")
     return missing
 
 

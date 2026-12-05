@@ -37,7 +37,7 @@ def _run(root, name, *, jitter=0.0, shift=0.0, seeds=(0, 1, 2), seed_spread=0.05
             base = 0.5 + 0.01 * i + seed_spread * seed
             sid = f"s{seed}_{i}" if disjoint_seeds else f"s{i}"
             rows.append({
-                "split": "d2", "task": "xsys_pair_k2", "method": "tabicl",
+                "split": "d1", "task": "xsys_pair_k2", "method": "tabicl",
                 "seed": seed, "system_id": sid, "query_index": i,
                 "y_true": 0.5 + 0.01 * i,
                 "pred_mean": base + shift + jitter * rng.standard_normal(),

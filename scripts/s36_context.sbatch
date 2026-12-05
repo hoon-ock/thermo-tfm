@@ -50,7 +50,7 @@ if [ -z "${TABPFN_TOKEN:-}" ]; then
 fi
 
 N="${SIZES[$TASK_ID]}"
-RUN="s36n_d2_n${N}"
+RUN="s36n_d1_n${N}"
 echo "=== task=$TASK_ID n_context=$N -> $RUN ==="
 
 DONE="$THERMO_RESULTS/eval/$RUN/config.json"
@@ -60,7 +60,7 @@ if [ -f "$DONE" ]; then
 fi
 
 if python experiments/run_inference.py \
-     --config configs/eval/s36n_d2.yaml \
+     --config configs/eval/s36n_d1.yaml \
      --run-name "$RUN" --n-context "$N"; then
   echo "SUMMARY: ok  $RUN"
 else

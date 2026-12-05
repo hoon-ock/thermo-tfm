@@ -60,7 +60,7 @@ def chemical_id(cas: str) -> str:
     four digits. ``experiments/check_design_agreement.py`` is what caught it.
 
     A component name cannot be used instead: thermosteam ids must be valid
-    identifiers and D2 carries names like "n,n-dimethylacetamide".
+    identifiers and D1 carries names like "n,n-dimethylacetamide".
     """
     return "C" + str(cas).replace("-", "_")
 

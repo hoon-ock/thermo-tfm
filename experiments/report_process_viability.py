@@ -135,8 +135,8 @@ CELL = ["k", "placement", "method", "path"]
 #: whatever document the figure lands in; repeating them inside the axes
 #: costs the space the data needs and cannot be edited by the person
 #: writing the caption.
-TYPE = {"axis": 21.0, "tick": 18.5, "title": 21.0, "legend": 19.5,
-        "note": 16.0, "mono": 13.5}
+#: Derived from the one scale in `figures.TYPE` (user, 2026-12-05).
+TYPE = dict(figures.TYPE, mono=13.5)
 
 #: Fraction of the designs a cell asked for that produced a column at all.
 FEASIBLE = "frac_with_column"
@@ -179,13 +179,16 @@ DUTY_EXCEEDANCE = 0.005
 #: confirmed to 0.0e+00 over all 4,947 simulated designs. So the metric is
 #: simply how far this design's column lands from the reference design's
 #: column in distillate purity, and that is what the title says.
+#: **Short first lines** (user, 2026-12-05). The formula underneath says
+#: which quantity it is, so the word above it only has to name the axis;
+#: at four panels across a page the long form ran one title into the next.
 METRICS = (
     ("rel_r_min", "rel_r_min_resolution",
-     "Minimum reflux error\n$|\\Delta R_{min}|\\,/\\,R_{min}$", False),
+     "Reflux error\n$|\\Delta R_{min}|\\,/\\,R_{min}$", False),
     ("purity_excess", "purity_resolution",
-     "Distillate purity shortfall\n$|x_D^{\\mathrm{ref}}-x_D|$", True),
+     "Purity shortfall\n$|x_D^{\\mathrm{ref}}-x_D|$", True),
     ("duty_error", "duty_resolution",
-     "Reboiler duty excess\n$|Q/Q_{\\mathrm{ref}}-1|$", True),
+     "Duty excess\n$|Q/Q_{\\mathrm{ref}}-1|$", True),
 )
 
 #: Row labels, which are the shot placements.
@@ -382,7 +385,7 @@ def _join_reference_flags(metrics: pd.DataFrame) -> pd.DataFrame:
     method's optimistic `R_min` matters differently depending on whether
     the reference it is scored against is optimistic in the same way.
     """
-    path = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+    path = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
     if not path.exists():
         return metrics
     flag = {d["system_id"]: bool(d.get("ref_tangent_pinched", False))
@@ -1000,9 +1003,11 @@ def systems_figure(by_sys: pd.DataFrame, tag: str, placement: str,
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
                frameon=False, bbox_to_anchor=(0.5, -0.02),
                fontsize=TYPE["legend"], handlelength=2.4, columnspacing=1.8)
-    fig.suptitle(f"{PLACEMENT_LABELS.get(placement, placement)} placement, "
-                 f"k = {k}", fontsize=TYPE["title"])
-    fig.tight_layout(rect=(0, 0.03, 1, 0.96))
+    # **No suptitle** (user, 2026-12-05). The placement and the rung are in
+    # the file name -- `process_systems_{placement}_k{k}.png` -- and the
+    # paper's copy carries them there too, so a title line repeating them
+    # spends the figure's first inch on something the caption says anyway.
+    fig.tight_layout(rect=(0, 0.03, 1, 1.0))
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURE_DIR / f"process_systems_{placement}_k{k}.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
@@ -1074,7 +1079,7 @@ def figure(head: pd.DataFrame, tag: str, *, subset: str = "all") -> None:
     methods = _order(direct)
     # The feasibility gate, then the three metrics. It is first because a
     # design has to exist before it can be scored.
-    panels = [(FEASIBLE, "Design produced\nat all")] + [
+    panels = [(FEASIBLE, "Design produced")] + [
         (f"{column}_pass_all", label) for column, _b, label, _n in METRICS]
     fig, axes = plt.subplots(len(placements), len(panels), sharey=False,
                              figsize=(5.2 * len(panels), 3.5 * len(placements)),
@@ -1116,10 +1121,10 @@ def figure(head: pd.DataFrame, tag: str, *, subset: str = "all") -> None:
             if row == 0:
                 ax.set_title(label, fontsize=TYPE["title"])
             if row == len(placements) - 1:
-                ax.set_xlabel("k measurements", fontsize=TYPE["axis"])
+                ax.set_xlabel("Number of measurements, $k$", fontsize=TYPE["axis"])
             if col == 0:
                 ax.set_ylabel(f"{PLACEMENT_LABELS.get(placement, placement)}\n"
-                              "fraction of attempts", fontsize=TYPE["axis"])
+                              "Fraction of attempts", fontsize=TYPE["axis"])
 
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
@@ -1141,7 +1146,9 @@ def figure(head: pd.DataFrame, tag: str, *, subset: str = "all") -> None:
     print(f"  figure -> {path.relative_to(REPO_ROOT)}")
 
 
-def paper_ladder_figure(head: pd.DataFrame, *, subset: str = "all"):
+def paper_ladder_figure(head: pd.DataFrame, *, subset: str = "all",
+                        axes=None, legend: bool = True,
+                        xlabel: bool = True, letter_from: int | None = None):
     """The manuscript's design ladder: the spread placement, on one row.
 
     :func:`figure` draws the same four panels for all three shot placements,
@@ -1163,11 +1170,20 @@ def paper_ladder_figure(head: pd.DataFrame, *, subset: str = "all"):
     if cell.empty:
         return None, pd.DataFrame()
     methods = _order(cell)
-    panels = [(FEASIBLE, "Design produced\nat all")] + [
+    panels = [(FEASIBLE, "Design produced")] + [
         (f"{column}_pass_all", label) for column, _b, label, _n in METRICS]
 
-    fig, axes = plt.subplots(1, len(panels), figsize=(5.2 * len(panels), 3.9),
-                             squeeze=False)
+    # `axes` lets the combined design figure own the canvas; the row content
+    # stays here so the standalone ladder and the combined one cannot drift.
+    embedded = axes is not None
+    if embedded:
+        if len(axes[0]) != len(panels):
+            return None, pd.DataFrame()
+        fig = axes[0][0].get_figure()
+    else:
+        fig, axes = plt.subplots(1, len(panels),
+                                 figsize=(5.2 * len(panels), 4.7),
+                                 squeeze=False)
     drawn = []
     for col, (key, label) in enumerate(panels):
         ax = axes[0][col]
@@ -1196,15 +1212,27 @@ def paper_ladder_figure(head: pd.DataFrame, *, subset: str = "all"):
         ax.set_xlim(min(rungs) - 0.15, max(rungs) + 0.15)
         ax.set_ylim(0.0, 1.02)
         ax.grid(alpha=0.25)
-        ax.set_title(label, fontsize=TYPE["title"])
-        ax.set_xlabel("k measurements", fontsize=TYPE["axis"])
+        if letter_from is None:
+            ax.set_title(label, fontsize=TYPE["title"])
+        else:
+            ax.set_title(f"{figures.panel_tag(letter_from + col)}   {label}",
+                         loc="left", fontsize=TYPE["title"])
+        # Four copies of the axis label do not fit across a page; the
+        # composing figure writes one under the row instead.
+        if xlabel:
+            ax.set_xlabel("Number of measurements, $k$",
+                          fontsize=TYPE["axis"])
         if col == 0:
-            ax.set_ylabel("fraction of attempts", fontsize=TYPE["axis"])
+            ax.set_ylabel("Fraction of attempts", fontsize=TYPE["axis"])
 
-    handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=len(labels),
-               frameon=False, bbox_to_anchor=(0.5, -0.04),
-               fontsize=TYPE["legend"], handlelength=2.4, columnspacing=1.8)
+    if legend:
+        handles, labels = axes[0][0].get_legend_handles_labels()
+        fig.legend(handles, labels, loc="lower center", ncol=len(labels),
+                   frameon=False, bbox_to_anchor=(0.5, -0.04),
+                   fontsize=TYPE["legend"], handlelength=2.4,
+                   columnspacing=1.8)
+    if embedded:
+        return None, pd.DataFrame(drawn)
     fig.tight_layout(rect=(0, 0.06, 1, 1.0))
     figures.PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = figures.PAPER_FIGURE_DIR / "F6_design_ladder.png"

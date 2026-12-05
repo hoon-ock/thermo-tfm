@@ -1,4 +1,4 @@
-"""Step 1: which D2 mixtures the process comparison runs on.
+"""Step 1: which D1 mixtures the process comparison runs on.
 
 Memo section 6b, step 1. The criteria are fixed constants, they are applied in
 one order, and **none of them reads a method's score** -- they ask only whether
@@ -11,7 +11,7 @@ value in its own column, so a reader can move a threshold and see what it costs
 instead of taking the count on trust. :func:`funnel` reports where the
 candidates went.
 
-**Both orderings are withheld together.** A D2 ``system_id`` exists twice, once
+**Both orderings are withheld together.** A D1 ``system_id`` exists twice, once
 per component ordering, and the two carry identical physics. Withholding only
 the ordering the design runs on would leave its mirror image in the TFM's
 cross-system context, which is the answer. ``system_id_swapped`` is recorded
@@ -138,7 +138,7 @@ def source_conflict(
 ) -> tuple[int, float]:
     """How badly the series contradicts itself at repeated compositions.
 
-    A D2 ``system_id`` pools every source dataset for a component pair -- the
+    A D1 ``system_id`` pools every source dataset for a component pair -- the
     ``source`` column is a semicolon-joined list of DOIs, identical on every
     row -- so one isobar can hold the same composition measured by several
     laboratories. Where they disagree, no functional form can fit both, and the

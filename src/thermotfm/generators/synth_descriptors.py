@@ -55,7 +55,7 @@ def family_of_latents(c: LatentComponent) -> str:
 
 #: cm3/mol of liquid molar volume per heavy atom, and the volume at which a
 #: molecule has exactly one. Both are fixed against real solvents rather than
-#: against D2: water 18.0/1, methanol 40.7/2, ethanol 58.7/3, acetone 74.0/4,
+#: against D1: water 18.0/1, methanol 40.7/2, ethanol 58.7/3, acetone 74.0/4,
 VOLUME_PER_HEAVY_ATOM_CM3 = 20.0
 MIN_MOLAR_VOLUME_CM3 = 18.0
 

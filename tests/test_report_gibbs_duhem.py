@@ -49,7 +49,7 @@ def _curves(n: int = 61, method: str = "m", k: int = 0, seed: int = 0,
     return pd.DataFrame(
         {
             "method": method, "seed": seed, "system_id": sid, "k": k,
-            "run": f"s36b_base_d2_k{k}_s{seed}", "T_K": 330.0, "x1": x,
+            "run": f"s36b_base_d1_k{k}_s{seed}", "T_K": 330.0, "x1": x,
             "ln_gamma1": a * (1 - x) ** 2, "ln_gamma2": a * x**2,
         }
     )
@@ -105,9 +105,9 @@ def test_the_verification_key_separates_the_three_passes(monkeypatch):
     monkeypatch.setattr(S36D, "load_split", lambda *a, **k: pd.DataFrame(
         {"system_id": [], "T_K": [], "x1": [], "ln_gamma1": [], "ln_gamma2": []}))
     a = _curves()
-    a["run"] = "s36b_base_d2_k0_s0"
+    a["run"] = "s36b_base_d1_k0_s0"
     b = _curves()
-    b["run"] = "s36b_s34_thermo_d2_k0_s0"
+    b["run"] = "s36b_s34_thermo_d1_k0_s0"
     b["ln_gamma2"] = b["ln_gamma2"] * 1.4          # a genuinely different cell
     per = S36D.per_system(pd.concat([a, b], ignore_index=True))
     assert per["run"].nunique() == 2
@@ -118,8 +118,8 @@ def test_the_verification_key_separates_the_three_passes(monkeypatch):
     # is exactly what the un-keyed merge did silently.
     swapped = _stored_like(per)
     swapped["run"] = swapped["run"].map(
-        {"s36b_base_d2_k0_s0": "s36b_s34_thermo_d2_k0_s0",
-         "s36b_s34_thermo_d2_k0_s0": "s36b_base_d2_k0_s0"})
+        {"s36b_base_d1_k0_s0": "s36b_s34_thermo_d1_k0_s0",
+         "s36b_s34_thermo_d1_k0_s0": "s36b_base_d1_k0_s0"})
     with pytest.raises(GuardFailure, match="disagree"):
         S36D.verify_against_stored(per, swapped)
 
@@ -285,9 +285,9 @@ def test_every_figure_states_its_own_coverage():
 def test_the_family_name_refuses_a_kind_it_does_not_have():
     from thermotfm.reports.figures import gibbs_duhem_name
 
-    assert gibbs_duhem_name("demo", "d2_thermoml", "spread") == "gibbs_duhem_demo_d2_spread"
+    assert gibbs_duhem_name("demo", "d1_thermoml", "spread") == "gibbs_duhem_demo_d1_spread"
     with pytest.raises(ValueError):
-        gibbs_duhem_name("parity", "d2_thermoml", "spread")
+        gibbs_duhem_name("parity", "d1_thermoml", "spread")
 
 
 def test_two_passes_holding_the_same_cell_stay_separate():
@@ -301,8 +301,8 @@ def test_two_passes_holding_the_same_cell_stay_separate():
     import types
 
     a, b = _curves(method="unifac"), _curves(method="unifac")
-    a["run"], a["pass"] = "s36b_base_d2_k0_s0", "base"
-    b["run"], b["pass"] = "s36b_s34_thermo_d2_k0_s0", "s34_thermo"
+    a["run"], a["pass"] = "s36b_base_d1_k0_s0", "base"
+    b["run"], b["pass"] = "s36b_s34_thermo_d1_k0_s0", "s34_thermo"
     stub = types.SimpleNamespace(shot_rows=lambda *a, **k: np.array([], dtype=int))
     real = S36D._s36c
     try:

@@ -3,7 +3,7 @@
     python experiments/report_design_sensitivity.py
 
 Bends each system's reference curve by a known amount, redesigns, and reports
-how far the design moves. Reads only the frozen reference designs and the D2
+how far the design moves. Reads only the frozen reference designs and the D1
 split; calls no model and solves no bubble point, because the bend is applied
 to the model-free curve directly.
 
@@ -32,12 +32,12 @@ import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.process import isobar, reference, spec
 from thermotfm.process import reference_design as rd
 
-SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
-REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
+REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 
 #: Size of the bend used to measure the slope, as a fraction of ``ln alpha``.
@@ -132,7 +132,7 @@ def main() -> None:
     designs = json.loads(REFERENCE_PATH.read_text())["designs"]
     if args.limit:
         designs = designs[: args.limit]
-    table = d2.load()
+    table = d1.load()
 
     rows = []
     for design in designs:

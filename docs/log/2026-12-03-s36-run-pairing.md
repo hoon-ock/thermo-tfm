@@ -14,26 +14,26 @@ Evidence in `reports/tables/s36_run_pairing_verdict.csv`, written by
 
 | dataset | base | thermo | general | floors (base / variants) |
 |---|---|---|---|---|
-| d1 s0 | 23 | **11** | **11** | 10 / 15 |
-| d1 s1 | 19 | **13** | **13** | 10 / 15 |
-| d1 s2 | 14 | **5** | **5** | 10 / 15 |
-| d2 (all) | 50 | 50 | 50 | 15 / 15 |
+| d2 s0 | 23 | **11** | **11** | 10 / 15 |
+| d2 s1 | 19 | **13** | **13** | 10 / 15 |
+| d2 s2 | 14 | **5** | **5** | 10 / 15 |
+| d1 (all) | 50 | 50 | 50 | 15 / 15 |
 | d3 s0 | 42 | **10** | **10** | 10 / 15 |
 | d3 s1 | 37 | **14** | **14** | 10 / 15 |
 | d3 s2 | 34 | **7** | **7** | 10 / 15 |
 
 Six of nine cells are unpaired. The cause is one config field. `min_rows` is
-the eligibility floor, and `d1_spread.yaml` / `d3_spread.yaml` carried **15**
+the eligibility floor, and `d2_spread.yaml` / `d3_spread.yaml` carried **15**
 until commit `4bf1dc6` restored them to the published **10** — the commit
 says so in its own subject. The two variant passes ran at 06:44 and 06:49 on
 2026-11-22, **before** that fix; the base grid cells ran at 14:36, after it.
-D2 is unaffected because its floor never moved.
+D1 is unaffected because its floor never moved.
 
 ## The part that matters more
 
 **The committed `s36_*` tables were written on 2026-11-11 and reproduce
 neither run.** `s36_pairing.csv` records all 39 cells as `passes_identical`
-with D1 s0 at `n_systems 23`, so at writing time the variants saw 23 systems
+with D2 s0 at `n_systems 23`, so at writing time the variants saw 23 systems
 too — a third state, which is no longer on disk on either machine.
 
 Re-running the report from today's results moves numbers for the three
@@ -65,7 +65,7 @@ contains `_base_`:
 keep = floor & joined["run"].str.contains("_base_")
 ```
 
-The base pass is a grid cell now and is called `d1_spread_n1000`, so the test
+The base pass is a grid cell now and is called `d2_spread_n1000`, so the test
 matched nothing and `constant` was dropped from every cell — 9 methods where
 the committed tables have 10. This is the same filename-sniffing trap the
 pairing check immediately above it records climbing out of; the second
@@ -81,8 +81,8 @@ checkpoints are on the cluster and the floors now agree:
 sbatch --array=57,59,60,62 scripts/predict.sbatch
 ```
 
-`57 / 59` are thermo on D1 / D3 and `60 / 62` general on D1 / D3; the index
-layout is in the script's header. D2's two variants are already paired and
+`57 / 59` are thermo on D2 / D3 and `60 / 62` general on D2 / D3; the index
+layout is in the script's header. D1's two variants are already paired and
 are left alone. Then the reports, which will write tables and figures from
 one coherent set:
 

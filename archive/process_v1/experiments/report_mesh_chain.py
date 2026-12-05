@@ -36,15 +36,15 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.process import bubble, nrtl_refit, paths, reference, spec
 from thermotfm.reports import figures
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 FIGURE_DIR = REPO_ROOT / "reports" / "figures" / "process"
 RESULT_ROOT = REPO_ROOT / "results" / "process"
-SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
-REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
+REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
 
 #: The reference designs' own absolute shortfall, median over the 159 that
 #: converge (`mesh_profile.csv`). A purity difference smaller than this is the
@@ -121,7 +121,7 @@ def main() -> None:
     )
     lk = problem.light_key
 
-    table = d2.load()
+    table = d1.load()
     base = table[~table["system_id"].str.endswith("_swapped")]
     series = demo.series_of(base, sid)
     obs = series

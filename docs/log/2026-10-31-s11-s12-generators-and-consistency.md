@@ -17,7 +17,7 @@ plan Section 7:
 
 Non-ideality is driven by `|Δpolarity|`, `|Δln V|`, and a hydrogen-bonding
 term `|assoc1 − assoc2| − 0.5·cross`, where `assoc = donor·acceptor` and
-`cross = min(d1,a2) + min(d2,a1)`. That last term is what lets the prior
+`cross = min(d2,a2) + min(d1,a1)`. That last term is what lets the prior
 contain *negative* deviations: a donor meeting an acceptor (the
 acetone–chloroform case) pulls the magnitude below zero.
 

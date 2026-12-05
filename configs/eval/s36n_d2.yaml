@@ -1,38 +1,36 @@
-# How much cross-system context does a TFM actually need?
+# How much cross-system context does a TFM need -- on D2 this time.
 #
-# **Nobody has measured this.** `DEFAULT_N_CONTEXT` is 1,000 and its own
-# docstring says "S2.4 sweeps it" -- S2.4 does not. Every eval config in the
-# repository sets 1,000, and the only reason recorded for that number is
-# S2.2a's observation that TabPFN warns above 1,000 samples on CPU. It is a
-# hardware limit that became a design constant.
+# S3.6n swept the context size on D1 only. Nothing in that question is
+# D1-specific: the balance figures it feeds need a prediction, an interval
+# and a log density, all of which D2 has. What D2 does not have is a
+# composition axis, which is why the *consistency* side of the project stops
+# at D1 and this side does not.
 #
-# The question matters to the paper's own claim. The narrative says that
-# putting *other mixtures* in the context beats current practice; it cannot
-# say how many other mixtures that takes. If the curve saturates early, the
-# method works on small databases too, which is a better result than the one
-# currently claimed.
+# TWO THINGS DIFFER FROM `s36n_d1.yaml`, AND BOTH ARE FORCED BY THE DATA.
 #
-# The sweep is over `--n-context` with one run directory per point, because
-# the task name does not carry the context size and two points in one config
-# would collide. k = 0 and k = 2 only: k = 0 is the pure cross-system
-# question and k = 2 is where F2 says most of the target-measurement gain has
-# arrived.
+# **`min_rows: 10`, copied from `s36_d2.yaml`, not `s36n_d1.yaml`'s 15.** The
+# floor has to match the S3.6 ladder on *this* dataset so the two are read on
+# the same systems; D2's median system has 3 rows and 190 of 6,416 clear 10
+# (`s36_ladder_eligibility.csv`). A floor of 15 would leave 94.
 #
-# **Paired by construction, checked before submission.** `_partition` and the
-# target draw run off `rng` before the pool is sampled from a spawned stream,
-# so the context size cannot move which systems are scored. Verified locally
-# at 50/100/200/500/1,000/2,000: identical system lists at every size and
-# seed, with the realised context rows tracking the request exactly.
+# **Coverage is thin and must be reported as such**: S3.6 held 13-24 eligible
+# systems per seed here, against 62-77 on D1. The seed std is correspondingly
+# larger, so a one-cell difference on this dataset carries less than the same
+# difference on D1. The report prints `mae_std` beside every point for exactly
+# this reason.
 #
-# UNIFAC and `constant` are the instruments. Neither reads a context, so
-# their curves must be flat; a tilt in either means the sweep is measuring
-# something other than context size.
+# `nrtl_fit_target` is undefined at k = 0 (nothing to fit) and declines there;
+# UNIFAC answers on D2, so the flatness control survives. That is the
+# difference from D3, where it does not.
+#
+# Everything else -- the six sizes, the pairing argument, why one run
+# directory per size -- is `s36n_d1.yaml`'s and is not repeated.
 
 base: s16_toy_real.yaml
 run_name: s36n_d2
 
 seeds: [0, 1, 2]
-splits: [d2_thermoml]
+splits: [d2_brouwer]
 
 max_systems: null
 
@@ -52,8 +50,8 @@ methods:
   - {type: constant, name: constant}
 
 tasks:
-  - {type: cross_system, holdout: pair, k: 0, min_rows: 15}
-  - {type: cross_system, holdout: pair, k: 2, min_rows: 15}
+  - {type: cross_system, holdout: pair, k: 0, min_rows: 10}
+  - {type: cross_system, holdout: pair, k: 2, min_rows: 10}
 
 dense_grid: null
 cross_system_context: null

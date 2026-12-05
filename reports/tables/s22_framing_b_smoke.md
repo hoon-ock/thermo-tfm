@@ -1,6 +1,6 @@
-# S2.2a — Framing B smoke test on D1
+# S2.2a — Framing B smoke test on D2
 
-**Not a benchmark.** One dataset, one split type (unseen pair), a 2000-row context, 3 seeds, no consistency metrics (undefined on D1). It shows the interface works end-to-end, nothing more.
+**Not a benchmark.** One dataset, one split type (unseen pair), a 2000-row context, 3 seeds, no consistency metrics (undefined on D2). It shows the interface works end-to-end, nothing more.
 
 Regenerate: `python experiments/s22_framing_b_smoke.py` — see `experiments/s22_framing_b_smoke.py`.
 

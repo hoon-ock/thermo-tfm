@@ -8,10 +8,10 @@
 #SBATCH --array=0-3
 #SBATCH --output=logs/slurm-s36t-%A_%a.out
 #
-# CURVE DEMONSTRATIONS FOR D1 AND D3, ON THE TEMPERATURE AXIS
+# CURVE DEMONSTRATIONS FOR D2 AND D3, ON THE TEMPERATURE AXIS
 #
-# `demo_d2_*` draws ln gamma1 and ln gamma2 against composition. D1 and D3
-# have neither half of that: D1 sits at x1 = 0 exactly and `d1_brouwer`
+# `demo_d1_*` draws ln gamma1 and ln gamma2 against composition. D2 and D3
+# have neither half of that: D2 sits at x1 = 0 exactly and `d2_brouwer`
 # forbids a swapped twin outright, and neither split has a single finite
 # ln gamma2. The query grid here is temperature at the system's own
 # composition, and the figure is one curve rather than a Gibbs-Duhem pair.
@@ -24,14 +24,14 @@
 # the same context pool, the same `DenseGridTask.build`, and the same
 # feature-layout handshake.
 #
-# k = 0 and k = 2: the same two rungs the D2 demonstrations draw, so the
+# k = 0 and k = 2: the same two rungs the D1 demonstrations draw, so the
 # three datasets can be read against each other.
 #
 # TABPFN_TOKEN IS REQUIRED: every task constructs a TabPFN model.
 
 source "${THERMO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}/scripts/_preamble.inc" || exit 1
 
-DATASETS=(d1 d3)
+DATASETS=(d2 d3)
 KS=(0 2)
 check_array_size $(( ${#DATASETS[@]} * ${#KS[@]} )) || exit 1
 

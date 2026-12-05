@@ -1,6 +1,6 @@
-"""The D1/D3 temperature demonstrations, checked against their own sidecars.
+"""The D2/D3 temperature demonstrations, checked against their own sidecars.
 
-These panels are the only curve figures outside D2, and two of the claims
+These panels are the only curve figures outside D1, and two of the claims
 printed on them were wrong in draft: the rings marked three points for a
 k = 2 run (replicate rows at the shot's temperature), and the shots sat
 within 6 K of one another on a 115 K curve (the pool was one isotherm). Both
@@ -54,7 +54,7 @@ def test_the_shots_span_the_rows_the_panel_draws(sidecar):
     assert (shots["drawn_span"] > 0).all()
 
 
-def test_unifac_is_present_on_d1_and_absent_on_d3(sidecar):
+def test_unifac_is_present_on_d2_and_absent_on_d3(sidecar):
     """D3's empty reference is the result the figure exists to show.
 
     UNIFAC declines every ionic-liquid system, so a panel with no dashed
@@ -62,7 +62,7 @@ def test_unifac_is_present_on_d1_and_absent_on_d3(sidecar):
     not run -- the config keeps UNIFAC in the method list for that reason.
     """
     stem, df = sidecar
-    expected = stem.startswith("demo_d1")  # D3 is all ionic liquids
+    expected = stem.startswith("demo_d2")  # D3 is all ionic liquids
     assert bool(df["unifac_available"].all()) is expected
     assert bool(df["unifac_available"].any()) is expected
 
@@ -132,7 +132,7 @@ def test_the_caption_window_claim_matches_the_drawn_rows(sidecar):
         assert np.isclose(float(g[col].max() - g[col].min()), want)
 
 
-# --- the numbers quoted in docs/log/2026-11-15-d1-d3-curve-demos.md --------
+# --- the numbers quoted in docs/log/2026-11-15-d2-d3-curve-demos.md --------
 #
 # This project's rule is that a number in a log exists in a committed file
 # first, because three separate errors came from breaking it. These are the
@@ -149,7 +149,7 @@ def _summary() -> pd.DataFrame:
 @pytest.mark.parametrize(
     "figure,axis,n,at_shots,on_curve,ratios",
     [("D3 spread", "T", 17, (0.3378, 0.0386), (0.2878, 0.0657), (8.74, 4.38)),
-     ("D1 spread", "T", 14, (0.1274, 0.0259), (0.1552, 0.0936), (4.91, 1.66)),
+     ("D2 spread", "T", 14, (0.1274, 0.0259), (0.1552, 0.0936), (4.91, 1.66)),
      ("D3 spread", "x", 11, (0.1952, 0.0585), (0.2044, 0.1349), (3.34, 1.51))])
 def test_the_logs_headline_table(figure, axis, n, at_shots, on_curve, ratios):
     sm = _summary()
@@ -229,7 +229,7 @@ def _half(h, figure, axis, shots, k, side):
 
 @pytest.mark.parametrize(
     "figure,axis,n,zero,spread,onesided",
-    [("D1", "T", 14, (0.1673, 0.1344), (0.1100, 0.0585), (0.0435, 0.2201)),
+    [("D2", "T", 14, (0.1673, 0.1344), (0.1100, 0.0585), (0.0435, 0.2201)),
      ("D3", "T", 14, (0.2933, 0.2173), (0.0645, 0.0537), (0.0578, 0.2002)),
      ("D3", "x", 11, (0.1488, 0.2465), (0.1665, 0.0560), (0.0570, 0.1185))])
 def test_the_logs_one_sided_table(figure, axis, n, zero, spread, onesided):
@@ -262,16 +262,16 @@ def test_one_sided_shots_do_not_carry_into_the_half_they_came_from_away():
     half the shots came from. The halves are separated for that reason.
     """
     h = _halves()
-    for figure, axis in (("D1", "T"), ("D3", "T"), ("D3", "x")):
+    for figure, axis in (("D2", "T"), ("D3", "T"), ("D3", "x")):
         shown0 = _half(h, figure, axis, "spread", 0, "shown")
         # The half the shots came from always improves.
         assert _half(h, figure, axis, "onesided", 2, "shown") < shown0
         # The half they did not is always worse than with spread shots.
         assert (_half(h, figure, axis, "onesided", 2, "unseen")
                 > _half(h, figure, axis, "spread", 2, "unseen"))
-    # On D1 it is worse than having no measurement at all.
-    assert (_half(h, "D1", "T", "onesided", 2, "unseen")
-            > _half(h, "D1", "T", "spread", 0, "unseen"))
+    # On D2 it is worse than having no measurement at all.
+    assert (_half(h, "D2", "T", "onesided", 2, "unseen")
+            > _half(h, "D2", "T", "spread", 0, "unseen"))
     # And the aggregate that would have said otherwise.
     sm = _summary()
     one = sm[(sm["figure"] == "D3 onesided") & (sm["axis"] == "x")

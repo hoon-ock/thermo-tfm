@@ -32,8 +32,8 @@
 # run (seeds_run: [1]). `--run-name` carries pass, dataset and seed.
 #
 # TIME: 12 h, against S3.4's 8. This run is five k values where S3.4 had two,
-# on 62-77 D2 systems, and the `base` pass carries nine methods including three
-# that condition a frozen TFM per system. D1 and D3 are far cheaper (13-24 and
+# on 62-77 D1 systems, and the `base` pass carries nine methods including three
+# that condition a frozen TFM per system. D2 and D3 are far cheaper (13-24 and
 # 31-38 systems, four k values).
 #
 # TABPFN_TOKEN IS REQUIRED FOR THE `base` PASS, which constructs a TabPFN model;

@@ -25,7 +25,8 @@ from thermotfm.reports import grid as grid_io
 from thermotfm.reports import provenance
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.reports import tables
-from thermotfm.reports.figures import (
+from thermotfm.reports.figures import (  # noqa: I001
+    TYPE, panel_tag,
     FIGURE_DIR,
     PAPER_FIGURE_DIR,
     PAPER_TABLE_DIR,
@@ -45,11 +46,11 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s36"
 
-DATASETS = {"d1": "d1_brouwer", "d2": "d2_thermoml", "d3": "d3_ilthermo"}
+DATASETS = {"d1": "d1_thermoml", "d2": "d2_brouwer", "d3": "d3_ilthermo"}
 SEEDS = (0, 1, 2)
 
-#: The ladder, per dataset. D1 and D3 stop at 5: reaching 10 needs systems with
-#: more than 15 rows, and only **94 of 6,416** (D1) and **96 of 8,881** (D3)
+#: The ladder, per dataset. D2 and D3 stop at 5: reaching 10 needs systems with
+#: more than 15 rows, and only **94 of 6,416** (D2) and **96 of 8,881** (D3)
 #: have them, which leaves 8-16 held-out systems per seed -- less evidence than
 #: The seed scatter it would be read against.
 #:
@@ -63,7 +64,7 @@ SEEDS = (0, 1, 2)
 KS = {"d1": (0, 1, 2, 5), "d2": (0, 1, 2, 5), "d3": (0, 1, 2, 5)}
 
 #: Rows a system needs for the k = 10 rung: k plus the query rows every rung
-#: keeps, which is the `min_rows` D2 sets.
+#: keeps, which is the `min_rows` D1 sets.
 K10_MIN_ROWS = 15
 
 #: Current practice, as the design rule's the practical-value question names it.
@@ -134,7 +135,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
         frame = frame.copy()
         frame["dataset"], frame["run"] = ds, run
         # Which pass this is, as a column. It used to be readable from the run
-        # name -- `s36_base_d1_s0` -- and the pairing check sniffed for
+        # name -- `s36_base_d2_s0` -- and the pairing check sniffed for
         # `_base_`; on a name without it the check found no base pass and
         # reported an unpaired ladder for a ladder that was paired.
         frame["pass"] = "base" if variant is None else variant
@@ -176,7 +177,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
     # **The `pass` column, not the run name** (fixed 2026-12-03). This
     # sniffed for `_base_` in the run name, which is the identical trap the
     # pairing check above records climbing out of: the base pass is a grid
-    # cell now and is called `d1_spread_n1000`, so the test matched nothing
+    # cell now and is called `d2_spread_n1000`, so the test matched nothing
     # and `constant` was dropped from every cell. It is the floor the other
     # methods are read against, and its absence is why a local re-run came
     # back with 9 methods where the committed tables have 10.
@@ -272,7 +273,7 @@ def refusals_table(predictions: pd.DataFrame, refusals: pd.DataFrame) -> pd.Data
     than as a silent gap: there are no measurements on the target system, so
     there is nothing to fit, and UNIFAC is the k = 0 half of practice. UNIFAC's
     own declines -- no group parameters for a component -- are the other
-    population, and the out-of-distribution study recorded 8 systems on D2 and 86 on D3.
+    population, and the out-of-distribution study recorded 8 systems on D1 and 86 on D3.
     """
     served = (
         predictions.groupby(["dataset", "k", "method"], sort=True)["system_id"]
@@ -306,7 +307,7 @@ def refusals_table(predictions: pd.DataFrame, refusals: pd.DataFrame) -> pd.Data
 def _per_seed(predictions: pd.DataFrame) -> pd.DataFrame:
     """Per (dataset, k, method, seed): the median-over-systems MAE and friends.
 
-    The median over systems is the headline statistic. D2 systems carry 16 to
+    The median over systems is the headline statistic. D1 systems carry 16 to
     several hundred query rows, so a row-weighted pool lets the largest few
     decide every comparison -- the error recorded three times in this project's
     working rules. `pooled_mae` is kept beside it for continuity with the cross-system benchmark and
@@ -450,7 +451,7 @@ def crossover(versus: pd.DataFrame) -> pd.DataFrame:
 
 
 def ladder_eligibility() -> pd.DataFrame:
-    """Why D1 and D3 stop at k = 5, measured from the frozen splits.
+    """Why D2 and D3 stop at k = 5, measured from the frozen splits.
 
     Eligibility is "more rows than the floor", and the floor is `min_rows`.
     Two floors matter: the one the ladder actually ran at, and the 15 that
@@ -591,7 +592,7 @@ def _save_fig(fig, name: str):
 PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost",
                         "unifac", "nrtl_fit_target")
 
-#: The two rungs F2 contrasts, and the split. D2 because it is the only
+#: The two rungs F2 contrasts, and the split. D1 because it is the only
 #: dataset with a composition axis, which is what a parity plot of ln gamma
 #: against measurement is about.
 PAPER_PARITY_TASKS = ("xsys_pair_k0", "xsys_pair_k2", "xsys_pair_k5")
@@ -600,14 +601,14 @@ PAPER_PARITY_TASKS = ("xsys_pair_k0", "xsys_pair_k2", "xsys_pair_k5")
 #: i.e. The same rungs the grids draw, so the two can be read against each
 #: other without a reader having to match rung sets.
 PAPER_TABLE_TASKS = PAPER_PARITY_TASKS
-PAPER_PARITY_SPLIT = "d2_thermoml"
+PAPER_PARITY_SPLIT = "d1_thermoml"
 
 #: Panel order for the summary axis, which covers all three datasets.
-PAPER_SPLIT_ORDER = ("d1_brouwer", "d2_thermoml", "d3_ilthermo")
+PAPER_SPLIT_ORDER = ("d1_thermoml", "d2_brouwer", "d3_ilthermo")
 
 
 def _short_dataset(split: str) -> str:
-    """``d2_thermoml`` -> ``D2``. The internal handle, for tables and prose;
+    """``d1_thermoml`` -> ``D1``. The internal handle, for tables and prose;
     `dataset_label` is what a figure shows."""
     return split.split("_", 1)[0].upper()
 
@@ -692,7 +693,7 @@ def parity_table_markdown(table: pd.DataFrame) -> str:
            "below 1 can mean narrow predictions or noisy ones, so the two "
            "are only meaningful together.",
            "",
-           "The clearest case is `nrtl_fit_target` on D2 at k = 2: slope "
+           "The clearest case is `nrtl_fit_target` on D1 at k = 2: slope "
            "0.79 reads as a respectable fit, and R2 0.18 says the panel is "
            "almost all scatter.",
            "Two parameters on two points. Slope alone would have passed it.",
@@ -734,7 +735,7 @@ def parity_table_markdown(table: pd.DataFrame) -> str:
 #: which `shot_placement()` checks rather than assumes.
 RANDOM_SHOT_RUNS = {split: grid_io.run_name(ds, "random", N_CONTEXT)
                     for ds, split in DATASETS.items()}
-RANDOM_SHOT_RUN = RANDOM_SHOT_RUNS["d2_thermoml"]
+RANDOM_SHOT_RUN = RANDOM_SHOT_RUNS["d1_thermoml"]
 
 
 def shot_placement(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -810,7 +811,7 @@ def shot_placement(predictions: pd.DataFrame) -> pd.DataFrame:
 
 def random_shot_predictions(predictions: pd.DataFrame,
                             split: str = PAPER_PARITY_SPLIT) -> pd.DataFrame:
-    """The D2 ladder with k = 2 and k = 5 taken from the random-shot run.
+    """The D1 ladder with k = 2 and k = 5 taken from the random-shot run.
 
     The k = 0 row comes from the spread run unchanged, because with no shots
     the two rules are the same task -- not an approximation, the same
@@ -854,7 +855,7 @@ def one_sided_predictions(axis: str = "x",
     need five rows below the cutoff and at least one above, where F2's need
     sixteen rows in total.
 
-    ``axis="x"`` exists on D2 alone -- D1 sits at x1 = 0 exactly and 57 of
+    ``axis="x"`` exists on D1 alone -- D2 sits at x1 = 0 exactly and 57 of
     D3's 8,881 systems span more than 0.3 in composition. ``axis="T"`` is
     the axis all three datasets share.
     """
@@ -892,8 +893,8 @@ def paper_shrinkage_figure(
 ):
     """F2: the hedge at k = 0, and measurements undoing it.
 
-    Called three times, once per dataset. D2 is F2 and carries the
-    all-dataset summary axis; D1 and D3 do not, because
+    Called three times, once per dataset. D1 is F2 and carries the
+    all-dataset summary axis; D2 and D3 do not, because
     repeating one panel three times teaches nobody anything. Everything else
     -- the method set, the axis range, the title -- is computed from the
     split, so the three figures cannot drift apart.
@@ -916,13 +917,13 @@ def paper_shrinkage_figure(
     rather than being left blank.
 
     The population is narrower than the cross-system benchmark's and the caption says so: `min_rows`
-    of 15 keeps the 1,416 D2 systems with more than 15 measurements, not all
+    of 15 keeps the 1,416 D1 systems with more than 15 measurements, not all
     1,912. The targets are no harder there (`constant` scores 0.300 against
     the cross-system benchmark's 0.304) but the models do better, so the k = 0 slope reads ~0.70
     where the cross-system benchmark's unpaired draw read ~0.50.
     """
     rows = predictions[predictions.split == split]
-    # Whichever rungs this frame actually has. The temperature grids on D1
+    # Whichever rungs this frame actually has. The temperature grids on D2
     # and D3 start with two and gain the middle one when its run lands;
     # drawing a blank row would be worse than drawing two.
     task_names = task_names or tuple(
@@ -1071,23 +1072,23 @@ def paper_shrinkage_figure(
     # The cleanest proof that slope must not be read alone, and it is in the
     # figure already: the same method, the same statistic, two datasets, two
     # different phenomena.
-    d2_u = _disp("d2_thermoml", PAPER_PARITY_TASKS[0], "unifac")
-    d1_u = _disp("d1_brouwer", PAPER_PARITY_TASKS[0], "unifac")
-    d2_s = _slope_in("d2_thermoml", PAPER_PARITY_TASKS[0], "unifac")
-    d1_s = _slope_in("d1_brouwer", PAPER_PARITY_TASKS[0], "unifac")
+    d1_u = _disp("d1_thermoml", PAPER_PARITY_TASKS[0], "unifac")
+    d2_u = _disp("d2_brouwer", PAPER_PARITY_TASKS[0], "unifac")
+    d1_s = _slope_in("d1_thermoml", PAPER_PARITY_TASKS[0], "unifac")
+    d2_s = _slope_in("d2_brouwer", PAPER_PARITY_TASKS[0], "unifac")
     learned_disp = [_disp(split, PAPER_PARITY_TASKS[0], m)
                     for m in ("tabpfn", "tabicl", "causilo", "tabdpt")]
     learned_disp = [d for d in learned_disp if d == d]
     if "unifac" in methods:
-        # Written from the dataset on the page, not always from D2's side:
-        # on parity_d1_* "while on D1 its 0.62..." reads as someone else's
-        # When D1 is exactly what the reader is looking at.
+        # Written from the dataset on the page, not always from D1's side:
+        # on parity_d2_* "while on D2 its 0.62..." reads as someone else's
+        # When D2 is exactly what the reader is looking at.
         # `here` is always this figure's own dataset. Hardcoding the pair as
-        # D2-or-D1 made parity_d3_* print D1's UNIFAC as "here": 0.62 where
+        # D1-or-D2 made parity_d3_* print D2's UNIFAC as "here": 0.62 where
         # Its own panel says 1.26.
         here = _short_dataset(split)
-        there = "D1" if here != "D1" else "D2"
-        there_split = "d1_brouwer" if there == "D1" else "d2_thermoml"
+        there = "D2" if here != "D2" else "D1"
+        there_split = "d2_brouwer" if there == "D2" else "d1_thermoml"
         here_s = _slope_in(split, PAPER_PARITY_TASKS[0], "unifac")
         here_u = _disp(split, PAPER_PARITY_TASKS[0], "unifac")
         there_s = _slope_in(there_split, PAPER_PARITY_TASKS[0], "unifac")
@@ -1129,11 +1130,11 @@ def paper_shrinkage_figure(
     # draw, is what settles it.
     # A dip worth naming, not any decrease: on D3 every model moves by 0.01
     # or less between the rungs, which is rounding, and calling that "not
-    # monotone" buries the real 0.08 on D2.
+    # monotone" buries the real 0.08 on D1.
     ks = [rung_from_task(t) for t in task_names]
     # Meaningless without a middle rung, and `_slope` would fall back to
     # another table and report a dip this grid does not contain.
-    # k = 10 exists on D2 only; D1 and D3 stop at k = 5 by design.
+    # k = 10 exists on D1 only; D2 and D3 stop at k = 5 by design.
 
     grid_rows = [r for r in record if r["panel_row"] >= 0]
     learned = {"tabpfn", "tabicl", "causilo", "tabdpt"}
@@ -1218,7 +1219,7 @@ def paper_shrinkage_figure(
     # Provenance is per family: the one-sided grids are the extrapolation question runs, whose
     # pairing guard is a different file and whose system counts are its own.
     # Two parameters on two points is a real hazard, but it only *bites*
-    # Where the curve has shape to miss. On D1, where each target is one
+    # Where the curve has shape to miss. On D2, where each target is one
     # ln gamma at infinite dilution, the same fit scores R2 0.98 -- so the
     # sentence is written from the number rather than asserted.
 
@@ -1239,17 +1240,17 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
     Two things live in the geometry and not in the tables.
 
     **Where the crossover happens.** `s36_crossover.csv` gives one integer per
-    (dataset, method); the curve shows how it is reached — on D2 the frozen
+    (dataset, method); the curve shows how it is reached — on D1 the frozen
     TFMs almost touch practice at k = 1 and clear it at k = 2, which is a
     different claim from "crossover = 2".
 
     **The kink in practice.** Practice is `min(unifac, nrtl_fit_target)` at each
     k, so it is not one method's curve. Both halves are drawn thin and the
-    envelope bold, which makes the D2 k = 2 spike — two NRTL parameters on
+    envelope bold, which makes the D1 k = 2 spike — two NRTL parameters on
     exactly two points — the reason the envelope reverts to UNIFAC there,
     instead of a footnote explaining why one cell has a different baseline.
 
-    Log y: D1 spans 0.07 to 1.5 and D2 0.011 to 0.22. A linear axis renders the
+    Log y: D2 spans 0.07 to 1.5 and D1 0.011 to 0.22. A linear axis renders the
     methods that matter as one line at the bottom.
     """
     datasets = [d for d in ("d1", "d2", "d3") if d in set(curve["dataset"])]
@@ -1316,7 +1317,7 @@ def learning_curve_figure(curve: pd.DataFrame, versus: pd.DataFrame, cross: pd.D
         # axis and its own tick numbers. The log scale announces itself in
         # the ticks and does not need saying.
         if ds == datasets[len(datasets) // 2]:
-            ax.set_xlabel("$k$ measurements")
+            ax.set_xlabel("Number of measurements, $k$")
         if ds == datasets[0]:
             ax.set_ylabel(r"MAE of $\ln\gamma$")
         ax.set_title(dataset_label(ds))
@@ -1400,10 +1401,11 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
         # axis and its own tick numbers. The log scale announces itself in
         # the ticks and does not need saying.
         if ds == datasets[len(datasets) // 2]:
-            ax.set_xlabel("$k$ measurements")
+            ax.set_xlabel("Number of measurements, $k$")
         if ds == datasets[0]:
             ax.set_ylabel(r"MAE of $\ln\gamma$")
-        ax.set_title(dataset_label(ds))
+        ax.set_title(f"{panel_tag(datasets.index(ds))}   "
+                     f"{dataset_label(ds)}", loc="left")
         ax.grid(alpha=0.22, which="both")
         ax.set_axisbelow(True)
         for spine in ("top", "right"):
@@ -1452,7 +1454,7 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
     """What practice cannot answer, what measurements buy, what context buys.
 
     One figure for the three questions a reader asks of a method that reads
-    data at prediction time, all of them on D1-D3 and none of them on D2
+    data at prediction time, all of them on D1-D3 and none of them on D1
     alone.
 
     **Upper left -- can it answer at all?** On D3 UNIFAC resolves no group
@@ -1528,7 +1530,7 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
         # read as "TabPFN answers everything" rather than "every learned
         # method does". A slate that belongs to no method says the right
         # thing.
-        ("tfm", "Any learned method", "#55707e"),
+        ("tfm", "ML", "#55707e"),
         ("unifac", method_label("unifac"), _color("unifac")),
         # Short, because this label is written **outside** its bar -- the
         # bar is at zero, which is the result -- and the full
@@ -1587,10 +1589,10 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
                     else f"{n:.0f}/{n_total:.0f}")
             if h and h > 0.45:
                 ax.text(x, h - 0.03, text, ha="center", va="top",
-                        fontsize=12.5, color="white", rotation=90, zorder=3)
+                        fontsize=TYPE["note"], color="white", rotation=90, zorder=3)
             else:
                 ax.text(x, max(h, 0.0) + 0.03, text, ha="center", va="bottom",
-                        fontsize=12.5, color=colour, rotation=90,
+                        fontsize=TYPE["note"], color=colour, rotation=90,
                         weight="bold", zorder=3)
     ax.set_xticks(xs)
     ax.set_xticklabels([dataset_label(d, short=True) for d in datasets])
@@ -1598,7 +1600,8 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
     # the baseline; the ticks still stop at 1.
     ax.set_ylim(0, 1.24)
     ax.set_yticks([0.0, 0.25, 0.5, 0.75, 1.0])
-    ax.set_ylabel("Fraction of systems answered")
+    ax.set_ylabel("Fraction answered")
+    ax.set_title(panel_tag(0), loc="left", fontsize=TYPE["title"])
     ax.grid(axis="y", alpha=0.25)
 
     # -- upper row: the k ladder, one panel per dataset.
@@ -1632,11 +1635,12 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
         # One label under the row, on the middle panel: at the type size
         # this figure is drawn at, three copies run into each other.
         if ds == datasets[len(datasets) // 2]:
-            ax.set_xlabel("Number of target measurements, $k$")
-        ax.set_title(dataset_label(ds), fontsize=15.5)
+            ax.set_xlabel("Number of measurements, $k$")
+        ax.set_title(f"{panel_tag(1 + datasets.index(ds))}   "
+                     f"{dataset_label(ds)}", loc="left", fontsize=TYPE["title"])
         ax.grid(alpha=0.25, which="both")
         if ds == datasets[0]:
-            ax.set_ylabel(r"Median per-system MAE of $\ln\gamma$")
+            ax.set_ylabel(r"Median MAE of $\ln\gamma$")
 
     # -- lower left: the size key for the paths, and nothing else.
     key_ax = axes[1][0]
@@ -1648,14 +1652,14 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
                        edgecolors="#555555", alpha=0.65,
                        transform=key_ax.transAxes)
         key_ax.text(0.30, y, f"{n:,} context rows", va="center",
-                    fontsize=14.0, transform=key_ax.transAxes)
+                    fontsize=TYPE["note"], transform=key_ax.transAxes)
     key_ax.text(0.0, 0.90, f"Path over context size, at $k = {PAPER_CONTEXT_RUNG}$",
-                va="center", fontsize=15.0, transform=key_ax.transAxes)
+                va="center", fontsize=TYPE["title"], transform=key_ax.transAxes)
     key_ax.scatter([0.17], [0.16], s=150, facecolors="none",
                    edgecolors="#b03030", linewidths=1.6,
                    transform=key_ax.transAxes)
     key_ax.text(0.30, 0.16, "coverage outside\n0.80–0.95", va="center",
-                fontsize=14.0, transform=key_ax.transAxes, linespacing=1.3)
+                fontsize=TYPE["note"], transform=key_ax.transAxes, linespacing=1.3)
     # **Why practice is absent from this row goes in the caption** (user,
     # 2026-12-03). It is a sentence about what an interval is, not a key to
     # reading the panel; the filter itself is `uncertainty_source` in the
@@ -1667,6 +1671,10 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
         if frame is None or frame.empty:
             ax.set_visible(False)
             continue
+        # The letters continue through the lower row; the size key between
+        # the two rows draws no data and takes none.
+        ax.set_title(panel_tag(1 + len(datasets) + datasets.index(ds)),
+                     loc="left", fontsize=TYPE["title"])
         # **Only methods whose interval is their own.** UNIFAC's is a
         # hand-set sigma and the k-point fit's is a residual plug-in, both
         # attached by this project rather than produced by the method, and
@@ -1721,7 +1729,7 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
 
     handles, labels = axes[0][1].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels),
-               frameon=False, bbox_to_anchor=(0.5, -0.035), fontsize=16.0)
+               frameon=False, bbox_to_anchor=(0.5, -0.035), fontsize=TYPE["legend"])
     fig.tight_layout(rect=(0, 0.035, 1, 1.0))
     PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = PAPER_FIGURE_DIR / "F3_practice_and_context.png"
@@ -1819,11 +1827,11 @@ def main(argv: list[str] | None = None) -> None:
     trio = variant_contrast(curve)
     trio.to_csv(TABLE_DIR / f"{PREFIX}_variant_contrast.csv", index=False)
 
-    print("\n-- median MAE, D2")
-    d2 = curve[curve["dataset"] == "d2"].pivot_table(
+    print("\n-- median MAE, D1")
+    d1 = curve[curve["dataset"] == "d1"].pivot_table(
         index="method", columns="k", values="median_mae_mean"
     )
-    print(d2.round(4).to_string())
+    print(d1.round(4).to_string())
 
     print("\n-- crossover against practice")
     print(cross.to_string(index=False))
@@ -1848,17 +1856,17 @@ def main(argv: list[str] | None = None) -> None:
     figs = [
         learning_curve_figure(curve, versus, cross),
         variant_contrast_figure(trio, versus),
-        # D2 carries the all-dataset summary; D1 and D3 are the same grid on
+        # D1 carries the all-dataset summary; D2 and D3 are the same grid on
         # Their own data, so a reader can check that summary rather than
         # taking it on trust.
         paper_shrinkage_figure(predictions, shrink, contrast=place_t2,
-                               name=parity_name("d2_thermoml", "spread")),
-        paper_shrinkage_figure(predictions, shrink, split="d1_brouwer",
-                               name=parity_name("d1_brouwer", "spread")),
+                               name=parity_name("d1_thermoml", "spread")),
+        paper_shrinkage_figure(predictions, shrink, split="d2_brouwer",
+                               name=parity_name("d2_brouwer", "spread")),
         paper_shrinkage_figure(predictions, shrink, split="d3_ilthermo",
                                name=parity_name("d3_ilthermo", "spread")),
     ]
-    # The random grid: the same D2 ladder with the shots drawn. Built
+    # The random grid: the same D1 ladder with the shots drawn. Built
     # from a frame that stitches the random run's k = 2 and k = 5 onto the
     # shared k = 0, so every statistic is computed the same way F2's is.
     # Slope tables for the variants, which `s36_shrinkage.csv` does not
@@ -1889,7 +1897,7 @@ def main(argv: list[str] | None = None) -> None:
     if not one_pred.empty:
         figs.append(paper_shrinkage_figure(
             one_pred, shrinkage(one_pred),
-            name=parity_name("d2_thermoml", "onesided", "composition"),
+            name=parity_name("d1_thermoml", "onesided", "composition"),
             rule="one-sided",
             contrast=place_t2, shrink_all=shrink,
         ))
@@ -1897,7 +1905,7 @@ def main(argv: list[str] | None = None) -> None:
         v.insert(0, "shot_rule", "one-sided")
         variant_shrink.append(v)
     # The temperature axis, which unlike composition exists on all three.
-    for ds in ("d1_brouwer", "d2_thermoml", "d3_ilthermo"):
+    for ds in ("d1_thermoml", "d2_brouwer", "d3_ilthermo"):
         tpred = one_sided_predictions(axis="T", split=ds)
         if tpred.empty:
             continue

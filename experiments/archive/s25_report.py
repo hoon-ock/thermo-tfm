@@ -1,7 +1,7 @@
 """S2.5 report: the Stage 2 RQ1 diagnosis, from saved results only.
 
     python experiments/archive/s25_report.py                      # merges s24_d1/d2/d3 + s24b
-    python experiments/archive/s25_report.py --runs s24_d2        # one dataset
+    python experiments/archive/s25_report.py --runs s24_d1        # one dataset
 
 S2.4 measured accuracy and calibration; S2.4b measured consistency. Neither
 answered RQ1's second clause -- *do different architectures fail in different
@@ -20,7 +20,7 @@ shape of the S2.1 bug CLAUDE.md names.
 committed number anywhere in the project. It passes; an honest diagnosis has
 to contain the checks that passed.
 
-**Where RQ1 can be asked at all.** D1 and 96.8% of D3 sit at ``x1 = 0``, where
+**Where RQ1 can be asked at all.** D2 and 96.8% of D3 sit at ``x1 = 0``, where
 the composition-axis constraints are *undefined rather than passed*. That
 distinction is a committed table here, not a sentence in four data cards.
 
@@ -57,10 +57,10 @@ PREFIX = "s25"
 DEFAULT_RUNS = ("s24_d1", "s24_d2", "s24_d3")
 S24B_RUNS = ("s24b_s0", "s24b_s1", "s24b_s2")
 
-#: UNIFAC comes from its own run, as in S2.4. The D1/D2 sweeps ran before
+#: UNIFAC comes from its own run, as in S2.4. The D2/D1 sweeps ran before
 #: UNIFAC was taught where ``T_K`` and ``x1`` sit in a Framing B feature
 #: matrix, so their UNIFAC rows evaluate an activity-coefficient model at a
-#: descriptor value. 12,110 such rows sit in ``s24_d2`` and 493 in ``s24_d1``,
+#: descriptor value. 12,110 such rows sit in ``s24_d1`` and 493 in ``s24_d2``,
 #: so dropping them is load-bearing rather than tidy.
 UNIFAC_RUN = "s24_unifac"
 REPLACED_METHODS = ("unifac",)
@@ -87,7 +87,7 @@ OSCILLATION_CEILING = 2.66
 #: Stage 1's gate G4 band, pre-registered and so not invented here.
 G4_BAND = (0.80, 0.95)
 
-DATASET_LABEL = {"d1_brouwer": "D1", "d2_thermoml": "D2", "d3_ilthermo": "D3"}
+DATASET_LABEL = {"d1_thermoml": "D1", "d2_brouwer": "D2", "d3_ilthermo": "D3"}
 BANDS = ("negative", "near_ideal", "positive")
 HEADLINE_TASK = "xsys_pair_k0"
 CURE_TASK = "xsys_pair_k5"
@@ -203,33 +203,33 @@ def load_consistency() -> tuple[pd.DataFrame, list[dict]]:
 def system_bands() -> tuple[pd.DataFrame, pd.DataFrame]:
     """``(bands, ge_over_rt)`` keyed on ``base_id``.
 
-    D2 uses the committed ``deviation`` label of ``s22_d2_systems.csv``
-    verbatim; its threshold lives in the D2 builder and a second definition
+    D1 uses the committed ``deviation`` label of ``s22_d1_systems.csv``
+    verbatim; its threshold lives in the D1 builder and a second definition
     here would eventually disagree with the first.
 
-    D1 and D3 have no such label, so they are banded on ``ln gamma`` at
+    D2 and D3 have no such label, so they are banded on ``ln gamma`` at
     +/-``BAND_THRESHOLD``. **That is a different physical quantity** -- ln gamma
-    at infinite dilution, not a composition-averaged ``GE/RT`` -- so the D1 and
-    D3 arms are a directional control, not a replication of the D2 number.
+    at infinite dilution, not a composition-averaged ``GE/RT`` -- so the D2 and
+    D3 arms are a directional control, not a replication of the D1 number.
     """
     rows = []
-    d2 = pd.read_csv(TABLE_DIR / "s22_d2_systems.csv")
-    rows.append(
-        pd.DataFrame(
-            {
-                "base_id": d2["system_id"],
-                "band": d2["deviation"],
-                "band_basis": "committed deviation label (mean GE/RT)",
-                "band_value": d2["mean_GE_over_RT"],
-            }
-        )
-    )
     d1 = pd.read_csv(TABLE_DIR / "s22_d1_systems.csv")
-    mid = (d1["ln_gamma_min"] + d1["ln_gamma_max"]) / 2.0
     rows.append(
         pd.DataFrame(
             {
                 "base_id": d1["system_id"],
+                "band": d1["deviation"],
+                "band_basis": "committed deviation label (mean GE/RT)",
+                "band_value": d1["mean_GE_over_RT"],
+            }
+        )
+    )
+    d2 = pd.read_csv(TABLE_DIR / "s22_d2_systems.csv")
+    mid = (d2["ln_gamma_min"] + d2["ln_gamma_max"]) / 2.0
+    rows.append(
+        pd.DataFrame(
+            {
+                "base_id": d2["system_id"],
                 "band": _band(mid),
                 "band_basis": "mid-range ln gamma at infinite dilution",
                 "band_value": mid,
@@ -248,7 +248,7 @@ def system_bands() -> tuple[pd.DataFrame, pd.DataFrame]:
         )
     )
     bands = pd.concat(rows, ignore_index=True)
-    ge = d2.set_index("system_id")["mean_GE_over_RT"]
+    ge = d1.set_index("system_id")["mean_GE_over_RT"]
     return bands, ge
 
 
@@ -406,7 +406,7 @@ def consistency_by_deviation(
     # score at all. Counting NaN as a failure would hand it a 0.00 pass rate
     # and read as "the flat baseline violates curve shape", which inverts what
     # the column says: it violates `pure_limit_max` instead, by 20x anyone
-    # else. Undefined stays undefined here as it does on D1 and D3.
+    # else. Undefined stays undefined here as it does on D2 and D3.
     df["passes_oscillation"] = np.where(
         df["slope_oscillation"].isna(),
         np.nan,
@@ -624,21 +624,21 @@ _UNDEFINED_X1 = (
     "undefined rather than passed"
 )
 COVERAGE_STATUS = {
-    ("accuracy", "D1"): ("measured", ""),
     ("accuracy", "D2"): ("measured", ""),
+    ("accuracy", "D1"): ("measured", ""),
     ("accuracy", "D3"): ("measured", ""),
-    ("calibration", "D1"): ("measured", ""),
     ("calibration", "D2"): ("measured", ""),
+    ("calibration", "D1"): ("measured", ""),
     ("calibration", "D3"): ("measured", ""),
-    ("shrinkage_fidelity", "D1"): ("measured", ""),
     ("shrinkage_fidelity", "D2"): ("measured", ""),
+    ("shrinkage_fidelity", "D1"): ("measured", ""),
     ("shrinkage_fidelity", "D3"): ("measured", ""),
-    ("deviation_class_bias", "D1"): (
+    ("deviation_class_bias", "D2"): (
         "measured",
         "banded on ln gamma at infinite dilution, a different quantity from "
-        "D2's mean GE/RT: a directional control, not a replication",
+        "D1's mean GE/RT: a directional control, not a replication",
     ),
-    ("deviation_class_bias", "D2"): (
+    ("deviation_class_bias", "D1"): (
         "measured",
         "banded on the committed mean GE/RT deviation label",
     ),
@@ -647,21 +647,21 @@ COVERAGE_STATUS = {
         "banded on mean ln gamma, 96.8% of it at infinite dilution: a "
         "directional control, not a replication",
     ),
-    ("pure_component_limits", "D1"): ("undefined", _UNDEFINED_X1),
-    ("pure_component_limits", "D2"): ("measured", ""),
+    ("pure_component_limits", "D2"): ("undefined", _UNDEFINED_X1),
+    ("pure_component_limits", "D1"): ("measured", ""),
     ("pure_component_limits", "D3"): ("undefined", _UNDEFINED_X1),
-    ("gibbs_duhem", "D1"): ("undefined", _UNDEFINED_X1),
-    ("gibbs_duhem", "D2"): ("measured", ""),
+    ("gibbs_duhem", "D2"): ("undefined", _UNDEFINED_X1),
+    ("gibbs_duhem", "D1"): ("measured", ""),
     ("gibbs_duhem", "D3"): ("undefined", _UNDEFINED_X1),
-    ("curve_shape_oscillation", "D1"): ("undefined", _UNDEFINED_X1),
-    ("curve_shape_oscillation", "D2"): ("measured", ""),
+    ("curve_shape_oscillation", "D2"): ("undefined", _UNDEFINED_X1),
+    ("curve_shape_oscillation", "D1"): ("measured", ""),
     ("curve_shape_oscillation", "D3"): ("undefined", _UNDEFINED_X1),
-    ("component_order_symmetry", "D1"): (
+    ("component_order_symmetry", "D2"): (
         "undefined",
-        "component order is not a symmetry at infinite dilution (see the D1 "
+        "component order is not a symmetry at infinite dilution (see the D2 "
         "data card); swapping the pair changes the measured quantity",
     ),
-    ("component_order_symmetry", "D2"): (
+    ("component_order_symmetry", "D1"): (
         "measured",
         "via the paired dense grid's two independent pure-component anchors",
     ),
@@ -718,7 +718,7 @@ def rq1_coverage(preds: pd.DataFrame, cons: pd.DataFrame) -> pd.DataFrame:
         else:
             eligible = int(comp.loc[dataset, "systems"])
             # The reference method's own systems. Pooling methods would union
-            # UNIFAC's disjoint sample into the count (92 instead of 50 on D1).
+            # UNIFAC's disjoint sample into the count (92 instead of 50 on D2).
             sub = preds[
                 (preds["dataset"] == dataset)
                 & (preds["task"] == HEADLINE_TASK)
@@ -792,32 +792,32 @@ def architecture_separation(
     """
     axes: dict[str, pd.DataFrame] = {}
     if not cons.empty:
-        d2 = cons[cons["dataset"] == "D2"].copy()
-        d2["passes"] = (d2["slope_oscillation"] <= OSCILLATION_CEILING).astype(float)
-        axes["oscillation_pass_rate_d2"] = (
-            d2.groupby(["method", "seed"], sort=True)["passes"]
+        d1 = cons[cons["dataset"] == "D1"].copy()
+        d1["passes"] = (d1["slope_oscillation"] <= OSCILLATION_CEILING).astype(float)
+        axes["oscillation_pass_rate_d1"] = (
+            d1.groupby(["method", "seed"], sort=True)["passes"]
             .mean()
             .rename("value")
             .reset_index()
         )
-        axes["gd_residual_norm_d2"] = (
-            d2.groupby(["method", "seed"], sort=True)["gd_residual_norm"]
+        axes["gd_residual_norm_d1"] = (
+            d1.groupby(["method", "seed"], sort=True)["gd_residual_norm"]
             .median()
             .rename("value")
             .reset_index()
         )
     neg = bias_per_seed[
-        (bias_per_seed["dataset"] == "D2")
+        (bias_per_seed["dataset"] == "D1")
         & (bias_per_seed["task"] == HEADLINE_TASK)
         & (bias_per_seed["band"] == "negative")
     ]
     if not neg.empty:
-        axes["neg_band_bias_d2_pair_k0"] = neg[["method", "seed", "bias"]].rename(
+        axes["neg_band_bias_d1_pair_k0"] = neg[["method", "seed", "bias"]].rename(
             columns={"bias": "value"}
         )
-    slope = _per_seed_slope(preds, "D2", HEADLINE_TASK)
+    slope = _per_seed_slope(preds, "D1", HEADLINE_TASK)
     if not slope.empty:
-        axes["shrinkage_slope_d2_pair_k0"] = slope
+        axes["shrinkage_slope_d1_pair_k0"] = slope
 
     rows = []
     for axis, frame in axes.items():
@@ -895,14 +895,14 @@ def failure_fingerprint(
     fab = pd.read_csv(TABLE_DIR / "s24b_framing_a_vs_b.csv")
     unav = pd.read_csv(TABLE_DIR / "s24_unavailable.csv")
 
-    d2, d2task = "d2_thermoml", HEADLINE_TASK
-    constant_mae = _cell(acc, "mae_mean", split=d2, task=d2task, method="constant")
+    d1, d1task = "d1_thermoml", HEADLINE_TASK
+    constant_mae = _cell(acc, "mae_mean", split=d1, task=d1task, method="constant")
 
     rows = []
     for method in sorted(set(acc["method"]) | set(cons["method"])):
         family, source = ARCHITECTURE.get(method, ("unverified", ""))
-        mae = _cell(acc, "mae_mean", split=d2, task=d2task, method=method)
-        cov = _cell(cal, "coverage_90_mean", split=d2, task=d2task, method=method)
+        mae = _cell(acc, "mae_mean", split=d1, task=d1task, method=method)
+        cov = _cell(cal, "coverage_90_mean", split=d1, task=d1task, method=method)
         neg = {
             ds: _cell(
                 bias, "bias_mean", dataset=ds, task=HEADLINE_TASK,
@@ -915,62 +915,62 @@ def failure_fingerprint(
                 "method": method,
                 "architecture_family": family,
                 "architecture_source": source,
-                "mae_d2_pair_k0": mae,
-                "skill_vs_constant_d2_pair_k0": mae / constant_mae
+                "mae_d1_pair_k0": mae,
+                "skill_vs_constant_d1_pair_k0": mae / constant_mae
                 if constant_mae
                 else np.nan,
-                "shrinkage_slope_d2_pair_k0": _cell(
-                    shr, "slope", split=d2, task=d2task, method=method
+                "shrinkage_slope_d1_pair_k0": _cell(
+                    shr, "slope", split=d1, task=d1task, method=method
                 ),
-                "shrinkage_slope_d2_pair_k5": _cell(
-                    shr, "slope", split=d2, task=CURE_TASK, method=method
+                "shrinkage_slope_d1_pair_k5": _cell(
+                    shr, "slope", split=d1, task=CURE_TASK, method=method
                 ),
-                "coverage_90_d2_mean": cov,
+                "coverage_90_d1_mean": cov,
                 "coverage_in_g4_band": bool(G4_BAND[0] <= cov <= G4_BAND[1])
                 if np.isfinite(cov)
                 else False,
                 "n_overconfident_total": int(
                     psd.loc[psd["method"] == method, "n_overconfident"].sum()
                 ),
-                "oscillation_pass_rate_d2_mean": _cell(
-                    osc, "pass_rate_mean", split=d2, method=method
+                "oscillation_pass_rate_d1_mean": _cell(
+                    osc, "pass_rate_mean", split=d1, method=method
                 ),
-                "oscillation_pass_rate_d2_std": _cell(
-                    osc, "pass_rate_std", split=d2, method=method
+                "oscillation_pass_rate_d1_std": _cell(
+                    osc, "pass_rate_std", split=d1, method=method
                 ),
-                "gd_residual_norm_d2_mean": _cell(
-                    cons, "gd_residual_norm_mean", split=d2, method=method
+                "gd_residual_norm_d1_mean": _cell(
+                    cons, "gd_residual_norm_mean", split=d1, method=method
                 ),
-                "pure_limit_max_d2_mean": _cell(
-                    cons, "pure_limit_max_mean", split=d2, method=method
+                "pure_limit_max_d1_mean": _cell(
+                    cons, "pure_limit_max_mean", split=d1, method=method
                 ),
-                "roughness_norm_d2_mean": _cell(
-                    cons, "roughness_norm_mean", split=d2, method=method
+                "roughness_norm_d1_mean": _cell(
+                    cons, "roughness_norm_mean", split=d1, method=method
                 ),
                 "framing_b_over_a_oscillation": _cell(
                     fab, "ratio_b_over_a", metric="slope_oscillation", method=method
                 ),
-                "order_signed_asymmetry_d2": _cell(
-                    order, "signed_asymmetry_mean", split=d2, method=method
+                "order_signed_asymmetry_d1": _cell(
+                    order, "signed_asymmetry_mean", split=d1, method=method
                 )
                 if not order.empty
                 else np.nan,
-                "neg_band_bias_d1": neg["D1"],
                 "neg_band_bias_d2": neg["D2"],
+                "neg_band_bias_d1": neg["D1"],
                 "neg_band_bias_d3": neg["D3"],
-                "neg_band_bias_over_constant_d2": _cell(
-                    bias, "bias_over_constant_mean", dataset="D2",
+                "neg_band_bias_over_constant_d1": _cell(
+                    bias, "bias_over_constant_mean", dataset="D1",
                     task=HEADLINE_TASK, band="negative", method=method,
                 ),
-                "neg_band_sign_error_rate_d2": _cell(
-                    bias, "sign_error_rate_mean", dataset="D2",
+                "neg_band_sign_error_rate_d1": _cell(
+                    bias, "sign_error_rate_mean", dataset="D1",
                     task=HEADLINE_TASK, band="negative", method=method,
                 ),
                 "systems_unservable": int(
                     unav.loc[unav["method"] == method, "n_cells"].sum()
                 ),
-                "sample_matched_d2": bool(
-                    _cell_any(bias, "sample_matched", dataset="D2",
+                "sample_matched_d1": bool(
+                    _cell_any(bias, "sample_matched", dataset="D1",
                               task=HEADLINE_TASK, band="negative", method=method)
                 ),
             }
@@ -985,12 +985,12 @@ def failure_fingerprint(
 #: across incommensurable units invites a reader to build an "overall score"
 #: out of a pass rate, a residual norm and a slope, which has no meaning.
 FINGERPRINT_PANELS = (
-    ("oscillation_pass_rate_d2_mean", "curves inside the\nattainable band", 1.0, "linear"),
-    ("gd_residual_norm_d2_mean", "Gibbs-Duhem residual\n(normalised)", None, "log"),
-    ("pure_limit_max_d2_mean", "pure-component\nlimit violation", None, "log"),
-    ("shrinkage_slope_d2_pair_k0", "parity slope,\nD2 pair k=0", 1.0, "linear"),
-    ("neg_band_bias_d2", "signed bias, D2\nnegative band", 0.0, "linear"),
-    ("coverage_90_d2_mean", "90% interval\ncoverage", 0.90, "linear"),
+    ("oscillation_pass_rate_d1_mean", "curves inside the\nattainable band", 1.0, "linear"),
+    ("gd_residual_norm_d1_mean", "Gibbs-Duhem residual\n(normalised)", None, "log"),
+    ("pure_limit_max_d1_mean", "pure-component\nlimit violation", None, "log"),
+    ("shrinkage_slope_d1_pair_k0", "parity slope,\nD1 pair k=0", 1.0, "linear"),
+    ("neg_band_bias_d1", "signed bias, D1\nnegative band", 0.0, "linear"),
+    ("coverage_90_d1_mean", "90% interval\ncoverage", 0.90, "linear"),
 )
 
 
@@ -1023,11 +1023,11 @@ def fingerprint_figure(fp: pd.DataFrame) -> None:
                 value, y[method], s=70, color=_color(method),
                 edgecolor="white", linewidth=0.8, zorder=3,
             )
-        if column == "gd_residual_norm_d2_mean":
+        if column == "gd_residual_norm_d1_mean":
             ref = float(fp.loc[fp["method"] == "unifac", column].iloc[0])
         if ref is not None and np.isfinite(ref) and (scale != "log" or ref > 0):
             ax.axvline(ref, color="#52514e", linestyle=":", linewidth=1.2, zorder=1)
-        if column == "coverage_90_d2_mean":
+        if column == "coverage_90_d1_mean":
             ax.axvspan(*G4_BAND, color="#52514e", alpha=0.08, zorder=0)
             # Widen past the band, or the shading fills the panel and reads as
             # background rather than as the gate it is.
@@ -1040,7 +1040,7 @@ def fingerprint_figure(fp: pd.DataFrame) -> None:
     axes[0].set_yticklabels(order, fontsize=9)
     axes[0].set_ylim(-0.6, len(order) - 0.4)
     fig.suptitle(
-        "Per-architecture failure fingerprint on D2 "
+        "Per-architecture failure fingerprint on D1 "
         "(dotted line: the reference each axis is read against)",
         fontsize=10,
     )
@@ -1140,7 +1140,7 @@ def to_markdown(
     out = ["# S2.5 — RQ1 diagnosis tables", ""]
     out += ["All numbers here come from saved results only. Partition note:", "", f"> {STREAM_KEY_NOTE}", ""]
 
-    out += ["## Deviation-class bias, D2 `xsys_pair_k0`", ""]
+    out += ["## Deviation-class bias, D1 `xsys_pair_k0`", ""]
     out += [
         "`n_min` is the smallest number of held-out systems any seed "
         "contributed, printed here rather than in a footnote because it is "
@@ -1148,7 +1148,7 @@ def to_markdown(
         "",
     ]
     head = bias[
-        (bias["dataset"] == "D2")
+        (bias["dataset"] == "D1")
         & (bias["task"] == HEADLINE_TASK)
         & (bias["n_seeds"] >= MIN_SEEDS)
     ]
@@ -1187,8 +1187,8 @@ def to_markdown(
         "the sweeps (confound 1). The cure must be read against it, never alone.",
         "",
     ]
-    k0 = bias[(bias["dataset"] == "D2") & (bias["task"] == HEADLINE_TASK) & (bias["band"] == "negative")]
-    k5 = bias[(bias["dataset"] == "D2") & (bias["task"] == CURE_TASK) & (bias["band"] == "negative")]
+    k0 = bias[(bias["dataset"] == "D1") & (bias["task"] == HEADLINE_TASK) & (bias["band"] == "negative")]
+    k5 = bias[(bias["dataset"] == "D1") & (bias["task"] == CURE_TASK) & (bias["band"] == "negative")]
     merged = k0.merge(k5, on="method", suffixes=("_k0", "_k5"))
     out.append("| method | bias k=0 | bias k=5 | k5/k0 |")
     out.append("|---|---|---|---|")
@@ -1202,7 +1202,7 @@ def to_markdown(
         )
     out.append("")
 
-    out += ["## Consistency by deviation band, D2", ""]
+    out += ["## Consistency by deviation band, D1", ""]
     out += [
         "Both columns are shown on purpose. `gd_residual_norm` divides by a "
         "curve's peak-to-peak span, and negative-deviation and near-ideal "
@@ -1221,7 +1221,7 @@ def to_markdown(
         )
     out.append("")
 
-    out += ["## Component-order symmetry, D2", ""]
+    out += ["## Component-order symmetry, D1", ""]
     out += [
         "The two pure-component anchors come from two independent model calls "
         "on the two orderings and both must vanish. A signed difference says "
@@ -1300,20 +1300,20 @@ def to_markdown(
 
     out += ["## Fingerprint", ""]
     cols = [
-        "method", "architecture_family", "mae_d2_pair_k0",
-        "shrinkage_slope_d2_pair_k0", "oscillation_pass_rate_d2_mean",
-        "gd_residual_norm_d2_mean", "coverage_90_d2_mean",
-        "n_overconfident_total", "neg_band_bias_d2",
+        "method", "architecture_family", "mae_d1_pair_k0",
+        "shrinkage_slope_d1_pair_k0", "oscillation_pass_rate_d1_mean",
+        "gd_residual_norm_d1_mean", "coverage_90_d1_mean",
+        "n_overconfident_total", "neg_band_bias_d1",
     ]
     out.append("| " + " | ".join(cols) + " |")
     out.append("|" + "---|" * len(cols))
     for r in fp.itertuples():
         out.append(
-            f"| `{r.method}` | {r.architecture_family} | {r.mae_d2_pair_k0:.3f} "
-            f"| {r.shrinkage_slope_d2_pair_k0:.2f} "
-            f"| {r.oscillation_pass_rate_d2_mean:.2f} "
-            f"| {r.gd_residual_norm_d2_mean:.2e} | {r.coverage_90_d2_mean:.2f} "
-            f"| {r.n_overconfident_total} | {r.neg_band_bias_d2:+.3f} |"
+            f"| `{r.method}` | {r.architecture_family} | {r.mae_d1_pair_k0:.3f} "
+            f"| {r.shrinkage_slope_d1_pair_k0:.2f} "
+            f"| {r.oscillation_pass_rate_d1_mean:.2f} "
+            f"| {r.gd_residual_norm_d1_mean:.2e} | {r.coverage_90_d1_mean:.2f} "
+            f"| {r.n_overconfident_total} | {r.neg_band_bias_d1:+.3f} |"
         )
     out.append("")
     return "\n".join(out)

@@ -25,6 +25,7 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.eval import guards, vle
 from thermotfm.reports.figures import (FIGURE_DIR, PXY_FIGURE_DIR,
+                                       TYPE, panel_tag,
                                        PXY_TABLE_DIR, _color, _style,
                                        method_label, mixture_label,
                                        pxy_name)
@@ -35,7 +36,7 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s36c"
 
-SPLIT = "d2_thermoml"
+SPLIT = "d1_thermoml"
 
 #: The window `DenseGridTask` itself uses when an exact temperature match is
 #: too thin. Reused rather than chosen, so this step inherits an argument the
@@ -183,7 +184,7 @@ def bubble_point(
         # The measured `y1`, because `alpha = (y1/x1)/(y2/x2)` divides by a
         # mole fraction twice and blows up at both ends, while
         # `alpha = gamma1 Psat1 / (gamma2 Psat2)` is finite everywhere and is
-        # The same number -- D2's gamma were inverted out of the measured
+        # The same number -- D1's gamma were inverted out of the measured
         # `(T, P, x, y)` through exactly this relation.
         #
         # **Why alpha is the quantity the coupling should hurt.** The pressure
@@ -306,14 +307,14 @@ def run_shot_window(run: str) -> dict:
 def run_family(run: str) -> str:
     """``s24b_s0`` -> ``s24b``; the seed is a column, the run family is not.
 
-    the consistency-against-k run's names carry the rung too (``s36b_base_d2_k2_s1``), and `k` is
+    the consistency-against-k run's names carry the rung too (``s36b_base_d1_k2_s1``), and `k` is
     pulled out separately so the ladder reads as a column rather than as three
     unrelated families.
 
     **The seed is optional in the same way the rung is.** the out-of-distribution study's one-sided
-    runs are named ``s36bx_d2_k2`` -- rung, no seed -- and the stricter
-    pattern left the rung glued to the family, which filed `s36bx_d2_k2` and
-    `s36bx_d2_k5` as two unrelated families and, worse, made
+    runs are named ``s36bx_d1_k2`` -- rung, no seed -- and the stricter
+    pattern left the rung glued to the family, which filed `s36bx_d1_k2` and
+    `s36bx_d1_k5` as two unrelated families and, worse, made
     :func:`run_shot_window` miss them: their shots were then reconstructed as
     spread positions, so the *wrong* rows were excluded from their score.
     """
@@ -329,7 +330,7 @@ def run_k(run: str) -> int:
     their configs sets `cross_system_context.k: 0`.
     """
     # The seed suffix is optional: the out-of-distribution study's one-sided runs are named
-    # `s36bx_d2_k2`, with the rung and no seed, and the stricter pattern
+    # `s36bx_d1_k2`, with the rung and no seed, and the stricter pattern
     # returned 0 for them -- which filed a k = 2 run as zero-shot.
     m = re.search(r"_k(\d+)(?:_s\d+)?$", str(run))
     return int(m.group(1)) if m else 0
@@ -367,7 +368,7 @@ def run_overlap(detail: pd.DataFrame) -> pd.DataFrame:
 def summarise(detail: pd.DataFrame) -> pd.DataFrame:
     """Median over systems, then mean +/- std over seeds -- the k-ladder study's statistic.
 
-    Per-system first for the reason the k-ladder study states: D2 systems differ by an order
+    Per-system first for the reason the k-ladder study states: D1 systems differ by an order
     of magnitude in row count, and a row-weighted mean lets the largest few
     decide the comparison.
     """
@@ -451,12 +452,12 @@ def summarise(detail: pd.DataFrame) -> pd.DataFrame:
 #: their own names; here they both
 #: arrive as `tabicl_s34` and the run family says which.
 VARIANT_FROM_FAMILY = {
-    "variant_thermo_d2_n1000": "tabicl_thermo",
-    "variant_general_d2_n1000": "tabicl_general",
+    "variant_thermo_d1_n1000": "tabicl_thermo",
+    "variant_general_d1_n1000": "tabicl_general",
 }
 
 #: The run whose rows carry the frozen methods and the baselines.
-LADDER_FAMILY = "d2_spread_n1000"
+LADDER_FAMILY = "d1_spread_n1000"
 
 #: Left out of the two error figures (user, 2026-11-17). `constant` predicts
 #: The dataset mean, so on a pressure-error axis it sits an order of
@@ -497,7 +498,7 @@ def _ladder_keep(frame: pd.DataFrame) -> pd.DataFrame:
     have to be renamed to the variant to appear at all.
 
     **A variant family carries more than its checkpoint**, and that is what
-    the previous version of this got wrong. `s36b_s34_*_d2` runs its config's
+    the previous version of this got wrong. `s36b_s34_*_d1` runs its config's
     `constant` row as well, because the collapse detector is in every pass.
     Renaming *by family* renamed that too, so the mean-predictor's 17% was
     drawn a second time under the variant's name -- the vertical spikes in
@@ -568,7 +569,12 @@ def decoupling_figure(summary: pd.DataFrame, consistency_path):
 
     # Right: what it costs.
     for method in DRAWN:
-        g = right[right["method"] == method].sort_values("k")
+        # Both panels are drawn on the shared rungs -- `pos` is built from the
+        # intersection, so a rung only one side carries has no x position.
+        # The left panel filtered and this one did not, which never showed
+        # while every family happened to carry the same ladder.
+        g = right[(right["method"] == method)
+                  & right["k"].isin(ks)].sort_values("k")
         if g.empty:
             continue
         y = g["P_mape_pct_mean"].to_numpy()
@@ -706,7 +712,7 @@ def _k_ladder_panel(ax, summary: pd.DataFrame):
                         zorder=1)
     ax.set_yscale("log")
     ax.set_xticks(ks)
-    ax.set_xlabel("Number of target measurements, $k$")
+    ax.set_xlabel("Number of measurements, $k$")
     ax.set_ylabel("Bubble-point error [% of measured $P$]")
     ax.set_title("Median over systems")
     ax.grid(alpha=0.25, lw=0.5, which="both")
@@ -746,7 +752,7 @@ def vle_ladder_figure(summary: pd.DataFrame):
     the sum -- and it is here because no VLE paper reports a pressure without
     it.
 
-    Same methods and the same seed band as `pxy_error_d2_kcontext`'s top
+    Same methods and the same seed band as `pxy_error_d1_kcontext`'s top
     row, so the three panels can be read against that figure directly.
     """
     lad = _ladder_frame(summary)
@@ -786,8 +792,10 @@ def vle_ladder_figure(summary: pd.DataFrame):
         if logy:
             ax.set_yscale("log")
         ax.set_xticks(ks)
-        ax.set_xlabel("Number of target measurements, $k$")
+        ax.set_xlabel("Number of measurements, $k$")
         ax.set_ylabel(label)
+        ax.set_title(panel_tag(have.index((col, label, logy))),
+                     loc="left", fontsize=TYPE["title"])
         ax.grid(alpha=0.25, lw=0.5, which="both")
     # Below the panels rather than inside the first one, where it sat on
     # top of the curves it was naming.
@@ -813,7 +821,17 @@ def vle_ladder_figure(summary: pd.DataFrame):
 #: orientation only -- `ln gamma1` and no `ln gamma2` -- so no pressure can be
 #: computed from them, and the dense grid is the only place both coefficients
 #: sit on one composition axis.
-CONTEXT_FAMILY = re.compile(r"^d2_spread_n(\d+)$")
+CONTEXT_FAMILY = re.compile(r"^d1_spread_n(\d+)$")
+
+#: The rung this figure holds fixed. It used to be inferred -- "there is only
+#: one rung here, so that is the one" -- which was true only because the rung
+#: was being read off the directory name and every row of a grid cell came
+#: back as k = 0. With the rung taken from the curves (fixed 2026-12-05) a
+#: grid cell carries the whole ladder, so the figure has to say which rung it
+#: means. 2, the same rung `report_balance.PRACTICE_K` and
+#: `report_learning_curves.PAPER_CONTEXT_RUNG` hold fixed, and the one the
+#: published `pxy_error_d1_kcontext_context_curve.csv` was drawn at.
+CONTEXT_K = 2
 
 
 def _context_panel(ax, summary: pd.DataFrame, detail: pd.DataFrame):
@@ -836,12 +854,13 @@ def _context_panel(ax, summary: pd.DataFrame, detail: pd.DataFrame):
     if len(sizes) < 2:
         return None
     ks = sorted(lad["k"].unique())
-    if len(ks) != 1:
+    if CONTEXT_K not in ks:
         raise SystemExit(
-            f"the context sweep carries {len(ks)} rungs ({ks}); this figure "
-            "holds k fixed, so run one rung or filter before drawing"
+            f"the context sweep carries rungs {ks} and this figure is drawn "
+            f"at k = {CONTEXT_K}; run that rung or change CONTEXT_K"
         )
-    k_fixed, last = ks[0], sizes[-1]
+    lad = lad[lad["k"] == CONTEXT_K]
+    k_fixed, last = CONTEXT_K, sizes[-1]
 
     # The curve is void if the sizes scored different systems: the Gaussian-process
     # comparison put the
@@ -850,6 +869,7 @@ def _context_panel(ax, summary: pd.DataFrame, detail: pd.DataFrame):
     dfam = detail["run_family"].astype(str).str.extract(CONTEXT_FAMILY)[0]
     per_all = detail[dfam.notna()].copy()
     per_all["n_context"] = dfam[dfam.notna()].astype(int)
+    per_all = per_all[per_all["k"] == CONTEXT_K]
     sets = {n: frozenset(g[g["method"] == "unifac"][schema.SYSTEM_ID])
             for n, g in per_all.groupby("n_context")}
     if len({v for v in sets.values()}) > 1:
@@ -1015,6 +1035,9 @@ def main() -> None:
             if d.empty:
                 continue
             d["run"] = run
+            # The rung these curves *are*, carried with them. See the note on
+            # `detail["k"]` below for why this is not read back off the name.
+            d["k"] = int(k)
             frames.append(d)
     if not frames:
         raise SystemExit(
@@ -1023,7 +1046,17 @@ def main() -> None:
         )
     detail = pd.concat(frames, ignore_index=True)
     detail["run_family"] = detail["run"].map(run_family)
-    detail["k"] = detail["run"].map(run_k)
+    # **The rung stays the one the curves carried** (fixed 2026-12-05). This
+    # line used to be `detail["k"] = detail["run"].map(run_k)`, which read the
+    # rung back off the directory name and so contradicted the comment at the
+    # loop above: a directory that holds the whole ladder has no rung in its
+    # name, and `run_k` answers 0 for all of it. While every multi-rung run
+    # was also one-rung-per-directory (`s36b_base_d1_k2_s0`) the two agreed
+    # and the bug was dormant; once `d1_spread_n1000/curves.parquet` carried
+    # k = 0, 1, 2 and 5 in one directory it relabelled every rung of that run
+    # as k = 0, which polluted the k = 0 pool the P-x-y demo ranks over and
+    # left its k = 2 and k = 5 cells with nothing to look up -- "nan% in P"
+    # on F1.
 
     # The guard, as a row rather than a test: the dataset's own gamma must
     # return the measured pressure. Scoped to the systems the curves cover --
@@ -1073,7 +1106,7 @@ def main() -> None:
     summary = summarise(detail)
     summary.to_csv(TABLE_DIR / f"{PREFIX}_bubble_point.csv", index=False)
 
-    print("\n-- bubble-point error on D2 (median over systems, mean over seeds)")
+    print("\n-- bubble-point error on D1 (median over systems, mean over seeds)")
     print(summary.to_string(index=False))
 
     for rule in PXY_VARIANTS:
@@ -1130,7 +1163,7 @@ PXY_VARIANTS = ("spread", "onesided")
 PXY_METHOD = "tabicl"
 PXY_REFERENCE = "unifac"
 
-#: A P-x-y diagram is isothermal, and **most of D2 is not**: ThermoML VLE is
+#: A P-x-y diagram is isothermal, and **most of D1 is not**: ThermoML VLE is
 #: predominantly isobaric, so the rows inside the grid's temperature window
 #: sit at one pressure and varying T. Drawn against such a system the measured
 #: points are a horizontal line and the diagram is meaningless -- the median
@@ -1181,7 +1214,7 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
     the median |dT| it is stretching over, and the pressure axis is the
     measurement's own.
     """
-    run = f"d2_{rule}_n1000"
+    run = f"d1_{rule}_n1000"
     path = EVAL_DIR / run / "curves.parquet"
     if not path.exists():
         return None
@@ -1193,7 +1226,7 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
         # The shared k = 0 lives in the spread cell: with no shots the rule
         # cannot act, so repeating it would buy a number identical by
         # construction.
-        shared = pd.read_parquet(EVAL_DIR / "d2_spread_n1000" / "curves.parquet")
+        shared = pd.read_parquet(EVAL_DIR / "d1_spread_n1000" / "curves.parquet")
         shared = shared[shared["split"] == SPLIT] if "split" in shared else shared
         if "axis" in shared:
             shared = shared[shared["axis"] == "x"]
@@ -1209,7 +1242,7 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
     # `tabicl` row -- the variant runs and legacy families do -- and on a
     # machine holding the full results they would enter the ranking alongside
     # these, so the figure would rank over a pool it did not produce.
-    sources = {run} | ({"d2_spread_n1000"} if rule != "spread" else set())
+    sources = {run} | ({"d1_spread_n1000"} if rule != "spread" else set())
     detail = detail[detail["run"].isin(sources) & detail["k"].isin(PXY_RUNGS)]
     scored_all = set.intersection(*(
         set(f[f["method"] == PXY_METHOD][schema.SYSTEM_ID]) for f in frames.values()
@@ -1294,10 +1327,18 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
                 curve_rows.append(pd.DataFrame({
                     "rank_label": label, "system_id": sid, "k": k,
                     "method": PXY_REFERENCE, "x1": xu, "P_kPa": Pu / 1e3,
-                    "y1_pred": yu}))
+                    "y1_pred": yu,
+                    "ln_gamma1": u["ln_gamma1"].to_numpy(),
+                    "ln_gamma2": u["ln_gamma2"].to_numpy()}))
+            # **The two coefficients travel with the curve they produced.**
+            # F1 draws the pipeline from the predicted `ln gamma` to the
+            # column, and without these columns its first stage would have to
+            # be a sketch while every stage after it was the real mixture.
             curve_rows.append(pd.DataFrame({
                 "rank_label": label, "system_id": sid, "k": k,
-                "method": PXY_METHOD, "x1": x, "P_kPa": P / 1e3, "y1_pred": y1}))
+                "method": PXY_METHOD, "x1": x, "P_kPa": P / 1e3, "y1_pred": y1,
+                "ln_gamma1": g["ln_gamma1"].to_numpy(),
+                "ln_gamma2": g["ln_gamma2"].to_numpy()}))
 
             ax.plot(pts["x1"], pts["P_Pa"] / 1e3, "o", mfc="white", mec="#1a1a1a",
                     mew=1.1, ms=5.5, ls="none", zorder=5, label=r"measured, $x_1$")

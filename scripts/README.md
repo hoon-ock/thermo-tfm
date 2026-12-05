@@ -31,7 +31,7 @@ every figure, the whole test suite — runs locally in seconds to minutes.
 | `make_env.sh` | builds the conda env on `/work`, then verifies it imports |
 | `_preamble.inc` | sourced by every job: env, repo root, thread caps, `$THERMO_RESULTS` |
 | `s33_ablations.sbatch` | S3.3 prior ablations — 6 arms × 3 seeds, **CPU** |
-| `s26_gp.sbatch` | S2.6 GP baseline — 3 seeds on one D2 cell, **CPU**, needs `TABPFN_TOKEN` |
+| `s26_gp.sbatch` | S2.6 GP baseline — 3 seeds on one D1 cell, **CPU**, needs `TABPFN_TOKEN` |
 | `s34_bench.sbatch` | S3.4 stage 0 — **GPU**, measures s/step so `max_steps` is chosen, not guessed |
 | `s34_prior.sbatch` | S3.4 stage 1 — CPU array, writes the 6 prior directories |
 | `s34_pretrain.sbatch` | S3.4 stage 2 — **GPU** array, continued pretraining, 2 arms × 3 seeds |
@@ -187,7 +187,7 @@ rsync -a --partial swan:/work/<group>/$USER/thermo-tfm/results/ results/
 
 ## S2.6: the GP baseline
 
-One D2 cell (`pair` hold-out, k = 0), three seeds, eight methods. CPU only.
+One D1 cell (`pair` hold-out, k = 0), three seeds, eight methods. CPU only.
 **Export `TABPFN_TOKEN` before submitting** — this run constructs a TabPFN
 model, the job refuses to start without it, and `sbatch` forwards the
 submitting environment so exporting it on the login node is enough.
@@ -337,13 +337,13 @@ per task, all 27 `COMPLETED`):
 
 | pass | D1 | D2 | D3 |
 |---|---|---|---|
-| `base` (9 methods) | 10:47–17:36 | **48:08–48:35** | 24:55–31:46 |
-| `s34_thermo` / `s34_general` (2 methods) | 2:51–4:39 | 12:27–12:47 | 6:48–8:27 |
+| `base` (9 methods) | **48:08–48:35** | 10:47–17:36 | 24:55–31:46 |
+| `s34_thermo` / `s34_general` (2 methods) | 12:27–12:47 | 2:51–4:39 | 6:48–8:27 |
 
 Wall clock for all 27 was **1 h 53 min** (first submit 11:28, last end 13:21),
 with the two arrays in flight together at `%4` each — so up to eight tasks at
-once, not four. D2 under the base pass is the cell to size `--time` from: it is
-four to five times a D1 cell, because nine methods and 50 systems and five k
+once, not four. D1 under the base pass is the cell to size `--time` from: it is
+four to five times a D2 cell, because nine methods and 50 systems and five k
 rungs multiply.
 
 One pass only, with `--array` adjusted to match (`check_array_size` enforces

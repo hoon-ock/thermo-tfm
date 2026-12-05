@@ -103,7 +103,7 @@ def test_k_above_the_shot_floor_is_refused() -> None:
 
 @needs_split
 def test_it_refuses_a_split_with_no_composition_spread() -> None:
-    """D1 is infinite dilution; a task that 'ran' on it would be meaningless."""
+    """D2 is infinite dilution; a task that 'ran' on it would be meaningless."""
     df = _frame().copy()
     df[schema.X1] = 0.0
     task = ConditionExtrapolationTask(axis="x", n_context=200)

@@ -135,7 +135,7 @@ def framing_comparison(framing_b: pd.DataFrame) -> pd.DataFrame:
                     "metric": metric,
                     "method": row["method"],
                     "framing_a_toy_real": a_value,
-                    "framing_b_d2": b_value,
+                    "framing_b_d1": b_value,
                     # A near-zero Framing A score (the `constant` and `unifac`
                     # rows) makes the ratio meaningless rather than impressive.
                     "ratio_b_over_a": (b_value / a_value) if abs(a_value) > 1e-9 else np.nan,
@@ -145,33 +145,33 @@ def framing_comparison(framing_b: pd.DataFrame) -> pd.DataFrame:
 
 
 def toy_real_overlap(consistency: pd.DataFrame) -> dict:
-    """How many of the scored D2 systems are also S2.1 `toy_real` systems?
+    """How many of the scored D1 systems are also S2.1 `toy_real` systems?
 
     This decides how the Framing A/B table may be read. ``toy_real`` is a
-    subset of D2, so one might expect the comparison to be nearly paired. It is
-    not: the systems scored here come from D2's ``pair`` hold-out, which was
+    subset of D1, so one might expect the comparison to be nearly paired. It is
+    not: the systems scored here come from D1's ``pair`` hold-out, which was
     drawn without reference to Stage 1. The answer is written to the report
     rather than asserted, because it is the caveat the whole comparison rests
     on.
     """
-    d2 = pd.read_parquet(REPO_ROOT / "data/splits/d2_thermoml.parquet")
+    d1 = pd.read_parquet(REPO_ROOT / "data/splits/d1_thermoml.parquet")
     toy = pd.read_parquet(REPO_ROOT / "data/splits/toy_real.parquet")
 
     def key(a: object, b: object) -> frozenset:
-        # Unordered, because D2 carries both orderings and toy_real names
+        # Unordered, because D1 carries both orderings and toy_real names
         # components in its own order.
         return frozenset((str(a).lower(), str(b).lower()))
 
-    names = d2[["system_id", "comp1_name", "comp2_name"]].drop_duplicates()
+    names = d1[["system_id", "comp1_name", "comp2_name"]].drop_duplicates()
     names["key"] = [key(a, b) for a, b in zip(names.comp1_name, names.comp2_name, strict=True)]
     scored_ids = set(consistency["system_id"].unique())
     scored_keys = set(names.loc[names.system_id.isin(scored_ids), "key"])
     toy_keys = {key(a, b) for a, b in zip(toy.comp1, toy.comp2, strict=True)}
     return {
         "n_toy_real_systems": len(toy_keys),
-        "n_scored_d2_systems": len(scored_keys),
+        "n_scored_d1_systems": len(scored_keys),
         "n_overlap_with_scored": len(toy_keys & scored_keys),
-        "n_toy_real_present_anywhere_in_d2": len(toy_keys & set(names["key"])),
+        "n_toy_real_present_anywhere_in_d1": len(toy_keys & set(names["key"])),
     }
 
 
@@ -189,7 +189,7 @@ def sample_coverage(consistency: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     from thermotfm.utils.seeding import rng_for
 
     block = cfg.get("cross_system_context") or {}
-    split_name = "d2_thermoml"
+    split_name = "d1_thermoml"
     df = load_split(split_name)
     base = df[~df[schema.SYSTEM_ID].str.endswith("_swapped")]
     ordered = [sid for sid, _ in iter_systems(df, base_only=True)]
@@ -229,11 +229,11 @@ def sample_coverage(consistency: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 def _system_names() -> dict[str, str]:
     """``system_id`` -> "comp1 + comp2".
 
-    D2 identifies systems by InChIKey pair, which is 55 characters and overlaps
+    D1 identifies systems by InChIKey pair, which is 55 characters and overlaps
     the neighbouring panel's title. The names are already in the split.
     """
-    d2 = pd.read_parquet(REPO_ROOT / "data/splits/d2_thermoml.parquet")
-    names = d2[[schema.SYSTEM_ID, "comp1_name", "comp2_name"]].drop_duplicates(
+    d1 = pd.read_parquet(REPO_ROOT / "data/splits/d1_thermoml.parquet")
+    names = d1[[schema.SYSTEM_ID, "comp1_name", "comp2_name"]].drop_duplicates(
         subset=[schema.SYSTEM_ID]
     )
     return {
@@ -250,14 +250,14 @@ OBSERVATION_WINDOW_K = 8.0
 
 
 def measured_ge_over_rt() -> pd.Series:
-    """Measured ``GE/RT ~ mean(x1 ln g1 + x2 ln g2)`` per D2 system.
+    """Measured ``GE/RT ~ mean(x1 ln g1 + x2 ln g2)`` per D1 system.
 
     The non-ideality axis the curve panels are stratified along. Computed from
     the measurements, not from any model, so the strata do not depend on what
     is being judged.
     """
-    d2 = pd.read_parquet(REPO_ROOT / "data/splits/d2_thermoml.parquet")
-    base = d2[~d2[schema.SYSTEM_ID].str.endswith("_swapped")]
+    d1 = pd.read_parquet(REPO_ROOT / "data/splits/d1_thermoml.parquet")
+    base = d1[~d1[schema.SYSTEM_ID].str.endswith("_swapped")]
     base = base.dropna(subset=[schema.LN_GAMMA1, schema.LN_GAMMA2])
     ge = base[schema.X1] * base[schema.LN_GAMMA1] + (
         1.0 - base[schema.X1]
@@ -273,7 +273,7 @@ def stratified_curve_systems(curves: pd.DataFrame, n_per_band: int = 2) -> pd.Da
     first held-out systems, and systems sharing component 1 sit next to each
     other. Taking the first six gave six panels with two distinct first
     components. Ranking by measured ``GE/RT`` instead guarantees a
-    negative-deviation panel, which is the family D2 is the only dataset to
+    negative-deviation panel, which is the family D1 is the only dataset to
     have and where the S2.4 shrinkage failure shows most clearly.
 
     Returns one row per chosen system, ordered most negative to most positive.
@@ -316,8 +316,8 @@ def _observations(system_id: str, T_K: float) -> tuple[np.ndarray, np.ndarray]:
     other systems, the model never saw these points -- they are held-out truth,
     not context.
     """
-    d2 = pd.read_parquet(REPO_ROOT / "data/splits/d2_thermoml.parquet")
-    own = d2[(d2[schema.SYSTEM_ID] == system_id)]
+    d1 = pd.read_parquet(REPO_ROOT / "data/splits/d1_thermoml.parquet")
+    own = d1[(d1[schema.SYSTEM_ID] == system_id)]
     near = own[(own[schema.T_K] - T_K).abs() <= OBSERVATION_WINDOW_K]
     near = near.dropna(subset=[schema.LN_GAMMA1]).sort_values(schema.X1)
     return near[schema.X1].to_numpy(), near[schema.LN_GAMMA1].to_numpy()
@@ -394,9 +394,9 @@ def main() -> None:
     cfg = configs[0]
 
     lines = [
-        "# S2.4b: thermodynamic consistency of frozen TFM curves on D2",
+        "# S2.4b: thermodynamic consistency of frozen TFM curves on D1",
         "",
-        f"Seeds {seeds}; held-out D2 systems scored -- {n_systems} "
+        f"Seeds {seeds}; held-out D1 systems scored -- {n_systems} "
         f"(cap `max_systems_consistency: {cfg.get('max_systems_consistency')}`); "
         f"{len(consistency):,} scored curves in total.",
         "",
@@ -407,7 +407,7 @@ def main() -> None:
         "",
         "Framing B: 40 descriptor columns plus `T_K` and `x1`, with a "
         f"{cfg.get('cross_system_context', {}).get('n_context')}-row context drawn from "
-        "*other* D2 systems on the same `pair` hold-out the S2.4 accuracy sweep used. "
+        "*other* D1 systems on the same `pair` hold-out the S2.4 accuracy sweep used. "
         "The target system contributes no measurements (`k = 0`).",
         "",
         "Median over systems within a seed, then mean +/- std over seeds. "
@@ -450,14 +450,14 @@ def main() -> None:
         "Median non-ideality is comparable between the two groups, so the sample is not "
         "systematically easier or harder -- but it covers **fewer chemical families** than "
         "the half the cap dropped. The pass rates above therefore describe a chemically "
-        "narrower slice than \"D2 held-out\". Removing this would mean scoring all 96 "
+        "narrower slice than \"D1 held-out\". Removing this would mean scoring all 96 "
         "systems (~82 min/seed against 34); it was not done.",
         "",
     ]
 
     if not comparison.empty:
         lines += [
-            "## Framing A (S2.1, toy-real) vs Framing B (S2.4b, D2)",
+            "## Framing A (S2.1, toy-real) vs Framing B (S2.4b, D1)",
             "",
             "S2.1 measured the same frozen TFMs with two feature columns and 1-10 context "
             "rows from the target system itself -- their worst case. `ratio_b_over_a` below "
@@ -471,9 +471,9 @@ def main() -> None:
             f"{cfg.get('cross_system_context', {}).get('n_context')} rows from other "
             "systems, none from the target), and **the systems themselves**. "
             f"Of toy_real's {overlap['n_toy_real_systems']} systems, "
-            f"{overlap['n_toy_real_present_anywhere_in_d2']} appear somewhere in D2 but "
+            f"{overlap['n_toy_real_present_anywhere_in_d1']} appear somewhere in D1 but "
             f"**{overlap['n_overlap_with_scored']} are among the "
-            f"{overlap['n_scored_d2_systems']} scored here** -- D2's `pair` hold-out was "
+            f"{overlap['n_scored_d1_systems']} scored here** -- D1's `pair` hold-out was "
             "drawn without reference to Stage 1. The comparison therefore bounds the "
             "direction and rough size of the effect; isolating the framing would need "
             "Framing A re-run on these same systems, which was not done.",
@@ -505,8 +505,8 @@ def main() -> None:
             written.append(
                 figures.example_curves(
                     entries,
-                    filename="s24b_d2_consistency_curves.png",
-                    title="S2.4b: predicted ln gamma1 on held-out D2 systems, "
+                    filename="s24b_d1_consistency_curves.png",
+                    title="S2.4b: predicted ln gamma1 on held-out D1 systems, "
                           "stratified by measured non-ideality\n"
                           "(Framing B, k = 0, 1000-row context from other systems "
                           "-- the plotted measurements are held out, not context)",

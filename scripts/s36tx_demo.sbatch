@@ -10,8 +10,8 @@
 #
 # CURVE DEMONSTRATIONS FOR D3 ON THE COMPOSITION AXIS
 #
-# The only `ln gamma` against `x1` curve this project can draw outside D2.
-# D1 cannot have one: x1 takes a single value (0) in all 20,870 of its rows,
+# The only `ln gamma` against `x1` curve this project can draw outside D1.
+# D2 cannot have one: x1 takes a single value (0) in all 20,870 of its rows,
 # so a composition curve there is undefined, not merely unavailable. D3 can,
 # barely -- 70 of its 8,881 systems move in composition and 27 carry at
 # least 5 points spanning at least 0.5 in x1 on one isotherm.

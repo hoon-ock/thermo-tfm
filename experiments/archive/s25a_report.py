@@ -2,10 +2,10 @@
 
     python experiments/archive/s25a_report.py
 
-S2.5 measured a +0.20 bias on D2's negative-deviation systems for every frozen
+S2.5 measured a +0.20 bias on D1's negative-deviation systems for every frozen
 TFM, with a within-band slope near zero and the sign wrong on 39-58% of rows.
 S2.4b blamed the positive-deviation prevalence of the data; S2.5 refuted that
-as *sufficient*, because D1 and D3 are equally positive-dominated and do not
+as *sufficient*, because D2 and D3 are equally positive-dominated and do not
 fail. This reads the three-arm run that tests whether prevalence is
 **necessary**.
 
@@ -245,7 +245,7 @@ def overall_accuracy(preds: pd.DataFrame, bands: pd.DataFrame) -> pd.DataFrame:
 
     The band tables can both improve and worsen at once -- that is exactly
     what happens here -- and a reader looking only at the negative band would
-    conclude the intervention helped. D2's held-out set is roughly 37 positive
+    conclude the intervention helped. D1's held-out set is roughly 37 positive
     to 6 negative systems, so the pooled number is what says whether
     rebalancing the context was worth doing at all.
 

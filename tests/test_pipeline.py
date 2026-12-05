@@ -229,7 +229,7 @@ def test_experiment_scripts_expose_help() -> None:
     # The pipeline entry points that take arguments. Five of the analysis
     # scripts have no command line yet and run their whole report regardless of
     # what they are passed; they are left out rather than silently passing.
-    scripts = ("build_d2", "run_inference", "report_gibbs_duhem", "report_consistency",
+    scripts = ("build_d1", "run_inference", "report_gibbs_duhem", "report_consistency",
                "report_balance")
     for script in scripts:
         result = subprocess.run(
@@ -474,7 +474,7 @@ def test_baselines_are_dashed_and_models_are_solid() -> None:
 def test_no_pipeline_config_declares_a_run_it_cannot_make() -> None:
     """Every eval config the pipeline drives must be executable.
 
-    Six D2 cells failed this way: `d2_random.yaml` declared a dense grid
+    Six D1 cells failed this way: `d1_random.yaml` declared a dense grid
     alongside `shot_rule: random`, which `run_consistency` refuses -- a drawn
     shot set differs between the two conditionings of a Gibbs-Duhem pair. The
     refusal is correct and it arrived *after* each cell had computed its
@@ -559,7 +559,7 @@ def test_no_report_script_reads_a_run_the_pipeline_does_not_write() -> None:
     """A report that reads a retired run is a gap for anyone starting fresh.
 
     The seven report scripts were repointed one at a time, and one reference
-    survived every pass: the drawn-shot ladder still named `s36r_d2`, a run
+    survived every pass: the drawn-shot ladder still named `s36r_d1`, a run
     this pipeline no longer produces. On this machine it is on disk, so the
     figure drew and nothing complained; on a fresh checkout it would simply
     be absent.

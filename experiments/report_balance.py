@@ -66,14 +66,14 @@ RULES = {
 DEFAULT_RULE = "spread"
 
 #: The datasets the sweep can run on, as `key -> (split, label, run prefix)`.
-#: D2 is the one the context-size sweep measured; D1 and D3 were added afterwards (user,
-#: 2026-11-16). Nothing here is D2-specific the way F1 is: these figures need
-#: Only a prediction, an interval and a log density, all of which D1 and D3
+#: D1 is the one the context-size sweep measured; D2 and D3 were added afterwards (user,
+#: 2026-11-16). Nothing here is D1-specific the way F1 is: these figures need
+#: Only a prediction, an interval and a log density, all of which D2 and D3
 #: have. What they do *not* have is an instrument apiece -- see
 #: :func:`_instrument_note`.
 DATASETS = {
-    "d1": ("d1_brouwer", "D1"),
-    "d2": ("d2_thermoml", "D2"),
+    "d1": ("d1_thermoml", "D1"),
+    "d2": ("d2_brouwer", "D2"),
     "d3": ("d3_ilthermo", "D3"),
 }
 
@@ -242,7 +242,7 @@ def _present(bal: pd.DataFrame, names: tuple[str, ...]) -> tuple[str, ...]:
 def _s36n():
     """The context-size sweep's own checks, imported rather than copied.
 
-    `pairing` and `realised` take a DataFrame and are not D2-specific, and
+    `pairing` and `realised` take a DataFrame and are not D1-specific, and
     there must be exactly one definition of "this sweep is paired" -- a
     second copy is a second thing to keep true.
     """
@@ -285,7 +285,7 @@ def _instrument_note(bal: pd.DataFrame) -> str:
         tail += ("; " + " and ".join(LABEL.get(m, m) for m in absent)
                  + (" is" if len(absent) == 1 else " are")
                  + " absent on this dataset, so the control is weaker than "
-                   "on D2")
+                   "on D1")
     if not present:
         return ("No flat line is drawn here: nothing that reads zero "
                 "cross-system context survives on this dataset" + tail + ".")
@@ -323,7 +323,7 @@ def balance(predictions: pd.DataFrame) -> pd.DataFrame:
     )
     # `nll_median` is carried because the mean NLL is dominated by its worst
     # points -- `calibration.median_nll_from_log_prob` exists for exactly
-    # This reason -- and on D1 and D3 the two differ by nine orders of
+    # This reason -- and on D2 and D3 the two differ by nine orders of
     # magnitude. Reporting only the mean would call a model with a few
     # catastrophic outliers "uniformly miscalibrated", which is a different
     # and wrong diagnosis.
@@ -380,7 +380,7 @@ def crossover(bal: pd.DataFrame) -> pd.DataFrame:
     """The smallest context at which a method beats current practice.
 
     the k-ladder study reported the crossover against practice as a property of ``k``.
-    the context-size sweep showed on D2 that it is also a property of how much cross-system
+    the context-size sweep showed on D1 that it is also a property of how much cross-system
     context the model was given, and this is that table for any dataset.
 
     Practice is `min(unifac, nrtl_fit_target)` at each rung, the same
@@ -585,7 +585,7 @@ def trajectory_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
     even = abs(mae_gain - width_gain) <= 0.05
     # As parts, because several of these sentences are readings and a
     # dataset where nothing leaves the band would be described wrongly by
-    # D2's wording.
+    # D1's wording.
     parts = [
         f"{DATASETS[ds][1]} held-out pairs, three seeds. One path per "
         "method, one point per context size drawn, and the marker grows "
@@ -667,7 +667,7 @@ def _drawn_in(bal: pd.DataFrame, col: str) -> tuple[str, ...]:
 def ladder_limits(bals: list[pd.DataFrame]) -> dict[str, tuple[float, float]]:
     """One y range per column, over every dataset and rule (user, 2026-11-20).
 
-    Each ladder used to scale itself, which made the same panel on D2 and on
+    Each ladder used to scale itself, which made the same panel on D1 and on
     D3 two different axes -- a curve could look flatter on one only because
     its neighbours were further away. Sharing the range makes the panels
     directly comparable, and it costs the dynamic range of the narrowest
@@ -768,7 +768,7 @@ def ladder_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE,
     small = under[under["n_requested"] <= 200]
     # Written as parts rather than one expression: half of what this caption
     # says is a reading of the numbers, and on a dataset where no cell leaves
-    # The band the D2 sentences would be false.
+    # The band the D1 sentences would be false.
     parts = [
         f"{DATASETS[ds][1]} held-out pairs, three seeds. Dashed lines are "
         "the instruments. " + _instrument_note(bal).replace("{ds}", ds),
@@ -814,8 +814,8 @@ def ladder_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE,
     parts.append(
         "The left column is `s36n_curve.csv` redrawn; the other two are the "
         "half of those runs that was never read."
-        if ds == "d2" else
-        "the context-size sweep measured this axis on D2 only; this dataset was swept "
+        if ds == "d1" else
+        "the context-size sweep measured this axis on D1 only; this dataset was swept "
         "afterwards, so all three columns are new."
     )
     parts.append("Every value: balance/"
@@ -853,7 +853,7 @@ def _save(fig, kind: str, bal: pd.DataFrame, ds: str,
 #: table rather than recomputed.
 S36_CURVE = REPO_ROOT / "reports" / "tables" / "s36_learning_curve.csv"
 
-#: The rung the context panel holds fixed. k = 2 is where the k-ladder study puts D2's
+#: The rung the context panel holds fixed. k = 2 is where the k-ladder study puts D1's
 #: crossover, so it is the rung at which "how much context does this need"
 #: Is a live question rather than a hypothetical.
 PRACTICE_K = 2
@@ -951,7 +951,13 @@ def practice_two_axes_figure(contexts: dict[str, pd.DataFrame],
                     marker=marker, ms=5, lw=2.2, ls=ls, color=colour, zorder=4,
                     label=LABEL.get(method, method) if c == 0 else None)
         ax.set_xticks(list(xs.values())); ax.set_xticklabels([str(k) for k in ks])
-        ax.set_xlabel("Number of target measurements, $k$")
+        # One label for the row, under the middle panel. At the width three
+        # datasets leave each panel, three copies of this label run into one
+        # another -- the same collision `paper_context_figure` solves the same
+        # way in `report_learning_curves.py`. The shorter label on the lower
+        # row still fits three times, so it is left alone.
+        if c == len(order) // 2:
+            ax.set_xlabel("Number of measurements, $k$")
         # The dataset is a column header, so it is written once on the top
         # row rather than on both panels of the column.
         ax.set_title(dataset_label(ds))
@@ -1098,7 +1104,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument(
         "--require", action="store_true",
         help="fail if a requested dataset has no sweep on disk, instead of "
-             "skipping it. Use this once D1 and D3 have been run, so a "
+             "skipping it. Use this once D2 and D3 have been run, so a "
              "missing directory is an error rather than a quiet omission.",
     )
     ap.add_argument(
@@ -1111,7 +1117,7 @@ def main(argv: list[str] | None = None) -> None:
 
     # Every sweep on disk is loaded before anything is drawn, because the
     # ladder's y range spans all of them: scaling it to the subset the
-    # arguments happen to request would make `--dataset d2` and a full run
+    # arguments happen to request would make `--dataset d1` and a full run
     # produce different axes for the same figure.
     loaded: dict[tuple[str, str], pd.DataFrame] = {}
     skipped: list[str] = []

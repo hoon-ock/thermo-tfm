@@ -13,10 +13,10 @@ This writes that: one row per (dataset, seed, pass) with the system count,
 the eligibility floor the run actually used, and when it was written. It
 reads `results/eval/` and calls no model.
 
-**The failure it was written for** (2026-12-03). `d1_spread.yaml` carried
+**The failure it was written for** (2026-12-03). `d2_spread.yaml` carried
 `min_rows: 15`; commit `4bf1dc6` restored it to the published `10`. The two
 variant passes had already run under the old floor, the base grid cell ran
-after the fix, and the pair stopped matching -- 11 systems against 23 on D1,
+after the fix, and the pair stopped matching -- 11 systems against 23 on D2,
 7 against 34 on D3. Nothing downstream could have told you that; the
 aggregate tables are from before either run and reproduce neither.
 """

@@ -2,9 +2,9 @@
 
 `data_overview.py` draws no model, so its whole content is claims about the
 measurements -- and three of those claims are load-bearing elsewhere in the
-project: D1 has no composition axis, D3 has essentially none, and neither has
+project: D2 has no composition axis, D3 has essentially none, and neither has
 a second activity coefficient. Those are the stated reasons the consistency
-work and the Gibbs-Duhem figures exist on D2 alone.
+work and the Gibbs-Duhem figures exist on D1 alone.
 """
 
 from __future__ import annotations
@@ -39,13 +39,13 @@ def test_every_counted_number_matches_the_split(overview):
 
 
 def test_the_axis_claim_each_caption_makes_is_the_one_the_data_supports(overview):
-    """D1 and D3 get a temperature axis; only D2 can carry a Gibbs-Duhem pair."""
+    """D2 and D3 get a temperature axis; only D1 can carry a Gibbs-Duhem pair."""
     by_split = overview.set_index("split")
 
-    d1 = by_split.loc["d1_brouwer"]
-    assert d1["axis"] == schema.T_K
-    assert d1["n_unique_x1"] == 1, "D1's caption says x1 is 0 in every row"
-    assert d1["n_rows_with_ln_gamma2"] == 0
+    d2 = by_split.loc["d2_brouwer"]
+    assert d2["axis"] == schema.T_K
+    assert d2["n_unique_x1"] == 1, "D2's caption says x1 is 0 in every row"
+    assert d2["n_rows_with_ln_gamma2"] == 0
 
     d3 = by_split.loc["d3_ilthermo"]
     assert d3["axis"] == schema.T_K
@@ -53,19 +53,19 @@ def test_the_axis_claim_each_caption_makes_is_the_one_the_data_supports(overview
     # The caption prints this count and (b) excludes exactly these systems.
     assert 0 < d3["n_systems_moving_in_x1"] < 0.02 * d3["n_systems"]
 
-    d2 = by_split.loc["d2_thermoml"]
-    assert d2["axis"] == "x1"
-    assert d2["n_rows_with_ln_gamma2"] == d2["n_rows"], \
-        "D2's caption claims both coefficients on every row"
+    d1 = by_split.loc["d1_thermoml"]
+    assert d1["axis"] == "x1"
+    assert d1["n_rows_with_ln_gamma2"] == d1["n_rows"], \
+        "D1's caption claims both coefficients on every row"
 
 
 def test_the_replicate_clause_is_only_printed_where_it_applies(overview):
-    """D1 and D3 pool literature sources; D2 does not, to three decimals.
+    """D2 and D3 pool literature sources; D1 does not, to three decimals.
 
     The clause explains why (b) joins condition-wise medians. Printing it on
-    D2 would describe a 0.0006 effect as the reason for a design choice.
+    D1 would describe a 0.0006 effect as the reason for a design choice.
     """
     by_split = overview.set_index("split")
-    assert by_split.loc["d1_brouwer", "replicate_range_p90"] >= 0.01
+    assert by_split.loc["d2_brouwer", "replicate_range_p90"] >= 0.01
     assert by_split.loc["d3_ilthermo", "replicate_range_p90"] >= 0.01
-    assert by_split.loc["d2_thermoml", "replicate_range_p90"] < 0.01
+    assert by_split.loc["d1_thermoml", "replicate_range_p90"] < 0.01

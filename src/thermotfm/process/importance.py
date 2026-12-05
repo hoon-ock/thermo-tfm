@@ -16,7 +16,7 @@ same discipline as step 1's thresholds. Nothing in it reads a score.
 the bias runs one way: separations get written about *because* they are hard --
 close boiling, azeotropic, energy-intensive. A method comparison restricted to
 these systems will therefore show larger differences than one on a random
-sample of D2. Any aggregate claim should say which set it was measured on.
+sample of D1. Any aggregate claim should say which set it was measured on.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ class ImportantSystem:
     """One mixture, why it matters, and where that claim comes from.
 
     Attributes:
-        components: the two component names as D2 spells them, unordered.
+        components: the two component names as D1 spells them, unordered.
         category: the separation problem it belongs to.
         reason: one line on why an engineer cares.
         citation: a DOI or patent number supporting ``reason``. Patents are
@@ -235,7 +235,7 @@ IMPORTANT_SYSTEMS: tuple[ImportantSystem, ...] = (
     _entry(
         "water", "2-methoxyethanol", "aqueous",
         "The **only** water-containing mixture in the designable set. Water is "
-        "the component UNIFAC and every correlation handles worst, and D2's "
+        "the component UNIFAC and every correlation handles worst, and D1's "
         "aqueous systems were otherwise lost at selection, so this one carries "
         "the whole aqueous case on its own.",
         "US10221116",

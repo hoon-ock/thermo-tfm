@@ -1,6 +1,6 @@
 # S3.5 Stage C5: S3.4's continued-pretrained TabICLv2 on the synthetic splits.
 #
-# The diagnostic S3.4's negative result could not have. Real D2 has no exact
+# The diagnostic S3.4's negative result could not have. Real D1 has no exact
 # curve, so "the thermodynamic variant's curves are rough" had nothing to be
 # read against. These splits store their generator parameters, so
 # `run_consistency` emits a `ground_truth` row and roughness gets a ceiling:

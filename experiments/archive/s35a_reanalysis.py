@@ -27,7 +27,7 @@ RUNS = (
 )
 
 #: Composition bins. Coarse on purpose: at finer resolution the per-cell counts
-#: on D1 (one composition) and D3 go to zero and the table reads as structure.
+#: on D2 (one composition) and D3 go to zero and the table reads as structure.
 X_BINS = (0.0, 0.1, 0.3, 0.5, 0.7, 0.9, 1.0)
 
 

@@ -1,10 +1,10 @@
 dataset,seed,n_systems_base,n_systems_thermo,n_systems_general,min_rows_base,min_rows_thermo,min_rows_general,paired,floors_agree
-d1,0,23,23,23,10,10,10,True,True
-d1,1,19,19,19,10,10,10,True,True
-d1,2,14,14,14,10,10,10,True,True
-d2,0,50,50,50,15,15,15,True,True
-d2,1,50,50,50,15,15,15,True,True
-d2,2,50,50,50,15,15,15,True,True
+d2,0,23,23,23,10,10,10,True,True
+d2,1,19,19,19,10,10,10,True,True
+d2,2,14,14,14,10,10,10,True,True
+d1,0,50,50,50,15,15,15,True,True
+d1,1,50,50,50,15,15,15,True,True
+d1,2,50,50,50,15,15,15,True,True
 d3,0,42,42,42,10,10,10,True,True
 d3,1,37,37,37,10,10,10,True,True
 d3,2,34,34,34,10,10,10,True,True

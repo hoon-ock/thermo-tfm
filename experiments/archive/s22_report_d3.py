@@ -12,8 +12,8 @@ import pandas as pd
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d1_brouwer as d1
-from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.datasets import d2_brouwer as d2
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.datasets import d3_ilthermo as d3
 from thermotfm.reports.figures import FIGURE_DIR
 
@@ -114,7 +114,7 @@ def figures(s: pd.DataFrame, t: pd.DataFrame) -> None:
     ax.bar(["x₁ = 0", "x₁ > 0"], [frac, 1 - frac], color=[ORANGE, BLUE])
     ax.set_ylim(0, 1)
     ax.set_ylabel("fraction of rows")
-    ax.set_title(f"Mostly infinite dilution ({frac:.0%})\n— like D1, not D2", fontsize=10)
+    ax.set_title(f"Mostly infinite dilution ({frac:.0%})\n— like D2, not D1", fontsize=10)
 
     ax = axes[2]
     ax.hist(t[schema.NOISE_SIGMA], bins=60, color=GREEN)
@@ -147,7 +147,7 @@ def to_markdown(s: pd.DataFrame, t: pd.DataFrame, comp: pd.DataFrame) -> str:
         "",
         f"**{frac:.0%} of rows sit at x₁ = 0.** D3 has an `x1` column and some "
         "finite-composition rows, but it is overwhelmingly infinite dilution — "
-        "**structurally D1, not D2**. It does not broaden the consistency "
+        "**structurally D2, not D1**. It does not broaden the consistency "
         "diagnosis; its value is chemistry neither other dataset contains.",
         "",
         "## What S2.2 delivered",
@@ -155,7 +155,7 @@ def to_markdown(s: pd.DataFrame, t: pd.DataFrame, comp: pd.DataFrame) -> str:
         comp.to_markdown(index=False),
         "",
         "`systems_gibbs_duhem` is 0 wherever the second activity coefficient is "
-        "missing: the metric is **undefined** there, not failed. Only D2 carries "
+        "missing: the metric is **undefined** there, not failed. Only D1 carries "
         "both components, which is why the RQ1 consistency diagnosis rides on it.",
         "",
         "## Solute chemistry",

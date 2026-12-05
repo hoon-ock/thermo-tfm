@@ -29,7 +29,7 @@ than current practice**, on the same held-out rows:
 | XGBoost | 7.552 | 6.764 | 5.775 |
 | `constant` | 17.040 | 16.258 | 15.804 |
 
-Median over systems, mean ± std over three seeds, D2, 40 systems (36 at k = 5).
+Median over systems, mean ± std over three seeds, D1, 40 systems (36 at k = 5).
 UNIFAC is the control: it cannot use a measurement, and it does not move.
 
 **The thermodynamic prior is the worst TFM at every rung** — 4.145 / 2.168 /
@@ -45,7 +45,7 @@ figure `reports/figures/s36c_decoupling.png`.
 
 ## 1. Why this is a closed loop and not a new approximation
 
-D2's `ln gamma` were **derived** from measured (T, P, x, y) by inverting
+D1's `ln gamma` were **derived** from measured (T, P, x, y) by inverting
 modified Raoult, with Psat from `thermo.VaporPressure`
 (`src/thermotfm/datasets/thermoml/vle_to_gamma.py`). Running the same relation
 forward on a predicted γ therefore compares like with like:
@@ -94,7 +94,7 @@ explicit argument and a test asserts that rows are actually removed.)*
 ## 2b. A component lookup that read water as atomic oxygen
 
 `chemicals.CAS_from_any` resolves single- and two-atom SMILES to the
-**element**, not the molecule. On D2 that is four ordinary VLE components:
+**element**, not the molecule. On D1 that is four ordinary VLE components:
 
 | SMILES | resolved to | should be | Psat at 330 K |
 |---|---|---|---|
@@ -113,7 +113,7 @@ remained while claiming 108.
 and carbon monoxide's correlation returns 8.2e11, a finite number no NaN check
 sees, so a seven-order error would have been filed under a model's name. No
 `CO` system is in these forty, so the committed figures were never corrupted
-by it — but **81 of D2's 956 systems carry a one- or two-character SMILES
+by it — but **81 of D1's 956 systems carry a one- or two-character SMILES
 component**, so it would have fired on any wider run.
 
 The fix is a validation rather than a list: the resolved CAS is asked for its

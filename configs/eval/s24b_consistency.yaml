@@ -1,7 +1,7 @@
 # S2.4b: the thermodynamic-consistency diagnosis — the half of RQ1 S2.4 lacked.
 #
-# D2 ONLY. The metrics need both activity coefficients on a dense composition
-# grid; D1 and D3 sit at x1 -> 0, where they are undefined rather than passed.
+# D1 ONLY. The metrics need both activity coefficients on a dense composition
+# grid; D2 and D3 sit at x1 -> 0, where they are undefined rather than passed.
 #
 # Framing B with a cross-system context, which is the point. S2.1 found the
 # frozen TFMs violating every consistency column -- TabPFN at slope oscillation
@@ -15,7 +15,7 @@ base: s16_toy_real.yaml
 run_name: s24b_consistency
 
 seeds: [0, 1, 2]
-splits: [d2_thermoml]
+splits: [d1_thermoml]
 
 max_systems: null
 # Each system costs two conditionings (itself and its swapped twin) x 201 grid

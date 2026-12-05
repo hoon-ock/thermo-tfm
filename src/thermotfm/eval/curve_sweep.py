@@ -3,9 +3,9 @@
 :func:`~thermotfm.eval.runner.run_consistency` conditions every system
 *twice* -- on it and on its component-swapped twin -- because the coupling and
 pure-limit metrics need ``ln gamma1(x1)`` and ``ln gamma2(x1)`` on one grid.
-Two of the three datasets here have neither half of that: D1 sits at
+Two of the three datasets here have neither half of that: D2 sits at
 ``x1 = 0`` exactly and forbids a swapped twin outright (swapping components is
-not a symmetry at infinite dilution), and neither D1 nor D3 carries a single
+not a symmetry at infinite dilution), and neither D2 nor D3 carries a single
 finite ``ln gamma2``. Every system would be dropped where the twin is looked
 up.
 

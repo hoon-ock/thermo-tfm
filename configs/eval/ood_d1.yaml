@@ -1,5 +1,5 @@
 # Condition extrapolation: the shots come from one side of a cutoff and every
-# scored row from the other. Composition on D2 only -- D1 sits at x1 = 0 and
+# scored row from the other. Composition on D1 only -- D2 sits at x1 = 0 and
 # almost no D3 system moves far enough in composition for a half to exist.
 # Temperature is the axis all three share.
 #
@@ -10,6 +10,10 @@ base: d1_spread.yaml
 run_name: ood_d1
 
 tasks:
+  - {type: cond_extrap_x, holdout: pair, k: 0, min_shot: 5}
+  - {type: cond_extrap_x, holdout: pair, k: 1, min_shot: 5}
+  - {type: cond_extrap_x, holdout: pair, k: 2, min_shot: 5}
+  - {type: cond_extrap_x, holdout: pair, k: 5, min_shot: 5}
   - {type: cond_extrap_T, holdout: pair, k: 0, min_shot: 5, quantile: 0.5}
   - {type: cond_extrap_T, holdout: pair, k: 1, min_shot: 5, quantile: 0.5}
   - {type: cond_extrap_T, holdout: pair, k: 2, min_shot: 5, quantile: 0.5}

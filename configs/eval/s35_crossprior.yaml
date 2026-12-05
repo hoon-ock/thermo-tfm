@@ -16,7 +16,7 @@ run_name: s35_crossprior
 
 seeds: [0, 1, 2]
 splits:
-  - d2_thermoml
+  - d1_thermoml
 
 # The prediction loop is not the point here; one system keeps it to seconds.
 # `cross_prior` is a property of the checkpoints and the priors, not of a split.

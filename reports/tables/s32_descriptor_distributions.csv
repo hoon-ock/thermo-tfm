@@ -1,4 +1,4 @@
-descriptor,is_integer_by_design,synth_min,synth_median,synth_max,synth_all_integral,d2_min,d2_median,d2_max,median_ratio_synth_over_d2
+descriptor,is_integer_by_design,synth_min,synth_median,synth_max,synth_all_integral,d1_min,d1_median,d1_max,median_ratio_synth_over_d1
 BalabanJ,False,0.0,2.527,3.905,False,0.0,2.831,4.186,0.893
 BertzCT,False,0.0,5.941,160.024,False,0.0,48.662,278.545,0.122
 Chi0v,False,0.502,1.72,7.763,False,0.0,4.522,14.63,0.38

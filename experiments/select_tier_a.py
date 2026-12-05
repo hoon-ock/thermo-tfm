@@ -22,7 +22,7 @@ import pandas as pd
 from thermotfm.config import REPO_ROOT
 from thermotfm.process import importance
 
-SPLIT_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
+SPLIT_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 AGREEMENT = TABLE_DIR / "design_agreement.csv"
 

@@ -1,4 +1,4 @@
-# S3.3: score all six prior arms on D2, identically.
+# S3.3: score all six prior arms on D1, identically.
 #
 # One config, six methods, so every arm is evaluated on the same held-out
 # systems in one pass -- the runner draws its task instances once per
@@ -12,7 +12,7 @@
 # costs nothing. The Stage 2 frozen-TFM rows in reports/tables/s24_*.csv and
 # s24b_*.csv are the external reference; nothing here needs to re-run them.
 #
-# D2 ONLY, AND RQ4 IS NOT ANSWERED HERE. I had claimed the single-model arm
+# D1 ONLY, AND RQ4 IS NOT ANSWERED HERE. I had claimed the single-model arm
 # would give model-form OOD for free by scoring it on Wilson data. It does
 # not: the synthetic splits (synth_id, synth_ood_uniquac) are Framing A and
 # carry no descriptors, so a 42-feature model cannot read them at all.
@@ -24,7 +24,7 @@ run_name: s33_ablation
 
 seeds: [0, 1, 2]
 splits:
-  - d2_thermoml
+  - d1_thermoml
 
 max_systems: null
 max_systems_consistency: 40

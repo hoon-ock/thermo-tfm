@@ -42,7 +42,7 @@ import matplotlib.pyplot as plt
 import yaml
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.process import bubble, curves as curve_tools, reference, spec
 from thermotfm.reports import figures
 from thermotfm.reports.figures import compound_label, mixture_label
@@ -68,8 +68,9 @@ CONFIG_DIR = REPO_ROOT / "configs" / "eval"
 #: caption of whatever document the figure lands in, not inside the axes,
 #: where they cost the space the data needs and cannot be edited by the
 #: person writing the caption.
-TYPE = {"title": 21.0, "axis": 18.5, "tick": 16.0, "panel": 18.5,
-        "legend": 15.5, "note": 15.0, "mono": 13.5}
+#: Derived from the one scale in `figures.TYPE` (user, 2026-12-05); the
+#: two names this module uses and that one does not keep their meaning.
+TYPE = dict(figures.TYPE, panel=figures.TYPE["title"], mono=13.5)
 
 #: Same spellings the viability figure uses for its rows, so the two
 #: figure families name a placement identically.
@@ -78,8 +79,8 @@ PLACEMENT_LABELS = {
     "onesided_low": "One-sided low",
     "onesided_high": "One-sided high",
 }
-SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
-REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
+REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
 
 #: Where the purity resolution comes from: the reference designs' own median
 #: absolute shortfall when simulated. Read from the committed whole-set
@@ -150,7 +151,7 @@ def collect(run: str | None, tag: str, placement: str, k: int,
         ignore_index=True,
     )
     shot_log_all = pd.read_csv(RESULT_ROOT / run / "shots.csv")
-    table = d2.load()
+    table = d1.load()
     base = table[~table["system_id"].str.endswith("_swapped")]
     selection = {r["system_id"]: r
                  for r in json.loads(SELECTION_PATH.read_text())["systems"]}
@@ -876,6 +877,10 @@ def paper_selection_table(cases: list[dict], resolution: float, *,
 PAPER_RUNGS = (
     (1, {"alpha": 0.40, "lw": 1.6, "ms": 7.0, "fill": False}),
     (2, {"alpha": 1.00, "lw": 2.2, "ms": 9.0, "fill": True}),
+    # k = 5 is listed so the supplement picks it up the moment the process
+    # sweep is run at that rung; `configs/eval/process_s4.yaml` currently
+    # stops at k = 2, and a rung with no saved grid is dropped silently.
+    (5, {"alpha": 1.00, "lw": 2.2, "ms": 9.0, "fill": True}),
 )
 
 #: How a panel draws when it carries **one** rung, which is how F5 draws
@@ -1149,8 +1154,10 @@ def _row_order(cases_by_k, rungs):
 
 
 def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
-                       *, placement: str):
-    """F5: the chain for two mixtures at two rungs — twelve panels.
+                       *, placement: str, rungs: tuple[int, ...] | None = None,
+                       stem: str = "F5_process_chain", axes=None,
+                       legend: bool = True):
+    """The chain for two mixtures, one row per (mixture, rung).
 
     **One row per (mixture, rung)** (user, 2026-12-03). The rungs were
     briefly overlaid inside six panels, to keep the height the move from
@@ -1166,17 +1173,42 @@ def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
     Composed from the same three panel functions the standalone versions
     use, so the grid and the singles cannot drift.
     """
-    rungs = [k for k, _s in PAPER_RUNGS if k in cases_by_k]
+    # **The main figure carries k = 1 alone and the rest go to the
+    # supplement** (user, 2026-12-05). One rung is the claim -- a single
+    # measurement makes the column buildable -- and the rungs above it are
+    # the dose response, which is a supplementary question. `rungs` selects;
+    # a rung the caller asks for and the results do not have is dropped here
+    # rather than raising, so the figure still draws from a partial sweep.
+    wanted = [k for k, _s in PAPER_RUNGS if k in cases_by_k]
+    if rungs is not None:
+        wanted = [k for k in wanted if k in rungs]
+    rungs = wanted
     if not rungs:
         return None, pd.DataFrame()
     sids = _row_order(cases_by_k, rungs)
     if len(sids) != 2:
         return None, pd.DataFrame()
-    rows = [(sid, k) for sid in sids for k in rungs]
+    # A rung can be listed and still have nothing for a mixture -- `collect`
+    # returns a case per rung it is asked for, and the grids behind it may
+    # stop lower. Rows are built from what each mixture actually carries.
+    rows = [(sid, k) for sid in sids for k in rungs
+            if k in _rung_cases(cases_by_k, sid)]
+    if not rows:
+        return None, pd.DataFrame()
+    rungs = sorted({k for _sid, k in rows})
 
-    fig, axes = plt.subplots(len(rows), 3, figsize=(16.6, 4.7 * len(rows)),
-                             gridspec_kw={"width_ratios": (1.0, 1.0, 0.92)},
-                             squeeze=False)
+    # `axes` lets a composing figure own the canvas -- the design half is one
+    # figure now (user, 2026-12-05), with these rows above the ladder -- while
+    # the row content stays in one place.
+    embedded = axes is not None
+    if embedded:
+        if len(axes) != len(rows):
+            return None, pd.DataFrame()
+        fig = axes[0][0].get_figure()
+    else:
+        fig, axes = plt.subplots(len(rows), 3, figsize=(16.6, 4.7 * len(rows)),
+                                 gridspec_kw={"width_ratios": (1.0, 1.0, 0.92)},
+                                 squeeze=False)
     drawn_rows = []
     shared = _outcome_limits(cases_by_k, rungs, resolution)
     for row, (sid, k) in enumerate(rows):
@@ -1188,29 +1220,38 @@ def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
             _panel_outcome(axes[row][2], sid, cases_by_k, one, resolution,
                            ylim=shared))
         record = _rung_cases(cases_by_k, sid)[k]["record"]
+        # A letter per row, so a caption can point at one chain without
+        # spelling out the mixture and the rung again.
         axes[row][0].set_title(
+            f"{figures.panel_tag(row)}   "
             f"{mixture_label(record['comp1_name'], record['comp2_name'])}"
             f"   {record['P_Pa'] / 1000:.1f} kPa"
             f"   ·   $k$ = {k}",
-            fontsize=TYPE["title"], loc="left")
+            # The row title names the mixture for all three panels, so it
+            # needs air under it: at the default pad it sits on the first
+            # panel's top spine and reads as that panel's own label.
+            fontsize=TYPE["title"], loc="left", pad=18.0)
 
-    handles, labels = [], []
-    for source in (axes[0][0], axes[0][1]):
-        h, l = source.get_legend_handles_labels()
-        handles += h
-        labels += l
-    fig.legend(handles, labels, loc="lower center",
-               ncol=min(len(labels), 5), frameon=False,
-               bbox_to_anchor=(0.5, -0.025), fontsize=TYPE["legend"],
-               handlelength=2.2, columnspacing=1.6)
-    fig.tight_layout(rect=(0, 0.035, 1, 1.0), w_pad=3.4, h_pad=3.4)
-    figures.PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    path = figures.PAPER_FIGURE_DIR / "F5_process_chain.png"
-    fig.savefig(path, dpi=180, bbox_inches="tight")
-    plt.close(fig)
+    if legend:
+        handles, labels = [], []
+        for source in (axes[0][0], axes[0][1]):
+            h, l = source.get_legend_handles_labels()
+            handles += h
+            labels += l
+        fig.legend(handles, labels, loc="lower center",
+                   ncol=min(len(labels), 5), frameon=False,
+                   bbox_to_anchor=(0.5, -0.025), fontsize=TYPE["legend"],
+                   handlelength=2.2, columnspacing=1.6)
     out = pd.concat([d for d in drawn_rows if len(d)], ignore_index=True)
     out["placement"] = placement
-    out["figure"] = "F5_process_chain"
+    out["figure"] = stem
+    if embedded:
+        return None, out
+    fig.tight_layout(rect=(0, 0.035, 1, 1.0), w_pad=3.4, h_pad=3.4)
+    figures.PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    path = figures.PAPER_FIGURE_DIR / f"{stem}.png"
+    fig.savefig(path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
     return path, out
 
 
@@ -1230,8 +1271,11 @@ def paper_chain_panels(cases_by_k: dict[int, list[dict]], resolution: float
     shared = _outcome_limits(cases_by_k, rungs, resolution)
     written = []
     for sid in _row_order(cases_by_k, rungs):
+        per_k = _rung_cases(cases_by_k, sid)
         for k in rungs:
-            case = _rung_cases(cases_by_k, sid)[k]
+            if k not in per_k:          # a rung the sweep never reached
+                continue
+            case = per_k[k]
             record, group = case["record"], case["group"] or "mixture"
             name = mixture_label(record["comp1_name"], record["comp2_name"])
             for key, column_title in PANEL_TITLES:

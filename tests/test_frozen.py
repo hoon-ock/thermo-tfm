@@ -203,7 +203,7 @@ def test_unifac_resolves_aromatic_smiles(identifier: str, cas: str) -> None:
     """The bug that under-served the physics baseline, pinned.
 
     `chemicals` does not accept `SMILES=c1ccccc1`, and that was the only form
-    tried. On D1 it resolved 50% of molecules, and the S2.4 log reported the
+    tried. On D2 it resolved 50% of molecules, and the S2.4 log reported the
     shortfall as UNIFAC lacking group assignments -- a claim about UNIFAC's
     coverage rather than about a lookup. With the Kekulé and InChI forms, 95%
     resolve.

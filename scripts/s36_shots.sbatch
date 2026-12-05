@@ -18,15 +18,15 @@
 # the shots spread, a query between them is interpolation, so two headline
 # claims are conditioned on the measurements being well placed:
 #
-#   F2: two measurements close 64-74% of the distance to parity on D2
+#   F2: two measurements close 64-74% of the distance to parity on D1
 #   F7: the curve lands on the data once the model is handed two points
 #
 # Neither caption says so. These runs measure how much of that survives when
 # the placement is not favourable.
 #
-#   task 0  s36r_d2    F2's ladder, `shot_rule: random`, k = 2 and k = 5
-#   task 1  s36bx_d2   F7's grid, shots from x1 <= 0.5 only, k = 2
-#   task 2  s36bx_d2   the same at k = 5
+#   task 0  s36r_d1    F2's ladder, `shot_rule: random`, k = 2 and k = 5
+#   task 1  s36bx_d1   F7's grid, shots from x1 <= 0.5 only, k = 2
+#   task 2  s36bx_d1   the same at k = 5
 #
 # k = 0 appears in neither: with no shots there is nothing to place, so the
 # existing k = 0 cells serve both comparisons unchanged.
@@ -52,14 +52,14 @@ if [ -z "${TABPFN_TOKEN:-}" ]; then
 fi
 
 if [ "$TASK_ID" -eq 0 ]; then
-  RUN="s36r_d2"
+  RUN="s36r_d1"
   echo "=== task=0 random-shot accuracy ladder -> $RUN ==="
   DONE="$THERMO_RESULTS/eval/$RUN/config.json"
   if [ -f "$DONE" ]; then
     echo "SUMMARY: skipped (already complete)  $RUN"
     exit 0
   fi
-  if python experiments/run_inference.py --config configs/eval/s36r_d2.yaml; then
+  if python experiments/run_inference.py --config configs/eval/s36r_d1.yaml; then
     echo "SUMMARY: ok  $RUN"
   else
     echo "SUMMARY: failed  $RUN"; exit 1
@@ -68,7 +68,7 @@ if [ "$TASK_ID" -eq 0 ]; then
 fi
 
 K="${GRID_KS[$(( TASK_ID - 1 ))]}"
-RUN="s36bx_d2_k${K}"
+RUN="s36bx_d1_k${K}"
 echo "=== task=$TASK_ID one-sided dense grid, k=$K -> $RUN ==="
 
 DONE="$THERMO_RESULTS/eval/$RUN/config.json"
@@ -78,7 +78,7 @@ if [ -f "$DONE" ]; then
 fi
 
 if python experiments/run_inference.py \
-     --config configs/eval/s36bx_d2.yaml \
+     --config configs/eval/s36bx_d1.yaml \
      --run-name "$RUN" --context-k "$K"; then
   echo "SUMMARY: ok  $RUN"
 else

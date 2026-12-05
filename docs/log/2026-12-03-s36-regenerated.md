@@ -32,7 +32,7 @@ Across `s36_shrinkage.csv` this moves 54 of 125 slopes, by at most **0.0096**.
 re-drawn inference, not a different evaluation.
 
 One published number rounds differently: **two measurements close 65–74% of
-the distance to parity on D2**, where the figure and
+the distance to parity on D1**, where the figure and
 `docs/PAPER_NARRATIVE.md` said 64–74%. TabDPT moved 0.6449 → 0.6455. The
 narrative is updated; the claim is unchanged in substance.
 
@@ -41,11 +41,11 @@ was being dropped because the loader sniffed for `_base_` in a run name that
 no longer contains it — means every cell now carries 10 methods at k = 0 and
 11 above it, as the 2026-11-11 tables did and the interim ones did not.
 
-**3. The k = 10 rung on D2 is retired, and that is the consequential one.**
+**3. The k = 10 rung on D1 is retired, and that is the consequential one.**
 
 `590c31b` records why, and it was a decision rather than an accident:
 
-> **D2가 k=10에서 죽었다.** `min_rows: 10`은 `k: 10`을 넘지 못한다. […]
+> **D1가 k=10에서 죽었다.** `min_rows: 10`은 `k: 10`을 넘지 못한다. […]
 > **k 범위를 0,1,2,5로 통일한다**(사용자 결정).
 
 The rung was crashing the run before anything was written, and the k range
@@ -61,10 +61,10 @@ because they were already three weeks old. They have now caught up.
 | `fb_three` beats practice | 0 of 12 | **0 of 11** |
 | thermodynamic variant worst of three | 13 of 13 | **12 of 12** |
 | control behind the released model | 12 of 13 | **11 of 12** |
-| D2 `k_max_tested` | 10 | **5** |
+| D1 `k_max_tested` | 10 | **5** |
 
 **Nothing qualitative moves.** Every crossover the frozen models had they
-still have — D1 at k = 0, D2 at k = 2, D3 at k = 1 — and TabDPT's D3
+still have — D2 at k = 0, D1 at k = 2, D3 at k = 1 — and TabDPT's D3
 crossover improves from k = 5 to k = 1. The two proposals still fail
 everywhere. What is gone is one rung of evidence on one dataset, and with it
 the sentence "up to k = 10".
@@ -83,7 +83,7 @@ to here.
 - ~~The ladder is shorter than the plan's.~~ **Settled (user, 2026-12-03):
   the plan's ladder is 0–5.** RQ5 and §8 now say so, with the reason
   attached; the S3.6 checklist entry keeps "0, 1, 2, 5, 10" because that is
-  what the step ran, and carries a pointer here. Raising `min_rows` on D2
+  what the step ran, and carries a pointer here. Raising `min_rows` on D1
   to resurrect the rung was the alternative and was not taken — it is cheap
   (one grid cell, two satellites) but reopens what `590c31b` closed.
 - S3.6's own log quotes `s36_*` numbers that have moved by the amounts

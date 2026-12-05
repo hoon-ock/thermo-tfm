@@ -40,8 +40,8 @@ from thermotfm.config import REPO_ROOT
 from thermotfm.generators.nrtl import NRTLParams
 from thermotfm.process import mesh, spec
 
-SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
-REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
+REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 
 

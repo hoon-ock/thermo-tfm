@@ -598,7 +598,7 @@ STEP2_REQUIRED_FIELDS = (
 )
 
 _SELECTION_PATH = (
-    pathlib.Path(__file__).resolve().parents[1] / "data" / "splits" / "process_d2.json"
+    pathlib.Path(__file__).resolve().parents[1] / "data" / "splits" / "process_d1.json"
 )
 selection_required = pytest.mark.skipif(
     not _SELECTION_PATH.exists(),
@@ -821,7 +821,7 @@ def test_rk_fit_refuses_a_series_it_cannot_carry() -> None:
 @selection_required
 def test_frozen_reference_is_consistent_with_the_selection() -> None:
     """Step 3's frozen output must name only systems step 1 selected."""
-    path = _SELECTION_PATH.parent / "process_d2_reference.json"
+    path = _SELECTION_PATH.parent / "process_d1_reference.json"
     if not path.exists():
         pytest.skip("run experiments/build_reference_designs.py first")
     frozen_reference = json.loads(path.read_text())

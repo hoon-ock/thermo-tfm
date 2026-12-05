@@ -4,7 +4,7 @@
 S2.6, S3.3, S3.4 and S3.5 all condition on other mixtures alone, while S3.6's
 accuracy win happens at k ≥ 2 and S2.5 recorded five target measurements
 erasing the negative-deviation bias outright — and said, in the same log, that
-no consistency metric was re-measured at k = 5. This closes that gap on D2.
+no consistency metric was re-measured at k = 5. This closes that gap on D1.
 
 **The coupling improves, and "improves" is the strongest word the numbers
 allow.** On the Gibbs–Duhem integral mismatch — the one reported in ln γ units
@@ -36,14 +36,14 @@ Reproduce: `python experiments/report_consistency.py`. Tables
 `reports/tables/s36b_{pairing,collapse,ladder,response}.csv`; figure
 `reports/figures/s36b_consistency_ladder.png`. Runs:
 `scripts/s36b_consistency.sbatch`, 27 cells (3 passes × k ∈ {0, 2, 5} × 3
-seeds), configs `configs/eval/s36b_d2.yaml`, `s36b_s34_d2.yaml`.
+seeds), configs `configs/eval/s36b_d1.yaml`, `s36b_s34_d1.yaml`.
 
 ---
 
 ## 1. What ran, and the bug that had to be fixed first
 
-D2 only — the metrics need both activity coefficients on a composition grid,
-and D1/D3 sit at x₁ → 0. 40 held-out systems per seed (38 at seed 2), the
+D1 only — the metrics need both activity coefficients on a composition grid,
+and D2/D3 sit at x₁ → 0. 40 held-out systems per seed (38 at seed 2), the
 dense grid at one temperature per system, both component orderings, a 201-point
 grid, a 1,000-row cross-system context, and k ∈ {0, 2, 5} measurements of the
 target system appended to it. Three passes, because `--model-path` rewrites
@@ -171,7 +171,7 @@ S3.4 measured this at k = 0 and the ladder does not overturn it.
 - **Not a repair.** The best improvement leaves the coupling ~8,200× a
   parametric model. The honest reading is that target measurements move a
   violation that stays large.
-- **Not a statement about D1 or D3.** Neither has a composition axis, so these
+- **Not a statement about D2 or D3.** Neither has a composition axis, so these
   metrics are undefined there rather than passed.
 - **Not a clean cross-method ranking.** The 40 systems are S2.4b's
   `scored[:40]` cluster sample in `system_id` order, covering 8/8/12 chemical
@@ -192,6 +192,6 @@ S3.4 measured this at k = 0 and the ladder does not overturn it.
 | every metric against k | `s36b_ladder.csv` |
 | k = 0 → k = 5, with the seed-scatter column | `s36b_response.csv` |
 | the four axes against k | `reports/figures/s36b_consistency_ladder.png` |
-| runs | `scripts/s36b_consistency.sbatch`, `configs/eval/s36b_{d2,s34_d2}.yaml` |
+| runs | `scripts/s36b_consistency.sbatch`, `configs/eval/s36b_{d1,s34_d1}.yaml` |
 | the k plumbing and its k = 0 identity test | `src/thermotfm/tasks/dense_grid.py`, `tests/test_tasks.py` |
 | what this costs in pressure | `docs/log/2026-11-12-s36c-bubble-point.md` |

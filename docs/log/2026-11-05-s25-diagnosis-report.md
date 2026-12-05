@@ -44,7 +44,7 @@ SPT-NRTL, matrix completion — were never run and matter to the options in §8.
 
 From `s25_rq1_coverage.csv`:
 
-| constraint | D1 | D2 | D3 |
+| constraint | D2 | D1 | D3 |
 |---|---|---|---|
 | `accuracy` | measured (50/6416) | measured (50/956) | measured (50/8881) |
 | `calibration` | measured (50/6416) | measured (50/956) | measured (50/8881) |
@@ -56,9 +56,9 @@ From `s25_rq1_coverage.csv`:
 | `component_order_symmetry` | **undefined** | measured (40/956) | **not measured** |
 
 **A metric that is undefined on a dataset is not a metric that dataset passed.**
-D1 sits at `x1 = 0` and 96.8% of D3 does, so the four composition-axis
+D2 sits at `x1 = 0` and 96.8% of D3 does, so the four composition-axis
 constraints have no definition there. Every thermodynamic-consistency claim in
-Stage 2 rests on **40 of D2's 956 eligible systems** — the two columns above
+Stage 2 rests on **40 of D1's 956 eligible systems** — the two columns above
 are adjacent precisely so that ratio cannot be read past.
 
 ### 2.3 The sample the consistency numbers describe
@@ -79,7 +79,7 @@ never re-run. From `s25_overlap_audit.csv`:
 | confound | measured | consequence |
 |---|---|---|
 | `pair_k0` vs `pair_k5` hold out different systems | 0–1 shared of 50, every dataset | the k-effect is confounded with a sample change; `constant` is the control |
-| **UNIFAC is scored on a near-disjoint sample from the TFMs** | **0 of 50 on D1** (all seeds), 2–4 of 50 on D2, 0 of 50 on D3 | **every UNIFAC-vs-TFM cell in S2.4 and here is cross-sample** |
+| **UNIFAC is scored on a near-disjoint sample from the TFMs** | **0 of 50 on D2** (all seeds), 2–4 of 50 on D1, 0 of 50 on D3 | **every UNIFAC-vs-TFM cell in S2.4 and here is cross-sample** |
 | S2.4b consistency systems ∩ S2.4 query systems | 1–3 per seed | a per-system consistency-vs-accuracy correlation is not computable (§7) |
 
 The middle row was not previously documented; a dated note has been added to
@@ -100,8 +100,8 @@ establish.**
 | architecture | signature failure | what it passes | separated from | where |
 |---|---|---|---|---|
 | `tabpfn` (prior-fitted transformer) | **curve shape: 0.00 of curves inside the attainable band**, oscillation 13.5; worst GD residual of the four (0.204); 21 rows ruling the truth out | pure-component limits (5.7e-03), order symmetry, coverage 0.88 | `tabicl`, `tabdpt`, `unifac` on shape — **not** from `causilo` (1.2σ) or `xgboost` (both 0.00) | `s25_failure_fingerprint.csv` |
-| `tabicl` (column-then-row) | GD residual 1.5e-01, ~10⁴ above a parametric model; within-band slope 0.03 on D2's negative band | **best curve shape, 0.69 of curves inside the band**; limits; symmetry; coverage 0.90 | `tabpfn`, `xgboost`, `causilo` on shape — **not** from `tabdpt` (0.26σ) or even `unifac` (1.8σ) | same |
-| `tabdpt` (architecture `unverified`) | GD residual 1.8e-01; **22 rows ruling the truth out**, the most of any method; worst D2 negative-band coverage (0.72) | curve shape 0.64; limits; symmetry; best D2 MAE of the TFMs (0.148) | `tabpfn`, `xgboost`, `causilo`, `unifac` on shape — **not** from `tabicl` | same |
+| `tabicl` (column-then-row) | GD residual 1.5e-01, ~10⁴ above a parametric model; within-band slope 0.03 on D1's negative band | **best curve shape, 0.69 of curves inside the band**; limits; symmetry; coverage 0.90 | `tabpfn`, `xgboost`, `causilo` on shape — **not** from `tabdpt` (0.26σ) or even `unifac` (1.8σ) | same |
+| `tabdpt` (architecture `unverified`) | GD residual 1.8e-01; **22 rows ruling the truth out**, the most of any method; worst D1 negative-band coverage (0.72) | curve shape 0.64; limits; symmetry; best D1 MAE of the TFMs (0.148) | `tabpfn`, `xgboost`, `causilo`, `unifac` on shape — **not** from `tabicl` | same |
 | `causilo` (column-then-row) | **curve shape 0.11**, far below its architectural twin `tabicl`'s 0.69; GD 1.4e-01 | best GD of the four; limits; symmetry; coverage 0.91, the best of the TFMs | `tabicl`, `tabdpt`, `unifac` — **not** from `tabpfn` or `xgboost` | same |
 | `xgboost` (gradient-boosted trees) | **worst on every axis**: shape 0.00, GD 5.4e-01, limits 1.1e-01, slope 0.19; the only method Framing B made *worse* (2.36×) | coverage 0.90, which it buys with wide intervals | everything except `tabpfn` on shape | same |
 | `unifac` (parametric) | D3 chemistry: serves 1 of 50 query systems | **everything, for free** — shape 1.00, GD 1.7e-05, limits 5.8e-05 | — (and **cross-sample**, §2.4) | same |
@@ -156,16 +156,16 @@ treats `x1` as privileged. This passes.
 
 ### 3.5 Calibration · **passed out of the box, with two qualifications**
 
-90% coverage on D2 `pair_k0`: `causilo` 0.91, `tabicl` 0.90, `tabpfn` 0.88,
+90% coverage on D1 `pair_k0`: `causilo` 0.91, `tabicl` 0.90, `tabpfn` 0.88,
 `tabdpt` 0.88 — all inside Stage 1's pre-registered G4 band of 0.80–0.95,
 with no thermodynamic pretraining. The qualifications are that `tabdpt` and
-`tabpfn` rule the truth out on 22 and 21 D1 family-holdout rows, and §4.2
+`tabpfn` rule the truth out on 22 and 21 D2 family-holdout rows, and §4.2
 below: the coverage that passes pooled **fails on the band where the models are
 wrong**.
 
-### 3.6 Fidelity to the signal · **failed on D2 at k = 0, cured by five measurements**
+### 3.6 Fidelity to the signal · **failed on D1 at k = 0, cured by five measurements**
 
-D2 `pair_k0` parity slopes are 0.50–0.56 for the TFMs against UNIFAC's 0.82;
+D1 `pair_k0` parity slopes are 0.50–0.56 for the TFMs against UNIFAC's 0.82;
 at `pair_k5` they recover to 0.95–0.99. The models shrink toward the mean, and
 five target measurements undo it.
 
@@ -180,11 +180,11 @@ mean signed residual `pred − truth` should be large and **positive** on
 negative-deviation systems and near zero on positive ones. A null result —
 comparable bias in both bands, or error that is scatter rather than offset —
 would have refuted it. MAE cannot make this call; a signed mean can. Bands come
-from D2's committed `deviation` label, never re-derived here.
+from D1's committed `deviation` label, never re-derived here.
 
-### 4.2 The result on D2 · **confirmed, and sharper than the hypothesis**
+### 4.2 The result on D1 · **confirmed, and sharper than the hypothesis**
 
-From `s25_deviation_bias.csv`, D2 `xsys_pair_k0`, mean ± std over 3 seeds:
+From `s25_deviation_bias.csv`, D1 `xsys_pair_k0`, mean ± std over 3 seeds:
 
 | method | band | bias | bias/mae | bias/constant | within-band slope | sign-error rate | coverage 90 |
 |---|---|---|---|---|---|---|---|
@@ -221,52 +221,52 @@ computed `s24_shrinkage.csv`, and it does — 0.506/0.448/0.492/0.511 against
 0.502/0.442/0.470/0.493 for `causilo`/`tabdpt`/`tabicl`/`tabpfn`. Two
 separately-written artifacts agree to ~0.02.
 
-**Power, stated plainly.** The D2 negative band is **4, 7 and 8 held-out
+**Power, stated plainly.** The D1 negative band is **4, 7 and 8 held-out
 systems** across the three seeds (95/184/169 rows); `n_systems_min` is printed
 in `s25.md`'s headline table rather than a footnote. The bias is 2–3× its own
 seed-to-seed std, it survives widening the band cut from 0.05 to 0.10
-(`tests/test_s25_report.py`), it replicates on D1 and D3 under a *different*
+(`tests/test_s25_report.py`), it replicates on D2 and D3 under a *different*
 band definition (§4.3), and it appears again on the consistency axis (§4.4).
 **Those replications, not the n, are why this is reported as a finding.** What
 is *not* established at this n is any ordering among the four TFMs: only 5 of
 15 pairs separate on this axis.
 
-### 4.3 The same asymmetry on D1 and D3 — and the mechanism it refutes
+### 4.3 The same asymmetry on D2 and D3 — and the mechanism it refutes
 
 Every TFM is positively biased on the negative band of all three datasets:
-D1 +0.162 to +0.210, D2 +0.196 to +0.227, D3 +0.064 to +0.094. The direction
+D2 +0.162 to +0.210, D1 +0.196 to +0.227, D3 +0.064 to +0.094. The direction
 replicates. The *severity* does not, and that is the interesting part:
 
 | dataset | TFM bias/constant, negative band | within-band slope | sign-error rate | positive-band mean truth |
 |---|---|---|---|---|
-| D1 | 0.087–0.113 | 0.56–0.69 | 0.20–0.22 | +1.744 |
-| **D2** | **0.448–0.511** | **−0.04–0.21** | **0.39–0.58** | **+0.286** |
+| D2 | 0.087–0.113 | 0.56–0.69 | 0.20–0.22 | +1.744 |
+| **D1** | **0.448–0.511** | **−0.04–0.21** | **0.39–0.58** | **+0.286** |
 | D3 | 0.033–0.048 | 0.56–0.80 | 0.05–0.10 | +2.030 |
 
-On D1 and D3 the TFMs remove ~90–97% of the negative-deviation offset and track
-the within-band variation. **Only on D2 does the failure bite.**
+On D2 and D3 the TFMs remove ~90–97% of the negative-deviation offset and track
+the within-band variation. **Only on D1 does the failure bite.**
 
 This **refutes the proposed mechanism in its stated form.** All three datasets
-are positive-dominated — by system count on `pair_k0`, D1 is 37 positive to 11
-negative, D2 is 37 to 6, D3 is 40 to 9 — so if prevalence of positive-deviation
-behaviour were sufficient, D1 and D3 would fail too. They do not.
+are positive-dominated — by system count on `pair_k0`, D2 is 37 positive to 11
+negative, D1 is 37 to 6, D3 is 40 to 9 — so if prevalence of positive-deviation
+behaviour were sufficient, D2 and D3 would fail too. They do not.
 
-Simple signal size does not rescue it either: on the negative band D2 has the
+Simple signal size does not rescue it either: on the negative band D1 has the
 *largest* ratio of mean truth to the `constant` floor (0.224/0.446 = 0.50,
-against D1's 0.19 and D3's 0.32), so D2's negative systems are the *least*
+against D2's 0.19 and D3's 0.32), so D1's negative systems are the *least*
 buried of the three, and still the worst served.
 
-What distinguishes D2 is recorded as a **hypothesis, not a result**: it is the
+What distinguishes D1 is recorded as a **hypothesis, not a result**: it is the
 only dataset with a composition axis, so its target varies within a system from
 ≈ 0 near `x1 → 1` to its extreme at infinite dilution, and its two bands sit
 close together (+0.286 against −0.224) rather than far apart (+1.744 against
-−0.358 on D1). Resolving the sign of a small quantity that changes along `x1` is
+−0.358 on D2). Resolving the sign of a small quantity that changes along `x1` is
 a different task from placing one large number per system. **Untested.**
 Option E in §8 is the experiment that would settle it.
 
 ### 4.4 On the consistency axis, and the normalisation that nearly fooled it
 
-From `s25_consistency_by_deviation.csv`, D2. On `gd_residual_norm` the negative
+From `s25_consistency_by_deviation.csv`, D1. On `gd_residual_norm` the negative
 band looks 2–3× worse than the positive one for every TFM — `tabpfn` 0.417
 against 0.165, `tabicl` 0.413 against 0.129. **That gap is largely the
 denominator.** On the un-normalised `gd_residual` the same comparison is 0.198
@@ -284,7 +284,7 @@ normalised column first suggested.
 
 ### 4.5 Five measurements cure it, with the sample control
 
-D2 negative band, `pair_k0` → `pair_k5`: TFM bias +0.196…+0.227 → **−0.003 to
+D1 negative band, `pair_k0` → `pair_k5`: TFM bias +0.196…+0.227 → **−0.003 to
 +0.007**, within-band slope 0.03–0.21 → **0.76–0.88**, sign-error rate
 0.39–0.58 → **0.044–0.050**. The cure is essentially complete.
 
@@ -303,20 +303,20 @@ work, not the sample.**
 These are not caveats added for form. Each materially limits what the numbers
 can be claimed to show.
 
-* **UNIFAC is not predicting blind on D1 or D2.** Its Dortmund parameters were
+* **UNIFAC is not predicting blind on D2 or D1.** Its Dortmund parameters were
   regressed on data that includes these systems. Where it wins, that is part of
   the reason.
 * **UNIFAC is also not on the same sample** (§2.4): 0 of 50 shared query
-  systems on D1, 2–4 on D2. Every UNIFAC-vs-TFM number in Stage 2 is
+  systems on D2, 2–4 on D1. Every UNIFAC-vs-TFM number in Stage 2 is
   cross-sample and is flagged `sample_matched = False`.
 * **UNIFAC serves 1 of 50 D3 query systems**, so "TFMs beat UNIFAC on unseen
   chemistry" barely exists as a comparison there.
-* **`toy_real` ⊂ D2**, so no D2 result independently replicates a Stage 1
+* **`toy_real` ⊂ D1**, so no D1 result independently replicates a Stage 1
   number.
 * **Consistency rests on 40 of 956 systems**, a cluster sample (§2.3).
 * **Three seeds.** Enough to separate 10 of 15 pairs on curve shape; not enough
   for 10 of the 15 on negative-band bias.
-* **The D1/D3 bands are a different quantity** from D2's — ln γ at infinite
+* **The D2/D3 bands are a different quantity** from D1's — ln γ at infinite
   dilution, not composition-averaged `GE/RT`. They are a directional control,
   not a replication, and `s25_rq1_coverage.csv` says so in its own row.
 * **The Framing A→B comparison changes three things at once** (features,
@@ -342,7 +342,7 @@ can be claimed to show.
   context. Two models sharing a published design (`tabicl`, `causilo`) land at
   0.69 and 0.11, so this is a property of trained models rather than of
   architecture families.
-* **A deviation-class failure on D2**: positive bias of about half the
+* **A deviation-class failure on D1**: positive bias of about half the
   predict-the-mean floor on negative-deviation systems, within-band slope ≈ 0,
   sign wrong on 39–58% of rows, confirmed by an independent cross-check against
   `s24_shrinkage.csv`.
@@ -353,7 +353,7 @@ can be claimed to show.
 * **Any ordering among the four TFMs on negative-band bias or shrinkage slope**
   (5 of 15 pairs separated), or between `tabicl` and `tabdpt` on curve shape
   (0.26σ), or between `causilo` and `tabpfn` (1.2σ).
-* **Why D2 and not D1/D3.** Prevalence of positive-deviation systems is
+* **Why D1 and not D2/D3.** Prevalence of positive-deviation systems is
   refuted as a sufficient explanation; the composition-axis candidate is
   untested.
 * **Whether consistency violations predict accuracy per system** — not
@@ -376,7 +376,7 @@ would break the per-seed-then-across-seeds invariant that CLAUDE.md names three
 past bugs for, so it is not done. `s25_architecture_separation.csv` gives the
 method-level comparison instead, without pretending to a coefficient.
 
-Closing this costs one paired D2 run (Option D).
+Closing this costs one paired D1 run (Option D).
 
 ---
 
@@ -415,8 +415,8 @@ choose.
 | **A. Proceed to Stage 3 as planned** (S3.1 → S3.2 → S3.4) | the remaining plan; S3.1 is the gate and its cost is unknown until pretraining access is confirmed | **RQ2 at scale** — whether a thermodynamic prior fixes the Gibbs–Duhem violation and the deviation-class bias. The remedy still has a target. Risk: S3.1 may fail for three of four architectures, and the Stage 1 fallback cannot consume 42 descriptor columns without S3.2 first. |
 | **B. Full multi-model benchmark paper** | priced by its baselines, not its analysis: **HANNA** is a "Required baseline" in the plan, plus GH-GNN, SPT-NRTL, Mitra (own `autogluon` env), TabFM, matrix completion. Engineering estimate, not measured | **Whether frozen TFMs are competitive with purpose-built thermodynamic ML.** A benchmark paper omitting HANNA is not defensible, so this option is priced by its baselines. Would also want Option D's measurements. |
 | **C. Short diagnosis paper on what exists** | ~1–2 weeks writing, no new runs | **Nothing new.** Banks the architecture fingerprint and the deviation-class finding as the thermodynamics-specific counterpart to Tenachi et al., which the plan notes "stops at a general diagnosis". Does not foreclose A. |
-| **D. Close the two measurement gaps, then re-decide** | one paired D2 run at all 96 systems on current code (`s24b.md` prices 96 systems at ~82 min/seed against the 34 run); ~5–7 h estimate, config only | **(i)** does consistency predict accuracy per system (now 1–3 overlapping systems); **(ii)** is the `tabicl`/`tabdpt` ordering real (0.26σ now). Also removes the 40-of-96 cluster sample and the UNIFAC cross-sample confound. Both A and B want these. |
-| **E. Test the deviation-class mechanism** | one D2 `pair_k0` run with a deviation-balanced cross-system context (D2 is 684/152/120 positive/near-ideal/negative) plus a separately-named stratified sampler so main results stay comparable; ~1 h model + ~2 h code, estimates | **Whether the §4 failure is a data-prevalence effect or a model effect.** §4.3 already refutes prevalence as *sufficient*; this tests whether it is even *necessary*. If balancing removes the bias, Stage 3's prior has a smaller job than it looks; if it survives, the prior is the right remedy. Highest information per hour available. |
+| **D. Close the two measurement gaps, then re-decide** | one paired D1 run at all 96 systems on current code (`s24b.md` prices 96 systems at ~82 min/seed against the 34 run); ~5–7 h estimate, config only | **(i)** does consistency predict accuracy per system (now 1–3 overlapping systems); **(ii)** is the `tabicl`/`tabdpt` ordering real (0.26σ now). Also removes the 40-of-96 cluster sample and the UNIFAC cross-sample confound. Both A and B want these. |
+| **E. Test the deviation-class mechanism** | one D1 `pair_k0` run with a deviation-balanced cross-system context (D1 is 684/152/120 positive/near-ideal/negative) plus a separately-named stratified sampler so main results stay comparable; ~1 h model + ~2 h code, estimates | **Whether the §4 failure is a data-prevalence effect or a model effect.** §4.3 already refutes prevalence as *sufficient*; this tests whether it is even *necessary*. If balancing removes the bias, Stage 3's prior has a smaller job than it looks; if it survives, the prior is the right remedy. Highest information per hour available. |
 | **F. Record the direction as undecided and stop Stage 2** | — | Nothing. Listed for completeness, as S1.7 listed its null option. |
 
 ### My recommendation
@@ -457,7 +457,7 @@ options and the Stage 2 material is still there.
 > main results stay comparable.
 >
 > **What E can return, and what each answer means.** If a deviation-balanced
-> context removes the D2 negative-band bias, the failure is a property of the
+> context removes the D1 negative-band bias, the failure is a property of the
 > context distribution and Stage 3's prior has a smaller job than §4 suggests —
 > and the finding becomes a statement about how to *use* a frozen TFM. If the
 > bias survives balancing, the failure is in the model, the prior is the right
@@ -478,7 +478,7 @@ options and the Stage 2 material is still there.
 
 This project has now had four causal explanations reach a committed artifact
 and turn out wrong or mis-stated: the `nrtl_fit` small-k diagnosis, the Wilson
-prior-coverage hypothesis, UNIFAC's D1/D3 coverage attributed to missing groups
+prior-coverage hypothesis, UNIFAC's D2/D3 coverage attributed to missing groups
 rather than an aromatic-SMILES lookup bug, and the S2.4b curve-figure zigzag
 described as oscillation. §4.3 of this report makes five, by refuting the
 mechanism S2.4b proposed for its own observation.

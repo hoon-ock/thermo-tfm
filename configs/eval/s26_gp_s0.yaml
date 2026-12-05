@@ -10,13 +10,13 @@
 # methods whose uncertainty is intrinsic enough to be compared at all. All of
 # that evidence is Framing A, on 12 toy-real systems.
 #
-# So: one cell, not a grid. D2, pair hold-out, k = 0 -- the cell the whole
+# So: one cell, not a grid. D1, pair hold-out, k = 0 -- the cell the whole
 # consistency diagnosis lives on. 50 query systems x 3 seeds is 4.8 GP-hours
 # rather than 57.
 #
 # EVERY METHOD IS IN THIS RUN, AND THAT IS THE POINT. `CrossSystemTask`'s
 # stream_key stopped including k after the S2.4 sweeps ran, so a fresh run
-# today draws a different query sample than s24_d2 did -- the S2.4 log records
+# today draws a different query sample than s24_d1 did -- the S2.4 log records
 # that its numbers predate the fix. A GP-only run would therefore be
 # cross-sample with the very TFM numbers it exists to be compared against,
 # which is exactly the UNIFAC confound S2.5 flagged and carried. The other
@@ -37,7 +37,7 @@ base: s16_toy_real.yaml
 run_name: s26_gp_s0
 
 seeds: [0]
-splits: [d2_thermoml]
+splits: [d1_thermoml]
 
 max_systems: null
 # The S2.4b cap, for the same reason: each system costs two conditionings x 201

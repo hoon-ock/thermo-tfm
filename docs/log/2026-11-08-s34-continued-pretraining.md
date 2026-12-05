@@ -4,7 +4,7 @@
 thermodynamic prior has **lower MAE in 1 of 12 cells** and **lower NLL in 1 of
 12** against a control that differs only in what the prior contained. The
 control wins by more than the larger seed std in 3 cells; the thermo arm never
-does. On D2 consistency — the axis Stage 1 identified as the prior's
+does. On D1 consistency — the axis Stage 1 identified as the prior's
 distinctive contribution — the thermo arm is worse on Gibbs–Duhem (**0.2148**
 against **0.1880**), worse on pure-component limits (**0.0388** against
 **0.0202**) and **four times rougher** (21.4804 against 5.0296), with
@@ -94,11 +94,11 @@ and so are the control's good ones.**
 | control lower MAE beyond the larger seed std | 3 |
 | median MAE delta (thermo − general) | **+0.0302** |
 
-The single thermo win is D2 `unseen family` at −0.0031, which is inside both
-arms' seed std. The three control wins beyond seed scatter are D1 `pair k=0`
-(+0.0612), D1 `pair k=5` (+0.0692) and D3 `pair k=5` (+0.0360).
+The single thermo win is D1 `unseen family` at −0.0031, which is inside both
+arms' seed std. The three control wins beyond seed scatter are D2 `pair k=0`
+(+0.0612), D2 `pair k=5` (+0.0692) and D3 `pair k=5` (+0.0360).
 
-Both arms are far above the `constant` floor — on D2 `pair k=0`, skill 0.563
+Both arms are far above the `constant` floor — on D1 `pair k=0`, skill 0.563
 (thermo) and 0.596 (general) against the floor's 0.2838
 (`s34_accuracy.csv`) — so this is not a broken model. It is a model that
 learned something slightly worse.
@@ -115,8 +115,8 @@ learned something slightly worse.
 | … control | 10 |
 | cells where thermo has lower NLL | **1 / 12** |
 
-Every one of the thermo arm's band misses is an **over**-coverage: 0.977 on D1
-`pair k=5`, 0.981 on D2 `pair k=5`, 0.988 on D3 `pair k=5`
+Every one of the thermo arm's band misses is an **over**-coverage: 0.977 on D2
+`pair k=5`, 0.981 on D1 `pair k=5`, 0.988 on D3 `pair k=5`
 (`s34_calibration.csv`). Read coverage alone and the thermo arm looks better
 calibrated in every cell. Read it with width, as the 2026-11-06 Stage 1
 correction and S3.3 both insist, and it is an under-confident model, and NLL
@@ -124,7 +124,7 @@ agrees.
 
 ## 5. Consistency · **the axis the prior exists to fix, and it is worse**
 
-D2 only; D1 and D3 sit at x₁ → 0 and have no composition curve
+D1 only; D2 and D3 sit at x₁ → 0 and have no composition curve
 (`s34_consistency.csv`, `s34_oscillation_pass_rate.csv`).
 
 | metric | control | thermo | better |
@@ -175,8 +175,8 @@ chosen against them rather than around them.
    512 × 60,000 recipe (S3.1), far too few to arrive somewhere new. On this
    reading the result is about the recipe, not the prior.
 2. **The prior is wrong for this data.** S3.2 recorded two sim-to-real risks
-   before any of this ran: the prior carries 2.7× D2's share of
-   negative-deviation systems, and its molecules are about half D2's size.
+   before any of this ran: the prior carries 2.7× D1's share of
+   negative-deviation systems, and its molecules are about half D1's size.
    Both stand.
 3. **The architecture does not take this prior.** The toy TFM was pretrained
    from scratch; TabICLv2 is being bent away from an existing competence. A
@@ -185,7 +185,7 @@ chosen against them rather than around them.
 
 **The measurement that separates (1) from (2)–(4) is already paid for.** Each
 arm kept checkpoints at steps 250, 500, 1000, 1500 and 2000. Scoring
-`thermo_s*` and `general_s*` at intermediate steps on one D2 cell turns "does
+`thermo_s*` and `general_s*` at intermediate steps on one D1 cell turns "does
 continued pretraining help?" into a curve. If the thermo arm degrades
 monotonically with steps, reading (1) is in trouble and the prior is the
 problem; if it improves to a point and then turns, the recipe overshot; if it

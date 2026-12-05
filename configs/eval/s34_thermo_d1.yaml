@@ -1,5 +1,4 @@
-# S3.4: the continued-pretrained TabICLv2, scored on D1 (Brouwer infinite-dilution
-# activity coefficients).
+# S3.4: the continued-pretrained TabICLv2, scored on D1 (ThermoML binary VLE).
 #
 # Shaped like configs/eval/s24_d1.yaml -- same split, same four hold-outs, same
 # 1,000-row cross-system context -- so these numbers sit beside Stage 2's on the
@@ -25,10 +24,10 @@ run_name: s34_thermo_d1
 seeds: [0, 1, 2]
 
 splits:
-  - d1_brouwer
+  - d1_thermoml
 
 max_systems: null
-max_systems_consistency: null
+max_systems_consistency: 40
 
 methods:
   - {type: tabicl, name: tabicl_thermo, device: cpu}
@@ -40,10 +39,14 @@ tasks:
   - {type: cross_system, holdout: component, k: 0}
   - {type: cross_system, holdout: family,    k: 0}
 
-# Consistency needs both activity coefficients on a dense composition grid.
-# Only D2 has them; D1 and D3 sit at x1 -> 0. S2.4 sets this null there for the
-# same reason -- reporting zeros would read as passes.
-dense_grid: null
+# Gibbs-Duhem and curve shape are what the prior exists to fix, so the dense
+# grid is on, with S2.4b's geometry -- which is what makes the comparison a
+# comparison.
+dense_grid:
+  framing_b: true
+  n_context: 10
+  n_grid: 201
+  max_window_K: 8.0
 cross_system_context:
   holdout: pair
   k: 0

@@ -2,7 +2,7 @@
 
     python experiments/archive/s33_report.py
 
-Six toy-TFM arms, three seeds each, scored identically on D2 by
+Six toy-TFM arms, three seeds each, scored identically on D1 by
 ``configs/eval/s33_ablation.yaml``. Two knobs move and nothing else does:
 
     domain ratio   fb_ratio000 / 025 / 050 / 100   thermo_frac 0 -> 1
@@ -66,7 +66,7 @@ TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s33"
 
 RUN = "s33_ablation"
-SPLIT = "d2_thermoml"
+SPLIT = "d1_thermoml"
 TASK = "xsys_pair_k0"
 SEEDS = (0, 1, 2)
 
@@ -270,7 +270,7 @@ def pretrain_cost() -> pd.DataFrame:
     validation batches come from its *own* prior, so the column ranks nothing:
     it falls monotonically with ``thermo_frac`` largely because thermodynamic
     tables are more predictable than random-MLP ones. It is provenance for what
-    the cluster did, and the cross-arm answer lives in the D2 tables.
+    the cluster did, and the cross-arm answer lives in the D1 tables.
     """
     rows = []
     for arm, seed in _run_dirs():
@@ -708,7 +708,7 @@ def ratio_response_figure(ratio: pd.DataFrame, counts: pd.DataFrame):
         fontsize=8, bbox_to_anchor=(0.5, -0.06),
     )
     fig.suptitle(
-        "S3.3 prior ablation on D2 (xsys_pair_k0, 3 seeds); dotted line = constant. "
+        "S3.3 prior ablation on D1 (xsys_pair_k0, 3 seeds); dotted line = constant. "
         "Panel 2 is why panel 3 cannot be read on its own: a flat prediction "
         "satisfies Gibbs-Duhem exactly.",
         fontsize=9,

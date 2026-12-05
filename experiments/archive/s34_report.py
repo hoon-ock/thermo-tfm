@@ -22,11 +22,11 @@ run showed what happens when it is left implicit:
   comparison. :func:`arm_pairing_check` checks it from the `constant` rows,
   which are the partition and nothing else.
 * **Whether either arm is still predicting.** S3.3 found a general prior at 42
-  features collapses to a constant on cross-system D2, and three of the five
+  features collapses to a constant on cross-system D1, and three of the five
   consistency metrics are satisfied for free by collapse. A coverage or
   Gibbs-Duhem win by a flat line is not a win.
 
-Consistency is reported on D2 only. D1 and D3 sit at x1 -> 0 and have no
+Consistency is reported on D1 only. D2 and D3 sit at x1 -> 0 and have no
 composition curve to score; S2.4 sets `dense_grid: null` there for the same
 reason, and reporting zeros would read as passes.
 """
@@ -54,14 +54,14 @@ TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s34"
 
 ARMS = ("thermo", "general")
-DATASETS = {"d1": "d1_brouwer", "d2": "d2_thermoml", "d3": "d3_ilthermo"}
+DATASETS = {"d1": "d1_thermoml", "d2": "d2_brouwer", "d3": "d3_ilthermo"}
 SEEDS = (0, 1, 2)
 
 #: The arm's method name in the saved predictions, from configs/eval/s34_*.yaml.
 METHOD = {arm: f"tabicl_{arm}" for arm in ARMS}
 
-#: Only D2 carries both activity coefficients on a dense grid.
-DENSE_DATASET = "d2"
+#: Only D1 carries both activity coefficients on a dense grid.
+DENSE_DATASET = "d1"
 
 #: Max slope oscillation over ~8,900 analytic systems (S2.4b). A literal here
 #: for the reason S2.4b and S2.6 both give: the reports must not be able to
@@ -686,8 +686,8 @@ def arm_contrast_figure(contrast: pd.DataFrame, vs: pd.DataFrame):
     carry how much there was to move.
 
     Twelve cells across three datasets whose target scales differ by an order
-    of magnitude (D1's `constant` floor is ~1.8 against D2's ~0.3), so the axis
-    is logarithmic. A linear axis would render D2 and D3 as a smudge at the
+    of magnitude (D2's `constant` floor is ~1.8 against D1's ~0.3), so the axis
+    is logarithmic. A linear axis would render D1 and D3 as a smudge at the
     left edge.
     """
     if contrast.empty or "mae_thermo" not in contrast.columns:
@@ -788,7 +788,7 @@ def _markdown(frames: dict[str, pd.DataFrame], configs: list[dict]) -> str:
         f"{len(configs)} of 18 cells, {elapsed / 3600:.2f} h CPU total. "
         "Two arms from the same released checkpoint and the same number of "
         "steps, differing only in prior content; D1–D3 × four hold-outs × "
-        "three seeds. Consistency is D2 only.\n",
+        "three seeds. Consistency is D1 only.\n",
     ]
     titles = {
         "headline": "The result, counted",
@@ -800,8 +800,8 @@ def _markdown(frames: dict[str, pd.DataFrame], configs: list[dict]) -> str:
         "arm_contrast": "The headline: thermo against general, cell by cell",
         "accuracy": "Accuracy",
         "calibration": "Calibration, with width",
-        "consistency": "Thermodynamic consistency (D2)",
-        "oscillation_pass_rate": "Curve shape: fraction inside the 2.66 band (D2)",
+        "consistency": "Thermodynamic consistency (D1)",
+        "oscillation_pass_rate": "Curve shape: fraction inside the 2.66 band (D1)",
         "partition_match": "Does this run share S2.4's query systems?",
         "vs_s24": "Beside the frozen TabICL row Stage 2 measured",
         "cost": "What the evaluation cost",

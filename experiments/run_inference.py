@@ -291,7 +291,7 @@ def main() -> None:
              "produced by this exact config, 3 if it does not. 'Does "
              "config.json exist' is the wrong question -- a cell finished "
              "before a field changed would be skipped and keep what it wrote "
-             "then. Eight D1 cells were skipped that way after a curve axis "
+             "then. Eight D2 cells were skipped that way after a curve axis "
              "was added, each reporting success with no curve on disk.",
     )
     args = parser.parse_args()
@@ -375,8 +375,8 @@ def main() -> None:
         # The paired path conditions each system twice -- on it and on its
         # component-swapped twin -- because the coupling metrics need both
         # activity coefficients on one grid. A split with no twins cannot take
-        # it: every system would be dropped at the lookup. So D2 is scored and
-        # D1/D3 are drawn, and neither config has to say so.
+        # it: every system would be dropped at the lookup. So D1 is scored and
+        # D2/D3 are drawn, and neither config has to say so.
         paired = any(
             load_split(name)[schema.SYSTEM_ID].str.endswith("_swapped").any()
             for name in splits

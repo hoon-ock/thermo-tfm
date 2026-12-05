@@ -369,7 +369,7 @@ def run_consistency(
                     except Exception as exc: # noqa: BLE001
                         # A method that cannot serve a system is absent
                         # from that row, not fatal to the run -- UNIFAC
-                        # has no groups for some D2 components. The same
+                        # has no groups for some D1 components. The same
                         n_unavailable += 1
                         del exc
                         continue

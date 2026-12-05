@@ -46,15 +46,15 @@ def _rows(name, *, step: bool = False, parity: bool = False,
 #: the family left the numbered paper set: `parity_d3_onesided_temperature`
 #: identifies itself and `F2-8` does not.
 PARITY_GRIDS = (
-    ("parity_d1_spread_data.csv", "d1_brouwer", "spread"),
-    ("parity_d2_spread_data.csv", "d2_thermoml", "spread"),
+    ("parity_d2_spread_data.csv", "d2_brouwer", "spread"),
+    ("parity_d1_spread_data.csv", "d1_thermoml", "spread"),
     ("parity_d3_spread_data.csv", "d3_ilthermo", "spread"),
-    ("parity_d1_random_data.csv", "d1_brouwer", "random"),
-    ("parity_d2_random_data.csv", "d2_thermoml", "random"),
+    ("parity_d2_random_data.csv", "d2_brouwer", "random"),
+    ("parity_d1_random_data.csv", "d1_thermoml", "random"),
     ("parity_d3_random_data.csv", "d3_ilthermo", "random"),
-    ("parity_d2_onesided_composition_data.csv", "d2_thermoml", "one-sided"),
-    ("parity_d1_onesided_temperature_data.csv", "d1_brouwer", "one-sided-T"),
-    ("parity_d2_onesided_temperature_data.csv", "d2_thermoml", "one-sided-T"),
+    ("parity_d1_onesided_composition_data.csv", "d1_thermoml", "one-sided"),
+    ("parity_d2_onesided_temperature_data.csv", "d2_brouwer", "one-sided-T"),
+    ("parity_d1_onesided_temperature_data.csv", "d1_thermoml", "one-sided-T"),
     ("parity_d3_onesided_temperature_data.csv", "d3_ilthermo", "one-sided-T"),
 )
 
@@ -100,7 +100,7 @@ def test_the_parity_directory_holds_only_parity_named_files_with_sidecars():
 def test_the_context_sweep_table_covers_every_rung_and_every_size():
     """The sweep's curve is a table now, and it still has to be the curve.
 
-    It guarded `contextsize_d2_spread_data.csv` until that figure was
+    It guarded `contextsize_d1_spread_data.csv` until that figure was
     dropped (user, 2026-11-20). The figure is gone; the completeness it
     checked is not, because `s36n_curve.csv` is what the balance ladder's
     caption quotes and what a reader checks a published number against.
@@ -125,7 +125,7 @@ def test_every_parity_filename_describes_its_own_contents():
 
     The whole reason this family left the numbered set is that the name is
     the documentation. A file called `parity_d3_onesided_temperature` whose
-    rows say D1 would be worse than one called F2-8.
+    rows say D2 would be worse than one called F2-8.
     """
     for sidecar, split, rule in PARITY_GRIDS:
         rows = _rows(sidecar, parity=True)
@@ -182,7 +182,7 @@ def test_each_parity_grid_draws_exactly_one_dataset(sidecar, split, _rule):
 
     One function now draws all three figures, parameterised by split. A
     stale `PAPER_PARITY_SPLIT` left anywhere inside it would silently plot
-    D2's rows under D1's title, which no eyeball check would catch.
+    D1's rows under D2's title, which no eyeball check would catch.
     """
     grid = [r for r in _rows(sidecar, parity=True) if int(r["panel_row"]) >= 0]
     assert grid, f"{sidecar} has no parity-grid rows"
@@ -223,20 +223,20 @@ def test_unifacs_d3_temperature_column_is_flagged_as_near_empty():
     assert "is a statistic about almost nothing" in src
 
 
-def test_d1_is_where_unifac_is_worst_which_is_why_the_d1_grid_exists():
-    """parity_d1_spread's title prints UNIFAC's slope; it must be real.
+def test_d2_is_where_unifac_is_worst_which_is_why_the_d2_grid_exists():
+    """parity_d2_spread's title prints UNIFAC's slope; it must be real.
 
-    On D1 the four released models sit at 0.97-0.99 while UNIFAC spans only
+    On D2 the four released models sit at 0.97-0.99 while UNIFAC spans only
     about 62% of the measured range. That contrast is the reason the figure
     was drawn, so it is asserted rather than assumed.
     """
-    grid = [r for r in _rows("parity_d1_spread_data.csv", parity=True)
+    grid = [r for r in _rows("parity_d2_spread_data.csv", parity=True)
             if int(r["panel_row"]) >= 0 and int(r["k"]) == 0
             and r["slope_printed"] not in ("", "nan")]
     by = {r["method"]: float(r["slope_printed"]) for r in grid}
     assert by["unifac"] < 0.70, by
     for m in ("tabpfn", "tabicl", "causilo", "tabdpt"):
-        assert by[m] > 0.95, f"{m} is no longer at parity on D1: {by[m]}"
+        assert by[m] > 0.95, f"{m} is no longer at parity on D2: {by[m]}"
 
 
 def test_shrinkage_figure_covers_three_rungs_and_keeps_the_control():
@@ -249,7 +249,7 @@ def test_shrinkage_figure_covers_three_rungs_and_keeps_the_control():
     """
     # `panel_row >= 0` is the parity grid; -1 marks the all-dataset summary,
     # whose rows would otherwise overwrite the grid's by (k, method).
-    side = [r for r in _rows("parity_d2_spread_data.csv", parity=True)
+    side = [r for r in _rows("parity_d1_spread_data.csv", parity=True)
             if int(r["panel_row"]) >= 0]
     assert side, "no parity-grid rows in the sidecar"
     assert {int(r["k"]) for r in side} == {0, 2, 5}
@@ -277,7 +277,7 @@ def test_the_title_claim_that_two_measurements_do_most_of_the_work():
     all of it. The title now computes the range, and this pins the claim it
     is allowed to make.
     """
-    side = [r for r in _rows("parity_d2_spread_data.csv", parity=True)
+    side = [r for r in _rows("parity_d1_spread_data.csv", parity=True)
             if int(r["panel_row"]) >= 0 and r["slope_printed"] not in ("", "nan")]
     by = {(int(r["k"]), r["method"]): float(r["slope_printed"]) for r in side}
     closed = {m: (by[(2, m)] - by[(0, m)]) / (1.0 - by[(0, m)])
@@ -301,7 +301,7 @@ def test_the_parametric_baseline_is_present_at_k5_and_absent_at_k0():
     figure, and the panel prints that rather than being left empty.
     """
     side = {(int(r["k"]), r["method"]): r
-            for r in _rows("parity_d2_spread_data.csv", parity=True)
+            for r in _rows("parity_d1_spread_data.csv", parity=True)
             if int(r["panel_row"]) >= 0}
     assert (5, "nrtl_fit_target") in side, "the parametric baseline is missing at k = 5"
     assert int(side[(5, "nrtl_fit_target")]["n_rows_plotted"]) > 0
@@ -340,17 +340,17 @@ def test_slope_is_correlation_times_dispersion_in_both_committed_tables():
 def test_unifac_is_the_figures_example_of_why_slope_is_not_read_alone():
     """Same method, same statistic, two datasets, two different phenomena.
 
-    The caption says UNIFAC's low slope on D2 is scatter at the right range
-    and on D1 is genuine compression. If that ever stopped being true the
+    The caption says UNIFAC's low slope on D1 is scatter at the right range
+    and on D2 is genuine compression. If that ever stopped being true the
     sentence on the figure would be false, and nothing else would catch it.
     """
     src = {(r["split"], r["task"], r["method"]): r
            for r in _rows("s36_shrinkage.csv", step=True)}
-    d2 = src[("d2_thermoml", "xsys_pair_k0", "unifac")]
-    d1 = src[("d1_brouwer", "xsys_pair_k0", "unifac")]
-    assert float(d2["dispersion_ratio"]) > 0.98, "D2 UNIFAC is no longer at full width"
-    assert float(d1["dispersion_ratio"]) < 0.85, "D1 UNIFAC is no longer compressed"
-    assert float(d1["slope"]) < float(d2["slope"])
+    d1 = src[("d1_thermoml", "xsys_pair_k0", "unifac")]
+    d2 = src[("d2_brouwer", "xsys_pair_k0", "unifac")]
+    assert float(d1["dispersion_ratio"]) > 0.98, "D1 UNIFAC is no longer at full width"
+    assert float(d2["dispersion_ratio"]) < 0.85, "D2 UNIFAC is no longer compressed"
+    assert float(d2["slope"]) < float(d1["slope"])
 
 
 # -- T1: the cross-dataset table that replaced F2's lower panel ------------- #
@@ -386,19 +386,19 @@ def test_every_table_cell_comes_from_the_committed_shrinkage_table():
         assert int(r["n_rows"]) == int(src[key]["n_rows"])
 
 
-def test_the_table_keeps_d2_as_the_outlier_the_figures_claim_it_is():
+def test_the_table_keeps_d1_as_the_outlier_the_figures_claim_it_is():
     """The claim the removed panel existed to make, now checked on T1.
 
-    D1 and D3 get no parity grid of their own in the paper's main sequence
+    D2 and D3 get no parity grid of their own in the paper's main sequence
     unless a reader opens F2-2/F2-3, so this is the only place the
-    "D2-specific" claim is asserted against data.
+    "D1-specific" claim is asserted against data.
     """
     k0 = {(r["dataset"], r["method"]): float(r["slope"]) for r in _t1()
           if int(r["k"]) == 0}
     learned = ("tabpfn", "tabicl", "causilo", "tabdpt")
-    d2 = [k0[("D2", m)] for m in learned]
-    other = [k0[(d, m)] for d in ("D1", "D3") for m in learned]
-    assert max(d2) < min(other), "D2 is no longer the outlier"
+    d1 = [k0[("D1", m)] for m in learned]
+    other = [k0[(d, m)] for d in ("D2", "D3") for m in learned]
+    assert max(d1) < min(other), "D1 is no longer the outlier"
 
 
 def test_the_table_includes_this_projects_own_proposals():
@@ -410,8 +410,8 @@ def test_the_table_includes_this_projects_own_proposals():
     """
     rows = [r for r in _t1() if int(r["k"]) == 0]
     by = {(r["dataset"], r["method"]): float(r["slope"]) for r in rows}
-    assert ("D2", "tabicl_thermo") in by, "the thermodynamic variant is absent"
-    assert ("D2", "fb_three") in by, "the toy TFM is absent"
+    assert ("D1", "tabicl_thermo") in by, "the thermodynamic variant is absent"
+    assert ("D1", "fb_three") in by, "the toy TFM is absent"
     for d in ("D1", "D2", "D3"):
         assert by[(d, "tabicl_thermo")] < by[(d, "tabicl")], (
             f"on {d} the thermodynamic variant no longer trails frozen TabICL"
@@ -436,9 +436,9 @@ def test_the_two_rows_of_f2_are_the_same_systems():
     records 50 shared systems at every rung and seed. Asserted, not assumed.
     """
     pair = _rows("s36_pairing.csv", step=True)
-    d2 = [r for r in pair if r["dataset"] == "d2" and int(r["k"]) in (0, 5)]
-    assert d2, "s36_pairing.csv carries no D2 rows at the two rungs"
-    for r in d2:
+    d1 = [r for r in pair if r["dataset"] == "d1" and int(r["k"]) in (0, 5)]
+    assert d1, "s36_pairing.csv carries no D1 rows at the two rungs"
+    for r in d1:
         assert r["ladder_identical"] == "True", (
             f"seed {r['seed']} k={r['k']} is not paired across the ladder"
         )
@@ -446,9 +446,9 @@ def test_the_two_rows_of_f2_are_the_same_systems():
 
 
 def test_shrinkage_figure_exists_beside_its_sidecar():
-    _rows("parity_d2_spread_data.csv", parity=True)
+    _rows("parity_d1_spread_data.csv", parity=True)
     assert (FIGURES / "F2_shrinkage_parity.png").exists()
-    assert (PARITY_FIGURES / "parity_d2_spread.png").exists()
+    assert (PARITY_FIGURES / "parity_d1_spread.png").exists()
 
 
 # -- the Gibbs-Duhem mechanism figure --------------------------------------- #
@@ -569,7 +569,7 @@ def test_the_in_band_column_is_the_band_and_the_named_misses_are_the_misses():
         for r in rows
         if r["method"] not in attached and float(r["coverage_90"]) < 0.80
     )
-    assert under == [("d1_brouwer", 5, "tabdpt"), ("d3_ilthermo", 5, "tabdpt")], under
+    assert under == [("d2_brouwer", 5, "tabdpt"), ("d3_ilthermo", 5, "tabdpt")], under
 
 
 def test_the_constant_baseline_is_the_figures_argument_and_its_numbers_hold():
@@ -607,7 +607,7 @@ def test_accuracy_coverage_figure_exists():
 
 
 def _demo():
-    return _rows("demo_d2_spread_systems.csv", demo=True)
+    return _rows("demo_d1_spread_systems.csv", demo=True)
 
 
 def test_the_three_demo_systems_are_ranked_not_chosen():
@@ -632,7 +632,7 @@ def test_the_three_demo_systems_are_ranked_not_chosen():
 
 def test_every_plotted_curve_point_is_in_the_sidecar_and_nothing_else_is():
     """The drawn series and the recorded series must be the same set."""
-    curves = _rows("demo_d2_spread_curves.csv", demo=True)
+    curves = _rows("demo_d1_spread_curves.csv", demo=True)
     panels = _demo()
     assert curves, "curve sidecar is empty"
     want = {(r["system_id"], r["k"]) for r in panels}
@@ -644,27 +644,27 @@ def test_every_plotted_curve_point_is_in_the_sidecar_and_nothing_else_is():
 
 
 def test_measured_points_match_the_split_the_model_was_scored_on():
-    """The markers are measurements, so they must equal D2's own rows.
+    """The markers are measurements, so they must equal D1's own rows.
 
     A demonstration figure whose points were re-derived would be a second
-    dataset. These are asserted against `data/splits/d2_thermoml.parquet`.
+    dataset. These are asserted against `data/splits/d1_thermoml.parquet`.
     """
     pd = pytest.importorskip("pandas")
-    split = REPO / "data" / "splits" / "d2_thermoml.parquet"
+    split = REPO / "data" / "splits" / "d1_thermoml.parquet"
     if not split.exists():
-        pytest.skip("d2 split not present")
-    d2 = pd.read_parquet(split)
-    curves = [r for r in _rows("demo_d2_spread_curves.csv", demo=True)
+        pytest.skip("d1 split not present")
+    d1 = pd.read_parquet(split)
+    curves = [r for r in _rows("demo_d1_spread_curves.csv", demo=True)
               if r["method"] == "measured"]
     assert curves, "no measured points were recorded"
     for r in curves:
-        sub = d2[d2["system_id"] == r["system_id"]]
+        sub = d1[d1["system_id"] == r["system_id"]]
         col = sub[r["series"]].to_numpy()
         x = sub["x1"].to_numpy()
         hit = [abs(float(v) - float(r["value"])) < 1e-9
                for v, xx in zip(col, x, strict=True)
                if abs(xx - float(r["x1"])) < 1e-9]
-        assert any(hit), f"plotted point {r['x1']}, {r['value']} is not in D2"
+        assert any(hit), f"plotted point {r['x1']}, {r['value']} is not in D1"
 
 
 def test_unifac_is_labelled_absent_rather_than_dropped():
@@ -674,7 +674,7 @@ def test_unifac_is_labelled_absent_rather_than_dropped():
     three panels has no UNIFAC curve, the sidecar has to say so, because the
     figure prints `UNIFAC declines this system` on exactly that condition.
     """
-    curves = _rows("demo_d2_spread_curves.csv", demo=True)
+    curves = _rows("demo_d1_spread_curves.csv", demo=True)
     drawn = {(r["system_id"], r["k"]) for r in curves if r["method"] == "unifac"}
     for r in _demo():
         key = (r["system_id"], r["k"])
@@ -703,7 +703,7 @@ def test_unifacs_two_columns_are_identical_which_is_the_control_claim():
     leave the change unattributable. UNIFAC reads no context, so its curve
     must be the same at k = 0 and k = 5 point for point.
     """
-    rows = [r for r in _rows("demo_d2_spread_curves.csv", demo=True) if r["method"] == "unifac"]
+    rows = [r for r in _rows("demo_d1_spread_curves.csv", demo=True) if r["method"] == "unifac"]
     if not rows:
         pytest.skip("UNIFAC declines every demonstrated system")
     by_rung = {}
@@ -739,7 +739,7 @@ def test_the_two_columns_show_the_same_systems():
 
 def test_curve_demo_figure_exists():
     _demo()  # skips when the k = 5 run has not been fetched back
-    assert (DEMO_FIGURES / "demo_d2_spread.png").exists()
+    assert (DEMO_FIGURES / "demo_d1_spread.png").exists()
 
 
 # -- T2 / T3: does shot placement carry the result? ------------------------- #
@@ -831,13 +831,13 @@ def test_each_parity_grid_declares_which_shot_rule_it_drew():
     apart, so the figure that forgot to record it would be unfalsifiable.
     """
     expected = {
-        "parity_d2_spread_data.csv": "spread",
         "parity_d1_spread_data.csv": "spread",
+        "parity_d2_spread_data.csv": "spread",
         "parity_d3_spread_data.csv": "spread",
-        "parity_d2_random_data.csv": "random",
-        "parity_d2_onesided_composition_data.csv": "one-sided",
-        "parity_d1_onesided_temperature_data.csv": "one-sided-T",
+        "parity_d1_random_data.csv": "random",
+        "parity_d1_onesided_composition_data.csv": "one-sided",
         "parity_d2_onesided_temperature_data.csv": "one-sided-T",
+        "parity_d1_onesided_temperature_data.csv": "one-sided-T",
         "parity_d3_onesided_temperature_data.csv": "one-sided-T",
     }
     for sidecar, rule in expected.items():
@@ -853,9 +853,9 @@ def test_the_three_rules_disagree_in_the_direction_the_captions_claim():
                 if int(r["panel_row"]) >= 0 and int(r["k"]) == k
                 and r["slope_printed"] not in ("", "nan")}
 
-    spread = slopes("parity_d2_spread_data.csv", 2)
-    random_ = slopes("parity_d2_random_data.csv", 2)
-    one = slopes("parity_d2_onesided_composition_data.csv", 2)
+    spread = slopes("parity_d1_spread_data.csv", 2)
+    random_ = slopes("parity_d1_random_data.csv", 2)
+    one = slopes("parity_d1_onesided_composition_data.csv", 2)
     for m in ("tabpfn", "tabicl", "causilo", "tabdpt"):
         assert spread[m] > random_[m] > one[m], (
             f"{m}: spread {spread[m]}, random {random_[m]}, one-sided {one[m]}"
@@ -875,9 +875,9 @@ def test_the_one_sided_grid_shares_k0_with_nothing_it_should_not():
                 if int(r["panel_row"]) >= 0 and int(r["k"]) == 0
                 and r["slope_printed"] not in ("", "nan")}
 
-    base, rnd, one = (k0("parity_d2_spread_data.csv"),
-                      k0("parity_d2_random_data.csv"),
-                      k0("parity_d2_onesided_composition_data.csv"))
+    base, rnd, one = (k0("parity_d1_spread_data.csv"),
+                      k0("parity_d1_random_data.csv"),
+                      k0("parity_d1_onesided_composition_data.csv"))
     for m in ("tabpfn", "tabicl", "causilo", "tabdpt"):
         assert base[m] == pytest.approx(rnd[m], abs=5e-5), m
         assert abs(base[m] - one[m]) > 0.1, (
@@ -925,7 +925,7 @@ def test_each_demo_records_where_its_panels_fall_in_the_fit_distribution():
     best-fitting systems. A figure that does not disclose that reads as a
     flattering choice whether or not it was one.
     """
-    for stem in ("demo_d2_spread", "demo_d2_onesided"):
+    for stem in ("demo_d1_spread", "demo_d1_onesided"):
         rows = [r for r in _rows(f"{stem}_systems.csv", demo=True)
                 if r["fit_rank_in_pool"] not in ("", "nan")
                 and int(r["k"]) > 0]
@@ -989,7 +989,7 @@ def test_the_one_sided_demo_only_rings_rows_inside_its_window():
     it did not know about the window -- so the first render marked rows at
     x1 = 0.97 as given in a run whose shots all came from x1 <= 0.5.
     """
-    rows = [r for r in _rows("demo_d2_onesided_curves.csv", demo=True)
+    rows = [r for r in _rows("demo_d1_onesided_curves.csv", demo=True)
             if r["method"] == "measured"]
     if not rows:
         pytest.skip("one-sided demonstration not built")
@@ -1006,12 +1006,12 @@ def test_the_one_sided_demo_only_rings_rows_inside_its_window():
     import pandas as pd
     from thermotfm.datasets.synthetic_splits import load_split
 
-    d2 = load_split("d2_thermoml")
+    d1 = load_split("d1_thermoml")
     meta = {r["system_id"]: r for r in
-            _rows("demo_d2_onesided_systems.csv", demo=True)
+            _rows("demo_d1_onesided_systems.csv", demo=True)
             if int(r["k"]) > 0}
     for sid, m in meta.items():
-        pts = d2[d2["system_id"] == sid].reset_index(drop=True)
+        pts = d1[d1["system_id"] == sid].reset_index(drop=True)
         picks = s36c.shot_rows(pts, float(m["T_K"]), int(m["k"]),
                                x_range=(0.0, 0.5))
         assert len(picks) == int(m["n_shots_marked"]), sid
@@ -1028,10 +1028,10 @@ def _manifest():
 
 
 def test_the_manifest_lists_the_whole_numbered_set_and_nothing_else():
-    """F1 to F7 then the S series, each once, each named for its own number."""
+    """F1 to F5 then the S series, each once, each named for its own number."""
     rows = _manifest()
     ids = [r["figure"] for r in rows]
-    assert ids == [f"F{i}" for i in range(1, 7)] + [f"S{i}" for i in range(1, 5)], ids
+    assert ids == [f"F{i}" for i in range(1, 6)] + [f"S{i}" for i in range(1, 6)], ids
     for r in rows:
         assert r["file"].startswith(r["figure"] + "_"), r["file"]
         assert r["file"].endswith(".png")
@@ -1049,8 +1049,8 @@ def test_the_main_text_is_numbered_in_first_mention_order():
     has to say so here and in the skeleton.
     """
     files = {r["figure"]: r["promoted_from"] for r in _manifest()}
-    assert files["F2"] == "parity/parity_d2_spread.png", files["F2"]
-    assert files["F4"] == "pxy/pxy_vle_d2_k.png", files["F4"]
+    assert files["F2"] == "parity/parity_d1_spread.png", files["F2"]
+    assert files["F4"] == "pxy/pxy_vle_d1_k.png", files["F4"]
 
 
 def test_the_main_text_is_numbered_without_a_gap():
@@ -1132,7 +1132,7 @@ def test_the_consistency_figure_is_in_the_supplement_and_only_there():
     """
     rows = {r["figure"]: r for r in _manifest()}
     assert rows["S2"]["promoted_from"] == \
-        "gibbs_duhem/gibbs_duhem_fit_d2_spread.png"
+        "gibbs_duhem/gibbs_duhem_fit_d1_spread.png"
     assert rows["S2"]["section"] == "supplementary"
     elsewhere = [r["figure"] for r in _manifest()
                  if r["figure"] != "S2"
@@ -1141,7 +1141,7 @@ def test_the_consistency_figure_is_in_the_supplement_and_only_there():
     # The demonstration has to come before the count, which is the whole
     # reason the supplement has two consistency figures and not one.
     assert rows["S1"]["promoted_from"] == \
-        "gibbs_duhem/gibbs_duhem_demo_d2_spread.png"
+        "gibbs_duhem/gibbs_duhem_demo_d1_spread.png"
 
 
 def test_the_context_trajectory_is_a_panel_of_the_coverage_figure():
@@ -1177,17 +1177,19 @@ def test_the_pretraining_control_is_supplementary_and_appears_once():
 def test_the_manifest_splits_the_set_into_the_papers_two_halves():
     """`docs/PAPER_SKELETON.md` is in two halves and the figures follow it.
 
-    F1-F4 measure error in a property; F5-F6 measure whether a design taken
+    F1-F4 measure error in a property; F5 measures whether a design taken
     on that property is the design the measurements would have given. A
     figure that cannot say which half it serves is a figure with no place in
     the argument.
     """
     halves = {r["figure"]: r["half"] for r in _manifest()}
     assert [halves[f"F{i}"] for i in range(1, 5)] == ["property"] * 4
-    assert [halves[f"F{i}"] for i in range(5, 7)] == ["design"] * 2
+    # F5 is the whole design half since the chain and the ladder were
+    # combined (user, 2026-12-05).
+    assert halves["F5"] == "design"
     assert halves["S1"] == halves["S2"] == halves["S3"] == "property"
     # The supplement is not one half's: S4 is the per-mixture distribution
-    # behind F6 and belongs to the design half with it.
+    # behind F5's ladder and belongs to the design half with it.
     assert halves["S4"] == "design"
 
 
@@ -1241,7 +1243,7 @@ def test_the_lead_figure_quotes_the_error_its_panel_prints():
     """
     side = _rows("F1_context_schematic_data.csv")
     system = {r["system_id"] for r in side}.pop()
-    ranked = [r for r in _rows("pxy/pxy_demo_d2_spread_systems.csv", step=True)
+    ranked = [r for r in _rows("pxy/pxy_demo_d1_spread_systems.csv", step=True)
               if r["system_id"] == system]
     assert ranked, "F1's mixture is not in the ranking table"
     assert {r["rank_label"] for r in ranked} == {"median"}
@@ -1264,11 +1266,23 @@ def test_the_process_chain_draws_two_mixtures_one_of_each_kind():
     assert side, "F5 sidecar is empty"
     systems = sorted({r["system"] for r in side})
     assert len(systems) == 2, systems
-    assert {int(r["k"]) for r in side} == {1, 2}, "F5 draws both rungs"
+    # **F5 carries k = 1 alone and the rungs above it are S5** (user,
+    # 2026-12-05). One measurement is the claim; the dose response is a
+    # supplementary question.
+    assert {int(r["k"]) for r in side} == {1}, "F5 draws the k = 1 rung"
     assert {r["placement"] for r in side} == {"spread"}
     for r in side:
         for key in ("reflux", "purity", "duty"):
             float(r[key])  # every drawn deviation is a number
+
+    # S5 is the same two mixtures one rung up. k = 5 joins it when the
+    # process sweep is run at that rung; `configs/eval/process_s4.yaml`
+    # stops at k = 2, so the rung set is "2, and 5 if it exists".
+    above = _rows("S5_process_chain_rungs_data.csv")
+    assert above, "S5 sidecar is empty"
+    assert sorted({r["system"] for r in above}) == systems
+    rungs = {int(r["k"]) for r in above}
+    assert rungs <= {2, 5} and 2 in rungs, rungs
 
 
 def test_the_second_measurement_helps_the_works_row_and_not_the_fails_row():
@@ -1281,7 +1295,10 @@ def test_the_second_measurement_helps_the_works_row_and_not_the_fails_row():
     """
     import statistics
 
+    # The two rungs live in two figures now (user, 2026-12-05): k = 1 in F5
+    # and the rungs above it in S5. The comparison is unchanged.
     rows = [r for r in _rows("F5_process_chain_data.csv")
+                     + _rows("S5_process_chain_rungs_data.csv")
             if r["method"] == "tabicl"]
     by = {}
     for r in rows:

@@ -28,7 +28,7 @@
 # the sweep asks the remaining question: with the measurements fixed, how many
 # *other* mixtures does the pressure need.
 #
-# RUN NAMES CARRY THE SIZE FIRST: `s36nc_d2_n<N>_k<K>_s<seed>`. `run_family`
+# RUN NAMES CARRY THE SIZE FIRST: `s36nc_d1_n<N>_k<K>_s<seed>`. `run_family`
 # strips `_k<K>_s<seed>`, leaving one family per size, which is what the
 # figure groups on; `run_k` still reads the rung. Reversing the order would
 # fold every size into one family.
@@ -56,7 +56,7 @@ fi
 
 N="${SIZES[$(( TASK_ID / ${#SEEDS[@]} ))]}"
 SEED="${SEEDS[$(( TASK_ID % ${#SEEDS[@]} ))]}"
-RUN="s36nc_d2_n${N}_k${K}_s${SEED}"
+RUN="s36nc_d1_n${N}_k${K}_s${SEED}"
 echo "=== task=$TASK_ID n_context=$N k=$K seed=$SEED -> $RUN ==="
 
 # `config.json` is written last, after every parquet, so its presence means
@@ -68,7 +68,7 @@ if [ -f "$DONE" ]; then
 fi
 
 if python experiments/run_inference.py \
-     --config configs/eval/s36b_d2.yaml \
+     --config configs/eval/s36b_d1.yaml \
      --run-name "$RUN" --seeds "$SEED" \
      --context-k "$K" --n-context "$N"; then
   echo "SUMMARY: ok  $RUN"

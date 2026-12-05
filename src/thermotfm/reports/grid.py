@@ -174,7 +174,7 @@ def _load_many(
 
 
 def load_consistency(*args, **kwargs) -> pd.DataFrame:
-    """Consistency scores across grid cells. D2 only: the couplings need a pair."""
+    """Consistency scores across grid cells. D1 only: the couplings need a pair."""
     return _load_many("consistency", *args, **kwargs)
 
 

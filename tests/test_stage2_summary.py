@@ -84,7 +84,7 @@ def _per_seed_frame(methods) -> pd.DataFrame:
     return pd.DataFrame(
         [
             {
-                "split": "d2_thermoml", "task": "xsys_pair_k0", "method": m,
+                "split": "d1_thermoml", "task": "xsys_pair_k0", "method": m,
                 "seed": s, "mae": 0.1, "coverage_90": 0.9, "nll_median": 0.0,
                 "n_overconfident": 0, "n_rows": 100, "n_systems": 50,
             }
@@ -99,7 +99,7 @@ def _consistency_frame(rows) -> pd.DataFrame:
     for method, limit, gd, rough, osc in rows:
         out.append(
             {
-                "split": "d2_thermoml", "method": method,
+                "split": "d1_thermoml", "method": method,
                 "pure_limit_max_mean": limit, "pure_limit_max_std": 0.0,
                 "gd_residual_norm_mean": gd, "gd_residual_norm_std": 0.0,
                 "gd_integral_mismatch_norm_mean": gd, "gd_integral_mismatch_norm_std": 0.0,
@@ -115,7 +115,7 @@ def _pass_rate_frame(rows) -> pd.DataFrame:
     return pd.DataFrame(
         [
             {
-                "split": "d2_thermoml", "method": m, "pass_rate_mean": rate,
+                "split": "d1_thermoml", "method": m, "pass_rate_mean": rate,
                 "pass_rate_std": 0.1, "n_systems": 40, "n_seeds": 3,
             }
             for m, rate in rows
@@ -148,10 +148,10 @@ def test_median_skill_is_a_median_over_cells_not_a_pooled_ratio(monkeypatch) -> 
     """
     rows = []
     for i in range(3):
-        rows += [("d2_thermoml", f"t{i}", "tabpfn", 0.01),
-                 ("d2_thermoml", f"t{i}", "constant", 0.10)]
-    rows += [("d2_thermoml", "big", "tabpfn", 10.0),
-             ("d2_thermoml", "big", "constant", 11.0)]
+        rows += [("d1_thermoml", f"t{i}", "tabpfn", 0.01),
+                 ("d1_thermoml", f"t{i}", "constant", 0.10)]
+    rows += [("d1_thermoml", "big", "tabpfn", 10.0),
+             ("d1_thermoml", "big", "constant", 11.0)]
     _patch(monkeypatch, {"s24_accuracy": _accuracy_frame(rows)})
 
     rollup = S2.accuracy_rollup()
@@ -164,8 +164,8 @@ def test_median_skill_is_a_median_over_cells_not_a_pooled_ratio(monkeypatch) -> 
 
 def test_constant_scores_exactly_zero_skill_against_itself(monkeypatch) -> None:
     """The floor is the origin of this axis, so it must land on it exactly."""
-    rows = [("d2_thermoml", "t0", "constant", 0.3),
-            ("d2_thermoml", "t0", "tabpfn", 0.15)]
+    rows = [("d1_thermoml", "t0", "constant", 0.3),
+            ("d1_thermoml", "t0", "tabpfn", 0.15)]
     _patch(monkeypatch, {"s24_accuracy": _accuracy_frame(rows)})
 
     out = S2.accuracy_by_method(S2.accuracy_rollup()).set_index("method")
@@ -176,17 +176,17 @@ def test_constant_scores_exactly_zero_skill_against_itself(monkeypatch) -> None:
 
 
 def test_lost_cells_names_every_cell_it_counts(monkeypatch) -> None:
-    rows = [("d2_thermoml", "t0", "constant", 0.3),
-            ("d2_thermoml", "t0", "tabpfn", 0.15),
-            ("d1_brouwer", "t0", "constant", 0.3),
-            ("d1_brouwer", "t0", "tabpfn", 0.45)]
+    rows = [("d1_thermoml", "t0", "constant", 0.3),
+            ("d1_thermoml", "t0", "tabpfn", 0.15),
+            ("d2_brouwer", "t0", "constant", 0.3),
+            ("d2_brouwer", "t0", "tabpfn", 0.45)]
     _patch(monkeypatch, {"s24_accuracy": _accuracy_frame(rows)})
 
     out = S2.accuracy_by_method(S2.accuracy_rollup()).set_index("method")
 
     assert int(out.loc["tabpfn", "n_cells"]) == 2
     assert int(out.loc["tabpfn", "n_beats_constant"]) == 1
-    assert out.loc["tabpfn", "lost_cells"] == "D1/t0"
+    assert out.loc["tabpfn", "lost_cells"] == "D2/t0"
 
 
 def test_an_unknown_split_raises_rather_than_dropping_a_dataset(monkeypatch) -> None:
@@ -201,8 +201,8 @@ def test_an_unknown_split_raises_rather_than_dropping_a_dataset(monkeypatch) -> 
 
 
 def test_band_is_inclusive_at_both_ends(monkeypatch) -> None:
-    rows = [("d2_thermoml", "t0", "tabpfn", S2.BAND_LOW, 0.5),
-            ("d2_thermoml", "t1", "tabpfn", S2.BAND_HIGH, 0.5)]
+    rows = [("d1_thermoml", "t0", "tabpfn", S2.BAND_LOW, 0.5),
+            ("d1_thermoml", "t1", "tabpfn", S2.BAND_HIGH, 0.5)]
     _patch(monkeypatch, {
         "s24_calibration": _calibration_frame(rows),
         "s24_per_seed": _per_seed_frame(["tabpfn"]),
@@ -215,8 +215,8 @@ def test_band_is_inclusive_at_both_ends(monkeypatch) -> None:
 
 
 def test_band_excludes_just_outside_and_records_the_direction(monkeypatch) -> None:
-    rows = [("d2_thermoml", "lo", "tabpfn", S2.BAND_LOW - 1e-6, 0.5),
-            ("d2_thermoml", "hi", "tabpfn", S2.BAND_HIGH + 1e-6, 0.5)]
+    rows = [("d1_thermoml", "lo", "tabpfn", S2.BAND_LOW - 1e-6, 0.5),
+            ("d1_thermoml", "hi", "tabpfn", S2.BAND_HIGH + 1e-6, 0.5)]
     _patch(monkeypatch, {
         "s24_calibration": _calibration_frame(rows),
         "s24_per_seed": _per_seed_frame(["tabpfn"]),
@@ -226,7 +226,7 @@ def test_band_excludes_just_outside_and_records_the_direction(monkeypatch) -> No
 
     assert int(out.loc["tabpfn", "n_in_band"]) == 0
     misses = out.loc["tabpfn", "misses"]
-    assert "D2/hi=0.950" in misses and "D2/lo=0.800" in misses
+    assert "D1/hi=0.950" in misses and "D1/lo=0.800" in misses
 
 
 def test_identical_coverage_is_separated_by_width(monkeypatch) -> None:
@@ -235,10 +235,10 @@ def test_identical_coverage_is_separated_by_width(monkeypatch) -> None:
     Two methods at exactly the same coverage and the same in-band count, one of
     them 25x wider. Reported on coverage alone they are indistinguishable; the
     wide one is hedging. This is the shape the shrinkage finding says the
-    frozen TFMs are partly in on D2 at k = 0.
+    frozen TFMs are partly in on D1 at k = 0.
     """
-    rows = [("d2_thermoml", "t0", "tabpfn", 0.90, 0.2),
-            ("d2_thermoml", "t0", "xgboost", 0.90, 5.0)]
+    rows = [("d1_thermoml", "t0", "tabpfn", 0.90, 0.2),
+            ("d1_thermoml", "t0", "xgboost", 0.90, 5.0)]
     _patch(monkeypatch, {
         "s24_calibration": _calibration_frame(rows),
         "s24_per_seed": _per_seed_frame(["tabpfn", "xgboost"]),
@@ -252,7 +252,7 @@ def test_identical_coverage_is_separated_by_width(monkeypatch) -> None:
 
 def test_unclassified_method_raises_rather_than_joining_the_ranking(monkeypatch) -> None:
     """Six wrappers are still deferred; none may default into the comparison."""
-    rows = [("d2_thermoml", "t0", "hanna", 0.9, 0.5)]
+    rows = [("d1_thermoml", "t0", "hanna", 0.9, 0.5)]
     _patch(monkeypatch, {
         "s24_calibration": _calibration_frame(rows),
         "s24_per_seed": _per_seed_frame(["hanna"]),
@@ -265,8 +265,8 @@ def test_unclassified_method_raises_rather_than_joining_the_ranking(monkeypatch)
 def test_width_is_constant_flags_an_assumed_sigma(monkeypatch) -> None:
     """UNIFAC's interval is a hand-set number, identical on every row."""
     width = 2 * S2.Z_90 * 0.2
-    rows = [("d2_thermoml", f"t{i}", "unifac", 0.7, width) for i in range(3)]
-    rows += [("d2_thermoml", f"t{i}", "tabpfn", 0.9, 0.5 + 0.01 * i) for i in range(3)]
+    rows = [("d1_thermoml", f"t{i}", "unifac", 0.7, width) for i in range(3)]
+    rows += [("d1_thermoml", f"t{i}", "tabpfn", 0.9, 0.5 + 0.01 * i) for i in range(3)]
     _patch(monkeypatch, {
         "s24_calibration": _calibration_frame(rows),
         "s24_per_seed": _per_seed_frame(["unifac", "tabpfn"]),
@@ -282,7 +282,7 @@ def test_width_is_constant_flags_an_assumed_sigma(monkeypatch) -> None:
 
 def test_the_sigma_floor_is_reported_and_does_not_bind(monkeypatch) -> None:
     """A project-applied uncertainty choice gets stated, not left in the source."""
-    rows = [("d2_thermoml", "t0", "tabpfn", 0.9, 0.15)]
+    rows = [("d1_thermoml", "t0", "tabpfn", 0.9, 0.15)]
     _patch(monkeypatch, {
         "s24_calibration": _calibration_frame(rows),
         "s24_per_seed": _per_seed_frame(["tabpfn"]),
@@ -381,7 +381,7 @@ def test_an_undefined_constraint_never_reads_as_passed(monkeypatch) -> None:
     """A metric undefined on a dataset is not a metric that dataset passed."""
     cover = pd.DataFrame(
         [
-            {"constraint": "gibbs_duhem", "dataset": "D1", "status": "undefined",
+            {"constraint": "gibbs_duhem", "dataset": "D2", "status": "undefined",
              "n_systems_eligible": 0, "n_systems_scored": 0,
              "frac_infinite_dilution": 1.0,
              "measurable_reason": "needs a composition curve", "artifact": ""},
@@ -396,25 +396,25 @@ def test_an_undefined_constraint_never_reads_as_passed(monkeypatch) -> None:
 
     out = S2.rq1_verdict().set_index(["constraint", "dataset"])
 
-    assert out.loc[("gibbs_duhem", "D1"), "verdict"] == "undefined"
+    assert out.loc[("gibbs_duhem", "D2"), "verdict"] == "undefined"
     assert out.loc[("component_order_symmetry", "D3"), "verdict"] == "not_measured"
     assert set(out["verdict"]) & {"passed"} == set()
 
 
 def test_a_directional_control_is_not_graded(monkeypatch) -> None:
-    """D1 and D3's deviation bands are banded on a different quantity than D2's.
+    """D2 and D3's deviation bands are banded on a different quantity than D1's.
 
     The CSV says so in `measurable_reason`, and a verdict that ignored it would
     turn a control into a replication.
     """
     cover = pd.DataFrame(
         [
-            {"constraint": "deviation_class_bias", "dataset": "D1",
+            {"constraint": "deviation_class_bias", "dataset": "D2",
              "status": "measured", "n_systems_eligible": 6416,
              "n_systems_scored": 50, "frac_infinite_dilution": 1.0,
              "measurable_reason": "a directional control, not a replication",
              "artifact": "s25_deviation_bias.csv"},
-            {"constraint": "deviation_class_bias", "dataset": "D2",
+            {"constraint": "deviation_class_bias", "dataset": "D1",
              "status": "measured", "n_systems_eligible": 956,
              "n_systems_scored": 50, "frac_infinite_dilution": 0.0,
              "measurable_reason": "banded on the committed mean GE/RT label",
@@ -424,19 +424,19 @@ def test_a_directional_control_is_not_graded(monkeypatch) -> None:
     monkeypatch.setattr(S2, "_read", lambda name: cover)
     monkeypatch.setattr(
         S2, "_constraint_evidence",
-        lambda: {("deviation_class_bias", "D2"): {"verdict": "failed"}},
+        lambda: {("deviation_class_bias", "D1"): {"verdict": "failed"}},
     )
 
     out = S2.rq1_verdict().set_index(["constraint", "dataset"])
 
-    assert out.loc[("deviation_class_bias", "D1"), "verdict"] == "control_only"
-    assert out.loc[("deviation_class_bias", "D2"), "verdict"] == "failed"
+    assert out.loc[("deviation_class_bias", "D2"), "verdict"] == "control_only"
+    assert out.loc[("deviation_class_bias", "D1"), "verdict"] == "failed"
 
 
 def test_every_verdict_carries_its_rule(monkeypatch) -> None:
     """The CSV argues for itself; a verdict with no stated rule is an opinion."""
     cover = pd.DataFrame(
-        [{"constraint": c, "dataset": "D2", "status": "measured",
+        [{"constraint": c, "dataset": "D1", "status": "measured",
           "n_systems_eligible": 956, "n_systems_scored": 40,
           "frac_infinite_dilution": 0.0, "measurable_reason": "", "artifact": ""}
          for c in S2.VERDICT_RULES]
@@ -504,18 +504,18 @@ def test_committed_tables_are_self_consistent() -> None:
 
 
 @needs_tables
-def test_the_committed_ledger_keeps_d1_and_d3_consistency_undefined() -> None:
+def test_the_committed_ledger_keeps_d2_and_d3_consistency_undefined() -> None:
     """The single most load-bearing fact about Stage 2's scope."""
     out = pd.read_csv(TABLE_DIR / "stage2_rq1_verdict.csv")
     curve_constraints = [
         "gibbs_duhem", "pure_component_limits", "curve_shape_oscillation",
     ]
     for constraint in curve_constraints:
-        for dataset in ("D1", "D3"):
+        for dataset in ("D2", "D3"):
             row = out[(out["constraint"] == constraint) & (out["dataset"] == dataset)]
             assert row["verdict"].iloc[0] == "undefined", (constraint, dataset)
-        d2 = out[(out["constraint"] == constraint) & (out["dataset"] == "D2")]
-        assert d2["verdict"].iloc[0] != "undefined"
+        d1 = out[(out["constraint"] == constraint) & (out["dataset"] == "D1")]
+        assert d1["verdict"].iloc[0] != "undefined"
 
 
 # -- the dataset description table ------------------------------------------ #
@@ -523,7 +523,7 @@ def test_the_committed_ledger_keeps_d1_and_d3_consistency_undefined() -> None:
 
 @needs_tables
 def test_the_dataset_table_says_which_one_carries_the_diagnosis() -> None:
-    """D2 is the only dataset a consistency constraint can be computed on.
+    """D1 is the only dataset a consistency constraint can be computed on.
 
     This is the single most load-bearing fact about Stage 2's scope, and the
     table has to carry it rather than leaving it to the prose: 956 against 0
@@ -531,11 +531,11 @@ def test_the_dataset_table_says_which_one_carries_the_diagnosis() -> None:
     """
     out = pd.read_csv(TABLE_DIR / "stage2_datasets.csv").set_index("dataset")
 
-    assert int(out.loc["D2", "n_supports_gibbs_duhem"]) == 956
-    assert int(out.loc["D1", "n_supports_gibbs_duhem"]) == 0
+    assert int(out.loc["D1", "n_supports_gibbs_duhem"]) == 956
+    assert int(out.loc["D2", "n_supports_gibbs_duhem"]) == 0
     assert int(out.loc["D3", "n_supports_gibbs_duhem"]) == 0
-    assert out.loc["D2", "frac_infinite_dilution"] == 0.0
-    assert out.loc["D1", "frac_infinite_dilution"] == 1.0
+    assert out.loc["D1", "frac_infinite_dilution"] == 0.0
+    assert out.loc["D2", "frac_infinite_dilution"] == 1.0
     assert out.loc["D3", "frac_infinite_dilution"] > 0.96
 
 
@@ -545,8 +545,8 @@ def test_ionic_liquids_live_only_in_d3_and_the_count_is_the_union() -> None:
     out = pd.read_csv(TABLE_DIR / "stage2_datasets.csv").set_index("dataset")
 
     assert int(out.loc["D3", "distinct_ionic_liquids"]) == 242
-    assert int(out.loc["D1", "distinct_ionic_liquids"]) == 0
     assert int(out.loc["D2", "distinct_ionic_liquids"]) == 0
+    assert int(out.loc["D1", "distinct_ionic_liquids"]) == 0
 
 
 @needs_tables

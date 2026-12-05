@@ -39,15 +39,15 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 #: ``(label, split, dataset, axis, rule)``. The runs are grid cells now, so a
 #: demonstration names the axes it sits on and the curves are looked up.
 #:
-#: D3 appears twice because it is the only split outside D2 that has both axes
-#: available at all -- 70 of its 8,881 systems move in composition. D1 appears
+#: D3 appears twice because it is the only split outside D1 that has both axes
+#: available at all -- 70 of its 8,881 systems move in composition. D2 appears
 #: once because it cannot have a second entry: x1 takes a single value in all
 #: 20,870 of its rows.
 DEMOS = (
-    ("D1", "d1_brouwer", "d1", "T", "spread"),
+    ("D2", "d2_brouwer", "d2", "T", "spread"),
     ("D3", "d3_ilthermo", "d3", "T", "spread"),
     ("D3", "d3_ilthermo", "d3", "x", "spread"),
-    ("D1", "d1_brouwer", "d1", "T", "onesided"),
+    ("D2", "d2_brouwer", "d2", "T", "onesided"),
     ("D3", "d3_ilthermo", "d3", "T", "onesided"),
     ("D3", "d3_ilthermo", "d3", "x", "onesided"),
 )
@@ -362,7 +362,7 @@ def demo_figure(label: str, split: str, dataset: str, axis: str, rule: str):
                 "shot_fraction": frac,
             })
 
-            # Drawn only where it is a reference the eye can use. D1's
+            # Drawn only where it is a reference the eye can use. D2's
             # strongly non-ideal systems sit near ln gamma = 5, and forcing
             # zero into the range flattened a curve spanning 0.9 into a tenth
             # of the panel.
@@ -484,7 +484,7 @@ def demo_figure(label: str, split: str, dataset: str, axis: str, rule: str):
 def shot_pool_defect(demos=DEMOS, k: int = 2) -> pd.DataFrame:
     """What confining the temperature-axis shots to one isotherm cost.
 
-    The first D1/D3 runs drew their k shots from `select_rows(table, T)` --
+    The first D2/D3 runs drew their k shots from `select_rows(table, T)` --
     correct on the composition axis, where every shot must lie on the
     isotherm being drawn, and backwards on the temperature axis, where that
     sweep is the curve. This recomputes both pools on the systems each

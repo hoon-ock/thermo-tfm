@@ -41,6 +41,25 @@ FONT_SIZES = {
 
 matplotlib.rcParams.update(FONT_SIZES)
 
+#: **One type scale for every figure** (user, 2026-12-05). `FONT_SIZES` sets
+#: the rcParams, but a figure that writes a title, a note or a box label by
+#: hand steps outside them, and four modules kept their own table of sizes:
+#: the process chain set its titles at 21.0, the learning curves at 15.5 and
+#: F1's schematic at 16.5, so three figures a page apart were three
+#: typographies. Every hand-set size now names an entry here.
+#:
+#: `title` is a panel title or a panel letter; `note` is text inside a panel;
+#: `box` is the label inside a schematic box. The three sizes that have an
+#: rcParam equivalent are set from it, so the two cannot drift.
+TYPE = {
+    "title": FONT_SIZES["axes.titlesize"],
+    "axis": FONT_SIZES["axes.labelsize"],
+    "tick": FONT_SIZES["xtick.labelsize"],
+    "legend": FONT_SIZES["legend.fontsize"],
+    "note": 15.0,
+    "box": 16.0,
+}
+
 #: Stable colour per method, so a method looks the same in every figure.
 METHOD_COLORS = {
     # The controlled pair. Blue against orange is the strongest contrast in the
@@ -86,7 +105,7 @@ METHOD_COLORS = {
 #: than methods. Kept apart from `METHOD_COLORS` deliberately: the two never
 #: appear in one figure, and a dataset borrowing a method's hue would make
 #: `tabpfn` green in one panel and `D3` green in the next.
-DATASET_COLORS = {"D1": "#3f6fb5", "D2": "#d8702f", "D3": "#2f8f5b"}
+DATASET_COLORS = {"D1": "#d8702f", "D2": "#3f6fb5", "D3": "#2f8f5b"}
 
 #: What a dataset is **called in a figure** (user, 2026-12-03). `D1`, `D2`
 #: and `D3` are this project's internal handles and they stay in the prose,
@@ -98,22 +117,22 @@ DATASET_COLORS = {"D1": "#3f6fb5", "D2": "#d8702f", "D3": "#2f8f5b"}
 #: Keyed by both the short handle and the split name, because the scripts
 #: use whichever they happen to hold; :func:`dataset_label` takes either.
 DATASET_LABEL = {
-    "d1": "Infinite dilution (Brouwer)",
-    "d2": "Binary VLE (ThermoML)",
+    "d1": "Binary VLE (ThermoML)",
+    "d2": "Infinite dilution (Brouwer)",
     "d3": "Ionic liquids (ILThermo)",
 }
 
 #: The same names where a tick label has to fit: two short lines, no source
 #: archive. Used on category axes, never as a panel title.
 DATASET_SHORT_LABEL = {
-    "d1": "Infinite\ndilution",
-    "d2": "Binary\nVLE",
+    "d1": "Binary\nVLE",
+    "d2": "Infinite\ndilution",
     "d3": "Ionic\nliquids",
 }
 
 #: ``split name -> short handle``, so either spelling resolves.
 DATASET_KEYS = {
-    "d1_brouwer": "d1", "d2_thermoml": "d2", "d3_ilthermo": "d3",
+    "d1_thermoml": "d1", "d2_brouwer": "d2", "d3_ilthermo": "d3",
     "d1": "d1", "d2": "d2", "d3": "d3",
     "D1": "d1", "D2": "d2", "D3": "d3",
 }
@@ -169,6 +188,16 @@ def compound_label(name: str) -> str:
 def mixture_label(first: str, second: str, joiner: str = " + ") -> str:
     """Both components capitalised: `Styrene + Ethylbenzene`."""
     return joiner.join((compound_label(first), compound_label(second)))
+
+
+def panel_tag(index: int) -> str:
+    """The panel letter a caption points at: ``(a)``, ``(b)``, ``(c)``, ...
+
+    One spelling for the whole figure family (user, 2026-12-05). The letters
+    were plain `a` in some figures and `(a)` in others, which reads as two
+    conventions rather than one when the figures sit a page apart.
+    """
+    return f"({chr(ord('a') + index)})"
 
 
 def dataset_label(key: str, *, short: bool = False) -> str:
@@ -305,7 +334,8 @@ def plain_log_ticks(ax, axis: str = "both",
 #: know which mixture, at what condition, with how many measurements -- so
 #: the rung, the axis and the mixture name carry more of the reading than
 #: they do on a plot whose content is a ranking.
-DEMO_TYPE = {"title": 19.5, "axis": 21.0, "subtitle": 16.0}
+DEMO_TYPE = {"title": TYPE["title"], "axis": TYPE["axis"],
+             "subtitle": TYPE["note"]}
 
 
 def row_headers(fig, items, *, subtitle_width: int = 24,
@@ -421,7 +451,7 @@ PXY_KINDS = ("demo", "error", "vle")
 
 
 def pxy_name(kind: str, split: str, rule: str) -> str:
-    """``pxy_demo_d2_spread``-style stem for one pressure figure."""
+    """``pxy_demo_d1_spread``-style stem for one pressure figure."""
     if kind not in PXY_KINDS:
         raise ValueError(f"unknown pxy figure kind {kind!r}")
     return f"pxy_{kind}_{split.split('_', 1)[0].lower()}_{rule}"
@@ -441,7 +471,7 @@ BALANCE_KINDS = ("trajectory", "ladder", "practice")
 
 
 def balance_name(kind: str, split: str, rule: str) -> str:
-    """``balance_ladder_d2_spread``-style stem for one balance figure."""
+    """``balance_ladder_d1_spread``-style stem for one balance figure."""
     if kind not in BALANCE_KINDS:
         raise ValueError(f"unknown balance figure kind {kind!r}")
     ds = split.split("_", 1)[0].lower()
@@ -476,7 +506,7 @@ GIBBS_DUHEM_KINDS = ("demo", "fit", "floor")
 
 
 def gibbs_duhem_name(kind: str, split: str, rule: str) -> str:
-    """``gibbs_duhem_area_d2_spread``-style stem for one of these figures."""
+    """``gibbs_duhem_area_d1_spread``-style stem for one of these figures."""
     if kind not in GIBBS_DUHEM_KINDS:
         raise ValueError(f"unknown Gibbs-Duhem figure kind {kind!r}")
     return f"gibbs_duhem_{kind}_{split.split('_', 1)[0].lower()}_{rule}"
@@ -490,7 +520,7 @@ DEMO_TABLE_DIR = REPO_ROOT / "reports" / "tables" / "demo"
 
 
 def demo_name(split: str, rule: str, qualifier: str | None = None) -> str:
-    """``demo_d2_onesided``-style stem for one curve demonstration."""
+    """``demo_d1_onesided``-style stem for one curve demonstration."""
     ds = split.split("_", 1)[0].lower()
     stem = f"demo_{ds}_{rule}"
     return f"{stem}_{qualifier}" if qualifier else stem
@@ -498,7 +528,7 @@ def demo_name(split: str, rule: str, qualifier: str | None = None) -> str:
 
 def family_name(kind: str, split: str, rule: str,
                 qualifier: str | None = None) -> str:
-    """``parity_d2_onesided_composition``-style stem for one figure."""
+    """``parity_d1_onesided_composition``-style stem for one figure."""
     if kind not in FIGURE_KINDS:
         raise ValueError(f"kind must be one of {FIGURE_KINDS}, got {kind!r}")
     ds = split.split("_", 1)[0].lower()

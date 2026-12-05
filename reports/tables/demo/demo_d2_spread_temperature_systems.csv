@@ -1,0 +1,7 @@
+figure,axis,band,rank,system_id,system,k,seed,held_value,window_K,fit_rank_in_pool,fit_pool_size,fit_mae,n_measured,n_shots_marked,shot_span,drawn_span,unifac_available,max_abs_ln_gamma,panel_mae,ln_gamma_range,shot_rule,shot_fraction
+D2 spread,T,near-ideal,best,brouwer_2021::CCc1ccccc1>>CC(C)COC(=O)c1ccccc1C(OCC(C)C)=O,CCc1ccccc1 + CC(C)COC(=O)c1ccccc1C(OCC(C)C)=O,0,1,0.0,0.0,4,14,0.05797,8,0,0.0,115.0,True,0.11,0.07184736312078668,0.197,spread,
+D2 spread,T,near-ideal,best,brouwer_2021::CCc1ccccc1>>CC(C)COC(=O)c1ccccc1C(OCC(C)C)=O,CCc1ccccc1 + CC(C)COC(=O)c1ccccc1C(OCC(C)C)=O,2,1,0.0,0.0,4,14,0.05797,8,2,115.0,115.0,True,0.11,0.05797362003265967,0.197,spread,
+D2 spread,T,moderate,median,brouwer_2021::Cc1ccccc1>>CCCCOC(=O)c1ccccc1C(OCCCC)=O,Cc1ccccc1 + CCCCOC(=O)c1ccccc1C(OCCCC)=O,0,2,0.0,0.0,11,14,0.12943,11,0,0.0,115.0,True,0.56,0.15598838026074663,0.42073793300000006,spread,
+D2 spread,T,moderate,median,brouwer_2021::Cc1ccccc1>>CCCCOC(=O)c1ccccc1C(OCCCC)=O,Cc1ccccc1 + CCCCOC(=O)c1ccccc1C(OCCCC)=O,2,2,0.0,0.0,11,14,0.12943,11,2,115.0,115.0,True,0.56,0.12943215382670661,0.42073793300000006,spread,
+D2 spread,T,strongly non-ideal,worst,brouwer_2021::OCCC(C)C>>O,OCCC(C)C + O,0,2,0.0,0.0,14,14,0.4148,44,0,0.0,100.80000000000001,True,5.338,0.302599426490985,0.8340000000000005,spread,
+D2 spread,T,strongly non-ideal,worst,brouwer_2021::OCCC(C)C>>O,OCCC(C)C + O,2,2,0.0,0.0,14,14,0.4148,44,2,100.80000000000001,100.80000000000001,True,5.338,0.41479538997893606,0.8340000000000005,spread,

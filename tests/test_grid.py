@@ -31,12 +31,12 @@ def tiny(tmp_path, monkeypatch):
     for rule in grid.RULES:
         ks = (0, 2) if rule == "spread" else (2,)
         for n in (50, 200):
-            _write_cell(tmp_path, "d2", rule, n, ks)
+            _write_cell(tmp_path, "d1", rule, n, ks)
     return tmp_path
 
 
 def test_available_reports_every_cell_and_which_are_on_disk(tiny):
-    a = grid.available(datasets=("d2",), sizes=(50, 200, 1000))
+    a = grid.available(datasets=("d1",), sizes=(50, 200, 1000))
     assert len(a) == 3 * 3
     assert a[a["n_context"].isin((50, 200))]["present"].all()
     assert not a[a["n_context"] == 1000]["present"].any()
@@ -44,11 +44,11 @@ def test_available_reports_every_cell_and_which_are_on_disk(tiny):
 
 def test_a_partial_grid_is_refused_rather_than_drawn(tiny):
     with pytest.raises(FileNotFoundError, match="partial grid"):
-        grid.load_grid(datasets=("d2",), sizes=(50, 200, 1000))
+        grid.load_grid(datasets=("d1",), sizes=(50, 200, 1000))
 
 
 def test_the_axes_become_columns(tiny):
-    g = grid.load_grid(datasets=("d2",), sizes=(50, 200))
+    g = grid.load_grid(datasets=("d1",), sizes=(50, 200))
     for col in ("dataset", "rule", "n_context", "k", "rule_applies"):
         assert col in g.columns
     assert set(g["rule"]) == set(grid.RULES)
@@ -58,7 +58,7 @@ def test_the_axes_become_columns(tiny):
 
 def test_the_rule_free_rung_reaches_every_rule_and_is_marked(tiny):
     """k = 0 is run once; sharing it must be visible in the data, not implied."""
-    g = grid.load_grid(datasets=("d2",), sizes=(50, 200))
+    g = grid.load_grid(datasets=("d1",), sizes=(50, 200))
     k0 = g[g["k"] == 0]
     assert set(k0["rule"]) == set(grid.RULES)
     assert not k0["rule_applies"].any()
@@ -71,12 +71,12 @@ def test_the_rule_free_rung_reaches_every_rule_and_is_marked(tiny):
 
 
 def test_sharing_can_be_turned_off(tiny):
-    g = grid.load_grid(datasets=("d2",), sizes=(50,), share_rule_free_k=False)
+    g = grid.load_grid(datasets=("d1",), sizes=(50,), share_rule_free_k=False)
     assert set(g[g["k"] == 0]["rule"]) == {grid.RULE_FREE_SOURCE}
 
 
 def test_cells_summarises_what_the_grid_holds(tiny):
-    c = grid.cells(grid.load_grid(datasets=("d2",), sizes=(50, 200)))
+    c = grid.cells(grid.load_grid(datasets=("d1",), sizes=(50, 200)))
     assert set(c.columns) >= {"dataset", "rule", "k", "n_context", "n_systems",
                               "n_seeds", "rule_applies"}
     assert (c["n_seeds"] == 2).all()
@@ -84,5 +84,5 @@ def test_cells_summarises_what_the_grid_holds(tiny):
 
 
 def test_a_missing_cell_can_be_skipped_when_asked(tiny):
-    g = grid.load_grid(datasets=("d2",), sizes=(50, 200, 1000), require=False)
+    g = grid.load_grid(datasets=("d1",), sizes=(50, 200, 1000), require=False)
     assert set(g["n_context"]) == {50, 200}

@@ -40,7 +40,7 @@ def _report_module():
 
 S33 = _report_module()
 
-SPLIT, TASK = "d2_thermoml", "xsys_pair_k0"
+SPLIT, TASK = "d1_thermoml", "xsys_pair_k0"
 
 
 def _predictions(rows) -> pd.DataFrame:

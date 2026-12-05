@@ -29,9 +29,9 @@ TABLE_DIR = REPO_ROOT / "reports" / "tables"
 #: were published under until the numbers are checked against them.
 PREFIX = "s36n"
 
-DATASET = "d2"
+DATASET = "d1"
 RULE = "spread"
-SPLIT = "d2_thermoml"
+SPLIT = "d1_thermoml"
 
 #: Every rung the cell carries. One run per context size holds the whole
 #: ladder -- `k` is a column -- so a rung no longer needs its own run family
@@ -87,7 +87,7 @@ def realised(predictions: pd.DataFrame) -> pd.DataFrame:
 
     The delivered count is `n_requested + k`: the k target shots are appended
     to the pool. A gap wider than k would mean the split ran out of training
-    rows, which on D2 it never does.
+    rows, which on D1 it never does.
     """
     rows = []
     for (n, task), g in predictions.groupby(["n_requested", "task"], sort=True):
@@ -142,7 +142,7 @@ def saturation(cur: pd.DataFrame) -> pd.DataFrame:
 
     `crosses_unifac_at` is the smallest context size at which the method
     beats UNIFAC at that rung. The k-ladder study reported the crossover against practice
-    as a property of k; on D2 at k = 2 it turns out to need a few hundred
+    as a property of k; on D1 at k = 2 it turns out to need a few hundred
     context rows as well, and below that practice wins however many target
     measurements are supplied.
     """

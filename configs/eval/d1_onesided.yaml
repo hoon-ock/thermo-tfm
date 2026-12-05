@@ -2,9 +2,18 @@ base: s16_toy_real.yaml
 run_name: d1_onesided
 
 seeds: [0, 1, 2]
-splits: [d1_brouwer]
+splits: [d1_thermoml]
 
 max_systems: null
+
+# The dense grid is scored on 40 held-out systems, not on every eligible one.
+# Without this the cap is absent and all ~900 held-out D1 systems are scored at
+# every rung -- the configs this replaces measured 40, so the published medians
+# are medians over 40, and scoring a different set would compare a number
+# against a differently-constituted version of itself. Cost is the other half:
+# each system costs two conditionings x 201 grid points x every method, and
+# this run multiplies that by five rungs and three seeds.
+max_systems_consistency: 40
 
 methods:
   # Current practice, both halves.
@@ -21,30 +30,38 @@ methods:
   - {type: xgboost, name: xgboost}
   - {type: constant, name: constant}
 
-# `min_rows` IS WHAT MAKES THE LADDER A LADDER. Eligibility is fixed across
-# rungs, so every rung scores the same systems and the curve measures k rather
-# than the partition. The floor is k_max + the 5 query rows every rung keeps.
+# `min_rows: 15` where D2 and D3 use 10. The floor is k_max + the 5 query rows
+# every rung keeps, and D1's published ladder ran to k = 10, so its pool was
+# selected at 15. The ladder now stops at 5, which would make 10 the matching
+# floor -- but moving it would select a different pool than every committed D1
+# number was measured on, so it stays where it was and this says so.
 tasks:
-  - {type: cross_system, holdout: pair, k: 1, min_rows: 10, shot_rule: onesided, shot_axis: T}
-  - {type: cross_system, holdout: pair, k: 2, min_rows: 10, shot_rule: onesided, shot_axis: T}
-  - {type: cross_system, holdout: pair, k: 5, min_rows: 10, shot_rule: onesided, shot_axis: T}
+  - {type: cross_system, holdout: pair, k: 1, min_rows: 15, shot_rule: onesided, shot_axis: x}
+  - {type: cross_system, holdout: pair, k: 2, min_rows: 15, shot_rule: onesided, shot_axis: x}
+  - {type: cross_system, holdout: pair, k: 5, min_rows: 15, shot_rule: onesided, shot_axis: x}
 
-# Curves on the temperature axis. D1 sits at x1 = 0 in every one of its rows,
-# so composition is not an axis here and temperature is the only one on which
-# a curve is a curve. There is no swapped twin either -- swapping components
-# is not a symmetry at infinite dilution -- so these are one curve per system
-# and no coupling metric is defined on them.
 dense_grid:
-  axis: [T]
+  framing_b: true
+  # Only reaches the temperature-window widening, which stops at the
+  # first width holding this many rows; the context comes from
+  # `cross_system_context` below.
+  n_context: 10
   n_grid: 201
   max_window_K: 8.0
-  n_curve_systems: 6
+  n_curve_systems: 40
+  # Every seed's curves. Retention is free -- they are computed for every
+  # scored system and seed either way -- and without it anything recomputed
+  # from the curves has one seed where the metrics beside it have three.
+  curve_seed: all
 cross_system_context:
   holdout: pair
+  # `min_rows` is the eligibility floor and it is the *same* at every rung:
+  # a larger k would otherwise admit fewer systems and the curve would
+  # measure the partition instead of k.
   k: [1, 2, 5]
   n_context: 1000
   min_rows: 10
   shot_rule: onesided
-  shot_axis: T
+  shot_axis: x
 cross_prior: null
 prior_difficulty: null

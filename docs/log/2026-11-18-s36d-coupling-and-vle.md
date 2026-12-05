@@ -2,9 +2,9 @@
 
 **Date**: 2026-11-18
 **Scripts**: `experiments/report_gibbs_duhem.py` (new), `experiments/report_vle.py` (extended)
-**Tables**: `reports/tables/gibbs_duhem/*.csv`, `reports/tables/pxy/pxy_vle_d2_k_ladder.csv`
-**Figures**: `reports/figures/gibbs_duhem/gibbs_duhem_{demo,eval,area,link}_d2_spread.png`,
-`reports/figures/pxy/pxy_vle_d2_k.png`
+**Tables**: `reports/tables/gibbs_duhem/*.csv`, `reports/tables/pxy/pxy_vle_d1_k_ladder.csv`
+**Figures**: `reports/figures/gibbs_duhem/gibbs_duhem_{demo,eval,area,link}_d1_spread.png`,
+`reports/figures/pxy/pxy_vle_d1_k.png`
 **Tests**: `tests/test_report_gibbs_duhem.py` (new, 24), additions to
 `tests/test_consistency.py` (7) and `tests/test_report_vle.py` (3).
 
@@ -131,7 +131,7 @@ TabDPT and S2.6 from the GP. (`gibbs_duhem_distribution.csv`)
 
 ## 4. Does the violation predict anything? — with its control
 
-`gibbs_duhem_link.csv`, `gibbs_duhem_link_d2_spread.png`. Per mixture, within one
+`gibbs_duhem_link.csv`, `gibbs_duhem_link_d1_spread.png`. Per mixture, within one
 rung, joining the coupling metric to S3.6c's committed per-system bubble-point
 error. Ranges are over the four frozen TFMs. **Base pass only**: the two S3.4
 checkpoints score their pressure under their own run families, and joining
@@ -166,7 +166,7 @@ violation costs something" this project has.
 
 ## 5. Δy₁ and the relative volatility
 
-`pxy_vle_d2_k_ladder.csv`, `pxy_vle_d2_k.png`. Median over systems, mean over
+`pxy_vle_d1_k_ladder.csv`, `pxy_vle_d1_k.png`. Median over systems, mean over
 three seeds, k shots excluded from the score.
 
 | | P error (%) | | | Δy₁ (mole fraction) | | | \|Δ ln α₁₂\| | | |
@@ -212,7 +212,7 @@ panels.
 ## 6. The data's own score, and why it needs a control
 
 `gibbs_duhem_measured_summary.csv`, `gibbs_duhem_measured_reference.csv`. The area
-test applied to **D2's own measured ln γ** in the same 8 K window the grid was
+test applied to **D1's own measured ln γ** in the same 8 K window the grid was
 built in: 95 of 108 systems have the 6 rows it takes to integrate.
 
 - measured `D`: **median 19.0%**, 75th percentile 48.3%, **8.4% accepted**
@@ -262,7 +262,7 @@ answer is the easiest case.)
 | 6 | 7 / 16 | 0.0136 | 0.0037 | 0.0083 |
 | 8 | 9 / 20 | 0.0129 | 0.0033 | 0.0066 |
 
-**D2's measured activity-coefficient pairs are Gibbs–Duhem-inconsistent at
+**D1's measured activity-coefficient pairs are Gibbs–Duhem-inconsistent at
 roughly 0.009 in ln γ.** The coupled fit stops improving around 0.013–0.016
 however many parameters it is given; drop the coupling alone and the same
 polynomials reach 0.003–0.005. The data is smooth and fittable — it is not
@@ -343,7 +343,7 @@ composition axis, not concentrated in one of the two answers — which is what
   because the rows that were being averaged were copies.
 - **The round-trip gate now covers the vapour composition.** `y1` is a ratio of
   one partial pressure to their sum, so a Psat error that cancels in the
-  pressure need not cancel in it. Feeding D2's own γ back returns the measured
+  pressure need not cancel in it. Feeding D1's own γ back returns the measured
   `y1` to **2.22e-16** over all 108 systems, and the script refuses to print a
   `y1` or α number if it does not close.
 - **The accuracy control excludes the k shots**, reconstructed with S3.6c's own
@@ -351,7 +351,7 @@ composition axis, not concentrated in one of the two answers — which is what
   own context.
 - **The demo mixture is ranked, not chosen** — the median of its rung by
   integral mismatch, with the best and worst in
-  `gibbs_duhem_demo_d2_spread_ranks.csv`.
+  `gibbs_duhem_demo_d1_spread_ranks.csv`.
 - **Pass rates are computed per seed before averaging**, with a test, so a seed
   holding more systems cannot weight the rate.
 
@@ -379,8 +379,8 @@ separates by **ΔE 6.4 under protanopia**, inside the band `figures.py` permits
 one colour for a red-blind reader. Fill and size were both free and are both
 monotone, so the ladder reads in order without a legend lookup.
 
-D2 only, and not by choice: the test needs both coefficients on a composition
-axis, which D1 (at x₁ = 0, no ln γ₂) and D3 (no finite ln γ₂) do not have.
+D1 only, and not by choice: the test needs both coefficients on a composition
+axis, which D2 (at x₁ = 0, no ln γ₂) and D3 (no finite ln γ₂) do not have.
 
 `pxy` gains the kind `vle`: pressure, vapour composition and relative
 volatility on one ladder.
@@ -389,7 +389,7 @@ volatility on one ladder.
 
 ## 9. What is open
 
-1. **The one-sided ladder** (`s36bx_d2_k{2,5}`) is on disk and not yet read by
+1. **The one-sided ladder** (`s36bx_d1_k{2,5}`) is on disk and not yet read by
    S3.6d — the coupling under composition extrapolation is a free addition.
 2. **The azeotrope is still a boolean.** `azeotrope_agreement` says whether a
    crossing was predicted, not how far off in x₁. Upgrading it is cheap and
@@ -398,7 +398,7 @@ volatility on one ladder.
    monotonically with k across all four frozen TFMs, which is more structure
    than noise usually produces; whether it is the coupling or the shrinking
    dynamic range of the pressure error is not settled here.
-4. **The floor is D2-only and in-sample.** An out-of-sample version — fit the
+4. **The floor is D1-only and in-sample.** An out-of-sample version — fit the
    consistent model on the k shots alone and predict the rest — would be the
    exact parametric baseline at each rung, and is a few lines from here.
 5. **Δy₁ and α have no one-sided or context-axis version yet** — the machinery

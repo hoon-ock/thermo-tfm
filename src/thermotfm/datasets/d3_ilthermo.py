@@ -226,7 +226,7 @@ def build(*, verbose: bool = True) -> tuple[pd.DataFrame, BuildReport]:
     table = table[~bad].reset_index(drop=True)
 
     # A missing uncertainty inherits the median rather than a zero, which would
-    # claim perfect precision (the D1 lesson).
+    # claim perfect precision (the D2 lesson).
     sigma = table[schema.NOISE_SIGMA]
     median = float(sigma[sigma > 0].median()) if (sigma > 0).any() else 0.05
     table[schema.NOISE_SIGMA] = sigma.where(sigma > 0, median)

@@ -35,15 +35,15 @@ import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT, load_config
-from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.models.registry import build_method
 from thermotfm.process import isobar
 from thermotfm.process.task import ProcessHoldoutTask
 from thermotfm.tasks.featurize import CrossSystemFeaturizer
 from thermotfm.utils.seeding import rng_for
 
-SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
-REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
+REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
 OUTPUT_ROOT = REPO_ROOT / "results" / "process"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 
@@ -176,7 +176,7 @@ def main() -> None:
         )
     wanted = {d["system_id"]: {**selection[d["system_id"]], **d} for d in designs}
 
-    table = d2.load()
+    table = d1.load()
     base = table[~table["system_id"].str.endswith("_swapped")]
     isobar_rows = {}
     for sid in wanted:

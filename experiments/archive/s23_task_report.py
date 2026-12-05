@@ -6,7 +6,7 @@
 Two tables, both written before any number reaches a log (CLAUDE.md).
 
 **Coverage** answers what each hold-out axis yields on each dataset, and how
-much of it survives each k. That second part matters more than it sounds: D1's
+much of it survives each k. That second part matters more than it sounds: D2's
 median system has 3 points, so asking for k = 10 leaves almost nothing, and a
 report saying "50 systems" would hide that those 50 came from a pool of 16.
 
@@ -33,7 +33,7 @@ from thermotfm.utils.seeding import rng_for
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s23"
 
-SPLITS = ("d1_brouwer", "d2_thermoml", "d3_ilthermo")
+SPLITS = ("d1_thermoml", "d2_brouwer", "d3_ilthermo")
 K_VALUES = (0, 1, 3, 5, 10)
 COST_METHODS = ("constant", "xgboost", "tabdpt", "causilo", "tabicl", "tabpfn", "gp")
 
@@ -78,7 +78,7 @@ def coverage() -> pd.DataFrame:
 
 def cost() -> pd.DataFrame:
     """Measured seconds per system at the default context size."""
-    df = load_split("d2_thermoml")
+    df = load_split("d1_thermoml")
     task = CrossSystemTask("pair", k=0)
     inst = next(iter(task.instances(df, rng_for(0, "cost"))))
 
@@ -136,9 +136,9 @@ def to_markdown(cov: pd.DataFrame, cst: pd.DataFrame | None) -> str:
         "both-components-unseen case.",
         "",
         "`eligible_kN` is how many held-out systems have **more than N** rows, so "
-        "can still supply a query set after k points go into the context. D1 and "
+        "can still supply a query set after k points go into the context. D2 and "
         "D3 fall away steeply because their systems are small (median 3 and 6 "
-        "points); D2 barely moves. A k-shot result on D1 or D3 is therefore "
+        "points); D1 barely moves. A k-shot result on D2 or D3 is therefore "
         "measured on the **larger** systems, not a random sample of them, and "
         "any report of it has to say so.",
         "",

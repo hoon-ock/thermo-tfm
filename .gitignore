@@ -12,6 +12,10 @@ logs/
 
 # Reports: committed tables/figures are regenerated from results/, keep them tracked.
 
+# The manuscript is its own git repository (Overleaf working copy), so the
+# parent repo ignores it. Figures there are copies of reports/figures/paper/.
+paper/
+
 # Python
 __pycache__/
 *.py[cod]

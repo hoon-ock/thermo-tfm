@@ -5,7 +5,7 @@ Date: 2026-11-23. Branch `process-modeling`. Step 3 of
 
 Artifacts: `reports/tables/process/reference_designs.csv`,
 `reference_agreement.csv`, `reference_shot_sensitivity.csv`,
-`reference_profile.csv`; frozen as `data/splits/process_d2_reference.json`.
+`reference_profile.csv`; frozen as `data/splits/process_d1_reference.json`.
 Code: `src/thermotfm/process/reference_design.py`,
 `experiments/build_reference_designs.py`, 17 new tests.
 
@@ -64,7 +64,7 @@ and one-stage tolerance, 90 of 156 systems are corroborated by both curves (17
 of 33 Tier A). But the model-free curve *is* the measurement, and a parametric
 model disagreeing with it is at least as likely to mean the model is inadequate
 for that mixture — S1.7b found a two-parameter `G^E` model at the noise floor on
-only half of real systems, and S3.6d found D2 itself inconsistent at ~0.009 in
+only half of real systems, and S3.6d found D1 itself inconsistent at ~0.009 in
 ln γ. So `corroborated` is a column, and step 4 reports the headline on the full
 set and repeats it on that subset.
 

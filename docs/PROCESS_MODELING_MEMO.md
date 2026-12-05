@@ -25,7 +25,7 @@ simulator and without a thermodynamic model.
 
 | Option | What | Role |
 |---|---|---|
-| **A. Measured isobaric VLE (D2)** | Smooth and interpolate the measured x–y points; run McCabe–Thiele and find x = y on that curve | **Main result.** Model-free, so no method is favoured |
+| **A. Measured isobaric VLE (D1)** | Smooth and interpolate the measured x–y points; run McCabe–Thiele and find x = y on that curve | **Main result.** Model-free, so no method is favoured |
 | **B. Synthetic systems** | Random-parameter NRTL/UNIQUAC; draw k noisy points; exact design from the generating equation | **Control.** Exact truth answers "the reference itself is noisy" |
 | C. Pilot or real column data | Measured column performance | **Rejected.** Tray efficiency and mass transfer are confounded with VLE, and the data is mostly not open |
 
@@ -38,7 +38,7 @@ How to make option A robust:
   part of what defines the reference.
 
 Systems:
-- **Statistics:** every D2 system that passes the filter (isobaric, wide
+- **Statistics:** every D1 system that passes the filter (isobaric, wide
   composition span, enough points). The count is not known yet, and it decides
   whether this is a main-text section or a handful of case studies.
 - **Case studies:** classic data-rich systems such as ethanol–water,
@@ -117,12 +117,12 @@ Supersedes §3 and §7 where they differ.
 
 Aspen and DWSIM are dropped (user, 2026-11-23).
 
-**Step 1 done (2026-11-23).** 184 of 956 D2 mixtures selected, 59 azeotropic
-and 125 zeotropic, frozen to `data/splits/process_d2.json`.
+**Step 1 done (2026-11-23).** 184 of 956 D1 mixtures selected, 59 azeotropic
+and 125 zeotropic, frozen to `data/splits/process_d1.json`.
 `docs/log/2026-11-23-process-step1-system-selection.md`,
 `reports/tables/process/selection_*.csv`. Two things it found that bear on the
 steps below: four of the five case studies named in §2 are excluded, two of
-them because D2 pools every source DOI for a component pair into one series and
+them because D1 pools every source DOI for a component pair into one series and
 the laboratories disagree on `ln γ` by up to 1.47 at the same composition
 (**decided (A), keep the pooled definition** — user, 2026-11-23); and the
 distillate rule for azeotropic
@@ -144,7 +144,7 @@ Run both steps with `bash scripts/run_process_steps.sh`.
 
 **Step 3 done (2026-11-23).** 160 of the 165 evaluable systems have a feasible
 model-free reference design, all 33 Tier A among them, frozen as
-`data/splits/process_d2_reference.json`. The reference touches no thermodynamic
+`data/splits/process_d1_reference.json`. The reference touches no thermodynamic
 model and **no `Psat`** -- the curve is measured `(x1, y1)` and McCabe-Thiele
 consumes only that -- so the truth the methods are scored against does not
 depend on the correlations every one of them uses. Its own `R_min` bootstrap
@@ -233,7 +233,7 @@ closes S3.6d's open "one-sided ladder" item.
 **Why k ≤ 2 changes the baseline.** At k = 1 the NRTL fit has one symmetric
 parameter, and at k = 2 it has zero degrees of freedom. So
 `min(UNIFAC, nrtl_fit)` is in practice UNIFAC, and the headline becomes
-"TFM vs UNIFAC". S3.6 put D2's crossover at k = 2, so losses at k = 0–1 are
+"TFM vs UNIFAC". S3.6 put D1's crossover at k = 2, so losses at k = 0–1 are
 possible and get reported as they come.
 
 **API check (2026-11-23, BioSTEAM 2.55 / thermosteam 0.55, in a fresh venv).**
@@ -288,7 +288,7 @@ run, and the same rule applies to every system.
 
 ## 7. First steps when this starts
 
-1. **Count the eligible D2 systems**: isobaric, wide x span, enough points.
+1. **Count the eligible D1 systems**: isobaric, wide x span, enough points.
    This needs `data/` on the Mac or the cluster.
 2. Build the model-free reference (§2 A) and its bootstrap. Check it against
    option B, where the truth is exact.

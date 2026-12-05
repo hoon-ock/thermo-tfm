@@ -37,11 +37,11 @@ import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.process import bubble, isobar, nrtl_refit, paths, shots, spec
 
-SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
-REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
+REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
 RESULT_ROOT = REPO_ROOT / "results" / "process"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 
@@ -56,7 +56,7 @@ DEFAULT_JOBS = max(1, min(6, (os.cpu_count() or 2) - 2))
 def _checkpoint_path(designs_dir, index: int, system_id: str):
     """One file per system. Its name has to survive a filesystem.
 
-    A D2 ``system_id`` carries ``::`` and ``|``, so it is hashed rather than
+    A D1 ``system_id`` carries ``::`` and ``|``, so it is hashed rather than
     used directly; the readable index keeps the directory sortable and the id
     itself is a column inside the file.
     """
@@ -146,7 +146,7 @@ def _nrtl_k_path(
     At ``k = 0`` there is nothing to fit, and at ``k = 1`` or ``2`` the fit has
     one or zero degrees of freedom -- which is not a defect of the baseline but
     the reason practice is defined as the *better* of this and UNIFAC at each
-    rung. S3.6 measured the same pathology at k = 2 on D2, where a two-parameter
+    rung. S3.6 measured the same pathology at k = 2 on D1, where a two-parameter
     NRTL on two points reached the accuracy of predicting a constant.
     """
     if shot_rows.size == 0:
@@ -348,7 +348,7 @@ def main() -> None:
         print(f"  WARNING missing from the run: {missing}")
     shot_log = pd.read_csv(run_dir / "shots.csv")
 
-    table = d2.load()
+    table = d1.load()
     base_all = table[~table["system_id"].str.endswith("_swapped")]
     series_of: dict[str, dict] = {}
     for sid in grids["system_id"].unique():

@@ -27,8 +27,8 @@ DATA_FIGURE_DIR = FIGURE_DIR / "data"
 #: ``(label, split, axis)``. The axis is the one the dataset has, not the one
 #: we would prefer: see the module docstring.
 DATASETS = (
-    ("D1", "d1_brouwer", schema.T_K),
-    ("D2", "d2_thermoml", "x1"),
+    ("D1", "d1_thermoml", "x1"),
+    ("D2", "d2_brouwer", schema.T_K),
     ("D3", "d3_ilthermo", schema.T_K),
 )
 
@@ -38,14 +38,14 @@ TRACE_COLOURS = ("#c0392b", "#2c6fbb", "#1e8449", "#8e44ad", "#d68910", "#17a2b8
 
 
 def _short(name: str, width: int = 26) -> str:
-    """SMILES are the only component names D1 and D3 carry."""
+    """SMILES are the only component names D2 and D3 carry."""
     return name if len(name) <= width else name[: width - 1] + "…"
 
 
 def _replicates(df: pd.DataFrame, axis: str) -> dict:
     """Points measured twice at the same condition, and how far apart they are.
 
-    D1 and D3 pool several literature sources per system, so one system can
+    D2 and D3 pool several literature sources per system, so one system can
     carry two or three values of ln gamma at the same temperature. Joining
     those in order draws an oscillation that is not in the data, which is why
     the traces below connect condition-wise medians and scatter the raw rows.
@@ -103,8 +103,8 @@ def overview(label: str, split: str, axis: str) -> tuple[pd.DataFrame, dict]:
     has_g2 = int(np.isfinite(df["ln_gamma2"]).sum())
     rep = _replicates(df, axis)
 
-    # Which isotherm each D2 trace was read on. Recorded because the ids in
-    # `traced_systems` are ambiguous without it: a D2 system carries the same
+    # Which isotherm each D1 trace was read on. Recorded because the ids in
+    # `traced_systems` are ambiguous without it: a D1 system carries the same
     # composition range at several temperatures.
     trace_T = {}
     if not is_T:
@@ -136,10 +136,10 @@ def overview(label: str, split: str, axis: str) -> tuple[pd.DataFrame, dict]:
 #:
 #: Chosen so that **every dataset can fill every panel**, which is what makes
 #: an overlay mean anything. That rules out anything needing the second
-#: coefficient -- a Gibbs-Duhem residual, an area test -- because D1 and D3
+#: coefficient -- a Gibbs-Duhem residual, an area test -- because D2 and D3
 #: carry no finite `ln gamma2` at all (`n_rows_with_ln_gamma2` is 0 in both).
-#: The two span panels are kept even though D1 and D3 pile at zero in one and
-#: D2 nearly does in the other: that pile *is* the statement, and it is the
+#: The two span panels are kept even though D2 and D3 pile at zero in one and
+#: D1 nearly does in the other: that pile *is* the statement, and it is the
 #: difference between these datasets that every later figure inherits.
 STAT_PANELS = (
     ("n_points", "Points in one system", True,
@@ -180,7 +180,7 @@ def statistics_figure(stats: pd.DataFrame):
     from ideal each dataset sits, how much of a curve one system gives you,
     and which axis that curve lives on.
 
-    Counts are on a log axis. D2 has 1,912 systems against D3's 8,881, and on
+    Counts are on a log axis. D1 has 1,912 systems against D3's 8,881, and on
     a linear count the smaller dataset is a line along the bottom.
     """
     labels = [lab for lab in DATASET_COLORS if lab in set(stats["dataset"])]

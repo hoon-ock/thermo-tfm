@@ -38,7 +38,7 @@ def _report_module():
 
 S34 = _report_module()
 
-SPLIT = S34.DATASETS["d2"]
+SPLIT = S34.DATASETS["d1"]
 TASK = "xsys_pair_k0"
 
 
@@ -53,7 +53,7 @@ def _predictions(rows) -> pd.DataFrame:
                 "query_index": qi, "T_K": 298.15, "x1": 0.5,
                 "y_true": y_true, "pred_mean": pred, "pred_std": 0.3,
                 "pred_lo90": pred - 0.5, "pred_hi90": pred + 0.5, "log_prob": -0.5,
-                "arm": arm, "dataset": "d2", "run": f"s34_{arm}_d2_s{seed}",
+                "arm": arm, "dataset": "d1", "run": f"s34_{arm}_d1_s{seed}",
             }
         )
     return pd.DataFrame(out)
@@ -244,10 +244,10 @@ def test_provenance_flags_a_slice_that_recorded_only_the_path(tmp_path, monkeypa
 def test_checkpoint_match_catches_a_miswired_array() -> None:
     cost = pd.DataFrame(
         [
-            {"run": "s34_thermo_d2_s0", "arm": "thermo", "dataset": "d2",
+            {"run": "s34_thermo_d1_s0", "arm": "thermo", "dataset": "d1",
              "seeds_run": "0", "model_path": "/w/results/s34_ckpt/thermo_s0/step-2000.ckpt",
              "elapsed_seconds": 1.0, "elapsed_hours": 1.0},
-            {"run": "s34_thermo_d2_s1", "arm": "thermo", "dataset": "d2",
+            {"run": "s34_thermo_d1_s1", "arm": "thermo", "dataset": "d1",
              "seeds_run": "1", "model_path": "/w/results/s34_ckpt/thermo_s0/step-2000.ckpt",
              "elapsed_seconds": 1.0, "elapsed_hours": 1.0},
         ]
@@ -272,15 +272,15 @@ def _consistency(rows) -> pd.DataFrame:
                 "roughness": 0.1, "roughness_norm": 0.1, "slope_oscillation": 1.0,
                 "gd_residual": 0.1, "gd_residual_norm": 0.1, "gd_max": 0.1,
                 "gd_integral_mismatch": 0.1, "gd_integral_mismatch_norm": 0.1,
-                "arm": "thermo", "dataset": "d2", "run": run,
+                "arm": "thermo", "dataset": "d1", "run": run,
             }
         )
     return pd.DataFrame(out)
 
 
 def test_coverage_audit_turns_a_short_table_into_a_failure() -> None:
-    rows = [("s34_thermo_d2_s0", "tabicl_thermo", 0, f"sys_{i}") for i in range(4)]
-    rows += [("s34_thermo_d2_s0", "constant", 0, f"sys_{i}") for i in range(2)]
+    rows = [("s34_thermo_d1_s0", "tabicl_thermo", 0, f"sys_{i}") for i in range(4)]
+    rows += [("s34_thermo_d1_s0", "constant", 0, f"sys_{i}") for i in range(2)]
     out = S34.coverage_audit(_consistency(rows)).set_index("method")
     assert bool(out.loc["tabicl_thermo", "complete"])
     assert not bool(out.loc["constant", "complete"])

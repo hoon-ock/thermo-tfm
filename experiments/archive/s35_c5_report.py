@@ -3,7 +3,7 @@
     python experiments/archive/s35_c5_report.py
 
 S3.4 reported the thermodynamic variant's curves as four times rougher than
-the control's. What it could not report is rougher *than what*: real D2 has no
+the control's. What it could not report is rougher *than what*: real D1 has no
 exact curve, so the consistency columns compared two models with no reference.
 
 These splits store their generator parameters, so `run_consistency` emits a

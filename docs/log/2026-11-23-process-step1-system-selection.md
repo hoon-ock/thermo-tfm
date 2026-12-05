@@ -1,11 +1,11 @@
-# Process modelling, step 1: which D2 systems the comparison runs on
+# Process modelling, step 1: which D1 systems the comparison runs on
 
 Date: 2026-11-23. Branch `process-modeling`. Step 1 of
 `docs/PROCESS_MODELING_MEMO.md` §6b.
 
 Artifacts, which are the only place the numbers below come from:
 
-- `data/splits/process_d2.json` — the frozen selection
+- `data/splits/process_d1.json` — the frozen selection
 - `reports/tables/process/selection_systems.csv` — one row per candidate, kept
   or not, with every criterion's measured value
 - `reports/tables/process/selection_funnel.csv` — where the candidates went
@@ -18,7 +18,7 @@ Code: `src/thermotfm/process/{isobar,reference,nrtl_refit,spec,selection}.py`,
 
 ## 1. Result
 
-**184 of 956 D2 mixtures are selected: 59 azeotropic, 125 zeotropic.** 156 are
+**184 of 956 D1 mixtures are selected: 59 azeotropic, 125 zeotropic.** 156 are
 near atmospheric (90–110 kPa), the whole set spans 5–150 kPa, and the series
 carry 20–82 points (median 25) over an x₁ span of 0.85–0.99.
 
@@ -40,7 +40,7 @@ The funnel, in the order the criteria are applied:
 
 Four criteria cost nothing. That is worth stating rather than hiding: `Psat`
 resolved for **every** candidate that got that far, so the component-coverage
-worry the memo raised does not apply to D2, and no curve produced more than one
+worry the memo raised does not apply to D1, and no curve produced more than one
 `α = 1` crossing.
 
 ## 2. What the selected systems look like
@@ -83,7 +83,7 @@ worry the memo raised does not apply to D2, and no curve produced more than one
 | ethyl acetate–ethanol | `distillate_spec_below_feed` — 0.9 × 0.548 = 0.493, under z_F = 0.5 |
 
 **For two of the three misfits the cause is the data contradicting itself.**
-D2's `system_id` is one per component pair and pools every source dataset for
+D1's `system_id` is one per component pair and pools every source dataset for
 that pair into one series — the `source` column is a semicolon-joined list of
 DOIs, identical on every row, so per-row provenance is not in the frozen split.
 One isobar can therefore hold the same composition measured by several
@@ -124,9 +124,9 @@ systems stand as selected. The two options as they were put:
   rebuilding the split to make it one.
 
 Also noted: `src/thermotfm/schema.py:8` documents `system_id` as "unique per
-(component pair, ordering, source table)". For D2 the source-table part is not
+(component pair, ordering, source table)". For D1 the source-table part is not
 true. The comment was left alone rather than edited, because whether it is
-wrong or D2 is wrong is the same question as the fork above.
+wrong or D1 is wrong is the same question as the fork above.
 
 ### 3.2 `Psat` disagreement is reported, not gated
 

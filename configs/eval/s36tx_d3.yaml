@@ -1,12 +1,12 @@
 # Curve demonstrations for D3 on the COMPOSITION axis.
 #
-# The only split outside D2 where a `ln gamma` against `x1` curve exists at
-# all. D1 cannot have one: `x1` takes a single value (0) in all 20,870 of its
+# The only split outside D1 where a `ln gamma` against `x1` curve exists at
+# all. D2 cannot have one: `x1` takes a single value (0) in all 20,870 of its
 # rows, so a composition curve there is undefined rather than unavailable.
 # D3 can, barely -- 70 of its 8,881 systems move in composition, and 27 of
 # those carry at least 5 points spanning at least 0.5 in x1 on one isotherm.
 #
-# WHAT THIS FIGURE SHOWS THAT `demo_d2_*` CANNOT. UNIFAC declines every
+# WHAT THIS FIGURE SHOWS THAT `demo_d1_*` CANNOT. UNIFAC declines every
 # ionic-liquid system in D3 (S3.6: all 104 of them, so practice has no k = 0
 # answer), and `nrtl_fit_target` has nothing to fit at k = 0 either. The
 # drawn panel therefore has a curve from each TFM and an empty place where
@@ -14,7 +14,7 @@
 #
 # TWO THINGS IT IS NOT. There is no finite `ln gamma2` anywhere in D3, so
 # this is one curve and there is no Gibbs-Duhem pair -- the consistency
-# metrics that `run_consistency` computes on D2 do not exist here. And 27
+# metrics that `run_consistency` computes on D1 do not exist here. And 27
 # systems is 0.3% of D3, nearly all of them water + ionic liquid, so the
 # panels speak for that corner and not for the dataset.
 #

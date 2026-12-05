@@ -1,0 +1,48 @@
+# S3.5 Stage C3, RQ3 at k = 2, the two continued-pretrained TabICLv2 variants, added 2026-11-13.
+#
+# **Why this run exists.** F2 found that two measurements close 64-74% of the
+# distance to parity on D1, and F7 draws the diagram at that rung. But both are
+# *interpolation*: `_spread_positions` spreads the k shots across composition,
+# so predicting between them is filling in. RQ3's `cond_extrap_*` is the
+# opposite -- shots come from inside the cutoff and every query row lies beyond
+# it -- and it was only ever run at k = 0 and k = 5. The middle was empty, so
+# "two measurements do most of the work" had no extrapolation counterpart.
+#
+# **Separate run, not an extra task on the existing config.** Re-running
+# `s35_rq3_d1` would recompute its committed k = 0 and k = 5 numbers, which the
+# S3.5 log quotes. This writes a new run and leaves those alone; the pairing is
+# then an assumption, so `s35_rq3_pairing.csv` measures it across all three
+# rungs rather than taking it on trust. It should hold: `stream_key` excludes
+# k, and `min_shot` is 5 here exactly as it is there, so eligibility does not
+# move either.
+#
+# Everything else -- methods, seeds, split, holdout, cutoff quantile -- is
+# copied from `s35_rq3_d1.yaml` unchanged. A diff of the two files should show
+# only `run_name` and the task list.
+
+run_name: s35_rq3k2_tabicl_d1
+
+seeds: [0, 1, 2]
+splits:
+  - d1_thermoml
+
+max_systems: null
+max_systems_consistency: null
+
+methods:
+  # One continued-pretrained TabICLv2 variant. Which one arrives as
+  # `--model-path`, because S3.4 produces one checkpoint per (variant, seed)
+  # and a path cannot be static in a committed config.
+  - {type: tabicl, name: tabicl_s34, device: cpu}
+  - {type: constant, name: constant}
+
+tasks:
+  - {type: cond_extrap_x, holdout: pair, k: 2, min_shot: 5}
+  - {type: cond_extrap_T, holdout: pair, k: 2, min_shot: 5, quantile: 0.5}
+
+# No dense grid: these tasks are about where the query lies, and the grid would
+# score a composition sweep the context was deliberately denied.
+dense_grid: null
+cross_system_context: null
+cross_prior: null
+prior_difficulty: null

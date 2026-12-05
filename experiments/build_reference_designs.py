@@ -20,7 +20,7 @@ Writes, under `reports/tables/process/`:
   the construction
 * `reference_profile.csv` -- the aggregates the log quotes
 
-and freezes `data/splits/process_d2_reference.json`.
+and freezes `data/splits/process_d1_reference.json`.
 
 Runs in the frozen environment: the model-free path touches no simulator, and
 the two cross-check curves need only `thermo`'s vapour pressures.
@@ -35,7 +35,7 @@ import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.generators.nrtl import NRTLParams
 from thermotfm.process import (
     bubble,
@@ -47,8 +47,8 @@ from thermotfm.process import (
 )
 from thermotfm.process import reference_design as rd
 
-SPLIT_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
-REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d2_reference.json"
+SPLIT_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
+REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 AGREEMENT = TABLE_DIR / "design_agreement.csv"
 
@@ -481,7 +481,7 @@ def main() -> None:
     if args.limit is not None:
         records = records[: args.limit]
 
-    table = d2.load()
+    table = d1.load()
     rows, agreements, sensitivities = [], [], []
     for i, rec in enumerate(records, 1):
         row, agree, sens = reference_for(
@@ -514,8 +514,8 @@ def main() -> None:
     REFERENCE_PATH.write_text(
         json.dumps(
             {
-                "split": "process_d2_reference",
-                "source_split": "process_d2",
+                "split": "process_d1_reference",
+                "source_split": "process_d1",
                 "step": "memo 6b step 3",
                 "seed": args.seed,
                 "n_bootstrap": args.n_bootstrap,

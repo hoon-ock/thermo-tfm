@@ -8,23 +8,23 @@
 #SBATCH --array=0-5
 #SBATCH --output=logs/slurm-s36n5-%A_%a.out
 #
-# THE CONTEXT SWEEP'S THIRD RUNG, k = 5, ON D2.
+# THE CONTEXT SWEEP'S THIRD RUNG, k = 5, ON D1.
 #
-# `scripts/s36n_d1d3.sbatch` and its D2 predecessor swept the context size at
+# `scripts/s36n_d2d3.sbatch` and its D1 predecessor swept the context size at
 # k = 0 and k = 2 only. k = 5 is the rung S3.6c reports the frozen TFMs'
 # pressure win at, so the sweep as run cannot say how much cross-system
 # context that win needs. This adds the rung without touching the two
 # already published: its own config, its own run family
-# (`s36n5_d2_n<N>`), the same split, seeds, methods and `min_rows`.
+# (`s36n5_d1_n<N>`), the same split, seeds, methods and `min_rows`.
 #
 # WHY NOT `--context-k 5`: that flag reaches `cross_system_context`, which
 # the dense grid reads, and not `tasks`, which this config's rung lives in.
-# See the header of `configs/eval/s36n5_d2.yaml`.
+# See the header of `configs/eval/s36n5_d1.yaml`.
 #
 # One run directory per point: the task name does not carry `n_context`, so
 # two points in one config would write to the same task and collide.
 #
-# TIME: 12 h, matching `s36n_d1d3.sbatch`. This config runs one rung where
+# TIME: 12 h, matching `s36n_d2d3.sbatch`. This config runs one rung where
 # that one ran two, so the headroom is deliberate rather than measured --
 # the 2,000-row tasks are the slow ones, since TabPFN and TabICL attend over
 # context rows.
@@ -44,7 +44,7 @@ if [ -z "${TABPFN_TOKEN:-}" ]; then
 fi
 
 N="${SIZES[$TASK_ID]}"
-RUN="s36n5_d2_n${N}"
+RUN="s36n5_d1_n${N}"
 echo "=== task=$TASK_ID n_context=$N k=5 -> $RUN ==="
 
 # `config.json` is written last, after every parquet, so its presence means
@@ -56,7 +56,7 @@ if [ -f "$DONE" ]; then
 fi
 
 if python experiments/run_inference.py \
-     --config configs/eval/s36n5_d2.yaml \
+     --config configs/eval/s36n5_d1.yaml \
      --run-name "$RUN" --n-context "$N"; then
   echo "SUMMARY: ok  $RUN"
 else

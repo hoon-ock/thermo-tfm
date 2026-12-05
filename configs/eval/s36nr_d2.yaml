@@ -19,7 +19,7 @@ base: s16_toy_real.yaml
 run_name: s36nr_d2
 
 seeds: [0, 1, 2]
-splits: [d2_thermoml]
+splits: [d2_brouwer]
 
 max_systems: null
 

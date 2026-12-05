@@ -1,4 +1,4 @@
-"""S2.2a report: characterise the frozen D1 split."""
+"""S2.2b report: characterise the frozen D1 split."""
 
 from __future__ import annotations
 
@@ -13,252 +13,199 @@ import pandas as pd
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d1_brouwer as d1
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.reports.figures import FIGURE_DIR
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s22_d1"
 
-#: Points a system needs before a within-system k-shot task is even defined
-#: (k up to 10, plus queries worth measuring on) -- the same threshold
-#: ``toy_real`` used.
+#: Finite differences need this many points before a Gibbs-Duhem residual means
+#: anything -- the metric D1 exists to support.
+MIN_POINTS_GIBBS_DUHEM = 8
 MIN_POINTS_FOR_KSHOT = 20
-
-#: Temperatures a system needs before temperature extrapolation is meaningful.
 MIN_TEMPERATURES = 3
 
-#: A leave-one-family-out split needs enough rows on the held-out side.
-MIN_ROWS_PER_FAMILY = 200
+#: Composition extrapolation splits at x1 = 0.5, so both halves need points.
+EXTRAP_SPLIT = 0.5
+MIN_POINTS_PER_HALF = 4
 
-BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#008300"
+BLUE, ORANGE, GREEN, RED = "#2a78d6", "#eb6834", "#008300", "#e34948"
 
 
 def per_system(t: pd.DataFrame) -> pd.DataFrame:
-    """One row per system: size, span, and what it can support."""
-    g = t.groupby(schema.SYSTEM_ID)
+    """One row per base system: size, span, deviation type, task support."""
+    base = t[~t[schema.SYSTEM_ID].str.endswith("_swapped")].copy()
+    # Excess Gibbs energy: the sign is what "positive/negative deviation" means.
+    base["ge_over_rt"] = (
+        base[schema.X1] * base[schema.LN_GAMMA1]
+        + (1.0 - base[schema.X1]) * base[schema.LN_GAMMA2]
+    )
+    g = base.groupby(schema.SYSTEM_ID)
     out = pd.DataFrame(
         {
             "n_points": g.size(),
             "n_temperatures": g[schema.T_K].nunique(),
             "T_min_K": g[schema.T_K].min().round(2),
             "T_max_K": g[schema.T_K].max().round(2),
-            "ln_gamma_min": g[schema.LN_GAMMA1].min().round(4),
-            "ln_gamma_max": g[schema.LN_GAMMA1].max().round(4),
-            "noise_sigma": g[schema.NOISE_SIGMA].first().round(4),
-            "solute_family": g["c1_family"].first(),
-            "solvent_family": g["c2_family"].first(),
+            "x1_min": g[schema.X1].min().round(4),
+            "x1_max": g[schema.X1].max().round(4),
+            "mean_GE_over_RT": g["ge_over_rt"].mean().round(4),
+            "min_GE_over_RT": g["ge_over_rt"].min().round(4),
+            "P_median_kPa": (g[schema.P_PA].median() / 1000.0).round(2),
+            "comp1": g["comp1_name"].first(),
+            "comp2": g["comp2_name"].first(),
+            "family1": g["c1_family"].first(),
+            "family2": g["c2_family"].first(),
         }
     )
-    out["T_span_K"] = (out.T_max_K - out.T_min_K).round(2)
+    out["x1_span"] = (out.x1_max - out.x1_min).round(4)
+    out["supports_gibbs_duhem"] = out.n_points >= MIN_POINTS_GIBBS_DUHEM
     out["supports_kshot"] = out.n_points >= MIN_POINTS_FOR_KSHOT
     out["supports_extrap_T"] = out.n_temperatures >= MIN_TEMPERATURES
+    low = base[base[schema.X1] < EXTRAP_SPLIT].groupby(schema.SYSTEM_ID).size()
+    high = base[base[schema.X1] >= EXTRAP_SPLIT].groupby(schema.SYSTEM_ID).size()
+    out["supports_extrap_x"] = (
+        low.reindex(out.index).fillna(0) >= MIN_POINTS_PER_HALF
+    ) & (high.reindex(out.index).fillna(0) >= MIN_POINTS_PER_HALF)
+    out["deviation"] = np.where(
+        out.mean_GE_over_RT > 0.02, "positive",
+        np.where(out.mean_GE_over_RT < -0.02, "negative", "near_ideal"),
+    )
     return out.reset_index()
 
 
-def summary(t: pd.DataFrame, systems: pd.DataFrame) -> pd.DataFrame:
-    """The headline figures, as one row, so they are diffable across rebuilds."""
-    return pd.DataFrame(
-        [
-            {
-                "n_rows": len(t),
-                "n_systems": len(systems),
-                "n_solutes": t[schema.COMP1].nunique(),
-                "n_solvents": t[schema.COMP2].nunique(),
-                "n_molecules": len(set(t[schema.COMP1]) | set(t[schema.COMP2])),
-                "T_min_K": round(float(t[schema.T_K].min()), 2),
-                "T_max_K": round(float(t[schema.T_K].max()), 2),
-                "ln_gamma_min": round(float(t[schema.LN_GAMMA1].min()), 3),
-                "ln_gamma_max": round(float(t[schema.LN_GAMMA1].max()), 3),
-                "ln_gamma_median": round(float(t[schema.LN_GAMMA1].median()), 3),
-                "points_per_system_median": int(systems.n_points.median()),
-                "points_per_system_max": int(systems.n_points.max()),
-                "n_systems_single_point": int((systems.n_points == 1).sum()),
-                "n_systems_supports_kshot": int(systems.supports_kshot.sum()),
-                "n_systems_supports_extrap_T": int(systems.supports_extrap_T.sum()),
-                "n_families": len(
-                    set(systems.solute_family) | set(systems.solvent_family)
-                ),
-                "noise_sigma_median": round(float(t[schema.NOISE_SIGMA].median()), 4),
-            }
-        ]
-    )
+def summary(t: pd.DataFrame, s: pd.DataFrame) -> pd.DataFrame:
+    base = t[~t[schema.SYSTEM_ID].str.endswith("_swapped")]
+    return pd.DataFrame([{
+        "n_rows_base": len(base),
+        "n_rows_with_swapped": len(t),
+        "n_systems": len(s),
+        "n_molecules": len(set(base[schema.COMP1]) | set(base[schema.COMP2])),
+        "T_min_K": round(float(base[schema.T_K].min()), 1),
+        "T_max_K": round(float(base[schema.T_K].max()), 1),
+        "points_per_system_median": int(s.n_points.median()),
+        "points_per_system_max": int(s.n_points.max()),
+        "n_supports_gibbs_duhem": int(s.supports_gibbs_duhem.sum()),
+        "n_supports_kshot": int(s.supports_kshot.sum()),
+        "n_supports_extrap_x": int(s.supports_extrap_x.sum()),
+        "n_supports_extrap_T": int(s.supports_extrap_T.sum()),
+        "n_positive_deviation": int((s.deviation == "positive").sum()),
+        "n_near_ideal": int((s.deviation == "near_ideal").sum()),
+        "n_negative_deviation": int((s.deviation == "negative").sum()),
+        "most_negative_mean_GE_over_RT": round(float(s.mean_GE_over_RT.min()), 4),
+        "n_families": len(set(s.family1) | set(s.family2)),
+    }])
 
 
-def family_matrix(systems: pd.DataFrame) -> pd.DataFrame:
-    """Solute family x solvent family, counted in systems."""
-    return (
-        pd.crosstab(systems.solute_family, systems.solvent_family)
-        .sort_index()
-        .sort_index(axis=1)
-    )
-
-
-def family_rows(t: pd.DataFrame) -> pd.DataFrame:
-    """Rows a leave-one-family-out split would hold out, per family."""
-    rows = []
-    families = sorted(set(t["c1_family"]) | set(t["c2_family"]))
-    for family in families:
-        mask = (t["c1_family"] == family) | (t["c2_family"] == family)
-        rows.append(
-            {
-                "family": family,
-                "n_rows_held_out": int(mask.sum()),
-                "n_rows_remaining": int((~mask).sum()),
-                "n_systems_held_out": int(t.loc[mask, schema.SYSTEM_ID].nunique()),
-                "viable_split": bool(mask.sum() >= MIN_ROWS_PER_FAMILY),
-            }
-        )
-    return pd.DataFrame(rows).sort_values("n_rows_held_out", ascending=False)
-
-
-def figures(t: pd.DataFrame, systems: pd.DataFrame, fam: pd.DataFrame) -> None:
-    # -- coverage: what tasks the split can support ------------------------ #
+def figures(s: pd.DataFrame) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(14, 3.8))
 
     ax = axes[0]
-    counts = systems.n_points.value_counts().sort_index()
+    counts = s.n_points.value_counts().sort_index()
     ax.bar(counts.index, counts.to_numpy(), color=BLUE, width=0.9)
     ax.axvline(MIN_POINTS_FOR_KSHOT, color="k", ls="--", lw=1)
-    # Axes-relative: a data-coordinate anchor on a log axis lands in the title.
-    ax.text(0.52, 0.62,
-            f"{MIN_POINTS_FOR_KSHOT}+ points\n= within-system\nk-shot possible\n"
-            f"({int(systems.supports_kshot.sum())} systems)",
+    ax.text(0.45, 0.85, f"20+ points\n({int(s.supports_kshot.sum())} systems)",
             transform=ax.transAxes, fontsize=7.5, va="top")
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("points in a system")
     ax.set_ylabel("systems")
-    ax.set_title("Most systems are tiny", fontsize=10)
+    ax.set_title("D1 systems are far richer than D2's", fontsize=10)
 
     ax = axes[1]
-    tcounts = systems.n_temperatures.value_counts().sort_index()
-    ax.bar(tcounts.index, tcounts.to_numpy(), color=ORANGE, width=0.9)
-    ax.axvline(MIN_TEMPERATURES, color="k", ls="--", lw=1)
-    ax.text(0.40, 0.62,
-            f"{MIN_TEMPERATURES}+ temperatures\n= extrapolation possible\n"
-            f"({int(systems.supports_extrap_T.sum())} systems)",
-            transform=ax.transAxes, fontsize=7.5, va="top")
-    ax.set_xscale("log")
+    ax.hist(s.mean_GE_over_RT, bins=60, color=GREEN)
+    ax.axvline(0.0, color="k", lw=1)
     ax.set_yscale("log")
-    ax.set_xlabel("distinct temperatures in a system")
-    ax.set_title("Temperature coverage", fontsize=10)
+    ax.set_xlabel(r"mean $G^E/RT$ per system")
+    ax.set_title(f"Deviation type: {int((s.deviation=='negative').sum())} negative "
+                 f"of {len(s)}", fontsize=10)
 
     ax = axes[2]
-    ax.hist(t[schema.LN_GAMMA1], bins=80, color=GREEN)
-    ax.set_yscale("log")
-    ax.set_xlabel(r"$\ln\gamma^\infty$")
-    ax.set_title("Target is strongly right-skewed", fontsize=10)
+    ax.hist(s.x1_span, bins=40, color=ORANGE)
+    ax.set_xlabel(r"composition span of a system")
+    ax.set_title("Composition coverage", fontsize=10)
 
-    fig.suptitle("S2.2a  D1 coverage: what the split can support", fontsize=11)
+    fig.suptitle("S2.2b  D1 coverage: what the split can support", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(FIGURE_DIR / f"{PREFIX}_coverage.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
-    # -- family cross-tab --------------------------------------------------- #
-    fig, ax = plt.subplots(figsize=(9, 7.5))
-    data = fam.to_numpy(dtype=float)
-    im = ax.imshow(np.log10(data + 1), cmap="viridis", aspect="auto")
-    ax.set_xticks(range(fam.shape[1]))
-    ax.set_xticklabels(fam.columns, rotation=60, ha="right", fontsize=7)
-    ax.set_yticks(range(fam.shape[0]))
-    ax.set_yticklabels(fam.index, fontsize=7)
-    ax.set_xlabel("solvent family")
-    ax.set_ylabel("solute family")
-    for i in range(fam.shape[0]):
-        for j in range(fam.shape[1]):
-            n = int(data[i, j])
-            if n:
-                ax.text(j, i, n, ha="center", va="center", fontsize=5.5,
-                        color="white" if np.log10(n + 1) < np.log10(data.max()) * 0.6 else "black")
-    fig.colorbar(im, ax=ax, label=r"$\log_{10}$(systems + 1)")
-    ax.set_title("S2.2a  D1 chemical-family coverage, in systems", fontsize=11)
-    fig.tight_layout()
-    fig.savefig(FIGURE_DIR / f"{PREFIX}_families.png", dpi=150, bbox_inches="tight")
-    plt.close(fig)
 
-
-def to_markdown(s: pd.DataFrame, systems: pd.DataFrame, holdout: pd.DataFrame) -> str:
-    r = s.iloc[0]
-    viable = holdout[holdout.viable_split]
+def to_markdown(summ: pd.DataFrame, s: pd.DataFrame) -> str:
+    r = summ.iloc[0]
+    neg = s[s.deviation == "negative"].nsmallest(10, "mean_GE_over_RT")
     lines = [
-        "# S2.2a — D1 split characterisation",
+        "# S2.2b — D1 split characterisation",
         "",
-        "Regenerated from `data/splits/d1_brouwer.parquet` alone:",
+        "Regenerated from `data/splits/d1_thermoml.parquet` alone:",
         "`python experiments/archive/s22_report_d1.py`.",
         "",
         "## Headline",
         "",
-        "| rows | systems | solutes | solvents | molecules | T / K | median σ |",
-        "|---|---|---|---|---|---|---|",
-        f"| {r.n_rows:,} | {r.n_systems:,} | {r.n_solutes} | {r.n_solvents} "
-        f"| {r.n_molecules} | {r.T_min_K}–{r.T_max_K} | {r.noise_sigma_median} |",
+        "| systems | rows (base) | rows (+swapped) | molecules | T / K |",
+        "|---|---|---|---|---|",
+        f"| {int(r.n_systems):,} | {int(r.n_rows_base):,} | {int(r.n_rows_with_swapped):,} "
+        f"| {r.n_molecules} | {r.T_min_K}–{r.T_max_K} |",
         "",
         "## What the split can support",
         "",
-        f"- **{r.n_systems_single_point:,} of {r.n_systems:,} systems have a single point.** "
-        f"Median {r.points_per_system_median}, max {r.points_per_system_max}.",
-        f"- **{r.n_systems_supports_kshot} systems** carry the "
-        f"{MIN_POINTS_FOR_KSHOT}+ points a *within-system* k-shot task needs.",
-        f"- **{r.n_systems_supports_extrap_T:,} systems** span "
-        f"{MIN_TEMPERATURES}+ temperatures, so temperature extrapolation is defined there.",
+        "| task | systems |",
+        "|---|---|",
+        f"| Gibbs-Duhem (≥{MIN_POINTS_GIBBS_DUHEM} points) "
+        f"| **{int(r.n_supports_gibbs_duhem):,}** |",
+        f"| within-system k-shot (≥{MIN_POINTS_FOR_KSHOT} points) "
+        f"| **{int(r.n_supports_kshot):,}** |",
+        f"| composition extrapolation (≥{MIN_POINTS_PER_HALF} each side of x₁=0.5) "
+        f"| **{int(r.n_supports_extrap_x):,}** |",
+        f"| temperature extrapolation (≥{MIN_TEMPERATURES} temperatures) "
+        f"| **{int(r.n_supports_extrap_T):,}** |",
         "",
-        "The first of those is the planning consequence: within-system tasks are "
-        "largely **infeasible** on D1, so the k-shot question has to be posed with a "
-        "*cross-system* context — which is what cross-system is for. The same question on "
-        "D2 will look different, since VLE systems carry whole composition curves.",
+        "This is the contrast with D2, where only 53 systems carried 20+ points and "
+        "the consistency metrics were undefined entirely. **D1 is where RQ1 can "
+        "actually be asked.**",
         "",
-        f"The target spans {r.ln_gamma_min} to {r.ln_gamma_max} with median "
-        f"{r.ln_gamma_median} — strongly right-skewed, which is why the predictive "
-        "distribution is kept as quantiles rather than collapsed to a Gaussian "
-        "(`QuantileDist`, S2.1).",
+        "## Deviation type — re-testing a known bias",
         "",
-        "## Leave-one-family-out feasibility",
+        "`docs/data_cards/toy_real.md` records that across the 80 well-covered systems "
+        "available in S1.5, the most negative mean `GE/RT` was **−0.022**, so the "
+        "negative-deviation family the research plan asked for had no representative "
+        "at any strength. With 956 systems instead of 80:",
         "",
-        "A family is held out whenever it appears as **either** component: holding it "
-        "out on the solute side alone would leave the same chemistry in the context on "
-        "the solvent side.",
+        "| positive | near-ideal (\\|mean GE/RT\\| ≤ 0.02) | negative |",
+        "|---|---|---|",
+        f"| {int(r.n_positive_deviation):,} | {int(r.n_near_ideal):,} "
+        f"| **{int(r.n_negative_deviation):,}** |",
         "",
-        f"{len(viable)} of {len(holdout)} families clear {MIN_ROWS_PER_FAMILY} held-out "
-        "rows.",
-        "",
-        "| family | rows held out | rows remaining | systems | viable |",
-        "|---|---|---|---|---|",
-    ]
-    for _, row in holdout.iterrows():
-        mark = "yes" if row.viable_split else "**no**"
-        lines.append(
-            f"| `{row.family}` | {row.n_rows_held_out:,} | {row.n_rows_remaining:,} "
-            f"| {row.n_systems_held_out:,} | {mark} |"
-        )
-    lines += [
-        "",
-        "Note `alkane` holds out more than half the dataset — a leave-alkane-out split "
-        "is a different kind of experiment from the others and should be read as such.",
+        f"Most negative mean `GE/RT`: **{r.most_negative_mean_GE_over_RT}** "
+        f"(was −0.022 in S1.5).",
         "",
     ]
+    if len(neg):
+        lines += ["Strongest negative-deviation systems:", "",
+                  "| system | mean GE/RT | points |", "|---|---|---|"]
+        for _, row in neg.iterrows():
+            lines.append(f"| {row.comp1} – {row.comp2} | {row.mean_GE_over_RT} "
+                         f"| {row.n_points} |")
+        lines.append("")
     return "\n".join(lines) + "\n"
 
 
 def main() -> None:
     argparse.ArgumentParser(description=__doc__).parse_args()
     t = d1.load()
-    systems = per_system(t)
-    s = summary(t, systems)
-    fam = family_matrix(systems)
-    holdout = family_rows(t)
+    s = per_system(t)
+    summ = summary(t, s)
 
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    s.to_csv(TABLE_DIR / f"{PREFIX}_summary.csv", index=False)
-    systems.to_csv(TABLE_DIR / f"{PREFIX}_systems.csv", index=False)
-    fam.to_csv(TABLE_DIR / f"{PREFIX}_families.csv")
-    holdout.to_csv(TABLE_DIR / f"{PREFIX}_family_holdout.csv", index=False)
-    (TABLE_DIR / f"{PREFIX}.md").write_text(to_markdown(s, systems, holdout))
-    figures(t, systems, fam)
+    summ.to_csv(TABLE_DIR / f"{PREFIX}_summary.csv", index=False)
+    s.to_csv(TABLE_DIR / f"{PREFIX}_systems.csv", index=False)
+    pd.crosstab(s.family1, s.family2).to_csv(TABLE_DIR / f"{PREFIX}_families.csv")
+    (TABLE_DIR / f"{PREFIX}.md").write_text(to_markdown(summ, s))
+    figures(s)
 
-    print(s.T.to_string(header=False))
-    print(f"\ntables  -> reports/tables/{PREFIX}*.csv, {PREFIX}.md")
-    print(f"figures -> reports/figures/{PREFIX}_{{coverage,families}}.png")
+    print(summ.T.to_string(header=False))
+    print(f"\ntables -> reports/tables/{PREFIX}*.csv, {PREFIX}.md")
 
 
 if __name__ == "__main__":

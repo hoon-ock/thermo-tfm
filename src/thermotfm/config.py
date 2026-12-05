@@ -141,7 +141,7 @@ def run_is_current(run_dir: Path | str, cfg: Mapping[str, Any]) -> tuple[bool, s
     "Already complete, skip it" is the right default for a cluster array, and
     the wrong one the moment a config changes: the cell keeps a finished
     ``config.json`` and the new columns never arrive. The run that exposed
-    this had eight D1 cells skipped after a curve axis was added to their
+    this had eight D2 cells skipped after a curve axis was added to their
     config -- every one reported success and none of them drew a curve.
 
     Args:

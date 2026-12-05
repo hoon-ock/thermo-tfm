@@ -9,7 +9,7 @@
 #SBATCH --array=0-2
 #SBATCH --output=logs/slurm-s26-%A_%a.out
 #
-# S2.6: the GP baseline, on the one D2 cell the consistency diagnosis lives on.
+# S2.6: the GP baseline, on the one D1 cell the consistency diagnosis lives on.
 # CPU only -- this is scikit-learn and frozen-model inference, no training.
 #
 # WHY THIS IS ON THE CLUSTER AND S3.3's ANALYSIS WAS NOT. Measured locally

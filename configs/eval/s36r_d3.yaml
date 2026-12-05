@@ -1,6 +1,6 @@
 # D3's k-shot ladder with the k shots **drawn** instead of placed.
 #
-# The D2 twin is `s36r_d2.yaml`; see it for why this exists. In short:
+# The D1 twin is `s36r_d1.yaml`; see it for why this exists. In short:
 # `_spread_positions` places the k measurements evenly over the system's
 # condition range, which is the best case, and F2's headline is conditioned
 # on it. This is the same ladder with `shot_rule: random`.

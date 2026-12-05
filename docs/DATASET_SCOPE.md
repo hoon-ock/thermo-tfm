@@ -13,8 +13,8 @@ quoted in `docs/log/`.
 
 | | dataset | what the data is | size (as curated) | target | k = 0 baseline | k-point baseline | null / floor |
 |---|---|---|---|---|---|---|---|
-| **D1** | Brouwer 2021, curated by Winter 2022 | infinite-dilution activity coefficients; solute at x→0 in a solvent, over temperature | **20,870 rows**, 6,416 ordered pairs, 250–556 K; 3,227 pairs with ≥3 T | ln γ∞(T) | **UNIFAC** | — (no composition curve to fit) | `constant`, XGBoost |
-| **D2** | NIST ThermoML, own curation | low-pressure binary VLE converted to activity coefficients by inverting modified Raoult | **956 mixtures / 26,093 rows** (52,186 both orderings), 95–543 K, median 21 pts | ln γ₁, ln γ₂ at (T, x₁) | **UNIFAC** | **NRTL fitted to k target points** | `constant`, XGBoost, GP |
+| **D1** | NIST ThermoML, own curation | low-pressure binary VLE converted to activity coefficients by inverting modified Raoult | **956 mixtures / 26,093 rows** (52,186 both orderings), 95–543 K, median 21 pts | ln γ₁, ln γ₂ at (T, x₁) | **UNIFAC** | **NRTL fitted to k target points** | `constant`, XGBoost, GP |
+| **D2** | Brouwer 2021, curated by Winter 2022 | infinite-dilution activity coefficients; solute at x→0 in a solvent, over temperature | **20,870 rows**, 6,416 ordered pairs, 250–556 K; 3,227 pairs with ≥3 T | ln γ∞(T) | **UNIFAC** | — (no composition curve to fit) | `constant`, XGBoost |
 | **D3** | NIST ILThermo | ionic-liquid mixtures — chemistry outside UNIFAC's group set | **8,881 systems / 52,595 rows**, 288–458 K | ln γ | **none — UNIFAC declines all of them** | NRTL where composition spans (57 systems only) | `constant`, XGBoost |
 | **C1** | **h^E** — ThermoML | heat of mixing; the temperature derivative of the γ curve by Gibbs–Helmholtz | 1,542 binary blocks (+161 ternary) | h^E, kJ/mol | **mod. UNIFAC (Dortmund)** — `thermo.UNIFAC.HE()`, analytic | Redlich–Kister on h^E; NRTL with T-dependent τ | **h^E = 0** (ideal mixing) |
 | **C2** | **density / v^E** — ThermoML | volumetric non-ideality; mixture density converted to excess molar volume | 8,207 binary density + 469 v^E blocks | **v^E, not ρ** | **COSTALD / Rackett mixture** (`chemicals`) | Redlich–Kister on v^E | **Amagat, Σxᵢvᵢ — a strong null** |
@@ -56,7 +56,7 @@ quoted in `docs/log/`.
 
 ## Open before any of the three starts
 
-1. **Blocks → usable systems.** D2's precedent is 7,395 + 2,216 binary blocks
+1. **Blocks → usable systems.** D1's precedent is 7,395 + 2,216 binary blocks
    → 1,912 systems, so expect 5–10× attrition; a few hundred systems per
    candidate, not thousands.
 2. **Cross-property overlap** — how many mixtures carry two or more of γ, h^E
@@ -64,7 +64,7 @@ quoted in `docs/log/`.
    whole case for breadth over a leaderboard. Unmeasured; a join on component
    pairs.
 3. **C1's derivative test needs temperature span.** The dense-grid work used an
-   8 K window, likely too narrow to differentiate γ(T); count D2 systems with
+   8 K window, likely too narrow to differentiate γ(T); count D1 systems with
    enough spread first.
 4. **C3's interior coverage.** Ternary sets are often measured along
    fixed-ratio lines rather than over the simplex, so usable interior points

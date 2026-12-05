@@ -45,7 +45,7 @@ tasks:
   - {type: cross_system, holdout: family,    k: 0}
 
 # Consistency needs both activity coefficients on a dense composition grid.
-# Only D2 has them; D1 and D3 sit at x1 -> 0. Run separately on D2 rather than
+# Only D1 has them; D2 and D3 sit at x1 -> 0. Run separately on D1 rather than
 # reporting zeros here, which would read as passes.
 dense_grid: null
 

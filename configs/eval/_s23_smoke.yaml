@@ -1,9 +1,9 @@
 # S2.3 end-to-end smoke: does the cross-system task reach predictions.parquet?
-# Five query systems, one seed, D2 only. The real sweep is S2.4.
+# Five query systems, one seed, D1 only. The real sweep is S2.4.
 base: s16_toy_real.yaml
 run_name: s23_smoke
 seeds: [0]
-splits: [d2_thermoml]
+splits: [d1_thermoml]
 max_systems: null
 max_systems_consistency: null
 methods:

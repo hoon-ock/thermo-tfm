@@ -27,6 +27,7 @@ from thermotfm.reports import grid as grid_io
 from thermotfm.datasets.synthetic_splits import load_split
 from thermotfm.eval import calibrate, consistency, floors, guards
 from thermotfm.reports.figures import (GIBBS_DUHEM_FIGURE_DIR, GIBBS_DUHEM_TABLE_DIR,
+                                       TYPE, panel_tag,
                                        DEMO_TYPE, _color, _style,
                                        gibbs_duhem_name, method_label,
                                        mixture_label, row_headers)
@@ -35,7 +36,7 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s36d"
 
-#: The ladder this reads, and the only one with dense grids on D2. Same runs
+#: The ladder this reads, and the only one with dense grids on D1. Same runs
 #: The consistency-against-k run scored, so a cell here is the same cell there and the recomputation
 #: can be checked against the published consistency columns -- which
 #: :func:`verify_against_stored` does, and refuses on.
@@ -47,7 +48,7 @@ SEEDS = (0, 1, 2)
 #: Written by both the continued-pretraining run variants under one name; the run says which.
 VARIANT_METHOD = "tabicl_s34"
 
-SPLIT = "d2_thermoml"
+SPLIT = "d1_thermoml"
 
 #: Every figure here is the spread ladder, which is what the `rule` token in
 #: The family's names records.
@@ -144,7 +145,7 @@ VERIFY_RTOL = 1e-9
 
 
 #: The dataset and context size every figure here is drawn at.
-DATASET = "d2"
+DATASET = "d1"
 N_CONTEXT = 1000
 BASE_RUN = f"{DATASET}_spread_n{N_CONTEXT}"
 
@@ -220,7 +221,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     cells = pd.DataFrame(cells)
     if not curves:
         raise SystemExit(
-            "no dense-grid curves found. This step reads the D2 grid cell and "
+            "no dense-grid curves found. This step reads the D1 grid cell and "
             "the two variant runs; rsync results/eval/ back first."
         )
     return (
@@ -390,7 +391,7 @@ def measured_reference(per: pd.DataFrame, curves: pd.DataFrame,
 
     The literature applies this test to experimental sets, not to models, and
     a measurement that fails it bounds what any model can be asked for. So the
-    same statistic is computed on D2's own ``ln gamma`` in the same temperature
+    same statistic is computed on D1's own ``ln gamma`` in the same temperature
     window the grid was built in.
 
     Two caveats are columns rather than prose. The measured rows span a
@@ -846,7 +847,7 @@ def _band_split(ok: pd.DataFrame) -> dict[str, float]:
 def area_ladder(per: pd.DataFrame) -> pd.DataFrame:
     """The area test against k: median over systems, then mean +/- std over seeds.
 
-    the consistency-against-k run's statistic, for the same reason -- D2 systems differ
+    the consistency-against-k run's statistic, for the same reason -- D1 systems differ
     by an order of
     magnitude in row count, so a row-weighted mean lets the largest few decide
     it -- and the pass **rate** is computed per seed first for the same reason.
@@ -1026,7 +1027,7 @@ def _stamp(fig) -> None:
 def _coverage_note(cells: pd.DataFrame, per: pd.DataFrame) -> str:
     seeds = sorted(per["seed"].unique())
     return (
-        f"D2 dense grids, {int(per[schema.SYSTEM_ID].nunique())} mixtures, "
+        f"D1 dense grids, {int(per[schema.SYSTEM_ID].nunique())} mixtures, "
         f"{len(seeds)} seed{'s' if len(seeds) != 1 else ''} "
         f"({int(cells['present'].sum())} of {len(cells)} ladder cells present)."
     )
@@ -1055,7 +1056,7 @@ def _rank_pick(values: pd.Series) -> dict[str, str]:
 def resolve_systems(wanted, available) -> list[str]:
     """Turn what a user typed into system ids, or say why it cannot be done.
 
-    A D2 system id is `thermoml_2020_09_30::<InChIKey>|<InChIKey>`, which
+    A D1 system id is `thermoml_2020_09_30::<InChIKey>|<InChIKey>`, which
     nobody is going to type. So a request matches if it *is* an id or if it
     appears anywhere inside one -- an InChIKey, half of one, a pair joined by
     `|`. Ambiguity is an error rather than a silent first-match: two
@@ -1248,7 +1249,10 @@ def demo_figure(curves: pd.DataFrame, per: pd.DataFrame,
                           "n_measured_rows": int(len(near)),
                           "n_shots_marked": n_given})
         if T_row is not None:
-            headers.append((axes[r][0], rank_label.capitalize(),
+            # A letter per row, so the caption can name a row without
+            # relying on "best"/"median"/"worst" being read as an ordering.
+            headers.append((axes[r][0],
+                            f"{panel_tag(r)}   {rank_label.capitalize()}",
                             f"{name}\n{T_row:.1f} K"))
     if not drawn:
         plt.close(fig)
@@ -1299,7 +1303,7 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame,
     Gibbs-Duhem by construction at any order -- leaves a residual that stops
     falling however many parameters it is given. Removing only the coupling,
     at the same polynomial degree, drops it by a factor of three. That
-    difference is the part of D2 no consistent model can reproduce.
+    difference is the part of D1 no consistent model can reproduce.
 
     Left: every method at every rung, accuracy against its own area test, with
     the coupled floor drawn as a band. A method **below** the band fits the
@@ -1357,8 +1361,9 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame,
     ax.axvline(consistency.AREA_TEST_D_LIMIT, color="#1baf7a", lw=1.1, ls="--")
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xlabel("Area test $D$ [% of own area] — consistency")
-    ax.set_ylabel(r"MAE of $\ln\gamma$ on held-out rows — fit")
+    ax.set_xlabel("Area test $D$ [% of own area]")
+    ax.set_title(panel_tag(0), loc="left", fontsize=TYPE["title"])
+    ax.set_ylabel(r"MAE of $\ln\gamma$, held out")
     # UNIFAC is labelled where it sits (user asked where it was, 2026-11-21).
     # Every other method travels a visible three-rung path in the right-hand
     # quarter of the axis; UNIFAC is pinned three decades to the left at
@@ -1372,7 +1377,7 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame,
             method_label("unifac"),
             xy=(row["area_test_D_pct_median"], row["ln_gamma_mae_median"]),
             xytext=(8, 10), textcoords="offset points",
-            fontsize=12.0, color=_color("unifac"),
+            fontsize=TYPE["note"], color=_color("unifac"),
         )
     # The rung legend, in neutral ink: the fill ramp is the only thing it
     # carries, so its marker is deliberately not one any method uses.
@@ -1412,7 +1417,8 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame,
                         fs["coupled_mae_median"], color="#e34948", alpha=0.15,
                         lw=0, label="cost of the coupling")
         ax.set_xlabel("Redlich-Kister order")
-        ax.set_ylabel(r"Residual $\ln\gamma$ MAE, fitted in sample")
+        ax.set_title(panel_tag(1), loc="left", fontsize=TYPE["title"])
+        ax.set_ylabel(r"Residual MAE of $\ln\gamma$")
         pass
         ax.legend(frameon=False, loc="upper right")
         ax.grid(alpha=0.25, lw=0.5)

@@ -56,7 +56,7 @@ REST=$(( TASK_ID % PER_PASS ))
 K="${KS[$(( REST / ${#SEEDS[@]} ))]}"
 SEED="${SEEDS[$(( REST % ${#SEEDS[@]} ))]}"
 
-RUN="s36b_${PASS}_d2_k${K}_s${SEED}"
+RUN="s36b_${PASS}_d1_k${K}_s${SEED}"
 echo "=== task=$TASK_ID pass=$PASS k=$K seed=$SEED -> $RUN ==="
 
 # `config.json` is written last by run_inference.py, after every parquet is on disk,
@@ -67,7 +67,7 @@ if [ -f "$DONE" ]; then
   exit 0
 fi
 
-ARGS=(--config configs/eval/s36b_d2.yaml --run-name "$RUN"
+ARGS=(--config configs/eval/s36b_d1.yaml --run-name "$RUN"
       --seeds "$SEED" --context-k "$K")
 
 if [ "$PASS" != base ]; then
@@ -85,7 +85,7 @@ if [ "$PASS" != base ]; then
   SLICE="$THERMO_RESULTS/s34_prior/${VARIANT}_s${SEED}/_slice_000000.json"
   [ -f "$SLICE" ] && { echo "    prior provenance:"; sed 's/^/      /' "$SLICE"; }
 
-  ARGS=(--config configs/eval/s36b_s34_d2.yaml --run-name "$RUN"
+  ARGS=(--config configs/eval/s36b_s34_d1.yaml --run-name "$RUN"
         --seeds "$SEED" --context-k "$K" --model-path "$CKPT")
 fi
 

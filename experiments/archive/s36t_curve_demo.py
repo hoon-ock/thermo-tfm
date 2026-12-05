@@ -1,12 +1,12 @@
-"""Curve demonstrations on the temperature axis, for D1 and D3.
+"""Curve demonstrations on the temperature axis, for D2 and D3.
 
-    python experiments/archive/s36t_curve_demo.py --config configs/eval/s36t_d1.yaml
+    python experiments/archive/s36t_curve_demo.py --config configs/eval/s36t_d2.yaml
 
 **Why this is a separate runner.** The composition demonstrations come out of
 `run_consistency`, which conditions each system *twice* -- on it and on its
 component-swapped twin -- because the Gibbs-Duhem and pure-limit metrics need
-`ln gamma1(x1)` and `ln gamma2(x1)` on one grid. D1 and D3 have neither half
-of that: D1 sits at x1 = 0 exactly and `d1_brouwer` forbids a swapped twin
+`ln gamma1(x1)` and `ln gamma2(x1)` on one grid. D2 and D3 have neither half
+of that: D2 sits at x1 = 0 exactly and `d2_brouwer` forbids a swapped twin
 outright ("swapping components is not a symmetry" at infinite dilution), and
 neither split has a single finite `ln gamma2`. Every system would be skipped
 at `twin = by_id.get(...)`.
@@ -54,7 +54,7 @@ MAX_X1_SPAN = 1e-6
 
 #: On the composition axis the curve lives on one isotherm, so a system
 #: qualifies on what that isotherm carries, not on what the system carries.
-#: D3 is the only split this applies to -- D1 has a single composition in all
+#: D3 is the only split this applies to -- D2 has a single composition in all
 #: 20,870 of its rows, so a composition curve there is undefined rather than
 #: merely unavailable.
 MIN_ISO_ROWS = 5
@@ -205,9 +205,9 @@ def main() -> None:
                          "everything above it extrapolation (0.5 = the "
                          "cooler, or leaner, half)")
     ap.add_argument("--axis", choices=("T", "x"), default="T",
-                    help="T sweeps temperature at fixed composition (D1, D3); "
+                    help="T sweeps temperature at fixed composition (D2, D3); "
                          "x sweeps composition on one isotherm (D3 only -- "
-                         "D1 has a single composition in every row)")
+                         "D2 has a single composition in every row)")
     ap.add_argument("--run-name", default=None)
     args = ap.parse_args()
 

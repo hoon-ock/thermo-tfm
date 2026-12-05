@@ -9,7 +9,7 @@ import pandas as pd
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d1_brouwer as d1
+from thermotfm.datasets import d2_brouwer as d2
 from thermotfm.models.registry import build_method
 from thermotfm.tasks.featurize import CrossSystemFeaturizer
 from thermotfm.utils.seeding import rng_for
@@ -49,7 +49,7 @@ def split_for(table: pd.DataFrame, seed: int) -> tuple[np.ndarray, ...]:
 
 
 def run(methods: tuple[str, ...]) -> pd.DataFrame:
-    table = d1.load()
+    table = d2.load()
     rows = []
     for seed in SEEDS:
         X_ctx, y_ctx, X_qry, y_qry = split_for(table, seed)
@@ -110,11 +110,11 @@ def summarise(raw: pd.DataFrame) -> pd.DataFrame:
 
 def to_markdown(summary: pd.DataFrame, raw: pd.DataFrame) -> str:
     lines = [
-        "# the dataset build — cross-system smoke test on D1",
+        "# the dataset build — cross-system smoke test on D2",
         "",
         "**Not a benchmark.** One dataset, one split type (unseen pair), a "
         f"{N_CONTEXT}-row context, {len(SEEDS)} seeds, no consistency metrics "
-        "(undefined on D1). It shows the interface works end-to-end, nothing more.",
+        "(undefined on D2). It shows the interface works end-to-end, nothing more.",
         "",
         f"Regenerate: `python experiments/{PREFIX.replace('s22_', 's22_')}.py` — see "
         f"`experiments/archive/cross_system_smoke.py`.",

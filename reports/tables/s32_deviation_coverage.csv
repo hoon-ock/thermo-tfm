@@ -2,4 +2,4 @@ source,n_systems,frac_negative,frac_near_ideal,frac_positive,n_negative,n_near_i
 prior (nrtl 0.5 / wilson 0.5),597,0.3384,0.1156,0.5461,202,69,326
 nrtl only,599,0.1836,0.0584,0.7579,110,35,454
 wilson only,600,0.47,0.1633,0.3667,282,98,220
-"D2 real (diagnostic reference, not a target)",956,0.1255,0.159,0.7155,120,152,684
+"D1 real (diagnostic reference, not a target)",956,0.1255,0.159,0.7155,120,152,684

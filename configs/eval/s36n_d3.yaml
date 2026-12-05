@@ -1,20 +1,20 @@
 # How much cross-system context does a TFM need -- on D3 this time.
 #
-# S3.6n swept the context size on D2 only. The question is not D2-specific:
+# S3.6n swept the context size on D1 only. The question is not D1-specific:
 # the balance figures need a prediction, an interval and a log density, all of
 # which D3 has. The *consistency* metrics are the ones D3 cannot support
 # (`ln_gamma2` is NaN and only 57 of 8,881 systems span 0.3 in composition),
 # and they are not asked for here.
 #
-# THREE THINGS DIFFER FROM `s36n_d2.yaml`.
+# THREE THINGS DIFFER FROM `s36n_d1.yaml`.
 #
 # **`min_rows: 10`, copied from `s36_d3.yaml`**, so the sweep scores the same
 # systems as the S3.6 ladder on this dataset. 382 of 8,881 systems clear it
 # (`s36_ladder_eligibility.csv`); S3.6 held 31-38 eligible systems per seed,
-# against 62-77 on D2.
+# against 62-77 on D1.
 #
 # **THE SWEEP LOSES ITS INSTRUMENT, AND THAT IS THE CAVEAT TO WRITE DOWN.**
-# On D2, UNIFAC and `nrtl_fit_target` are flat to five digits across all six
+# On D1, UNIFAC and `nrtl_fit_target` are flat to five digits across all six
 # sizes, which is what proves the sweep measures context size and not
 # something else. Here UNIFAC declines all 104 ionic-liquid systems
 # (`s36_unavailable.csv`: it cannot resolve the cation to a CAS number) and
@@ -29,7 +29,7 @@
 # NRTL fit has nothing to fit, so "beats practice at n context rows" has no
 # reference on D3 at k = 0. At k = 2 `nrtl_fit_target` supplies one.
 #
-# Everything else is `s36n_d2.yaml`'s.
+# Everything else is `s36n_d1.yaml`'s.
 
 base: s16_toy_real.yaml
 run_name: s36n_d3

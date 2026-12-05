@@ -1,7 +1,7 @@
 """S2.4 report: the Stage 2 benchmark, from saved predictions only.
 
     python experiments/archive/s24_report.py                      # merges s24_d1/d2/d3
-    python experiments/archive/s24_report.py --runs s24_d2        # one dataset
+    python experiments/archive/s24_report.py --runs s24_d1        # one dataset
 
 The generic accuracy and calibration tables come from
 :mod:`thermotfm.reports.tables` unchanged -- they already key on
@@ -46,7 +46,7 @@ DEFAULT_RUNS = ("s24_d1", "s24_d2", "s24_d3")
 
 #: UNIFAC is taken from its own run, not from the per-dataset sweeps.
 #:
-#: The D1 and D2 sweeps ran before UNIFAC was taught where ``T_K`` and ``x1``
+#: The D2 and D1 sweeps ran before UNIFAC was taught where ``T_K`` and ``x1``
 #: sit in a Framing B feature matrix, so their UNIFAC rows evaluate an
 #: activity-coefficient model at a descriptor value and are discarded rather
 #: than averaged in. ``s24_unifac`` re-runs it across all three datasets, which
@@ -68,14 +68,14 @@ HOLDOUT_ORDER = ("pair", "component", "family")
 #: rather than averaged.
 OVERCONFIDENT_LOG_PROB = -1e6
 
-DATASET_LABEL = {"d1_brouwer": "D1", "d2_thermoml": "D2", "d3_ilthermo": "D3"}
+DATASET_LABEL = {"d1_thermoml": "D1", "d2_brouwer": "D2", "d3_ilthermo": "D3"}
 
 #: Dataset is encoded by **marker shape**, method by colour.
 #:
 #: Colour already means "which method" in every figure in this project, so
 #: spending it on the dataset too would make one channel carry two meanings.
 #: Shape is the free channel.
-DATASET_MARKER = {"D1": "o", "D2": "s", "D3": "^"}
+DATASET_MARKER = {"D1": "s", "D2": "o", "D3": "^"}
 
 INK = "#52514e"
 
@@ -107,7 +107,7 @@ def per_seed(predictions: pd.DataFrame) -> pd.DataFrame:
             coverage_90=("covered", "mean"),
             # Median, not mean. A model that assigns effectively zero density
             # to one truth destroys a mean NLL -- tabdpt reaches -9.4e12 on a
-            # single D1 family-holdout row -- while saying nothing about its
+            # single D2 family-holdout row -- while saying nothing about its
             # typical calibration. The blow-ups are counted separately rather
             # than averaged away, because they are themselves a finding.
             nll_median=("log_prob", lambda s: float(-np.median(s))),
@@ -150,7 +150,7 @@ def k_effect(seeded: pd.DataFrame) -> pd.DataFrame:
         # `constant` ignores k, so its ratio is the pure effect of the k=0 and
         # k=5 runs having drawn *different held-out systems* -- 1 of 50 shared
         # on the S2.4 run. Dividing by it isolates what the five measurements
-        # actually bought. On D1 the k=5 sample was 37% harder, so the raw
+        # actually bought. On D2 the k=5 sample was 37% harder, so the raw
         # ratio understates the benefit. Later runs are paired by construction
         # (Task.stream_key) and this column should converge on the raw one.
         floor = out[out.method == "constant"].set_index("dataset")["k5_over_k0"]
@@ -204,7 +204,7 @@ def parity_figure(
             g = rows[(rows.method == method) & np.isfinite(rows.pred_mean)]
             ax.plot([lo, hi], [lo, hi], color="k", lw=1.0, zorder=3)
             if len(g) >= 10:
-                # Log counts: D2's targets cluster so tightly near zero that a
+                # Log counts: D1's targets cluster so tightly near zero that a
                 # linear scale puts almost every row in one bin and renders the
                 # rest invisible.
                 ax.hexbin(g.y_true, g.pred_mean, gridsize=28, mincnt=1, bins="log",
@@ -232,7 +232,7 @@ def parity_figure(
             if r == len(datasets) - 1:
                 ax.set_xlabel(r"true $\ln\gamma$", fontsize=8)
     headline = (
-        "on D2 every TFM predicts about half the deviation"
+        "on D1 every TFM predicts about half the deviation"
         if k == "0"
         else "five measurements on the target restore every TFM to slope 0.95-1.00"
     )
@@ -246,7 +246,7 @@ def parity_figure(
 #: UNIFAC in S2.4 was **not scored on the TFMs' query systems**: the three
 #: dataset sweeps predate commit 519d59a ("fix a partition confound") and the
 #: separate ``s24_unifac`` run postdates it, so the two drew from different
-#: streams -- 0-7 of 50 systems shared per cell on D2, 0 of 50 on D1 and D3
+#: streams -- 0-7 of 50 systems shared per cell on D1, 0 of 50 on D2 and D3
 #: (`s25_overlap_audit.csv`). The in-sweep UNIFAC rows *were* matched but are
 #: the ones `REPLACED_METHODS` discards as predating the feature-layout fix,
 #: so no correct-and-matched UNIFAC exists in the saved S2.4 results. The user
@@ -269,7 +269,7 @@ UNIFAC_CROSS_SAMPLE = (
 #: the panels without adding to the point, and both are in the sidecar.
 PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "unifac")
 
-#: D2 only. D1 and D3 pass the shrinkage check (slope 0.92-1.02), so the
+#: D1 only. D2 and D3 pass the shrinkage check (slope 0.92-1.02), so the
 #: finding and the figure are about finite-composition VLE.
 #: Methods whose predictive interval is **not** the method's own: a hand-set
 #: sigma for UNIFAC and a residual spread for `constant`. The Stage 1
@@ -282,7 +282,7 @@ PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "unifac")
 ATTACHED_UNCERTAINTY = ("unifac", "constant")
 
 #: Panel order for the paper figures that cover all three datasets.
-PAPER_SPLIT_ORDER = ("d1_brouwer", "d2_thermoml", "d3_ilthermo")
+PAPER_SPLIT_ORDER = ("d1_thermoml", "d2_brouwer", "d3_ilthermo")
 
 #: The two rungs the paper figures contrast.
 PAPER_PARITY_TASKS = ("xsys_pair_k0", "xsys_pair_k5")
@@ -297,11 +297,11 @@ def paper_accuracy_coverage_figure(acc: pd.DataFrame, cal: pd.DataFrame) -> Path
     nothing -- included. So coverage is printed as a range in the caption and
     the axis is width, which is where the methods actually differ.
 
-    Three panels rather than D2 alone, because the three datasets disagree
-    and the disagreement is the content: D1 and D3 are infinite-dilution
-    data where the models are already near the diagonal, and D2 is
+    Three panels rather than D1 alone, because the three datasets disagree
+    and the disagreement is the content: D2 and D3 are infinite-dilution
+    data where the models are already near the diagonal, and D1 is
     finite-composition VLE where they hedge. A one-panel version would have
-    presented D2's behaviour as the behaviour.
+    presented D1's behaviour as the behaviour.
     """
     a = acc[acc.task.isin(PAPER_PARITY_TASKS)]
     c = cal[cal.task.isin(PAPER_PARITY_TASKS)]
@@ -428,13 +428,12 @@ def paper_accuracy_coverage_figure(acc: pd.DataFrame, cal: pd.DataFrame) -> Path
         + intrinsic_note + "\n"
         + attached_note + "\n"
         + UNIFAC_CROSS_SAMPLE
-        + "\nD1 and D3 are infinite-dilution data and D2 is "
+        + "\nD2 and D3 are infinite-dilution data and D1 is "
         "finite-composition VLE, which is why the three panels sit at "
         "different scales. Every value, coverage included: "
         "s24_accuracy_vs_coverage.csv.",
         ha="center", fontsize=7.6, color=INK, linespacing=1.5,
     )
-    PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     rec.to_csv(TABLE_DIR / "s24_accuracy_vs_coverage.csv", index=False)
     path = FIGURE_DIR / "s24_accuracy_vs_coverage.png"
@@ -442,10 +441,10 @@ def paper_accuracy_coverage_figure(acc: pd.DataFrame, cal: pd.DataFrame) -> Path
     plt.close(fig)
     return path
 
-def d2_curves_figure(predictions: pd.DataFrame) -> None:
-    """``ln gamma1`` against composition for a few held-out D2 systems.
+def d1_curves_figure(predictions: pd.DataFrame) -> None:
+    """``ln gamma1`` against composition for a few held-out D1 systems.
 
-    D2 only: D1 and D3 sit at ``x1 -> 0`` and have no composition axis.
+    D1 only: D2 and D3 sit at ``x1 -> 0`` and have no composition axis.
 
     **Systems are chosen by rule, not by eye** -- among held-out systems with at
     least twelve query points, the most negative, the nearest to ideal and the
@@ -453,11 +452,11 @@ def d2_curves_figure(predictions: pd.DataFrame) -> None:
     the first few alphabetically would have been simpler and would have left
     the selection unexplained.
     """
-    table = REPO_ROOT / "reports" / "tables" / "s22_d2_systems.csv"
+    table = REPO_ROOT / "reports" / "tables" / "s22_d1_systems.csv"
     if not table.exists():
         return
     meta = pd.read_csv(table).set_index("system_id")
-    d = predictions[(predictions.split == "d2_thermoml")
+    d = predictions[(predictions.split == "d1_thermoml")
                     & (predictions.task == HEADLINE_TASK)
                     & (predictions.seed == predictions.seed.min())]
     counts = d[d.method == "constant"].groupby("system_id").size()
@@ -497,10 +496,10 @@ def d2_curves_figure(predictions: pd.DataFrame) -> None:
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, fontsize=8, frameon=False,
                loc="center left", bbox_to_anchor=(0.995, 0.5))
-    fig.suptitle("S2.4  Predicted composition curves on held-out D2 systems, "
+    fig.suptitle("S2.4  Predicted composition curves on held-out D1 systems, "
                  "k = 0  (spanning the deviation range)", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
-    fig.savefig(FIGURE_DIR / f"{PREFIX}_d2_curves.png", dpi=150, bbox_inches="tight")
+    fig.savefig(FIGURE_DIR / f"{PREFIX}_d1_curves.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -553,7 +552,7 @@ def figures(seeded: pd.DataFrame, diff: pd.DataFrame, keff: pd.DataFrame) -> Non
         [handles[k] for k in sorted(handles)], sorted(handles),
         frameon=False, fontsize=8, loc="center left", bbox_to_anchor=(0.995, 0.5),
     )
-    fig.suptitle("S2.4  Harder hold-outs cost more — except on D2's component axis",
+    fig.suptitle("S2.4  Harder hold-outs cost more — except on D1's component axis",
                  fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(FIGURE_DIR / f"{PREFIX}_holdout_difficulty.png", dpi=150, bbox_inches="tight")
@@ -615,7 +614,7 @@ def figures(seeded: pd.DataFrame, diff: pd.DataFrame, keff: pd.DataFrame) -> Non
     ax.set_xlim(0.68, 0.97)
     ax.set_xlabel("observed coverage of the nominal 90% interval")
     # Above the axes, not inside them: the previous version put this label on the
-    # band edge and the legend on top of unifac's D1 point.
+    # band edge and the legend on top of unifac's D2 point.
     ax.annotate("target 0.90", xy=(0.90, 1.0), xycoords=("data", "axes fraction"),
                 xytext=(0, 4), textcoords="offset points", ha="center",
                 fontsize=8, color=INK)
@@ -664,10 +663,10 @@ def to_markdown(
         "",
         keff.to_markdown(index=False),
         "",
-        "**On D1 and D3 the k = 5 rows are measured on larger systems than the "
+        "**On D2 and D3 the k = 5 rows are measured on larger systems than the "
         "k = 0 rows**, because a system needs more than k points to leave a query "
         "set (`reports/tables/s23_coverage.csv`). The comparison is not like for "
-        "like there; on D2 it is.",
+        "like there; on D1 it is.",
         "",
     ]
     if len(avail):
@@ -694,7 +693,7 @@ def to_markdown(
             "",
             over.fillna(0).astype(int).to_markdown(),
             "",
-            "All of them are on D1's **family** hold-out, the hardest axis. The "
+            "All of them are on D2's **family** hold-out, the hardest axis. The "
             "worst is a true `ln gamma` of 8.26 predicted as −2.03 with a "
             "predictive std of **0.005** — an error of ten with near-certainty "
             "attached. The *magnitude* of the log density there is an artefact of "
@@ -781,7 +780,7 @@ def main() -> None:
     if not frames:
         raise SystemExit(
             "no predictions found. Run:\n"
-            "    python experiments/run_inference.py --config configs/eval/s24_d1.yaml"
+            "    python experiments/run_inference.py --config configs/eval/s24_d2.yaml"
         )
     predictions = pd.concat(frames, ignore_index=True)
 
@@ -810,7 +809,7 @@ def main() -> None:
     # slope ~0.5 to ~0.95. Kept as a second figure because 3 datasets x 2 k
     # values x 6 methods is 36 panels and unreadable in one grid.
     parity_figure(predictions, shrink, task="xsys_pair_k5")
-    d2_curves_figure(predictions)
+    d1_curves_figure(predictions)
     print(f"  paper figure: {paper_accuracy_coverage_figure(acc, cal)}")
 
     print(diff.to_string(index=False))

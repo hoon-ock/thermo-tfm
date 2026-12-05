@@ -1,6 +1,6 @@
 # D3's RQ3 temperature extrapolation at k = 2, the middle rung.
 #
-# The D2 twin is `s35_rq3k2_d2.yaml`. Temperature only: composition
+# The D1 twin is `s35_rq3k2_d1.yaml`. Temperature only: composition
 # extrapolation needs a composition axis, and D3 has none worth the name,
 # which is why `s35_rq3_d3.yaml` carries `cond_extrap_T` alone.
 #

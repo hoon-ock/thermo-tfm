@@ -118,10 +118,10 @@ slope = corr(predicted, measured) × ( sd(predicted) / sd(measured) )
 
 A slope below 1 can mean the predictions are too narrow, or merely noisy, or
 both — the width on its own is `slope / √R²`. The distinction is not
-pedantic. On D2 UNIFAC scores 0.927 at a width ratio of **1.003**: its
+pedantic. On D1 UNIFAC scores 0.927 at a width ratio of **1.003**: its
 predictions span exactly the right range and the whole deficit is scatter, so
-calling it hedging would be false. The same method on D1 scores 0.616 at
-**0.800**, where the compression is real. The TFMs on D2 sit at 0.79–0.84, so
+calling it hedging would be false. The same method on D2 scores 0.616 at
+**0.800**, where the compression is real. The TFMs on D1 sit at 0.79–0.84, so
 they are genuinely narrow *and* noisy. (`s36_shrinkage.csv`,
 `dispersion_ratio`)
 
@@ -293,7 +293,7 @@ it. Fit a Redlich–Kister excess Gibbs energy — consistent by construction at
 any order — directly to a measured pair, and the residual stops falling at
 **0.013–0.016** in ln γ however many parameters it is given. Remove only the
 coupling, keeping the same polynomial degree per curve, and the same fit
-reaches **0.003–0.005**. The gap, about **0.009 in ln γ**, is the part of D2
+reaches **0.003–0.005**. The gap, about **0.009 in ln γ**, is the part of D1
 that no consistent model can reproduce; the instrument reads exactly zero on
 data generated from a consistent surface. (`gibbs_duhem_fit_floor_summary.csv`)
 
@@ -313,7 +313,7 @@ Against that floor:
   no monotone exchange between the two axes across methods.
   (`gibbs_duhem_accuracy.csv`)
 
-**What the data's own score does and does not license.** The same test on D2's
+**What the data's own score does and does not license.** The same test on D1's
 measured ln γ gives a median 19.0% with 8.4% accepted — apparently as bad as
 the models. It is not a licence to discount the model result. A *structurally
 consistent* curve read at those same fourteen-or-so measured compositions
@@ -341,7 +341,7 @@ design and land at 69% and 11%. So this is a property of a **particular trained
 model**, not of a design family — which also means it cannot be predicted from
 the architecture paper. (`s24b_oscillation_pass_rate.csv`)
 
-**On real VLE data the models hedge.** Predicted-versus-measured slope on D2
+**On real VLE data the models hedge.** Predicted-versus-measured slope on D1
 is **0.66–0.71** — a mixture whose true ln γ is 2.0 is predicted at about
 1.4. Decomposed, the predictions span 79–84% of the measured range and track
 it with R² 0.70–0.72, so the models are both narrow and noisy here. On the
@@ -349,7 +349,7 @@ other two datasets the same check passes (slope 0.92–0.99, **F2-2** and
 **F2-3**), so this is specific to finite-composition VLE, not a general
 defect.
 
-**The baselines do not travel with them.** On D1 — infinite dilution, the
+**The baselines do not travel with them.** On D2 — infinite dilution, the
 easiest of the three for every model — UNIFAC's parity slope is **0.616** at
 a width ratio of 0.800, the lowest point anywhere in the figure set, while
 the four released models sit at 0.968–0.986 with no measurement at all. On
@@ -358,7 +358,7 @@ sentence "the models hedge on VLE" has a companion that is easy to miss:
 *current practice is further from parity on the data where the models are
 closest to it.* (`s36_shrinkage.csv`)
 
-> **The number depends on which D2 systems are scored, and both versions are
+> **The number depends on which D1 systems are scored, and both versions are
 > here on purpose.** S2.4's draw gives **0.50–0.56** on all 1,912 systems;
 > S3.6's gives 0.66–0.71 on the 1,416 with more than 15 measurements. The two
 > populations are equally hard in the only model-free sense available —
@@ -480,12 +480,12 @@ TabICL's own 512 × 60,000.
 only wins larger than run-to-run noise, all four released models — TabPFN,
 TabICL, Causilo and TabDPT — beat practice in **9 of 11** cells. The number
 of measurements
-needed before a model is ahead and stays ahead: **none on D1, two on D2, one on
+needed before a model is ahead and stays ahead: **two on D1, none on D2, one on
 D3**. (`s36_headline.csv`, `s36_crossover.csv`)
 
 **In the three quantities a VLE table actually reports.** ln γ is not what an
 engineer consumes; pressure, vapour composition and relative volatility are.
-All three, on real binary VLE, over the same ladder (`pxy_vle_d2_k_ladder.csv`,
+All three, on real binary VLE, over the same ladder (`pxy_vle_d1_k_ladder.csv`,
 three seeds):
 
 | | bubble-point error (%) | | | Δy₁ (mole fraction) | | | \|Δ ln α₁₂\| | | |
@@ -561,7 +561,7 @@ runs. Something has to give, and this section is what gives.
 
 Gibbs–Duhem is a property of a *model*, not of a laboratory. Nothing forces a
 set of measured activity coefficients to satisfy it, and on real VLE data
-nothing does: the measured pairs in D2 have a median area-test imbalance of
+nothing does: the measured pairs in D1 have a median area-test imbalance of
 **19.0%**, with only **8.4%** of mixtures accepted — about what the models
 score. (`gibbs_duhem_measured_summary.csv`)
 
@@ -603,7 +603,7 @@ difference of the medians;
 a consistent surface — asserted in the tests — so the gap is the data's
 incoherence and not a rigidity of the form.)
 
-**Roughly 0.01 in ln γ of D2 cannot be reproduced by any Gibbs–Duhem-consistent
+**Roughly 0.01 in ln γ of D1 cannot be reproduced by any Gibbs–Duhem-consistent
 model**, however many parameters it is given. The data is smooth and perfectly
 fittable; it is not *coupled*.
 
@@ -680,7 +680,7 @@ coefficients — the exact quantity a self-disagreeing pair gets wrong. It
 behaves like the pressure: TabICL 0.109 → 0.023 over the ladder while UNIFAC
 holds at 0.100 → 0.096. The only residue of the expected asymmetry is in the
 *rate* — pressure improves 6.4× over the ladder, volatility 4.7×, a factor of
-1.4. (`pxy_vle_d2_k_ladder.csv`)
+1.4. (`pxy_vle_d1_k_ladder.csv`)
 
 **Measurements relocate the curve; they do not couple it.** Over the same
 ladder TabICL's Gibbs–Duhem violation improves by **10%** and remains roughly
@@ -758,7 +758,7 @@ violate Gibbs–Duhem is available, so why accept one that does?*
 The floor answers part of that without running them. **Any model whose two
 coefficients come from differentiating one excess Gibbs energy is bounded by
 the consistent fit to these mixtures** — it cannot beat, out of sample, what
-least squares achieves in sample on the same rows. On D2 that bound is 0.013
+least squares achieves in sample on the same rows. On D1 that bound is 0.013
 in ln γ at nine parameters, and the released models at five measurements are
 already at it.
 
@@ -801,20 +801,20 @@ for.* That belongs in the results section, not only in the limitations.
 | 19 | TabDPT: curves degrade with k while pressure improves | `s36b_ladder.csv`, `report_vle.csv` | S3.6b | `s36b_consistency_ladder.png` |
 | 20 | Smoothness is not consistency, shown on two unrelated models | `s36b_ladder.csv`, `s26_consistency.csv` | S3.6b, S2.6 | `s36b_consistency_ladder.png` |
 | 21 | Coverage cannot rank these methods: every one is inside 0.80–0.95, including the mean-predictor at width 1.44 | `s24_calibration.csv`, `s24_accuracy.csv` | S2.4 | **F6** |
-| 21b | TabDPT's intervals become overconfident once it has measurements (0.621 on D1, 0.783 on D3 at k = 5) while every other released model stays in band | `s24_calibration.csv` | S2.4 | **F6** |
-| 22 | With no measurement UNIFAC can be wrong in the *sign* of ln γ where the model is not, and it declines systems outright | `demo/demo_d2_spread_systems.csv`, `s25_deviation_bias.csv`, `s36_unavailable.csv` | S2.5, S3.6 | **F7** |
-| 23 | On the literature's own area test the learned methods are rejected on 89–98.3% of mixtures at every rung; UNIFAC passes all of them | `gibbs_duhem_area_ladder.csv` | S3.6d | `gibbs_duhem_area_d2_spread.png` |
+| 21b | TabDPT's intervals become overconfident once it has measurements (0.621 on D2, 0.783 on D3 at k = 5) while every other released model stays in band | `s24_calibration.csv` | S2.4 | **F6** |
+| 22 | With no measurement UNIFAC can be wrong in the *sign* of ln γ where the model is not, and it declines systems outright | `demo/demo_d1_spread_systems.csv`, `s25_deviation_bias.csv`, `s36_unavailable.csv` | S2.5, S3.6 | **F7** |
+| 23 | On the literature's own area test the learned methods are rejected on 89–98.3% of mixtures at every rung; UNIFAC passes all of them | `gibbs_duhem_area_ladder.csv` | S3.6d | `gibbs_duhem_area_d1_spread.png` |
 | 23b | The band is safe to print: the closed integral puts exact analytic curves at 0.019% where the truncated one reaches 5.21%, and `constant` scores 100% rather than zero | `gibbs_duhem_area_floor.csv`, `gibbs_duhem_area_ladder.csv` | S3.6d | — |
-| 23a | Consistency costs ~0.009 ln γ on D2: a Redlich–Kister fit to the measurements floors at 0.013–0.016, the same polynomials without the coupling reach 0.003–0.005 | `gibbs_duhem_fit_floor_summary.csv` | S3.6d | `gibbs_duhem_fit_d2_spread.png` (right) |
-| 23d | At k = 5 the released models beat that floor (0.87–0.99×, below it on 52–54% of mixtures); UNIFAC sits at 2.9× it at every rung, so its deficit is model form, not the constraint | `gibbs_duhem_accuracy.csv` | S3.6d | `gibbs_duhem_fit_d2_spread.png` (left) |
+| 23a | Consistency costs ~0.009 ln γ on D1: a Redlich–Kister fit to the measurements floors at 0.013–0.016, the same polynomials without the coupling reach 0.003–0.005 | `gibbs_duhem_fit_floor_summary.csv` | S3.6d | `gibbs_duhem_fit_d1_spread.png` (right) |
+| 23d | At k = 5 the released models beat that floor (0.87–0.99×, below it on 52–54% of mixtures); UNIFAC sits at 2.9× it at every rung, so its deficit is model form, not the constraint | `gibbs_duhem_accuracy.csv` | S3.6d | `gibbs_duhem_fit_d1_spread.png` (left) |
 | 23e | γ₁ and γ₂ are missed about equally — the inconsistency is spread over composition, not concentrated in one answer | `gibbs_duhem_accuracy.csv` | S3.6d | — |
-| 23f | At five measurements the released models sit at the floor of a **nine-parameter** consistent model (0.89–1.10×), reached with no fitting | `gibbs_duhem_fit_floor.csv`, `gibbs_duhem_accuracy.csv` | S3.6d | **F8** `gibbs_duhem_fit_d2_spread.png` |
+| 23f | At five measurements the released models sit at the floor of a **nine-parameter** consistent model (0.89–1.10×), reached with no fitting | `gibbs_duhem_fit_floor.csv`, `gibbs_duhem_accuracy.csv` | S3.6d | **F8** `gibbs_duhem_fit_d1_spread.png` |
 | 23g | The two-parameter floor (0.0229) lands within 2% of the measured `nrtl_fit_target` at k = 5 (0.0233 ± 0.0043) on an independent draw | `gibbs_duhem_fit_floor.csv`, `s36_learning_curve.csv` | S3.6d, S3.6 | — |
 | 23h | Any G^E-headed model is bounded by that floor, so route C could not have beaten 0.013 on these mixtures | `gibbs_duhem_fit_floor.csv` | S3.6d | — |
-| 23c | The measured data fails the same test (8.4% accepted) — but a structurally consistent curve read at the same sparse points scores 0.47% median against the data's 19.0%, so the data is genuinely inconsistent and the test still cannot be run mixture-by-mixture against it | `gibbs_duhem_measured_summary.csv` | S3.6d | `gibbs_duhem_area_d2_spread.png` (reference line) |
-| 24 | Per mixture, the coupling violation does not predict the bubble-point error at k = 0 once the model's own ln γ error is regressed out; a partial correlation of +0.18…+0.29 appears only at k = 5 | `gibbs_duhem_link.csv` | S3.6d | `gibbs_duhem_link_d2_spread.png` |
-| 25 | The decoupling is not an artefact of the pressure's weighted sum: relative volatility, a ratio with nothing to cancel into, improves 4.7× over the ladder and beats UNIFAC 4.6× at k = 5 | `pxy_vle_d2_k_ladder.csv` | S3.6d | `pxy_vle_d2_k.png` |
-| 26 | Vapour composition reaches 0.0026–0.0029 in mole fraction at k = 5 while UNIFAC holds at 0.0119 | `pxy_vle_d2_k_ladder.csv` | S3.6d | `pxy_vle_d2_k.png` |
+| 23c | The measured data fails the same test (8.4% accepted) — but a structurally consistent curve read at the same sparse points scores 0.47% median against the data's 19.0%, so the data is genuinely inconsistent and the test still cannot be run mixture-by-mixture against it | `gibbs_duhem_measured_summary.csv` | S3.6d | `gibbs_duhem_area_d1_spread.png` (reference line) |
+| 24 | Per mixture, the coupling violation does not predict the bubble-point error at k = 0 once the model's own ln γ error is regressed out; a partial correlation of +0.18…+0.29 appears only at k = 5 | `gibbs_duhem_link.csv` | S3.6d | `gibbs_duhem_link_d1_spread.png` |
+| 25 | The decoupling is not an artefact of the pressure's weighted sum: relative volatility, a ratio with nothing to cancel into, improves 4.7× over the ladder and beats UNIFAC 4.6× at k = 5 | `pxy_vle_d1_k_ladder.csv` | S3.6d | `pxy_vle_d1_k.png` |
+| 26 | Vapour composition reaches 0.0026–0.0029 in mole fraction at k = 5 while UNIFAC holds at 0.0119 | `pxy_vle_d1_k_ladder.csv` | S3.6d | `pxy_vle_d1_k.png` |
 | 27 | Feeding the measured γ back reproduces the measured *vapour composition* to 2.2e-16, so the y₁ and α numbers are the model's | `s36c_round_trip.csv` | S3.6d | — |
 
 ### The seven paper figures
@@ -832,10 +832,10 @@ for.* That belongs in the results section, not only in the limitations.
 >    message (b) is argued in the supplement, so this table's `F3` is now
 >    `S1`, under a new section S-A.
 > 3. **The F8 proposal below was taken, and then moved**:
->    `gibbs_duhem_fit_d2_spread` entered the set and displaced `F6` exactly as
+>    `gibbs_duhem_fit_d1_spread` entered the set and displaced `F6` exactly as
 >    the paragraph predicted, and is now `S2` under S-B, because the main
 >    text's F4 went to the **balance trajectory** —
->    `balance_trajectory_d2_spread.png`, which is this table's `F6` with the
+>    `balance_trajectory_d1_spread.png`, which is this table's `F6` with the
 >    context axis it lacked. The axis-less original is
 >    `s24_accuracy_vs_coverage.png` in the step tree.
 >
@@ -857,18 +857,18 @@ records both hashes and a test fails if a copy ever drifts from its source.
 | | file | what it carries | movement |
 |---|---|---|---|
 | **F1** | `F1_gibbs_duhem_mechanism.png` | the model's two activity coefficients beside the one that integrating the first implies — the gap *is* the violation | I |
-| **F2** | `parity_d2_spread.png`, promoted | parity on D2 at 0, 2 and 5 measurements of the same systems: slope 0.66–0.71 → 0.90–0.91 → 0.83–0.98, against a k-point NRTL fit and UNIFAC unmoving at 0.93 → 0.94. Two measurements close 65–74% of the gap when spread, **46–57% when drawn at random** | I + III |
-| | the parity family | ten grids in `reports/figures/parity/`, named `parity_<dataset>_<rule>[_<axis>]`. F2 is `parity_d2_spread` promoted | I + III |
+| **F2** | `parity_d1_spread.png`, promoted | parity on D1 at 0, 2 and 5 measurements of the same systems: slope 0.66–0.71 → 0.90–0.91 → 0.83–0.98, against a k-point NRTL fit and UNIFAC unmoving at 0.93 → 0.94. Two measurements close 65–74% of the gap when spread, **46–57% when drawn at random** | I + III |
+| | the parity family | ten grids in `reports/figures/parity/`, named `parity_<dataset>_<rule>[_<axis>]`. F2 is `parity_d1_spread` promoted | I + III |
 | **T2** | `T2_shot_placement.csv` (a table) | the same ladder with the k shots drawn instead of spread. The released models lose a third of the gain; the k-point NRTL fit *gains* (pooled MAE 0.402 → 0.166 at k = 2), so the spread rule was differentially favourable to the in-context learners | I + III |
 | **T3** | `T3_curve_by_half.csv` (a table) | F7's curves with the measurements confined to x₁ ≤ 0.5. In the half it never saw, TabICL at k = 2 scores 0.0136 against 0.0120 spread and 0.0251 with no measurement — the curve still reaches, at 1.14× | I + III |
 | **T1** | `T1_parity_by_dataset.csv` / `.md` (a table, not a figure) | slope **and** R² for every method on D1–D3 at k = 0/2/5 — the released models, this project's own three proposals, and the baselines in one place. Replaces F2's former lower panel, which could show one number per cell | I + II |
 | **F3** | `F3_variant_contrast.png` (from `s36_variant_contrast.png`) | released / control / thermodynamic, with the recipe's cost and the prior's cost as separate bands | II |
 | **F4** | `F4_learning_curves.png` (from `s36_learning_curves.png`) | every method against the practice envelope, crossovers ringed | III |
 | **F5** | `F5_diagnostic_decoupling.png` (from `s36c_decoupling.png`) | the law barely moving while the pressure falls six-fold, on one k axis | IV |
-| **F6** | `F6_accuracy_vs_coverage.png` | accuracy against interval width on **all three datasets**, 0 → 5 measurements. The mean-predictor is in band everywhere, so coverage ranks nothing and width is what separates the methods. Two cells are overconfident and both are TabDPT at k = 5 (0.621 on D1, 0.783 on D3) | I + III |
-| **F7** | `demo_d2_spread.png`, promoted | the diagram a chemical engineer actually reads: ln γ against composition, model and UNIFAC over the measurements, without and with **two** points of the mixture — the rung F2 identifies as where most of the correction arrives | I + III |
+| **F6** | `F6_accuracy_vs_coverage.png` | accuracy against interval width on **all three datasets**, 0 → 5 measurements. The mean-predictor is in band everywhere, so coverage ranks nothing and width is what separates the methods. Two cells are overconfident and both are TabDPT at k = 5 (0.621 on D2, 0.783 on D3) | I + III |
+| **F7** | `demo_d1_spread.png`, promoted | the diagram a chemical engineer actually reads: ln γ against composition, model and UNIFAC over the measurements, without and with **two** points of the mixture — the rung F2 identifies as where most of the correction arrives | I + III |
 
-**F8 is proposed, not yet promoted** (2026-11-18). `gibbs_duhem_fit_d2_spread`
+**F8 is proposed, not yet promoted** (2026-11-18). `gibbs_duhem_fit_d1_spread`
 carries §5's whole argument in one grid — accuracy against consistency with the
 data's own floor drawn, and beside it the floor saturating while the cost of
 the coupling does not close. If the venue allows eight figures it is the one to
@@ -882,8 +882,8 @@ is in band on all three datasets. F7 because every other figure is an
 aggregate, and the one question a reader asks of a mixture model is whether
 its curve goes through the points.
 
-**Which figures are D2-only, and why.** F1, F5 and F7 need both activity
-coefficients on a composition axis, and only D2 has one: D1 sits at x₁ = 0
+**Which figures are D1-only, and why.** F1, F5 and F7 need both activity
+coefficients on a composition axis, and only D1 has one: D2 sits at x₁ = 0
 exactly with no ln γ₂ at all, and D3 has no finite ln γ₂ and only 57 of its
 8,881 systems span more than 0.3 in composition. Gibbs–Duhem, a bubble point
 and a γ–x diagram are therefore undefined there rather than unmeasured. F2, F2-2 and
@@ -902,7 +902,7 @@ same systems.
 | | what two measurements buy |
 |---|---|
 | spread, interpolating (F2) | 65–74% of the distance to parity |
-| **drawn at random** (`parity_d2_random`, T2) | **46–57%** |
+| **drawn at random** (`parity_d1_random`, T2) | **46–57%** |
 | one-sided, extrapolating (`parity_*_onesided_*`, S3.5 RQ3) | the k = 0 → 5 gain is only 18% as large to begin with, though 71–106% of it still arrives by k = 2 |
 
 All three are the same grid and the same statistic, so they can be read
@@ -935,33 +935,33 @@ against bubble-point error, with the partial correlation printed) and `fit`
 (accuracy against consistency, with the floor a Gibbs–Duhem-consistent fit to
 the measurements themselves cannot beat).
 
-D2 only, and not by choice: the test needs both coefficients on a composition
-axis, which D1 (at x₁ = 0, no ln γ₂) and D3 (no finite ln γ₂) do not have.
+D1 only, and not by choice: the test needs both coefficients on a composition
+axis, which D2 (at x₁ = 0, no ln γ₂) and D3 (no finite ln γ₂) do not have.
 
-**`pxy` gains the kind `vle`** — `pxy_vle_d2_k` draws pressure, vapour
+**`pxy` gains the kind `vle`** — `pxy_vle_d1_k` draws pressure, vapour
 composition and relative volatility on one ladder, which is the triple a VLE
 table reports and the form this result should be shown in to its audience.
 
 **Curve demonstrations live in `reports/figures/demo/`**, named
-`demo_<dataset>_<rule>`. Two so far, both D2: `demo_d2_spread` (F7) and
-`demo_d2_onesided`, whose k shots come only from x₁ ≤ 0.5 so the right half
+`demo_<dataset>_<rule>`. Two so far, both D1: `demo_d1_spread` (F7) and
+`demo_d1_onesided`, whose k shots come only from x₁ ≤ 0.5 so the right half
 of every curve is extrapolation. **Only the shots are restricted there** —
 the 1,000-row cross-system pool still spans the whole range, unlike the
 one-sided *parity* grids where `cond_extrap_*` cuts the pool too; the two
 are not the same experiment and the caption says so.
 
-D1 and D3 have no curve demonstration and cannot have this one: it draws
-ln γ₁ and ln γ₂ against composition, and D1 sits at x₁ = 0 with no ln γ₂
+D2 and D3 have no curve demonstration and cannot have this one: it draws
+ln γ₁ and ln γ₂ against composition, and D2 sits at x₁ = 0 with no ln γ₂
 while D3 has no finite ln γ₂ either. A temperature-axis analogue would be a
 different plot and needs a dense-grid task that sweeps T, which does not
 exist.
 
-The directory also holds `contextsize_d2_spread`, which is not a parity
+The directory also holds `contextsize_d1_spread`, which is not a parity
 grid and does not borrow the prefix: it answers the same question from the
 other side — not what the model does with what it was given, but how much it
 needs to be given. S3.6n.
 
-Only one is a numbered paper figure: **F2 is `parity_d2_spread` promoted**,
+Only one is a numbered paper figure: **F2 is `parity_d1_spread` promoted**,
 by the same copy-with-hash-check the step figures use. The rest are a family
 to be cited by name.
 
@@ -975,7 +975,7 @@ this one. `k` counts only the second. At k = 0 the cross-system pool is
 therefore the entire context, not an empty one — and
 `ConditionExtrapolationTask._context_pool` draws that pool from inside the
 cutoff too. So the one-sided k = 0 model has never seen a composition above
-0.5 anywhere, and is then asked only about compositions above 0.5. On D2 its
+0.5 anywhere, and is then asked only about compositions above 0.5. On D1 its
 slope is 0.26 against the spread grid's 0.70.
 
 The intuition that k = 0 means "no context" is right for Framing A, where
@@ -983,7 +983,7 @@ the context *is* the k points — which is how Stage 1 was set up.
 
 **Dataset coverage, and why it is uneven.** The random rule works on any
 split; the one-sided rule does not. Composition extrapolation needs a
-composition axis, and D1 sits at x₁ = 0 exactly while 57 of D3's 8,881
+composition axis, and D2 sits at x₁ = 0 exactly while 57 of D3's 8,881
 systems span more than 0.3 — which is why `s35_rq3_d{1,3}.yaml` carry
 `cond_extrap_T` alone. **Temperature is the axis all three datasets share**,
 and `parity_d{1,2,3}_onesided_temperature` draw it, all three now at the
@@ -1007,7 +1007,7 @@ TabICL's error in the half it never saw is 0.0136 against 0.0120 spread and
 can carry one number per cell, and the figure's own caption insists the
 slope must be read with R² — a slope below 1 can be narrow predictions or
 noisy ones. The clearest case is in T1 and was invisible in the panel:
-`nrtl_fit_target` on D2 at k = 2 scores slope **0.79** with R² **0.18**.
+`nrtl_fit_target` on D1 at k = 2 scores slope **0.79** with R² **0.18**.
 The slope reads as a respectable fit; the R² says the panel is almost all
 scatter, which is what two parameters on two points buys. T1 also has room
 for `tabicl_thermo`, its matched control and the toy TFM, which trail the
@@ -1062,7 +1062,7 @@ venue's format is known**, not before.
 - **Component identity is resolved from structure and checked.** The standard
   lookup reads the SMILES strings `O`, `N`, `C` and `CO` as the chemical
   *elements* rather than as water, ammonia, methane and methanol, and 81 of
-  D2's 956 mixtures contain one. The lookup now verifies itself and refuses
+  D1's 956 mixtures contain one. The lookup now verifies itself and refuses
   what it cannot confirm; any extension must keep that check.
 - **The negative-deviation findings rest on 6–8 mixtures per seed.**
 - **Not a claim about foundation models as a class for the prior.** The test
@@ -1104,7 +1104,7 @@ Gibbs–Duhem is available, so why accept one that does?*
 
 **§5.7 now answers the quantitative half of that without running them.** Any
 model whose two coefficients come from one excess Gibbs energy is bounded by
-the consistent fit to these mixtures, and on D2 that bound is 0.013 in ln γ —
+the consistent fit to these mixtures, and on D1 that bound is 0.013 in ln γ —
 where the released models already are at five measurements. What the bound
 does not settle is the qualitative half, and §5.5 states it: a constrained
 model is consistent, and for anything that differentiates the curve that is

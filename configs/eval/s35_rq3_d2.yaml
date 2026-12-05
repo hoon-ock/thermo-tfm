@@ -14,7 +14,7 @@
 # default, and chosen to mirror the composition split's `x1 <= 0.5` rather than
 # by reading which value scored best. A global 0.7 quantile -- Framing A's
 # per-system value -- is a far harsher ask and leaves too few eligible systems
-# on D1 and D3 to say anything.
+# on D2 and D3 to say anything.
 #
 # `min_shot: 5` on *every* task, including the k=0 ones. Eligibility must not
 # depend on k or the k values query different systems and the comparison stops
@@ -23,7 +23,7 @@ run_name: s35_rq3_d2
 
 seeds: [0, 1, 2]
 splits:
-  - d2_thermoml
+  - d2_brouwer
 
 max_systems: null
 max_systems_consistency: null
@@ -43,8 +43,6 @@ methods:
   - {type: constant, name: constant}
 
 tasks:
-  - {type: cond_extrap_x, holdout: pair, k: 0, min_shot: 5}
-  - {type: cond_extrap_x, holdout: pair, k: 5, min_shot: 5}
   - {type: cond_extrap_T, holdout: pair, k: 0, min_shot: 5, quantile: 0.5}
   - {type: cond_extrap_T, holdout: pair, k: 5, min_shot: 5, quantile: 0.5}
 

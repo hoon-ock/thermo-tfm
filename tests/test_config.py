@@ -4,7 +4,7 @@
 def test_a_finished_run_under_an_older_config_is_not_current(tmp_path):
     """"Already complete" has to mean complete under *this* config.
 
-    The run that exposed this skipped eight D1 cells after a curve axis was
+    The run that exposed this skipped eight D2 cells after a curve axis was
     added to their config: each had a finished `config.json`, each reported
     success, and none of them drew a curve. Presence of the record is not the
     question -- whether the fields that decide what gets written still agree
@@ -19,7 +19,7 @@ def test_a_finished_run_under_an_older_config_is_not_current(tmp_path):
         "tasks": [{"type": "cross_system", "k": 2}],
         "dense_grid": {"axis": ["T"], "n_grid": 201},
         "cross_system_context": {"k": [0, 2], "n_context": 1000},
-        "seeds": [0, 1, 2], "splits": ["d1_brouwer"],
+        "seeds": [0, 1, 2], "splits": ["d2_brouwer"],
         "max_systems": None, "max_systems_consistency": 40,
         # Not a field writes depend on, so a change here must not force a
         # re-run: it is the sort of bookkeeping every run records.

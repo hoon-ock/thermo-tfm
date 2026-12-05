@@ -147,7 +147,7 @@ def test_swapped_orderings_never_enter_the_context() -> None:
 def test_eligibility_is_filtered_before_the_cap() -> None:
     """Otherwise the cap is spent on systems that cannot support k.
 
-    D1's median system has 3 points, and sampling first then skipping yielded 2
+    D2's median system has 3 points, and sampling first then skipping yielded 2
     usable systems out of a 50-system cap.
     """
     df = _frame(PAIRS, n_points=4)
@@ -213,7 +213,7 @@ def test_k_variants_hold_out_the_same_systems() -> None:
     The runner seeds one stream per task. Keying it on the task name puts k in
     it, and the partition is drawn before anything k-dependent -- so the two
     tasks held out entirely different systems. On the S2.4 run they shared
-    **1 of 50** query systems, and `constant`, which ignores k, moved 37% on D1
+    **1 of 50** query systems, and `constant`, which ignores k, moved 37% on D2
     from the sample change alone. Any k effect measured that way is confounded
     with which systems were drawn.
     """
@@ -242,7 +242,7 @@ def test_different_holdouts_still_get_independent_streams() -> None:
 
 
 #: Row counts per system: mostly small, a few large. Real splits look like
-#: this -- D1's median system has 3 rows and only 190 of 6,416 have more than
+#: this -- D2's median system has 3 rows and only 190 of 6,416 have more than
 #: 10 -- and it is the unequal sizes that make a k-dependent eligibility floor
 #: resample the query set.
 RAGGED_SIZES = [3, 4, 5, 6, 7, 8, 9, 12, 14, 16, 18, 20, 22, 25, 28, 30]

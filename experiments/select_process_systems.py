@@ -1,10 +1,10 @@
-"""Step 1 of the process-modelling comparison: choose and freeze the D2 systems.
+"""Step 1 of the process-modelling comparison: choose and freeze the D1 systems.
 
     python experiments/select_process_systems.py
 
 Writes, and nothing else:
 
-* ``data/splits/process_d2.json`` -- the frozen selection: the chosen isobar
+* ``data/splits/process_d1.json`` -- the frozen selection: the chosen isobar
   per mixture, the separation spec it implies, the thresholds that chose it,
   and both orderings of every selected ``system_id`` for the hold-out.
 * ``reports/tables/process/selection_systems.csv`` -- one row per candidate
@@ -35,10 +35,10 @@ import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets import d2_thermoml as d2
+from thermotfm.datasets import d1_thermoml as d1
 from thermotfm.process import selection
 
-SPLIT_PATH = REPO_ROOT / "data" / "splits" / "process_d2.json"
+SPLIT_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 
 #: Columns of the frozen record, per selected mixture. Narrower than the
@@ -174,7 +174,7 @@ def main() -> None:
                         help="screen only the first N mixtures (for a smoke test)")
     args = parser.parse_args()
 
-    table = d2.load()
+    table = d1.load()
     if args.limit is not None:
         keep = sorted(table["system_id"].unique())[: args.limit * 2]
         table = table[table["system_id"].isin(keep)]
@@ -205,8 +205,8 @@ def main() -> None:
     SPLIT_PATH.write_text(
         json.dumps(
             {
-                "split": "process_d2",
-                "source_split": "d2_thermoml",
+                "split": "process_d1",
+                "source_split": "d1_thermoml",
                 "step": "memo 6b step 1",
                 "seed": args.seed,
                 "thresholds": {k: _jsonable(v) for k, v in selection.thresholds().items()},

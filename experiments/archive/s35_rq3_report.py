@@ -7,8 +7,8 @@ the composition range, or the cooler half of the temperatures -- and the query
 lies beyond it. Only the *context* changes; every model here is frozen, so
 nothing in this half of S3.5 involves a weight update.
 
-**Coverage is reported first, and not as a formality.** D1 contributes about a
-quarter of the systems D2 does on the temperature axis, because most of its
+**Coverage is reported first, and not as a formality.** D2 contributes about a
+quarter of the systems D1 does on the temperature axis, because most of its
 systems sit in a narrow window. A cell computed from 14 systems and a cell
 computed from 50 must not be read as the same evidence, and the table says
 which is which before any error appears.
@@ -39,18 +39,18 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s35_rq3"
 
-DATASETS = {"d1": "d1_brouwer", "d2": "d2_thermoml", "d3": "d3_ilthermo"}
+DATASETS = {"d1": "d1_thermoml", "d2": "d2_brouwer", "d3": "d3_ilthermo"}
 SEEDS = (0, 1, 2)
 
 #: Composition extrapolation is defined only where there is a composition axis.
-AXES_BY_DATASET = {"d1": ("T",), "d2": ("x", "T"), "d3": ("T",)}
+AXES_BY_DATASET = {"d1": ("x", "T"), "d2": ("T",), "d3": ("T",)}
 
 #: The two continued-pretrained TabICLv2 variants, scored in separate runs
 #: because `--model-path` applies to every `tabicl` method in a config. They
 #: are still paired: the partition comes from the seed and the split.
 TABICL_VARIANTS = ("thermo", "general")
 
-#: Every rung the report knows about. k = 2 exists on D2 only.
+#: Every rung the report knows about. k = 2 exists on D1 only.
 RUNGS = (0, 2, 5)
 
 #: Relabelled on load, so one column distinguishes them in the joined frame.
@@ -61,9 +61,9 @@ TABICL_METHOD = "tabicl_s34"
 #: it could not recompute the k = 0 and k = 5 numbers the S3.5 log quotes. It
 #: is paired with them by construction -- `stream_key` drops k and `min_shot`
 #: is 5 in both configs -- and `pairing()` measures that rather than assuming
-#: it. D2 only: composition extrapolation needs a composition axis.
+#: it. D1 only: composition extrapolation needs a composition axis.
 K2_PREFIX = "s35_rq3k2"
-K2_DATASETS = ("d2",)
+K2_DATASETS = ("d1",)
 
 
 def runs() -> list[tuple[str, str, str | None, int | None]]:
@@ -196,7 +196,7 @@ def pairing(predictions: pd.DataFrame) -> pd.DataFrame:
     """Do the rungs hold out the same systems? Every k delta is void if not.
 
     Covers whichever rungs are present, which since 2026-11-13 is k = 0, 2 and
-    5 on D2 and the two ends elsewhere. The k = 2 rung is scored in a separate
+    5 on D1 and the two ends elsewhere. The k = 2 rung is scored in a separate
     run, so this is the measurement that licenses comparing it with the other
     two rather than an assumption about `stream_key`.
     """
@@ -252,7 +252,7 @@ def kshot_delta(acc: pd.DataFrame) -> pd.DataFrame:
     are blank wherever the middle rung was not run.
 
     **`frac_realised_at_k2` is the point of that rung.** F2 found that two
-    measurements close 64-74% of the parity gap on D2 *by interpolation* --
+    measurements close 64-74% of the parity gap on D1 *by interpolation* --
     the shots are spread across composition and the query sits between them.
     Here every query row lies beyond the cutoff and the shots come from
     inside it. The fraction is unitless, so it survives the two regimes
@@ -301,7 +301,7 @@ def error_vs_distance(predictions: pd.DataFrame, cut: pd.DataFrame) -> pd.DataFr
     The same shape as RQ4's distance-versus-degradation, so the step tells one
     story. Distance is normalised per dataset and axis by the span actually
     available beyond the cutoff, because kelvin and mole fraction are not
-    comparable and D1's temperature range is not D3's.
+    comparable and D2's temperature range is not D3's.
     """
     lookup = {(r.dataset, r.axis, r.seed): r.cutoff for r in cut.itertuples()}
     out = []

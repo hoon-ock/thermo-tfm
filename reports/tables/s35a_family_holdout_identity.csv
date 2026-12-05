@@ -1,28 +1,28 @@
 run,split,task,seed,family_held_out,stream_key_that_reproduces_it,recovered,n_keys_consistent,family_under_current_key,family_under_legacy_key,n_systems_in_family,n_systems_scored,n_families_available
-s24_d1,d1_brouwer,xsys_family_k0,0,ester,either (same family),True,2,ester,ester,1086,50,18
-s24_d1,d1_brouwer,xsys_family_k0,1,amide,legacy (k in key),True,1,phenol,amide,713,50,18
-s24_d1,d1_brouwer,xsys_family_k0,2,water,legacy (k in key),True,1,nitro,water,213,50,18
-s24_d2,d2_thermoml,xsys_family_k0,0,amide,legacy (k in key),True,1,carboxylic_acid,amide,108,50,18
-s24_d2,d2_thermoml,xsys_family_k0,1,nitro,legacy (k in key),True,1,sulfur,nitro,20,10,18
-s24_d2,d2_thermoml,xsys_family_k0,2,amide,legacy (k in key),True,1,aromatic,amide,108,50,18
+s24_d2,d2_brouwer,xsys_family_k0,0,ester,either (same family),True,2,ester,ester,1086,50,18
+s24_d2,d2_brouwer,xsys_family_k0,1,amide,legacy (k in key),True,1,phenol,amide,713,50,18
+s24_d2,d2_brouwer,xsys_family_k0,2,water,legacy (k in key),True,1,nitro,water,213,50,18
+s24_d1,d1_thermoml,xsys_family_k0,0,amide,legacy (k in key),True,1,carboxylic_acid,amide,108,50,18
+s24_d1,d1_thermoml,xsys_family_k0,1,nitro,legacy (k in key),True,1,sulfur,nitro,20,10,18
+s24_d1,d1_thermoml,xsys_family_k0,2,amide,legacy (k in key),True,1,aromatic,amide,108,50,18
 s24_d3,d3_ilthermo,xsys_family_k0,0,ester,legacy (k in key),True,1,sulfur,ester,316,50,19
 s24_d3,d3_ilthermo,xsys_family_k0,1,halocarbon,legacy (k in key),True,1,alcohol,halocarbon,331,50,19
 s24_d3,d3_ilthermo,xsys_family_k0,2,carboxylic_acid,legacy (k in key),True,1,ester,carboxylic_acid,7,7,19
-s34_general_d1_s0,d1_brouwer,xsys_family_k0,0,ester,either (same family),True,2,ester,ester,1086,50,18
-s34_general_d1_s1,d1_brouwer,xsys_family_k0,1,phenol,current (k dropped),True,1,phenol,amide,60,50,18
-s34_general_d1_s2,d1_brouwer,xsys_family_k0,2,nitro,current (k dropped),True,1,nitro,water,205,50,18
-s34_general_d2_s0,d2_thermoml,xsys_family_k0,0,carboxylic_acid,current (k dropped),True,1,carboxylic_acid,amide,88,44,18
-s34_general_d2_s1,d2_thermoml,xsys_family_k0,1,sulfur,current (k dropped),True,1,sulfur,nitro,150,50,18
-s34_general_d2_s2,d2_thermoml,xsys_family_k0,2,aromatic,current (k dropped),True,1,aromatic,amide,294,50,18
+s34_general_d2_s0,d2_brouwer,xsys_family_k0,0,ester,either (same family),True,2,ester,ester,1086,50,18
+s34_general_d2_s1,d2_brouwer,xsys_family_k0,1,phenol,current (k dropped),True,1,phenol,amide,60,50,18
+s34_general_d2_s2,d2_brouwer,xsys_family_k0,2,nitro,current (k dropped),True,1,nitro,water,205,50,18
+s34_general_d1_s0,d1_thermoml,xsys_family_k0,0,carboxylic_acid,current (k dropped),True,1,carboxylic_acid,amide,88,44,18
+s34_general_d1_s1,d1_thermoml,xsys_family_k0,1,sulfur,current (k dropped),True,1,sulfur,nitro,150,50,18
+s34_general_d1_s2,d1_thermoml,xsys_family_k0,2,aromatic,current (k dropped),True,1,aromatic,amide,294,50,18
 s34_general_d3_s0,d3_ilthermo,xsys_family_k0,0,sulfur,current (k dropped),True,1,sulfur,ester,148,50,19
 s34_general_d3_s1,d3_ilthermo,xsys_family_k0,1,alcohol,current (k dropped),True,1,alcohol,halocarbon,1271,50,19
 s34_general_d3_s2,d3_ilthermo,xsys_family_k0,2,ester,current (k dropped),True,1,ester,carboxylic_acid,316,50,19
-s34_thermo_d1_s0,d1_brouwer,xsys_family_k0,0,ester,either (same family),True,2,ester,ester,1086,50,18
-s34_thermo_d1_s1,d1_brouwer,xsys_family_k0,1,phenol,current (k dropped),True,1,phenol,amide,60,50,18
-s34_thermo_d1_s2,d1_brouwer,xsys_family_k0,2,nitro,current (k dropped),True,1,nitro,water,205,50,18
-s34_thermo_d2_s0,d2_thermoml,xsys_family_k0,0,carboxylic_acid,current (k dropped),True,1,carboxylic_acid,amide,88,44,18
-s34_thermo_d2_s1,d2_thermoml,xsys_family_k0,1,sulfur,current (k dropped),True,1,sulfur,nitro,150,50,18
-s34_thermo_d2_s2,d2_thermoml,xsys_family_k0,2,aromatic,current (k dropped),True,1,aromatic,amide,294,50,18
+s34_thermo_d2_s0,d2_brouwer,xsys_family_k0,0,ester,either (same family),True,2,ester,ester,1086,50,18
+s34_thermo_d2_s1,d2_brouwer,xsys_family_k0,1,phenol,current (k dropped),True,1,phenol,amide,60,50,18
+s34_thermo_d2_s2,d2_brouwer,xsys_family_k0,2,nitro,current (k dropped),True,1,nitro,water,205,50,18
+s34_thermo_d1_s0,d1_thermoml,xsys_family_k0,0,carboxylic_acid,current (k dropped),True,1,carboxylic_acid,amide,88,44,18
+s34_thermo_d1_s1,d1_thermoml,xsys_family_k0,1,sulfur,current (k dropped),True,1,sulfur,nitro,150,50,18
+s34_thermo_d1_s2,d1_thermoml,xsys_family_k0,2,aromatic,current (k dropped),True,1,aromatic,amide,294,50,18
 s34_thermo_d3_s0,d3_ilthermo,xsys_family_k0,0,sulfur,current (k dropped),True,1,sulfur,ester,148,50,19
 s34_thermo_d3_s1,d3_ilthermo,xsys_family_k0,1,alcohol,current (k dropped),True,1,alcohol,halocarbon,1271,50,19
 s34_thermo_d3_s2,d3_ilthermo,xsys_family_k0,2,ester,current (k dropped),True,1,ester,carboxylic_acid,316,50,19

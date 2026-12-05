@@ -23,8 +23,8 @@ from thermotfm.tasks.registry import build_task
 from thermotfm.utils.seeding import rng_for
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-D2_SPLIT = REPO_ROOT / "data" / "splits" / "d2_thermoml.parquet"
-D2_SYSTEMS = REPO_ROOT / "reports" / "tables" / "s22_d2_systems.csv"
+D1_SPLIT = REPO_ROOT / "data" / "splits" / "d1_thermoml.parquet"
+D1_SYSTEMS = REPO_ROOT / "reports" / "tables" / "s22_d1_systems.csv"
 
 BALANCED = {"positive": 0.334, "near_ideal": 0.333, "negative": 0.333}
 
@@ -170,7 +170,7 @@ def test_swapped_twins_never_enter_the_stratified_context():
 
 
 def test_a_split_with_no_composition_axis_is_refused_not_silently_uniform():
-    """D1 and 96.8% of D3 have no GE/RT, so the strata do not exist there."""
+    """D2 and 96.8% of D3 have no GE/RT, so the strata do not exist there."""
     df = _frame()
     df[schema.LN_GAMMA2] = np.nan
     _, strat = _tasks()
@@ -181,19 +181,19 @@ def test_a_split_with_no_composition_axis_is_refused_not_silently_uniform():
 # -- 5. the labels match the committed split ------------------------------ #
 
 
-@pytest.mark.skipif(not D2_SPLIT.exists(), reason="D2 split absent")
-@pytest.mark.skipif(not D2_SYSTEMS.exists(), reason="s22_d2_systems.csv absent")
-def test_deviation_labels_reproduce_the_committed_d2_split():
+@pytest.mark.skipif(not D1_SPLIT.exists(), reason="D1 split absent")
+@pytest.mark.skipif(not D1_SYSTEMS.exists(), reason="s22_d1_systems.csv absent")
+def test_deviation_labels_reproduce_the_committed_d1_split():
     """684/152/120, and agreement system by system.
 
     A context stratified on recomputed labels and a report banded on the
     committed ones must describe the same systems, or the two halves of S2.5a
     are not talking about the same thing.
     """
-    d2 = pd.read_parquet(D2_SPLIT)
-    ours = deviation.deviation_labels(d2)
-    theirs = pd.read_csv(D2_SYSTEMS).set_index("system_id")["deviation"]
-    assert deviation.class_counts(d2) == {
+    d1 = pd.read_parquet(D1_SPLIT)
+    ours = deviation.deviation_labels(d1)
+    theirs = pd.read_csv(D1_SYSTEMS).set_index("system_id")["deviation"]
+    assert deviation.class_counts(d1) == {
         "negative": 120,
         "near_ideal": 152,
         "positive": 684,
@@ -203,11 +203,11 @@ def test_deviation_labels_reproduce_the_committed_d2_split():
     assert (ours[common] == theirs[common]).all()
 
 
-@pytest.mark.skipif(not D2_SPLIT.exists(), reason="D2 split absent")
+@pytest.mark.skipif(not D1_SPLIT.exists(), reason="D1 split absent")
 def test_the_four_decimal_rounding_is_what_keeps_them_equal():
-    """One D2 system sits at 0.02004 and flips without the rounding."""
-    d2 = pd.read_parquet(D2_SPLIT)
-    base = d2[~d2[schema.SYSTEM_ID].str.endswith("_swapped")]
+    """One D1 system sits at 0.02004 and flips without the rounding."""
+    d1 = pd.read_parquet(D1_SPLIT)
+    base = d1[~d1[schema.SYSTEM_ID].str.endswith("_swapped")]
     raw = deviation.ge_over_rt(base).groupby(base[schema.SYSTEM_ID]).mean()
     unrounded = int((raw > deviation.DEVIATION_THRESHOLD).sum())
     rounded = int(

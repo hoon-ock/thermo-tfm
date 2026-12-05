@@ -17,11 +17,11 @@ Tables `reports/tables/s25a_*.csv` and `s25a.md`. Figures:
 
 ## 1. The question, and why it needed its own run
 
-S2.5 measured that every frozen TFM on D2 is biased by about +0.20 on
+S2.5 measured that every frozen TFM on D1 is biased by about +0.20 on
 negative-deviation systems, tracks almost none of the within-band variation,
 and gets the sign wrong on 39–58% of rows. S2.4b proposed a mechanism —
 the models shrink toward the positive-deviation behaviour that dominates the
-data — and S2.5 refuted it as *sufficient*, since D1 and D3 are equally
+data — and S2.5 refuted it as *sufficient*, since D2 and D3 are equally
 positive-dominated and do not fail.
 
 It could still be **necessary**. This run changes the one thing the
@@ -103,7 +103,7 @@ within-band slope *falls* while this happens — `tabicl` 0.92 → 0.78, `tabpfn
 ### Overall accuracy does not move
 
 MAE over **all** query rows (`s25a_overall_accuracy.csv`), which is the number
-that decides whether the intervention was worth anything. D2's held-out set is
+that decides whether the intervention was worth anything. D1's held-out set is
 ~35 positive systems against 8 negative, so the bands do not weigh equally.
 
 | method | natural | balanced | neg_enriched |
@@ -205,7 +205,7 @@ the positive band. Sign errors move the same way and no further: `tabpfn`
 * **A precise value for `w`**, or any ordering of the four TFMs on it.
 * **Whether the slope improvement under balancing is real** — the direction is
   consistent across all four models, the magnitude is inside seed scatter.
-* **Anything outside D2**, which is the only dataset with a composition axis.
+* **Anything outside D1**, which is the only dataset with a composition axis.
 * **Whether a thermodynamic prior fixes it.** That is Stage 3 and this run
   does not speak to it; it only confirms the target is still there.
 
@@ -229,7 +229,7 @@ These are not caveats added for form.
   code, so it holds out different systems than `s25_deviation_bias.csv` does;
   the arms are paired with each other, not with S2.5. Comparing a number here
   to a number there compares two samples.
-* **UNIFAC's Dortmund parameters were regressed on data including D2**, so it
+* **UNIFAC's Dortmund parameters were regressed on data including D1**, so it
   is not predicting blind — relevant to its flat 0.107 MAE.
 * **The context cap of 1,000 rows** is a TabPFN CPU constraint, not an optimum.
 
@@ -262,7 +262,7 @@ rebalancing of the context changes that."**
 | Figure — the conclusion (ΔMAE by band and overall, `w`, Δslope) | `reports/figures/s25a_relocation.png` |
 | Figure — the dose-response across the three arms | `reports/figures/s25a_dose_response.png` |
 | Sampler and labels | `src/thermotfm/tasks/cross_system.py`, `src/thermotfm/datasets/deviation.py` |
-| Configs | `configs/eval/s25a_d2.yaml`, `s25a_s{0,1,2}.yaml` |
+| Configs | `configs/eval/s25a_d1.yaml`, `s25a_s{0,1,2}.yaml` |
 | Tests | `tests/test_s25a_stratified.py` (14), `tests/test_s25a_report.py` (8) |
 | The measurement this tests | `docs/log/2026-11-05-s25-diagnosis-report.md` §4 |
 

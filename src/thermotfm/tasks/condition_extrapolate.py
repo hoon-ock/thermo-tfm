@@ -97,7 +97,7 @@ class ConditionExtrapolationTask(CrossSystemTask):
         """Resolve the cutoff, then draw the pool from inside the region only."""
         spread = float(np.ptp(train[self.column].to_numpy(dtype=float)))
         if spread <= 0.0:
-            # D1 and most of D3 have no composition axis at all. Refusing is
+            # D2 and most of D3 have no composition axis at all. Refusing is
             # the honest answer; silently returning an empty pool would make
             # the task look like it ran.
             raise ValueError(

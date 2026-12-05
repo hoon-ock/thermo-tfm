@@ -50,7 +50,7 @@ constructions.
   distillation an industrial technology.
 - **cyclohexene + morpholine** *and* **cyclohexane + morpholine**. The
   cyclohexene/cyclohexane split feeds the nylon chain and is done by extractive
-  distillation with an amide solvent — and D2 happens to carry **both halves
+  distillation with an amide solvent — and D1 happens to carry **both halves
   against the same solvent**, which is what a solvent screening actually
   consumes.
 - **thiophene + toluene** and **1-propanethiol + toluene**. Fuel
@@ -65,7 +65,7 @@ constructions.
   on it precisely because fractional distillation struggles.
 - **water + 2-methoxyethanol** — the **only** water-containing mixture in the
   designable set. Water is the component every correlation handles worst, and
-  D2's other aqueous systems were lost at selection (ethanol–water to the
+  D1's other aqueous systems were lost at selection (ethanol–water to the
   azeotrope-stability criterion, methanol–water to the NRTL criterion), so this
   single system carries the entire aqueous case.
 - **benzene + toluene** and **acetone + ethanol** as controls: well-measured,
@@ -77,7 +77,7 @@ constructions.
 way.** Separations get written about *because* they are hard — close boiling,
 azeotropic, energy-intensive. A method comparison restricted to these 33 will
 therefore show **larger** differences between methods than one on a random
-sample of D2, because the easy columns are exactly the ones nobody publishes.
+sample of D1, because the easy columns are exactly the ones nobody publishes.
 
 The stage counts show it: the 33 span 8–63 stages against the full set's 6–99,
 but 15 of 33 are azeotropic (45%) against 43 of 165 in the evaluable set (26%).

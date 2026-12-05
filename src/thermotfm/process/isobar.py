@@ -1,7 +1,7 @@
 """Pulling one isobaric series out of a mixture's rows.
 
 A column operates at fixed pressure, so the design curve is isobaric: ``T``
-moves with composition. D2 does not store series boundaries -- a ``system_id``
+moves with composition. D1 does not store series boundaries -- a ``system_id``
 is every measurement on a component pair, which for the median mixture is one
 series but reaches 74 distinct pressure levels. Filtering whole systems for a
 constant pressure therefore throws away mixtures that hold a perfectly good

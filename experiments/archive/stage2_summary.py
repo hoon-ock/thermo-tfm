@@ -31,7 +31,7 @@ Z_90 = 1.6448536269514722
 #: method may claim to be more certain than the measurement precision. Reported
 MEASUREMENT_SIGMA_FLOOR = 5e-3
 
-DATASET_OF = {"d1_brouwer": "D1", "d2_thermoml": "D2", "d3_ilthermo": "D3"}
+DATASET_OF = {"d1_thermoml": "D1", "d2_brouwer": "D2", "d3_ilthermo": "D3"}
 
 #: The four frozen TFMs -- the subject of RQ1. `xgboost` is a machine-learning
 #: baseline and `constant`/`unifac` are the two reference floors, so none of the
@@ -113,14 +113,14 @@ def _dataset(frame: pd.DataFrame) -> pd.DataFrame:
 #: the numbers beside it in `stage2_datasets.csv` all come from committed
 #: tables. Kept here so the description and the statistics cannot drift apart
 DATASET_ROLE = {
-    "D1": {
+    "D2": {
         "name": "Brouwer et al. (2021), curated by Winter et al. (2022)",
         "property": "ln gamma-infinity: activity coefficient at infinite dilution",
         "geometry": "one solute dissolved to vanishing concentration in one solvent",
         "role": "cross-system generalisation and temperature extrapolation",
         "limitation": "entirely at x1 = 0, so every composition-curve constraint is undefined",
     },
-    "D2": {
+    "D1": {
         "name": "NIST ThermoML archive, own curation",
         "property": "ln gamma1 and ln gamma2 across composition, via modified Raoult's law",
         "geometry": "whole composition curves for binary vapour-liquid equilibrium",
@@ -130,8 +130,8 @@ DATASET_ROLE = {
     "D3": {
         "name": "NIST ILThermo 2.0, property class Activity",
         "property": "ln gamma for solutes in ionic liquids",
-        "geometry": "96.8% at x1 = 0; structurally D1, not D2",
-        "role": "unseen-chemistry stress test; ionic liquids appear in neither D1 nor D2",
+        "geometry": "96.8% at x1 = 0; structurally D2, not D1",
+        "role": "unseen-chemistry stress test; ionic liquids appear in neither D2 nor D1",
         "limitation": "the 20 RDKit descriptors were chosen for ordinary organics",
     },
 }
@@ -140,17 +140,17 @@ DATASET_ROLE = {
 def datasets() -> pd.DataFrame:
     """One row per dataset: what it is, how big, and what it can be asked."""
     comp = _read("s22_datasets_comparison.csv").set_index("dataset")
-    d1 = _read("s22_d1_summary.csv").iloc[0]
     d2 = _read("s22_d2_summary.csv").iloc[0]
+    d1 = _read("s22_d1_summary.csv").iloc[0]
     d3 = _read("s22_d3_systems.csv")
 
     spans = {
-        "D1": (float(d1["T_min_K"]), float(d1["T_max_K"]),
-               float(d1["points_per_system_median"]), int(d1["n_families"])),
         "D2": (float(d2["T_min_K"]), float(d2["T_max_K"]),
                float(d2["points_per_system_median"]), int(d2["n_families"])),
-        # Union over both components, which is how `s22_report_d1.py` and
-        # `s22_report_d2.py` define their own `n_families`. Counting D3's
+        "D1": (float(d1["T_min_K"]), float(d1["T_max_K"]),
+               float(d1["points_per_system_median"]), int(d1["n_families"])),
+        # Union over both components, which is how `s22_report_d2.py` and
+        # `s22_report_d1.py` define their own `n_families`. Counting D3's
         # solutes alone would silently mean something different in one row of
         "D3": (float(d3["T_min_K"].min()), float(d3["T_max_K"].max()),
                float(d3["n_points"].median()),
@@ -315,7 +315,7 @@ def calibration_band() -> pd.DataFrame:
 
 
 def consistency_rollup() -> pd.DataFrame:
-    """D2 only, because D1 and D3 sit at x1 = 0 where these are undefined."""
+    """D1 only, because D2 and D3 sit at x1 = 0 where these are undefined."""
     cons = _read("s24b_consistency.csv")
     rate = _read("s24b_oscillation_pass_rate.csv")
     missing = [c for c in CONSISTENCY_COLUMNS if c not in cons.columns]
@@ -379,12 +379,12 @@ def separation() -> pd.DataFrame:
 def shrinkage_rollup() -> pd.DataFrame:
     """How much of the signal each method tracks, measured three ways."""
     shrink = _dataset(_read("s24_shrinkage.csv"))
-    d2_k0 = shrink[(shrink["dataset"] == "D2") & (shrink["task"] == "xsys_pair_k0")]
-    d2_k5 = shrink[(shrink["dataset"] == "D2") & (shrink["task"] == "xsys_pair_k5")]
+    d1_k0 = shrink[(shrink["dataset"] == "D1") & (shrink["task"] == "xsys_pair_k0")]
+    d1_k5 = shrink[(shrink["dataset"] == "D1") & (shrink["task"] == "xsys_pair_k5")]
 
     rows = []
-    for _, r in d2_k0.sort_values("method").iterrows():
-        k5 = d2_k5.loc[d2_k5["method"] == r["method"], "slope"]
+    for _, r in d1_k0.sort_values("method").iterrows():
+        k5 = d1_k5.loc[d1_k5["method"] == r["method"], "slope"]
         rows.append(
             {
                 "source": "s24_shrinkage",
@@ -501,7 +501,7 @@ def _constraint_evidence() -> dict[tuple[str, str], dict]:
     cons = _read("s24b_consistency.csv")
     lo, hi = _tfm_range(cons, "gd_residual_norm_mean")
     ref = float(cons.loc[cons["method"] == UNIFAC, "gd_residual_norm_mean"].iloc[0])
-    out[("gibbs_duhem", "D2")] = {
+    out[("gibbs_duhem", "D1")] = {
         "tfm_min": lo, "tfm_max": hi, "reference_method": UNIFAC,
         "reference_value": ref, "ratio": hi / ref,
         "verdict": "failed" if hi / ref >= 1000 else "passed",
@@ -509,7 +509,7 @@ def _constraint_evidence() -> dict[tuple[str, str], dict]:
 
     lo, hi = _tfm_range(cons, "pure_limit_max_mean")
     ref = float(cons.loc[cons["method"] == CONSTANT, "pure_limit_max_mean"].iloc[0])
-    out[("pure_component_limits", "D2")] = {
+    out[("pure_component_limits", "D1")] = {
         "tfm_min": lo, "tfm_max": hi, "reference_method": CONSTANT,
         "reference_value": ref, "ratio": hi / ref,
         "verdict": "passed" if hi < ref else "failed",
@@ -518,7 +518,7 @@ def _constraint_evidence() -> dict[tuple[str, str], dict]:
     rate = _read("s24b_oscillation_pass_rate.csv")
     lo, hi = _tfm_range(rate, "pass_rate_mean")
     ref = float(rate.loc[rate["method"] == UNIFAC, "pass_rate_mean"].iloc[0])
-    out[("curve_shape_oscillation", "D2")] = {
+    out[("curve_shape_oscillation", "D1")] = {
         "tfm_min": lo, "tfm_max": hi, "reference_method": UNIFAC,
         "reference_value": ref, "ratio": hi / ref if ref else np.nan,
         "verdict": "split_by_architecture" if (hi - lo) >= 0.5 else "uniform",
@@ -528,7 +528,7 @@ def _constraint_evidence() -> dict[tuple[str, str], dict]:
     sym = sym.assign(abs_signed=sym["signed_asymmetry_mean"].abs())
     lo, hi = _tfm_range(sym, "abs_signed")
     ref = float(sym[sym["method"].isin(TFMS)]["pure_limit_max_mean"].min())
-    out[("component_order_symmetry", "D2")] = {
+    out[("component_order_symmetry", "D1")] = {
         "tfm_min": lo, "tfm_max": hi, "reference_method": "own pure_limit_max",
         "reference_value": ref, "ratio": hi / ref,
         "verdict": "passed" if hi < 1e-3 else "failed",
@@ -606,7 +606,7 @@ def _markdown(frames: dict[str, pd.DataFrame]) -> str:
         "accuracy_by_method": "Skill against the predict-the-mean floor",
         "holdout_severity": "Does error rise with hold-out severity?",
         "calibration_band": "Coverage, with width",
-        "consistency_rollup": "Thermodynamic consistency on D2",
+        "consistency_rollup": "Thermodynamic consistency on D1",
         "separation": "What three seeds separate",
         "shrinkage_rollup": "Signal fidelity, measured three ways",
     }

@@ -2,7 +2,7 @@
 
 **Answer: `thermo_frac = 1.00` with all three thermodynamic models (`fb_three`).**
 The domain-ratio sweep is not a gentle gradient. At `thermo_frac` 0.00 and 0.25
-the toy TFM **collapses to a constant** on cross-system D2 — its predictions
+the toy TFM **collapses to a constant** on cross-system D1 — its predictions
 vary by **4.3e-09** and **3.6e-09** within a system against the measured data's
 **0.1388**, and its MAE (0.2827, 0.2834) is indistinguishable from the
 `constant` baseline's **0.2838**. The transition happens between 0.25 and 0.50.
@@ -86,7 +86,7 @@ architecture, one train config.
 
 ## 3. Domain ratio · **a general prior at 42 features does not predict at all**
 
-Mean ± std over 3 seeds, 50 held-out D2 systems per seed, `xsys_pair_k0`
+Mean ± std over 3 seeds, 50 held-out D1 systems per seed, `xsys_pair_k0`
 (`s33_domain_ratio.csv`, `s33_prediction_spread.csv`).
 
 | arm | `thermo_frac` | MAE | prediction spread | spread / data | 90% coverage |
@@ -261,7 +261,7 @@ denominator.
 - `thermo_frac = 1.00` and three models is the best of the six settings tested,
   by a rule fixed before the numbers were seen (`s33_arm_selection.csv`).
 - A general random-MLP prior at 42 features **collapses to a constant** on
-  cross-system D2, and 25% thermodynamic content does not rescue it
+  cross-system D1, and 25% thermodynamic content does not rescue it
   (`s33_prediction_spread.csv`).
 - Three of the five consistency metrics are trivially satisfiable by collapse
   (`gd_residual_norm`, `gd_integral_mismatch_norm`, `roughness_norm`);

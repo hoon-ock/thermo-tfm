@@ -35,7 +35,7 @@ def _report_module():
 
 S25 = _report_module()
 
-_HAVE_RESULTS = (EVAL_DIR / "s24_d2" / "predictions.parquet").exists()
+_HAVE_RESULTS = (EVAL_DIR / "s24_d1" / "predictions.parquet").exists()
 _HAVE_TABLES = (TABLE_DIR / "s25_deviation_bias.csv").exists()
 needs_results = pytest.mark.skipif(not _HAVE_RESULTS, reason="results/ absent")
 needs_tables = pytest.mark.skipif(not _HAVE_TABLES, reason="s25 tables not built")
@@ -49,8 +49,8 @@ def _rows(method, seed, y_true, pred, *, band_system="SYS_A", task="xsys_pair_k0
         {
             "method": method,
             "seed": seed,
-            "split": "d2_thermoml",
-            "dataset": "D2",
+            "split": "d1_thermoml",
+            "dataset": "D1",
             "task": task,
             "system_id": band_system,
             "base_id": band_system,
@@ -80,20 +80,20 @@ def _bands(mapping):
 def test_stale_unifac_rows_are_replaced_not_averaged(tmp_path, monkeypatch):
     """The pre-fix UNIFAC rows in the sweeps must not survive the merge.
 
-    12,110 of them sit in ``s24_d2`` and 493 in ``s24_d1``; they evaluate an
+    12,110 of them sit in ``s24_d1`` and 493 in ``s24_d2``; they evaluate an
     activity-coefficient model at a descriptor value. Averaging them in would
     not crash, it would just make UNIFAC look broken.
     """
     sweep = _rows("unifac", 0, [1.0, 1.0], [9.0, 9.0])
     sweep = pd.concat([sweep, _rows("tabpfn", 0, [1.0, 1.0], [1.1, 1.1])])
     correct = _rows("unifac", 0, [1.0, 1.0], [1.2, 1.2])
-    for frame, run in ((sweep, "s24_d2"), (correct, "s24_unifac")):
+    for frame, run in ((sweep, "s24_d1"), (correct, "s24_unifac")):
         (tmp_path / run).mkdir(parents=True)
         frame.drop(columns=["dataset", "base_id", "ordering"]).to_parquet(
             tmp_path / run / "predictions.parquet", index=False
         )
     monkeypatch.setattr(S25, "EVAL_DIR", tmp_path)
-    preds, _ = S25.load_predictions(("s24_d2",))
+    preds, _ = S25.load_predictions(("s24_d1",))
     unifac = preds[preds["method"] == "unifac"]
     assert len(unifac) == 2
     assert set(unifac["pred_mean"]) == {1.2}, "stale UNIFAC rows survived"
@@ -116,7 +116,7 @@ def test_bias_is_per_seed_then_across_seeds():
         ]
     )
     out, per_seed, _ = S25.deviation_bias(
-        preds, _bands({"SYS_A": "positive"}), {("d2_thermoml", "tabpfn"): True}
+        preds, _bands({"SYS_A": "positive"}), {("d1_thermoml", "tabpfn"): True}
     )
     assert sorted(np.round(per_seed["bias"], 6)) == [-1.0, 3.0]
     assert out["bias_mean"].iloc[0] == pytest.approx(1.0)
@@ -124,7 +124,7 @@ def test_bias_is_per_seed_then_across_seeds():
 
 
 def test_band_absent_from_one_seed_does_not_borrow_the_others():
-    """D2 ``family_k0`` really has a seed with no negative-deviation system."""
+    """D1 ``family_k0`` really has a seed with no negative-deviation system."""
     preds = pd.concat(
         [
             _rows("tabpfn", 0, [-1.0], [0.0], band_system="NEG"),
@@ -135,7 +135,7 @@ def test_band_absent_from_one_seed_does_not_borrow_the_others():
     out, _, _ = S25.deviation_bias(
         preds,
         _bands({"NEG": "negative", "POS": "positive"}),
-        {("d2_thermoml", "tabpfn"): True},
+        {("d1_thermoml", "tabpfn"): True},
     )
     neg = out[out["band"] == "negative"].iloc[0]
     assert int(neg["n_seeds"]) == 2
@@ -150,7 +150,7 @@ def test_unknown_system_raises_rather_than_producing_a_nan_band():
     preds = _rows("tabpfn", 0, [1.0], [1.0], band_system="UNKNOWN")
     with pytest.raises(AssertionError, match="no band"):
         S25.deviation_bias(
-            preds, _bands({"SYS_A": "positive"}), {("d2_thermoml", "tabpfn"): True}
+            preds, _bands({"SYS_A": "positive"}), {("d1_thermoml", "tabpfn"): True}
         )
 
 
@@ -163,11 +163,11 @@ def test_swapped_rows_join_to_their_base_band(tmp_path, monkeypatch):
     both = pd.concat([frame, swapped]).drop(
         columns=["dataset", "base_id", "ordering"]
     )
-    (tmp_path / "s24_d2").mkdir(parents=True)
-    both.to_parquet(tmp_path / "s24_d2" / "predictions.parquet", index=False)
+    (tmp_path / "s24_d1").mkdir(parents=True)
+    both.to_parquet(tmp_path / "s24_d1" / "predictions.parquet", index=False)
     monkeypatch.setattr(S25, "EVAL_DIR", tmp_path)
-    preds, stripped = S25.load_predictions(("s24_d2",))
-    assert stripped["D2"] == 1
+    preds, stripped = S25.load_predictions(("s24_d1",))
+    assert stripped["D1"] == 1
     assert set(preds["base_id"]) == {"SYS_A"}
     assert set(preds["ordering"]) == {"base", "swapped"}
 
@@ -179,7 +179,7 @@ def test_bias_sign_convention():
     """Over-prediction is a positive bias. All of section 4 hangs on this."""
     preds = _rows("tabpfn", 0, [0.0, 0.0], [0.5, 0.5])
     out, _, _ = S25.deviation_bias(
-        preds, _bands({"SYS_A": "near_ideal"}), {("d2_thermoml", "tabpfn"): True}
+        preds, _bands({"SYS_A": "near_ideal"}), {("d1_thermoml", "tabpfn"): True}
     )
     assert out["bias_mean"].iloc[0] == pytest.approx(0.5)
 
@@ -196,7 +196,7 @@ def test_bias_over_constant_is_nan_when_the_floor_is_near_zero():
     _, per_seed, _ = S25.deviation_bias(
         preds,
         _bands({"SYS_A": "positive"}),
-        {("d2_thermoml", "tabpfn"): True, ("d2_thermoml", "constant"): True},
+        {("d1_thermoml", "tabpfn"): True, ("d1_thermoml", "constant"): True},
     )
     assert per_seed["bias_over_constant"].isna().all()
 
@@ -212,7 +212,7 @@ def test_bias_over_constant_is_nan_for_a_method_on_a_different_sample():
     _, per_seed, _ = S25.deviation_bias(
         preds,
         _bands({"SYS_A": "positive"}),
-        {("d2_thermoml", "constant"): True, ("d2_thermoml", "unifac"): False},
+        {("d1_thermoml", "constant"): True, ("d1_thermoml", "unifac"): False},
     )
     unifac = per_seed[per_seed["method"] == "unifac"]
     assert unifac["bias_over_constant"].isna().all()
@@ -223,7 +223,7 @@ def test_sign_test_excludes_near_zero_truths():
     y = [0.001, -0.001, 1.0, -1.0]
     preds = _rows("tabpfn", 0, y, [-1.0, 1.0, 1.0, 1.0])
     out, per_seed, _ = S25.deviation_bias(
-        preds, _bands({"SYS_A": "positive"}), {("d2_thermoml", "tabpfn"): True}
+        preds, _bands({"SYS_A": "positive"}), {("d1_thermoml", "tabpfn"): True}
     )
     assert int(per_seed["n_rows"].iloc[0]) == 4
     assert int(per_seed["n_rows_signtest"].iloc[0]) == 2
@@ -237,8 +237,8 @@ def test_constant_oscillation_is_undefined_not_a_failure():
     violation when its actual violation is on the pure-component limits."""
     cons = pd.DataFrame(
         {
-            "split": "d2_thermoml",
-            "dataset": "D2",
+            "split": "d1_thermoml",
+            "dataset": "D1",
             "method": ["constant", "tabicl"],
             "seed": 0,
             "base_id": "SYS_A",
@@ -269,7 +269,7 @@ def test_coverage_matrix_keeps_undefined_distinct_from_passed():
     assert not ((cov["status"] == "measured") & (cov["n_systems_scored"] == 0)).any()
     assert (cov["n_systems_scored"] <= cov["n_systems_eligible"]).all()
     for constraint in ("pure_component_limits", "gibbs_duhem", "curve_shape_oscillation"):
-        for dataset in ("D1", "D3"):
+        for dataset in ("D2", "D3"):
             row = cov[(cov["constraint"] == constraint) & (cov["dataset"] == dataset)]
             assert row["status"].iloc[0] == "undefined"
             assert row["measurable_reason"].iloc[0].strip()
@@ -290,16 +290,16 @@ def test_fingerprint_does_not_drift_from_its_sources():
     """Every borrowed column must still equal the table it was read from."""
     fp = pd.read_csv(TABLE_DIR / "s25_failure_fingerprint.csv").set_index("method")
     checks = [
-        ("s24_accuracy.csv", "mae_mean", "mae_d2_pair_k0",
-         {"split": "d2_thermoml", "task": "xsys_pair_k0"}),
-        ("s24_calibration.csv", "coverage_90_mean", "coverage_90_d2_mean",
-         {"split": "d2_thermoml", "task": "xsys_pair_k0"}),
-        ("s24_shrinkage.csv", "slope", "shrinkage_slope_d2_pair_k0",
-         {"split": "d2_thermoml", "task": "xsys_pair_k0"}),
+        ("s24_accuracy.csv", "mae_mean", "mae_d1_pair_k0",
+         {"split": "d1_thermoml", "task": "xsys_pair_k0"}),
+        ("s24_calibration.csv", "coverage_90_mean", "coverage_90_d1_mean",
+         {"split": "d1_thermoml", "task": "xsys_pair_k0"}),
+        ("s24_shrinkage.csv", "slope", "shrinkage_slope_d1_pair_k0",
+         {"split": "d1_thermoml", "task": "xsys_pair_k0"}),
         ("s24b_oscillation_pass_rate.csv", "pass_rate_mean",
-         "oscillation_pass_rate_d2_mean", {"split": "d2_thermoml"}),
+         "oscillation_pass_rate_d1_mean", {"split": "d1_thermoml"}),
         ("s24b_consistency.csv", "gd_residual_norm_mean",
-         "gd_residual_norm_d2_mean", {"split": "d2_thermoml"}),
+         "gd_residual_norm_d1_mean", {"split": "d1_thermoml"}),
     ]
     for filename, source_col, fp_col, where in checks:
         src = pd.read_csv(TABLE_DIR / filename)
@@ -330,8 +330,8 @@ def test_overlap_audit_matches_the_saved_results():
         b = S25._systems(preds, row.dataset, row.task, "unifac", row.seed)
         assert len(a & b) == row.n_overlap
     # The confound the log reports: UNIFAC shares almost nothing with the TFMs.
-    d1 = sub[(sub["dataset"] == "D1") & (sub["task"] == "xsys_pair_k0")]
-    assert d1["n_overlap"].max() == 0
+    d2 = sub[(sub["dataset"] == "D2") & (sub["task"] == "xsys_pair_k0")]
+    assert d2["n_overlap"].max() == 0
 
 
 @needs_results
@@ -340,7 +340,7 @@ def test_negative_band_bias_survives_a_wider_band_threshold(monkeypatch):
     """The finding must not be an artefact of where the band was cut."""
     bias = pd.read_csv(TABLE_DIR / "s25_deviation_bias.csv")
     base = bias[
-        (bias["dataset"] == "D2")
+        (bias["dataset"] == "D1")
         & (bias["task"] == "xsys_pair_k0")
         & (bias["band"] == "negative")
     ].set_index("method")["bias_mean"]
@@ -353,7 +353,7 @@ def test_negative_band_bias_survives_a_wider_band_threshold(monkeypatch):
     _, matched = S25.overlap_audit(preds, cons, stripped, 0)
     wider, _, _ = S25.deviation_bias(preds, bands, matched)
     moved = wider[
-        (wider["dataset"] == "D2")
+        (wider["dataset"] == "D1")
         & (wider["task"] == "xsys_pair_k0")
         & (wider["band"] == "negative")
     ].set_index("method")["bias_mean"]
