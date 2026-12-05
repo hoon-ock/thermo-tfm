@@ -138,11 +138,11 @@ CHAIN_SUPPLEMENT_STEM = "S5_process_chain_rungs"
 #: its argument to the supplement, which is ahead of R4's reference to S2.
 FIGURES = (
     ("F1", "F1_context_schematic.png", "property",
-     "the two ways a mixture property is obtained -- a structure-based "
-     "estimate or a correlation fitted to the measurements, against the "
-     "same measurements placed in a frozen model's context -- then one "
-     "mixture through that route: what is measured, what the model "
-     "predicts from a handful of it, and the curve a column is stepped off",
+     "what a released model is given and how its answer becomes a column: "
+     "the input table with the queried ln gamma empty and the distribution "
+     "that comes back, then one mixture at k = 5 carried from the predicted "
+     "coefficients through the isobaric x-y curve, the McCabe-Thiele "
+     "construction and a rigorous MESH column to what it reached",
      "paper_figures.py", ()),
     ("F2", "F2_shrinkage_parity.png", "property",
      "measurements identify the mixture: the k = 0 prediction is hedged "
