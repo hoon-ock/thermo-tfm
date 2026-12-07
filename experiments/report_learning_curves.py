@@ -964,6 +964,10 @@ def paper_shrinkage_figure(
                           & (shrink["method"] == method)]
             slope = float(srow["slope"].iloc[0]) if len(srow) else float("nan")
             r2 = float(srow["r2"].iloc[0]) if len(srow) else float("nan")
+            # Printed in place of the slope (user, 2026-12-07). Read from the
+            # committed shrinkage table rather than recomputed here, so the
+            # panel cannot print a number the table does not carry.
+            mae = float(srow["mae"].iloc[0]) if len(srow) else float("nan")
             intercept = (float(srow["intercept"].iloc[0]) if len(srow)
                          else float("nan"))
             if len(g) >= 10:
@@ -973,7 +977,7 @@ def paper_shrinkage_figure(
                 ax.plot([lo, hi],
                         [intercept + slope * lo, intercept + slope * hi],
                         color="#c0392b", lw=1.3, ls=(0, (4, 2)), zorder=4)
-                ax.text(0.04, 0.95, f"slope {slope:.2f}\n$R^2$ {r2:.2f}",
+                ax.text(0.04, 0.95, f"MAE {mae:.3f}\n$R^2$ {r2:.2f}",
                         transform=ax.transAxes, fontsize=11.5, va="top",
                         color="#333333", linespacing=1.3)
             elif method == "nrtl_fit_target" and k == 0:
@@ -985,7 +989,12 @@ def paper_shrinkage_figure(
                 "panel_row": r, "panel_col": c,
                 "split": split, "task": task, "k": k,
                 "method": method,
+                # The name predates the panel printing MAE instead; the
+                # fitted slope is still what the dashed line draws, and the
+                # column is read by `tests/test_paper_figures.py` and by the
+                # caption text below.
                 "slope_printed": round(slope, 4),
+                "mae_printed": round(mae, 4),
                 "r2": r2,
                 "dispersion_ratio": (float(srow["dispersion_ratio"].iloc[0])
                                      if len(srow) else float("nan")),

@@ -105,6 +105,13 @@ def shrinkage_table(
                 "method": method,
                 "slope": round(float(slope), 4),
                 "intercept": round(float(intercept), 4),
+                # Pooled over exactly the rows the regression was fitted on,
+                # so the parity panels can print an error beside the fit
+                # without a second population. **Not** the project's headline
+                # MAE, which is the median over systems (`s36_learning_curve`)
+                # -- a pooled mean lets the largest systems decide, which is
+                # why the ladder does not use it.
+                "mae": round(float(np.mean(np.abs(g.pred_mean - g.y_true))), 4),
                 "r2": round(1 - float((resid**2).sum()) / ss_tot, 4) if ss_tot else np.nan,
                 "dispersion_ratio": round(
                     float(g.pred_mean.std() / g.y_true.std()), 4

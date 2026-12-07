@@ -140,10 +140,14 @@ def test_every_parity_filename_describes_its_own_contents():
 
 
 @pytest.mark.parametrize("sidecar,_split,_rule", PARITY_GRIDS)
-def test_shrinkage_figures_print_only_slopes_from_the_committed_table(
+def test_shrinkage_figures_print_only_numbers_from_the_committed_table(
     sidecar, _split, _rule
 ):
-    """Every printed slope, R2 and width must equal a committed source.
+    """Every printed MAE, R2, slope and width must equal a committed source.
+
+    The panels print MAE and R2 (user, 2026-12-07); the slope is still
+    fitted, drawn as the dashed line and carried in the sidecar, so all four
+    are checked.
 
     The spread grids check against `s36_shrinkage.csv`; the two placement
     variants against `T4_parity_variant_slopes.csv`, which exists so that
@@ -167,6 +171,7 @@ def test_shrinkage_figures_print_only_slopes_from_the_committed_table(
             continue
         assert key in src, f"{key} is plotted but absent from s36_shrinkage.csv"
         assert float(r["slope_printed"]) == pytest.approx(float(src[key]["slope"]), abs=5e-5)
+        assert float(r["mae_printed"]) == pytest.approx(float(src[key]["mae"]), abs=5e-5)
         assert float(r["r2"]) == pytest.approx(float(src[key]["r2"]), abs=5e-5)
         assert float(r["dispersion_ratio"]) == pytest.approx(
             float(src[key]["dispersion_ratio"]), abs=5e-5
