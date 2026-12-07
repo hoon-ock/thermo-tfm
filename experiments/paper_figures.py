@@ -146,8 +146,9 @@ FIGURES = (
      "paper_figures.py", ()),
     ("F2", "F2_shrinkage_parity.png", "property",
      "measurements identify the mixture: the k = 0 prediction is hedged "
-     "towards the mean (slope 0.69) and five points remove it (0.95), with "
-     "UNIFAC and the k-point NRTL fit as controls; the other seven grids of "
+     "towards the mean and five points remove it, MAE 0.108-0.116 -> "
+     "0.035-0.051 in ln gamma at R2 0.70-0.72 -> 0.78-0.96, with UNIFAC "
+     "and the k-point NRTL fit as controls; the other seven grids of "
      "the family are in reports/figures/parity/",
      "report_learning_curves.py", ("parity/parity_d1_spread.png",)),
     ("F3", "F3_practice_and_context.png", "property",
