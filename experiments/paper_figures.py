@@ -765,11 +765,14 @@ def _row_legend(fig, axes, *, sources, ncol, pad) -> None:
 
 
 def _chain_legend(fig, axes) -> None:
-    _row_legend(fig, axes, sources=(axes[0][0], axes[0][1]), ncol=5, pad=0.030)
+    # Clear of the lower chain's axis label (user, 2026-12-14).
+    # Methods first, then the construction's own marks: the columns were
+    # swapped (2026-12-14) and the legend keeps the reading order it had.
+    _row_legend(fig, axes, sources=(axes[0][1], axes[0][0]), ncol=5, pad=0.055)
 
 
 def _ladder_legend(fig, axes) -> None:
-    _row_legend(fig, axes, sources=(axes[0][0],), ncol=6, pad=0.052)
+    _row_legend(fig, axes, sources=(axes[0][0],), ncol=6, pad=0.062)
 
 
 def chain_figure():
@@ -833,12 +836,15 @@ def chain_figure():
     head_path = PROCESS_TABLE_DIR / f"process_viability_{PROCESS_TAG}.csv"
     ladder_rows = pd.DataFrame()
     n_chain = len(CHAIN_MIXTURES)
-    fig = plt.figure(figsize=(16.6, 4.7 * n_chain + 6.4))
-    # Generous row gaps: each band carries its own legend underneath it, and
-    # the ladder's titles are two lines deep.
-    gs = fig.add_gridspec(n_chain + 1, 12,
-                          height_ratios=[1.0] * n_chain + [0.96],
-                          hspace=0.78, wspace=1.5)
+    fig = plt.figure(figsize=(16.6, 4.7 * n_chain + 5.6))
+    # **Two gaps, not one** (user, 2026-12-14). One `hspace` over all three
+    # rows made the gap between the two chains as wide as the gap that has
+    # to hold the chain legend, and the chains read as two figures. The
+    # outer gap carries the legend; the inner one is just a row break.
+    outer = fig.add_gridspec(2, 1, height_ratios=[1.0 * n_chain, 0.80],
+                             hspace=0.56)
+    gs = outer[0].subgridspec(n_chain, 12, hspace=0.50, wspace=2.15)
+    ladder_gs = outer[1].subgridspec(1, 12, wspace=1.5)
     chain_axes = [[fig.add_subplot(gs[r, 0:4]), fig.add_subplot(gs[r, 4:8]),
                    fig.add_subplot(gs[r, 8:12])] for r in range(n_chain)]
     path, drawn = chain.paper_chain_figure(
@@ -850,7 +856,7 @@ def chain_figure():
     _chain_legend(fig, chain_axes)
     if head_path.exists():
         viability = _load("report_process_viability.py")
-        ladder_axes = [[fig.add_subplot(gs[n_chain, c * 3:(c + 1) * 3])
+        ladder_axes = [[fig.add_subplot(ladder_gs[0, c * 3:(c + 1) * 3])
                         for c in range(4)]]
         _, ladder_rows = viability.paper_ladder_figure(
             pd.read_csv(head_path), axes=ladder_axes, legend=False,
@@ -859,8 +865,10 @@ def chain_figure():
             # One axis label for the row, centred under it: four copies of
             # "Number of measurements, k" run into each other at this width.
             box = [ax.get_position() for ax in ladder_axes[0]]
+            # Clear of the tick labels (user, 2026-12-14): at -0.016 the
+            # shared axis label sat on the numbers under (d) and (e).
             fig.text(0.5 * (box[0].x0 + box[-1].x1),
-                     min(b_.y0 for b_ in box) - 0.016,
+                     min(b_.y0 for b_ in box) - 0.040,
                      "Number of measurements, $k$", ha="center", va="top",
                      fontsize=TYPE["axis"])
             _ladder_legend(fig, ladder_axes)
@@ -874,7 +882,10 @@ def chain_figure():
     # three panels, the dose response rather than the result.
     s_path, s_drawn = chain.paper_chain_figure(
         cases_by_k, resolution, placement=CHAIN_PLACEMENT,
-        rungs=CHAIN_SUPPLEMENT_RUNGS, stem=CHAIN_SUPPLEMENT_STEM)
+        rungs=CHAIN_SUPPLEMENT_RUNGS, stem=CHAIN_SUPPLEMENT_STEM,
+        # The rung is this figure's subject, so its rows name it even when
+        # only one of the supplement's rungs has been run.
+        show_rung=True)
     if s_path is not None:
         s_drawn.to_csv(PAPER_TABLE_DIR / f"{CHAIN_SUPPLEMENT_STEM}_data.csv",
                        index=False)

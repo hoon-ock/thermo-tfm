@@ -1215,8 +1215,24 @@ def paper_ladder_figure(head: pd.DataFrame, *, subset: str = "all",
         if letter_from is None:
             ax.set_title(label, fontsize=TYPE["title"])
         else:
-            ax.set_title(f"{figures.panel_tag(letter_from + col)}   {label}",
-                         loc="left", fontsize=TYPE["title"])
+            # **The letter left, the label centred** (user, 2026-12-14).
+            # One left-aligned block put each panel's formula against its
+            # own left edge, so the four formulas sat at four different
+            # places across the row; centred, they line up with the axes
+            # they belong to.
+            # The letter sits just outside the axes, not in the title row:
+            # "Design produced" is nearly as wide as its panel and a
+            # left-aligned letter in the same row touched it.
+            # The letter rides at the height of the title's upper line,
+            # the same height in every panel, rather than sitting on the
+            # axes' top spine beside the formula (user, 2026-12-14).
+            ax.text(-0.02, 1.15, figures.panel_tag(letter_from + col),
+                    transform=ax.transAxes, ha="right", va="bottom",
+                    fontsize=TYPE["title"])
+            # Air under a two-line title (user, 2026-12-14): at the default
+            # pad the formula sat on the axes' top spine.
+            ax.set_title(label, loc="center", fontsize=TYPE["title"],
+                         pad=12.0)
         # Four copies of the axis label do not fit across a page; the
         # composing figure writes one under the row instead.
         if xlabel:

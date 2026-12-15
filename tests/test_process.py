@@ -465,6 +465,51 @@ def test_n_stages_carries_the_biosteam_seed() -> None:
     assert design.n_stages - 1 <= design.n_stages_fractional <= design.n_stages
 
 
+def test_staircase_replays_the_design_it_is_drawn_under() -> None:
+    """The figure re-steps the construction, so the replay must land on it.
+
+    `design_column` returns counts and drops the polyline, so a figure that
+    draws the staircase regenerates it. :func:`mccabe.check_staircase` is
+    what keeps the picture and the scored design the same calculation.
+    """
+    curve = _constant_alpha_curve(2.0)
+    kw = dict(z_feed=0.5, x_distillate=0.95, x_bottoms=0.02)
+    design = mccabe.design_column(curve, reflux_factor=1.5, **kw)
+    assert design.feasible
+    steps = mccabe.staircase(curve, design, **kw)
+    assert mccabe.check_staircase(steps, design) == design.feed_stage
+    assert len(steps) == design.n_equilibrium_steps
+    assert steps[0]["x_from"] == pytest.approx(0.95)
+    assert steps[-1]["reached_bottoms"]
+
+
+def test_staircase_steps_between_the_curve_and_the_operating_lines() -> None:
+    """Horizontal to the curve, vertical to whichever line applies."""
+    curve = _constant_alpha_curve(2.0)
+    kw = dict(z_feed=0.5, x_distillate=0.95, x_bottoms=0.02)
+    design = mccabe.design_column(curve, reflux_factor=1.5, **kw)
+    rectifying, stripping = mccabe.operating_lines(design, **kw)
+    steps = mccabe.staircase(curve, design, **kw)
+    for step in steps:
+        # The horizontal arrives on the equilibrium curve.
+        assert float(curve(np.array([step["x_stage"]]))[0]) == pytest.approx(
+            step["y_in"], abs=1e-8)
+        if step["reached_bottoms"]:
+            continue
+        line = rectifying if step["section"] == "rectifying" else stripping
+        assert float(line(step["x_stage"])) == pytest.approx(step["y_out"],
+                                                             abs=1e-12)
+
+
+def test_check_staircase_refuses_a_replay_that_is_not_the_design() -> None:
+    curve = _constant_alpha_curve(2.0)
+    kw = dict(z_feed=0.5, x_distillate=0.95, x_bottoms=0.02)
+    design = mccabe.design_column(curve, reflux_factor=1.5, **kw)
+    steps = mccabe.staircase(curve, design, **kw)
+    with pytest.raises(ValueError):
+        mccabe.check_staircase(steps[:-1], design)
+
+
 def test_more_reflux_needs_fewer_stages() -> None:
     curve = _constant_alpha_curve(2.0)
     counts = [

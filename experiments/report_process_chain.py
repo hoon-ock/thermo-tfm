@@ -117,6 +117,16 @@ COLOURS = {DEMO_METHOD: figures._color(DEMO_METHOD), "practice": "#111111",
 STYLES = {DEMO_METHOD: "-", "practice": "--", "unifac": "-."}
 SHOT_COLOUR = "#1D7A5F"
 
+#: The construction's own marks, kept off the method hues (user,
+#: 2026-12-14). The spec diamond was the reference wine `#A03050`, a
+#: neighbour of TabICL's red and UNIFAC's brown in the same panel; blue is
+#: used by no method in this figure. `y*` is drawn neutral and
+#: white-filled rather than in each method's colour: at the feed the
+#: curves all but coincide, so a dot in a curve's own colour disappears
+#: into it -- and a later curve drew straight over it.
+SPEC_COLOUR = "#1F5FA9"
+STAR_COLOUR = "#333333"
+
 #: Short names for the category axes of panels (c)-(e). The panels are a
 #: third of the figure's width and "NRTL fit (k points)" runs into its
 #: neighbours there; the legend carries the full name.
@@ -385,7 +395,7 @@ def _emptiest_corner(points, *, width: float = 0.58, height: float = 0.42):
 def _no_design(ax, position: int, *, horizontal: bool = False) -> None:
     """Mark a method's empty slot rather than leaving the reader to infer it."""
     xy = (0.02, position) if horizontal else (position, 0.02)
-    ax.annotate("no design", xy=xy,
+    ax.annotate("N/A", xy=xy,
                 xycoords=("axes fraction", "data") if horizontal
                 else ("data", "axes fraction"),
                 ha="left" if horizontal else "center", va="center",
@@ -997,7 +1007,8 @@ def _panel_construction(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
     x_d = problem.x_distillate
 
     ax.plot([0, 1], [0, 1], color="#BBBBBB", lw=1.0)
-    ax.axvline(problem.z_feed, color="#555555", lw=1.0, ls=(0, (4, 3)))
+    ax.axvline(problem.z_feed, color="#555555", lw=1.0, ls=(0, (4, 3)),
+               label="$q$-line at $z_F$" if legend else None)
 
     def _line(y_lk_of, colour, *, style=":", lw=1.3, alpha=1.0):
         y_star = float(np.asarray(y_lk_of(np.array([problem.z_feed])))[0])
@@ -1007,8 +1018,8 @@ def _panel_construction(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
         b = x_d - slope * x_d
         ax.plot([0.0, x_d], [b, x_d], linestyle=style, color=colour, lw=lw,
                 alpha=alpha)
-        ax.plot([problem.z_feed], [y_star], "o", ms=5, color=colour,
-                alpha=alpha)
+        ax.plot([problem.z_feed], [y_star], "o", ms=6.5, mfc="#FFFFFF",
+                mec=STAR_COLOUR, mew=1.5, alpha=alpha, zorder=7)
         return b
 
     for k in rungs:
@@ -1044,8 +1055,29 @@ def _panel_construction(ax, sid, cases_by_k, rungs, *, legend: bool) -> None:
     # explains the constructions that remain. The reference has not
     # disappeared from the figure: it is the zero line of column 3, and
     # every number there is measured against it.
-    ax.plot([x_d], [x_d], "D", ms=6, color="#A03050", zorder=6)
-    ax.text(0.03, 0.96, r"$R_{min} = x_D\,/\,b - 1$", transform=ax.transAxes,
+    ax.plot([x_d], [x_d], "D", ms=7.5, color=SPEC_COLOUR, mec="#FFFFFF",
+            mew=1.0, zorder=8,
+            label="Spec $(x_D^{\mathrm{spec}},\,x_D^{\mathrm{spec}})$"
+            if legend else None)
+    if legend:
+        # **Proxies, because each piece is drawn once per method in that
+        # method's colour** (user, 2026-12-14). The legend names what a
+        # marker is, not whose copy of it: the dot is the curve read at
+        # the feed and the dotted line is the minimum-reflux line whose
+        # intercept the box's formula uses. Both in neutral grey, so
+        # neither is mistaken for a method's own entry above it.
+        ax.plot([], [], "o", ms=6.5, mfc="#FFFFFF", mec=STAR_COLOUR,
+                mew=1.5, label="$y^{*}$ at the feed")
+        ax.plot([], [], ":", lw=1.3, color="#555555",
+                label="$R_{min}$ line")
+    # **The form Methods computes, not the intercept form** (user,
+    # 2026-12-15). The two are the same line read two ways -- the slope
+    # between `(z_F, y*)` and `(x_D, x_D)`, or the intercept `b` it leaves
+    # on the y axis -- and `mccabe.minimum_reflux` uses the first, so the
+    # box now quotes the equation the scored number came from.
+    ax.text(0.03, 0.96,
+            r"$R_{min} = \dfrac{x_D^{\mathrm{spec}} - y^{*}}{y^{*} - z_F}$",
+            transform=ax.transAxes,
             fontsize=TYPE["note"], ha="left", va="top",
             bbox={"facecolor": "white", "edgecolor": "#CCCCCC", "pad": 3.5})
     ax.set_xlim(0, 1)
@@ -1118,9 +1150,9 @@ def _panel_outcome(ax, sid, cases_by_k, rungs, resolution,
                   if method in RUNG_BLIND else _rung_style(rungs, k))
             if g.empty:
                 if k == rungs[-1]:
-                    ax.text(centre, 0.0, "no\ndesign", rotation=90,
-                            ha="center", va="center", fontsize=TYPE["note"],
-                            color=COLOURS[method], style="italic")
+                    ax.text(centre, 0.0, "N/A", ha="center", va="center",
+                            fontsize=TYPE["note"], color=COLOURS[method],
+                            style="italic")
                 continue
             vals = g[key].to_numpy(dtype=float)
             lo_q, med, hi_q = np.percentile(vals, [25, 50, 75])
@@ -1156,7 +1188,7 @@ def _row_order(cases_by_k, rungs):
 def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
                        *, placement: str, rungs: tuple[int, ...] | None = None,
                        stem: str = "F5_process_chain", axes=None,
-                       legend: bool = True):
+                       legend: bool = True, show_rung: bool | None = None):
     """The chain for two mixtures, one row per (mixture, rung).
 
     **One row per (mixture, rung)** (user, 2026-12-03). The rungs were
@@ -1214,19 +1246,33 @@ def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
     for row, (sid, k) in enumerate(rows):
         first = row == 0
         one = [k]
-        _panel_curve(axes[row][0], sid, cases_by_k, one, legend=first)
-        _panel_construction(axes[row][1], sid, cases_by_k, one, legend=first)
+        # **The x-y curve first, the relative volatility second** (user,
+        # 2026-12-14). The chain reads left to right and the construction
+        # in column 2 is run on the x-y curve, so that curve is what the
+        # row should open with; `ln alpha` is the same curve in the units
+        # the separation is specified in, and it belongs beside it rather
+        # than before it.
+        _panel_construction(axes[row][0], sid, cases_by_k, one, legend=first)
+        _panel_curve(axes[row][1], sid, cases_by_k, one, legend=first)
         drawn_rows.append(
             _panel_outcome(axes[row][2], sid, cases_by_k, one, resolution,
                            ylim=shared))
         record = _rung_cases(cases_by_k, sid)[k]["record"]
         # A letter per row, so a caption can point at one chain without
         # spelling out the mixture and the rung again.
+        # **The rung leaves the row title unless the figure needs it**
+        # (user, 2026-12-14). On F5 every row is k = 1 and the caption
+        # says so, so repeating it per row is noise. The supplement asks
+        # for it explicitly (`show_rung`), because the rung is what it is
+        # about, and a figure carrying two rungs at once needs it in the
+        # row title to tell them apart.
         axes[row][0].set_title(
             f"{figures.panel_tag(row)}   "
             f"{mixture_label(record['comp1_name'], record['comp2_name'])}"
             f"   {record['P_Pa'] / 1000:.1f} kPa"
-            f"   ·   $k$ = {k}",
+            + (f"   ·   $k$ = {k}"
+               if (len(rungs) > 1 if show_rung is None else show_rung)
+               else ""),
             # The row title names the mixture for all three panels, so it
             # needs air under it: at the default pad it sits on the first
             # panel's top spine and reads as that panel's own label.
@@ -1240,14 +1286,16 @@ def paper_chain_figure(cases_by_k: dict[int, list[dict]], resolution: float,
             labels += l
         fig.legend(handles, labels, loc="lower center",
                    ncol=min(len(labels), 5), frameon=False,
-                   bbox_to_anchor=(0.5, -0.025), fontsize=TYPE["legend"],
+                   bbox_to_anchor=(0.5, -0.050), fontsize=TYPE["legend"],
                    handlelength=2.2, columnspacing=1.6)
     out = pd.concat([d for d in drawn_rows if len(d)], ignore_index=True)
     out["placement"] = placement
     out["figure"] = stem
     if embedded:
         return None, out
-    fig.tight_layout(rect=(0, 0.035, 1, 1.0), w_pad=3.4, h_pad=3.4)
+    # Two legend rows since the construction's markers are named there
+    # (2026-12-14), so the band under the axes is deeper than it was.
+    fig.tight_layout(rect=(0, 0.075, 1, 1.0), w_pad=3.4, h_pad=3.4)
     figures.PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     path = figures.PAPER_FIGURE_DIR / f"{stem}.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
