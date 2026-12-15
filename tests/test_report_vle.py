@@ -151,6 +151,69 @@ def test_constant_is_excluded_from_the_diagnostic_panel_by_name():
     assert "constant" not in S36C.LEFT_DRAWN
 
 
+def test_both_halves_of_practice_are_on_the_k_ladder():
+    """`nrtl_fit_target` was off the ladder and the figure log called it a data gap.
+
+    It was not. The rows were in `s36c_bubble_point.csv` under the ladder
+    family on the same systems and seeds as everything else; this tuple
+    dropped them before the table was written, so the comparison ran
+    against the half of practice that cannot read a measurement and left
+    out the half that can -- which is the stronger half at k = 1. Dropping
+    it again would weaken R4's claim without anything saying so.
+    """
+    assert "unifac" in S36C.DRAWN
+    assert "nrtl_fit_target" in S36C.DRAWN
+    assert set(S36C.PRACTICE) <= set(S36C.DRAWN)
+
+
+def test_the_decoupling_figure_draws_only_methods_it_can_diagnose():
+    """One panel is the diagnostic and the other is its cost, for the same model.
+
+    A method with no consistency row has no left-hand counterpart, so a
+    line for it on the right invites the reader to pair it with whichever
+    curve is nearest. `nrtl_fit_target` is that case.
+    """
+    src = (REPO / "experiments" / "report_vle.py").read_text()
+    body = src.split("# Right: what it costs.", 1)[1].split("for ax, title", 1)[0]
+    assert "if method not in diagnosed:" in body, (
+        "the right panel draws every method in DRAWN again"
+    )
+
+
+def test_a_rung_practice_cannot_score_gets_no_ratio():
+    """Two parameters on zero points is not a fit, so k = 0 has no NRTL row.
+
+    The ratio table must leave it out rather than carry a 1.0 or a NaN that
+    a reader averages over.
+    """
+    lad = pd.DataFrame(
+        {
+            "method": ["tabpfn", "unifac", "tabpfn", "unifac",
+                       "nrtl_fit_target"],
+            "k": [0, 0, 5, 5, 5],
+            "P_mape_pct_mean": [3.4, 3.3, 0.52, 3.1, 0.74],
+            "P_mape_pct_std": [0.4, 0.3, 0.05, 0.3, 0.1],
+            "n_systems": [40, 37, 36, 33, 36],
+            "n_seeds": [3, 3, 3, 3, 3],
+        }
+    )
+    out = S36C._vs_practice(
+        lad, (("P_mape_pct_mean", "bubble point", True),))
+    pairs = set(zip(out["k"], out["practice"]))
+    assert (0, "nrtl_fit_target") not in pairs, "a fit to zero points"
+    assert (0, "unifac") in pairs, "UNIFAC does score k = 0"
+    at5 = out[(out["k"] == 5) & (out["practice"] == "nrtl_fit_target")]
+    assert len(at5) == 1
+    assert at5["ratio"].iloc[0] == pytest.approx(0.74 / 0.52)
+    assert bool(at5["model_better"].iloc[0])
+
+
+def test_the_ratio_table_covers_only_the_models_the_claim_is_about():
+    """XGBoost and `constant` are controls on the figure, not the claim."""
+    assert set(S36C.RELEASED) == {"tabpfn", "tabicl", "causilo", "tabdpt"}
+    assert not set(S36C.RELEASED) & {"xgboost", "constant"}
+
+
 def test_short_smiles_resolve_to_the_molecule_not_the_element():
     """`CAS_from_any` reads `O`, `N`, `C` and `CO` as elements.
 

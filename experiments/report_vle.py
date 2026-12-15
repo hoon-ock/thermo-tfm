@@ -467,9 +467,26 @@ LADDER_FAMILY = "d1_spread_n1000"
 #: in `report_vle.csv` and `s36c_per_system.csv`.
 NOT_DRAWN_ERROR = ("constant", "tabicl_general", "tabicl_thermo")
 
+#: **Current practice has two halves and both are drawn** (user, 2026-12-07).
+#: `nrtl_fit_target` was missing from this tuple, and the figure log recorded
+#: the absence as a data gap -- "`pxy_vle_d1_k_ladder.csv` has no rows for
+#: it". It is not: the rows are in `s36c_bubble_point.csv` under the ladder
+#: family, on the same 40/40/36 systems and the same three seeds as the
+#: frozen models, and this tuple is what dropped them before the table was
+#: written. So the ladder compared against the half of practice that cannot
+#: read a measurement and left out the half that can -- which is the stronger
+#: half at k = 1 (1.26% against the released models' 1.40-1.80%) and still
+#: within a factor of 1.4 at k = 5.
+#:
+#: **k = 0 is genuinely absent and stays absent**: a two-parameter fit to
+#: zero points is not defined, so the series starts at k = 1 rather than
+#: being drawn flat or interpolated. Every panel here reaches
+#: `g[col].isna().all()`/`g.empty` by method, so a short series is drawn
+#: short.
 DRAWN = (
     "tabicl", "tabpfn", "causilo", "tabdpt",
-    "tabicl_general", "tabicl_thermo", "xgboost", "unifac", "constant",
+    "tabicl_general", "tabicl_thermo", "xgboost", "unifac",
+    "nrtl_fit_target", "constant",
 )
 
 #: `constant` is kept off the diagnostic panel **by name**, not by a test for a
@@ -568,7 +585,19 @@ def decoupling_figure(summary: pd.DataFrame, consistency_path):
                      zorder=4 if method == "unifac" else 3)
 
     # Right: what it costs.
+    #
+    # **Only methods the left panel can also draw.** The whole figure is one
+    # model's diagnostic beside the same model's cost, so a line with no
+    # counterpart on the left has no contrast to contribute and invites the
+    # reader to pair it with whatever is nearest. `nrtl_fit_target` is the
+    # case that forced the rule: it joined `DRAWN` for the k ladder
+    # (2026-12-07) and the consistency run never scored it, so it would
+    # appear on the right alone. `constant` and the two continued-pretrained
+    # checkpoints are in `s36b_ladder.csv` and stay on both sides.
+    diagnosed = set(cons["method"])
     for method in DRAWN:
+        if method not in diagnosed:
+            continue
         # Both panels are drawn on the shared rungs -- `pos` is built from the
         # intersection, so a rung only one side carries has no x position.
         # The left panel filtered and this one did not, which never showed
@@ -730,6 +759,61 @@ VLE_PANELS = (
 )
 
 
+#: The two halves of current practice, as the k ladder draws them. `unifac`
+#: cannot read a measurement; `nrtl_fit_target` is the same NRTL fitted to
+#: the k shots on the target mixture and has no k = 0, because two
+#: parameters on zero points is not a fit.
+PRACTICE = ("unifac", "nrtl_fit_target")
+
+#: The released models R4's claim is about. XGBoost and `constant` are on
+#: the figure as controls, not as the claim, so a ratio against practice
+#: would read as if they were.
+RELEASED = ("tabpfn", "tabicl", "causilo", "tabdpt")
+
+
+def _vs_practice(lad: pd.DataFrame, quantities) -> pd.DataFrame:
+    """Each released model over each half of practice, per quantity and rung.
+
+    **Written because the ratio is the claim and the claim was being typed.**
+    R4 says the models beat practice by some factor, and until this table
+    existed that factor lived in a caption -- computed by hand off the
+    ladder, which is exactly the move this project has three recorded
+    errors from. The ladder holds the levels; this holds the comparison, so
+    a reader can check "1.0-1.4x at k = 5" against a file.
+
+    A missing rung is a missing row, not a 1.0: `nrtl_fit_target` has no
+    k = 0 and `ratio` is only defined where both sides scored the rung.
+    """
+    rows = []
+    for col, _label, _logy in quantities:
+        std_col = col.replace("_mean", "_std")
+        for k in sorted(lad["k"].unique()):
+            at = lad[lad["k"] == k]
+            for model in RELEASED:
+                m = at[at["method"] == model]
+                if m.empty or pd.isna(m[col].iloc[0]):
+                    continue
+                for ref in PRACTICE:
+                    r = at[at["method"] == ref]
+                    if r.empty or pd.isna(r[col].iloc[0]):
+                        continue
+                    mv, rv = float(m[col].iloc[0]), float(r[col].iloc[0])
+                    rows.append({
+                        "quantity": col, "k": int(k), "model": model,
+                        "practice": ref, "model_value": mv,
+                        "practice_value": rv,
+                        "model_std": float(m[std_col].iloc[0])
+                        if std_col in m else float("nan"),
+                        "practice_std": float(r[std_col].iloc[0])
+                        if std_col in r else float("nan"),
+                        "ratio": rv / mv if mv else float("nan"),
+                        "model_better": bool(mv < rv),
+                        "n_systems": int(m["n_systems"].iloc[0]),
+                        "n_seeds": int(m["n_seeds"].iloc[0]),
+                    })
+    return pd.DataFrame(rows)
+
+
 def vle_ladder_figure(summary: pd.DataFrame):
     """The three quantities a VLE table reports together, against k.
 
@@ -809,6 +893,8 @@ def vle_ladder_figure(summary: pd.DataFrame):
     name = pxy_name("vle", SPLIT, "k")
     pd.DataFrame(rows).assign(figure=name).to_csv(
         PXY_TABLE_DIR / f"{name}_ladder.csv", index=False)
+    _vs_practice(lad, have).assign(figure=name).to_csv(
+        PXY_TABLE_DIR / f"{name}_vs_practice.csv", index=False)
     path = PXY_FIGURE_DIR / f"{name}.png"
     fig_.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig_)

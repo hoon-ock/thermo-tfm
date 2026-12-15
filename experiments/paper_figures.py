@@ -169,9 +169,14 @@ FIGURES = (
      "every method down and to the left so the interval tracks the accuracy",
      "report_learning_curves.py", ()),
     ("F4", "F4_vle_k_ladder.png", "property",
-     "a handful of measurements beats practice on all three VLE quantities: "
-     "bubble-point pressure, vapour composition and relative volatility, "
-     "against UNIFAC which cannot read a measurement",
+     "what the error costs in the units a separation is specified in -- "
+     "bubble-point pressure, vapour composition and relative volatility -- "
+     "over the k ladder, against both halves of practice. UNIFAC cannot "
+     "read a measurement and is beaten 3.9-6.0x at k = 5; the k-point NRTL "
+     "fit can, and it is the harder half: no k = 0, a spike at k = 2 where "
+     "two parameters meet two points, ahead of every released model at "
+     "k = 1 (0.70-0.90x), and behind by only 1.00-1.44x at k = 5. Ratios "
+     "in pxy_vle_d1_k_vs_practice.csv",
      "report_vle.py", ("pxy/pxy_vle_d1_k.png",)),
     ("F5", "F5_process_chain.png", "design",
      "the design half in one figure: the chain from a predicted activity "

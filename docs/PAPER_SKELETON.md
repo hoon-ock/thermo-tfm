@@ -334,10 +334,17 @@ successor, with the axis it lacked.
 
 ## Open before drafting
 
-1. NRTL-fit pressure, y₁ and α — the property headline is currently against
-   UNIFAC only, and this is also why **F4 is the one property figure without
-   the fitted half of practice on it**: `pxy_vle_d1_k_ladder.csv` has no
-   `nrtl_fit_target` rows. (Half II already has both baselines.)
+1. ~~NRTL-fit pressure, y₁ and α — the property headline is currently against
+   UNIFAC only.~~ **Closed (user, 2026-12-07).** It was never a data gap:
+   `s36c_bubble_point.csv` carried `nrtl_fit_target` on the ladder family
+   all along, on the same systems and seeds as the released models, and
+   `report_vle.DRAWN` dropped it before the table was written. F4 now
+   carries both halves of practice and no committed number moved.
+   **R4's claim has to be stated at the rung**, because the fitted half is
+   the harder one: at k = 1 the NRTL fit beats every released model on all
+   three quantities (0.70–0.90×), at k = 2 it spikes on two parameters and
+   two points, and at k = 5 the models lead by 1.0–1.4× — against UNIFAC's
+   ~6×. `docs/log/2026-12-07-f4-nrtl-baseline.md`
 2. A thermodynamics-specific ML baseline (HANNA on D1, GH-GNN on D2), which
    would sharpen (a) against domain ML rather than against practice alone.
 3. Breadth: **option 1** run C1 (h^E) or C2 (v^E), or C3 (ternary), so P1 is

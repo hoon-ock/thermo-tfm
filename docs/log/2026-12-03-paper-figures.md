@@ -241,6 +241,16 @@ rows for it — so putting current practice's fitted half on the VLE ladder
 needs `report_vle.py` to compute it. It is listed in the skeleton's open
 items as the NRTL-fit pressure/y₁/α baseline, which is the same thing.
 
+> **Wrong, and corrected on 2026-12-07.** It was a drawing choice. The rows
+> exist in `s36c_bubble_point.csv` under `d1_spread_n1000`, computed on the
+> same 40/40/36 systems and three seeds as everything else on the ladder;
+> `report_vle.DRAWN` dropped them before `pxy_vle_d1_k_ladder.csv` was
+> written, so the absence of rows *there* was the symptom and not the
+> cause. "No rows in the output table" was read as "nothing was computed"
+> without checking the input. Nothing had to be recomputed —
+> `nrtl_fit_target` went into `DRAWN` and the figure redrew.
+> `docs/log/2026-12-07-f4-nrtl-baseline.md`
+
 ## Checks
 
 - No committed table changed: the only modification under `reports/tables/`
