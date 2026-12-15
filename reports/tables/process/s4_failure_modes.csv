@@ -1,0 +1,11 @@
+position,reason,observed,n_designs,n_mixtures,n_methods
+1,spec_not_ordered,False,0,0,0
+2,azeotrope_inside_spec,True,1476,27,8
+3,curve_undefined_at_feed,False,0,0,0
+4,no_enrichment_at_feed,True,1,1,1
+5,no_finite_minimum_reflux,False,0,0,0
+6,operating_line_below_diagonal,False,0,0,0
+7,stepping_pinched,True,263,10,8
+8,stage_limit_reached,True,303,17,7
+9,feed_vapour_meets_distillate_spec,True,571,8,6
+0,no_measurements,True,99,33,1
