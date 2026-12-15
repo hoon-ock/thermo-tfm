@@ -223,6 +223,16 @@ FIGURES = (
      "the three outcomes. F5 carries the claim at k = 1 and this is the dose "
      "response behind it",
      "report_process_chain.py", ()),
+    ("S6", "S6_mccabe_construction.png", "design",
+     "how a design is read off one predicted curve, drawn on benzene + "
+     "toluene at k = 1: the rectangle of 51 compositions by 11 temperatures "
+     "a method is queried on and the bubble line solved through it, that "
+     "line read as the isobaric x-y curve, and the McCabe-Thiele "
+     "construction the stages, the feed stage and the reflux are taken off. "
+     "Method detail behind the design half -- F5 shows what the chain "
+     "produces and this shows how",
+     "report_mccabe_demo.py",
+     ("process/mccabe_construction_benzene_toluene_k1_spread.png",)),
 )
 
 #: The main text, in order, and the supplement. Derived from `FIGURES` so the
