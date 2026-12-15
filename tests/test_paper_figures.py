@@ -1032,11 +1032,20 @@ def _manifest():
     return _rows("figure_manifest.csv")
 
 
+#: The supplement runs S1, S2, S4, S5, S6 with a hole at S3, because the
+#: matched pretraining control left it for the main text as F6 (user,
+#: 2026-12-15) and the user chose to keep the remaining S numbers where
+#: co-authors already have them rather than renumber under them. The hole
+#: has to close before submission; until then it is pinned here so it is a
+#: recorded choice and not a drift.
+SUPPLEMENT_IDS = ["S1", "S2", "S4", "S5", "S6"]
+
+
 def test_the_manifest_lists_the_whole_numbered_set_and_nothing_else():
-    """F1 to F5 then the S series, each once, each named for its own number."""
+    """F1 to F6 then the S series, each once, each named for its own number."""
     rows = _manifest()
     ids = [r["figure"] for r in rows]
-    assert ids == [f"F{i}" for i in range(1, 6)] + [f"S{i}" for i in range(1, 6)], ids
+    assert ids == [f"F{i}" for i in range(1, 7)] + SUPPLEMENT_IDS, ids
     for r in rows:
         assert r["file"].startswith(r["figure"] + "_"), r["file"]
         assert r["file"].endswith(".png")
@@ -1061,14 +1070,16 @@ def test_the_main_text_is_numbered_in_first_mention_order():
 def test_the_main_text_is_numbered_without_a_gap():
     """A main text numbered F1, F2, F4 is not a thing a journal accepts.
 
-    The supplement took the matched pretraining control on 2026-12-03 (user),
-    which is a figure out of the middle of the set, so this is the check that
-    the four after it actually moved down rather than leaving a hole.
+    The main sequence is held to that. The supplement is not, for now: the
+    control went the other way on 2026-12-15 (user) and became F6, and the
+    user kept S4-S6 where they are rather than renumber under the hole it
+    left, so the S series is pinned to `SUPPLEMENT_IDS` instead of to
+    contiguity. Closing the hole is a submission task.
     """
     main = [r["figure"] for r in _manifest() if r["section"] == "main"]
     assert main == [f"F{i}" for i in range(1, len(main) + 1)], main
     supp = [r["figure"] for r in _manifest() if r["section"] == "supplementary"]
-    assert supp == [f"S{i}" for i in range(1, len(supp) + 1)], supp
+    assert supp == SUPPLEMENT_IDS, supp
     assert supp, "the supplement has no figure; the collector changed shape"
 
 
@@ -1160,23 +1171,27 @@ def test_the_context_trajectory_is_a_panel_of_the_coverage_figure():
         )
 
 
-def test_the_pretraining_control_is_supplementary_and_appears_once():
-    """The matched control is a supplementary result, not a headline.
+def test_the_pretraining_control_is_in_the_main_text_and_appears_once():
+    """The matched control is F6, in the discussion, and exists once.
 
-    It carried a main message about domain priors until that message was
-    dropped (user, 2026-12-03). What has to stay true is that the one
-    controlled comparison exists, is in the supplement, and is not also
-    duplicated into the main sequence.
+    It carried a main message about domain priors, lost it on 2026-12-03
+    (user) and spent a stretch in the supplement as S3. On 2026-12-15 the
+    user moved it back into the main text, not as a headline but as the
+    discussion's answer to the reader who asks whether anyone tried
+    building thermodynamics in. What has to stay true is that the one
+    controlled comparison exists, is numbered with the main sequence, and
+    is not also duplicated into the supplement.
     """
     rows = {r["figure"]: r for r in _manifest()}
-    assert rows["S3"]["promoted_from"] == "s36_variant_contrast.png"
-    assert rows["S3"]["section"] == "supplementary"
-    assert "matched control" in rows["S3"]["claim"]
-    for r in _manifest():
-        if r["section"] == "main":
-            assert r["promoted_from"] != "s36_variant_contrast.png", (
-                f"{r['figure']} duplicates the supplementary control"
-            )
+    assert rows["F6"]["promoted_from"] == "s36_variant_contrast.png"
+    assert rows["F6"]["section"] == "main"
+    assert "matched control" in rows["F6"]["claim"]
+    duplicates = [
+        r["figure"] for r in _manifest()
+        if r["figure"] != "F6"
+        and r["promoted_from"] == "s36_variant_contrast.png"
+    ]
+    assert not duplicates, f"{duplicates} duplicate the control F6 carries"
 
 
 def test_the_manifest_splits_the_set_into_the_papers_two_halves():
@@ -1192,7 +1207,10 @@ def test_the_manifest_splits_the_set_into_the_papers_two_halves():
     # F5 is the whole design half since the chain and the ladder were
     # combined (user, 2026-12-05).
     assert halves["F5"] == "design"
-    assert halves["S1"] == halves["S2"] == halves["S3"] == "property"
+    # F6 is the pretraining control, which is measured in ln gamma and so
+    # belongs to the property half even though it closes the main sequence.
+    assert halves["F6"] == "property"
+    assert halves["S1"] == halves["S2"] == "property"
     # The supplement is not one half's: S4 is the per-mixture distribution
     # behind F5's ladder and belongs to the design half with it.
     assert halves["S4"] == "design"

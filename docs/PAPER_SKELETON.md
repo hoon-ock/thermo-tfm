@@ -250,9 +250,9 @@ tables and saved results.
 | F3 | what practice cannot answer at all, the D1–D3 k ladder, and what more context buys | `F3_practice_and_context.png` | `s36_unavailable.csv`, `s36_learning_curve.csv`, `balance/balance_trajectory_*_spread_data.csv` |
 | F4 | k ladder: pressure, y₁, α | `F4_vle_k_ladder.png` | `pxy/pxy_vle_d1_k.png` |
 | **F5** | **the design half in one figure (user, 2026-12-05): (a, b) two mixtures at k = 1, read left to right — ln α₁₂, the McCabe–Thiele read-off, and the three outcomes in units of the reference design's own resolution; (c–f) the four-panel design ladder, spread placement.** k = 2 moved to S5 | `F5_process_chain.png` | `report_process_chain.py`, `process_viability_process_tiera.csv` |
+| **F6** | **matched pretraining control (user, 2026-12-15): moved out of the supplement into the Discussion, where it answers whether a domain prior was tried.** Was S3 | `F6_pretraining_control.png` | `s36_variant_contrast.png` |
 | S1 | the Gibbs–Duhem violation shown, k = 0/2/5 (with S-A) | `S1_gibbs_duhem_demo.png` | `gibbs_duhem/gibbs_duhem_demo_d1_spread.png` |
 | S2 | area test, consistent-fit floor (with S-A) | `S2_area_test_floor.png` | `gibbs_duhem/gibbs_duhem_fit_d1_spread.png` |
-| S3 | matched pretraining control (with S-B) | `S3_pretraining_control.png` | `s36_variant_contrast.png` |
 | S4 | one row per mixture, three metrics (with S-C) | `S4_design_by_system_spread_k1.png` | `process/process_systems_spread_k1.png` |
 | S5 | the two chains of F5 at the rungs above k = 1 | `S5_process_chain_rungs.png` | `report_process_chain.py` |
 

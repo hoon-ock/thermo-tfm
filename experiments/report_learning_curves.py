@@ -1380,15 +1380,17 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
 
         ax.fill_between(x, g["tabicl_frozen"], g["tabicl_general"],
                         color=_color("tabicl_general"), alpha=0.30, lw=0,
-                        label="cost of the recipe")
+                        label="Cost: more training")
         ax.fill_between(x, g["tabicl_general"], g["tabicl_thermo"],
                         color=_color("tabicl_thermo"), alpha=0.30, lw=0,
-                        label="cost of the prior, on top")
+                        label="Cost: thermodynamic content")
 
         for col, method, label in (
-            ("tabicl_frozen", "tabicl", "frozen TabICLv2 (released)"),
-            ("tabicl_general", "tabicl_general", "continued, general prior (control)"),
-            ("tabicl_thermo", "tabicl_thermo", "continued, thermodynamic prior"),
+            ("tabicl_frozen", "tabicl", "TabICL, as released"),
+            ("tabicl_general", "tabicl_general",
+             "Further pretrained, general prior"),
+            ("tabicl_thermo", "tabicl_thermo",
+             "Further pretrained, thermodynamic prior"),
         ):
             _, marker = _style(method)
             ax.plot(x, g[col], color=_color(method), marker=marker, lw=1.9, ms=6,
@@ -1398,7 +1400,8 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
         env = env[env["k"].astype(int).isin(pos)]
         if len(env):
             ax.plot([pos[int(k)] for k in env["k"]], env["practice_median_mae"],
-                    color="#1a1a1a", lw=1.6, ls=(0, (4, 2)), zorder=2, label="practice")
+                    color="#1a1a1a", lw=1.6, ls=(0, (4, 2)), zorder=2,
+                    label="Practice = min(UNIFAC, $k$-point NRTL)")
 
         ax.set_yscale("log")
         ax.set_xticks(x)

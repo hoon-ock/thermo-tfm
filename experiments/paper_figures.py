@@ -120,11 +120,20 @@ CHAIN_SUPPLEMENT_STEM = "S5_process_chain_rungs"
 #: * `S1`, `S2` -- the coupling, shown and then counted. R4 keeps the
 #:   consistency result in the main text and quotes it from `gibbs_duhem_*`;
 #:   only the pictures are here.
-#: * `S3` -- the matched pretraining control. It supported a main message
-#:   about domain priors until that message was dropped (user, 2026-12-03);
-#:   it stays as a supplementary result answering the reader who asks
-#:   whether anyone tried building thermodynamics in.
-#: * `S4` -- the per-mixture distribution behind F6.
+#: * `S4` -- the per-mixture distribution behind F5's design ladder. (The
+#:   `F6_design_ladder_*` files under `reports/` are that ladder's own
+#:   working name from before F5 and F6 were merged; they are not this
+#:   manuscript's F6.)
+#:
+#: **The matched pretraining control moved out of the supplement** (user,
+#: 2026-12-15). It was `S3`; it is now `F6`, in the discussion, where it
+#: answers the reader who asks whether anyone tried building thermodynamics
+#: in. The supplement therefore runs S1, S2, S4, S5, S6 with a hole at S3.
+#: **The hole stays, deliberately** (user, 2026-12-15): renumbering S4-S6
+#: down would move figure numbers co-authors are already commenting against,
+#: which costs more right now than the gap does. It has to close before
+#: submission, so `SUPPLEMENT_IDS` in tests/test_paper_figures.py pins the
+#: present numbering and will fail the day it drifts by accident.
 #:
 #: **The supplement is ordered by the body, not by the main message** (user,
 #: 2026-12-03). The control was `S1` while the Main message block was counted
@@ -172,6 +181,14 @@ FIGURES = (
      "ladder, where one measurement spread across the composition range "
      "makes the column buildable more often than UNIFAC does",
      "report_process_chain.py", ()),
+    ("F6", "F6_pretraining_control.png", "property",
+     "building thermodynamics into the pretraining did not help: against a "
+     "matched control that differs only in prior content, the thermodynamic "
+     "variant is the worst of frozen / control / thermodynamic on all three "
+     "datasets and every rung. Main text (user, 2026-12-15), in the "
+     "discussion: the body makes no claim about domain priors and this is "
+     "the evidence that one was tried and did not pay",
+     "report_learning_curves.py", ("s36_variant_contrast.png",)),
     ("S1", "S1_gibbs_duhem_demo.png", "property",
      "what the coupling violation is, on three mixtures ranked best, median "
      "and worst, at k = 0, 2 and 5: the model's second activity coefficient "
@@ -188,14 +205,6 @@ FIGURES = (
      "the violation and this counts it",
      "report_gibbs_duhem.py",
      ("gibbs_duhem/gibbs_duhem_fit_d1_spread.png",)),
-    ("S3", "S3_pretraining_control.png", "property",
-     "building thermodynamics into the pretraining did not help: against a "
-     "matched control that differs only in prior content, the thermodynamic "
-     "variant is the worst of frozen / control / thermodynamic on all three "
-     "datasets and every rung. Supplementary, and no longer the evidence "
-     "for a headline: the main text makes no claim about domain priors "
-     "(user, 2026-12-03), it simply never uses one",
-     "report_learning_curves.py", ("s36_variant_contrast.png",)),
     ("S4", "S4_design_by_system_spread_k1.png", "design",
      "the design ladder one row per mixture, which is where the ranking "
      "reverses: the method that wins the aggregate is not the method that "

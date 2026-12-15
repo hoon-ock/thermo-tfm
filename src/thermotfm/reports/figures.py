@@ -116,10 +116,14 @@ DATASET_COLORS = {"D1": "#d8702f", "D2": "#3f6fb5", "D3": "#2f8f5b"}
 #:
 #: Keyed by both the short handle and the split name, because the scripts
 #: use whichever they happen to hold; :func:`dataset_label` takes either.
+#: **The source archive is not in the title** (user, 2026-12-15). It was
+#: "Binary VLE (ThermoML)" and the pair below it; the archive names the
+#: provenance, which the Methods and the availability statement already
+#: carry, and in a panel title it competes with the property being measured.
 DATASET_LABEL = {
-    "d1": "Binary VLE (ThermoML)",
-    "d2": "Infinite dilution (Brouwer)",
-    "d3": "Ionic liquids (ILThermo)",
+    "d1": "Binary VLE",
+    "d2": "Infinite dilution",
+    "d3": "Ionic liquids",
 }
 
 #: The same names where a tick label has to fit: two short lines, no source
