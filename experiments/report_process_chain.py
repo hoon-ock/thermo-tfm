@@ -1172,7 +1172,7 @@ def _panel_outcome(ax, sid, cases_by_k, rungs, resolution,
     ax.set_xticklabels([lbl for _k, lbl in PAPER_OUTCOMES],
                        fontsize=TYPE["tick"])
     ax.set_xlim(-0.55, len(PAPER_OUTCOMES) - 0.45)
-    ax.set_ylabel("Deviation / resolution", fontsize=TYPE["axis"])
+    ax.set_ylabel("Deviation / tolerance", fontsize=TYPE["axis"])
     ax.grid(alpha=0.25, axis="y")
     return pd.concat(drawn, ignore_index=True) if drawn else pd.DataFrame()
 

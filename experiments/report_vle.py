@@ -753,7 +753,7 @@ def _k_ladder_panel(ax, summary: pd.DataFrame):
 VLE_PANELS = (
     ("P_mape_pct_mean", "Bubble-point error\n[% of measured $P$]", True),
     ("y1_aad_mean",
-     "Vapour composition\n" + r"[$|\Delta y_1|$, mol/mol]", True),
+     "Vapor composition\n" + r"[$|\Delta y_1|$, mol/mol]", True),
     ("ln_alpha_mae_mean",
      "Relative volatility\n" + r"[$|\Delta \ln \alpha_{12}|$]", True),
 )
