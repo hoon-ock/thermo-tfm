@@ -108,7 +108,7 @@ now, and the old R3 is R2.
   so the reader meets the column before R5 asks them to care about it.
   → F1
 - **R2 — Measurements identify the mixture, not the chemistry.** Hedging at
-  k = 0, removed by five points; placement checks. → F2, T1–T3
+  k = 0, removed by five points; placement checks. → F3, T1–T3
 - **R3 — A handful beats practice, and answers where practice cannot.**
   **UNIFAC resolves no group assignment for a single one of D3's 104
   ionic-liquid systems**, and a correlation fitted to the target's own
@@ -117,7 +117,7 @@ now, and the old R3 is R2.
   k = 0, D3 at k = 1. More context keeps helping and the interval tracks
   the accuracy: 50 → 2,000 rows walks every method down and to the left,
   and coverage stays in band rather than ranking anything.
-  → F3, `s36_unavailable.csv`, `s36_crossover.csv`
+  → F2, `s36_unavailable.csv`, `s36_crossover.csv`
 - **R4 — What the error means in the units a separation is specified in.**
   Bubble-point pressure, vapour composition and relative volatility over
   the k ladder; worst case. → F4, `pxy_vle_d1_k_ladder.csv`
@@ -240,14 +240,14 @@ units of the decision.
 `experiments/paper_figures.py` into `reports/figures/paper/`, with the
 section, the claim, the owning script and a SHA-256 per panel in
 `reports/tables/paper/figure_manifest.csv`. Six are step figures promoted
-byte for byte; F1, F3, F5 and F6 are drawn for the paper from committed
+byte for byte; F1, F2, F5 and F6 are drawn for the paper from committed
 tables and saved results.
 
 | | content | file | source |
 |---|---|---|---|
 | F1 | two bands (user, 2026-12-05): **what the model is given** — the context rows marked, the asked-for row marked and empty — and what comes back, a distribution; then **one pipeline** from the predicted ln γ through the x–y curve, the McCabe–Thiele construction, the column and the three outcomes | `F1_context_schematic.png` | `paper_figures.py`, from `pxy/pxy_demo_d1_spread_*` |
-| F2 | hedging at k = 0 and its removal: parity on D1, 7 methods × k = 0/2/5 | `F2_shrinkage_parity.png` | `parity/parity_d1_spread.png` |
-| F3 | what practice cannot answer at all, the D1–D3 k ladder, and what more context buys | `F3_practice_and_context.png` | `s36_unavailable.csv`, `s36_learning_curve.csv`, `balance/balance_trajectory_*_spread_data.csv` |
+| F2 | what practice cannot answer at all, the D1–D3 k ladder, and what more context buys | `F2_practice_and_context.png` | `s36_unavailable.csv`, `s36_learning_curve.csv`, `balance/balance_trajectory_*_spread_data.csv` |
+| F3 | hedging at k = 0 and its removal: parity on D1, 7 methods × k = 0/2/5 | `F3_shrinkage_parity.png` | `parity/parity_d1_spread.png` |
 | F4 | k ladder: pressure, y₁, α | `F4_vle_k_ladder.png` | `pxy/pxy_vle_d1_k.png` |
 | **F5** | **the design half in one figure (user, 2026-12-05): (a, b) two mixtures at k = 1, read left to right — ln α₁₂, the McCabe–Thiele read-off, and the three outcomes in units of the reference design's own resolution; (c–f) the four-panel design ladder, spread placement.** k = 2 moved to S5 | `F5_process_chain.png` | `report_process_chain.py`, `process_viability_process_tiera.csv` |
 | **F6** | **matched pretraining control (user, 2026-12-15): moved out of the supplement into the Discussion, where it answers whether a domain prior was tried.** Was S3 | `F6_pretraining_control.png` | `s36_variant_contrast.png` |
@@ -267,9 +267,9 @@ removed, and therefore what a caption has to say:
   curve, **not on a mixture** — it shows the method, and no axis there
   carries a number. The three middle panels are one real mixture, the
   **median** of three ranked demonstrations rather than the best.
-- **F2.** The hexagon colour is the **logarithm of the bin count**; both
+- **F3.** The hexagon colour is the **logarithm of the bin count**; both
   axes are linear in ln γ. There is no colour bar.
-- **F3.** The left panel holds **two different zeros**: UNIFAC's `0/104` on
+- **F2.** The left panel holds **two different zeros**: UNIFAC's `0/104` on
   the ionic liquids holds at *every* rung, while the k-point NRTL fit's
   `0/N` holds **at k = 0 only** — it serves every system from k = 1, which
   is why the ladder's black line starts there. Its denominator is
@@ -307,17 +307,25 @@ a panel is read before the text around it, so it is headed *Ionic liquids*
 rather than *D3*. The one place the names live is
 `thermotfm.reports.figures.dataset_label`.
 
-**F3 is the only figure that leaves D1.** Everything else in the main text is
-`d1_thermoml`, and half II's 33 mixtures are a D1 subset, so F3 is where D2
+**F2 is the only figure that leaves D1.** Everything else in the main text is
+`d1_thermoml`, and half II's 33 mixtures are a D1 subset, so F2 is where D2
 and D3 enter the argument at all. Its left panel is the availability claim in
 main message (a) — *on chemistries where practice returns nothing* — which a
 learning curve can only show as a line that is missing.
 
-**The main-text numbering is first-mention order** and now matches it
-exactly: R1 → F1, R2 → F2, R3 → F3, R4 → F4, R5 → F5, R6 → F6. A reader
-meeting the figures in order meets them in the order the argument needs
-them. `test_the_main_text_is_numbered_in_first_mention_order` and
-`test_the_main_text_is_numbered_without_a_gap` hold that.
+**The main-text numbering is first-mention order**: R1 → F1, R4 → F4,
+R5 → F5, R6 → F6. A reader meeting the figures in order meets them in the
+order the argument needs them. `test_the_main_text_is_numbered_in_first_mention_order`
+and `test_the_main_text_is_numbered_without_a_gap` hold that.
+
+**R2 and R3 traded figures** (user, 2026-12-17). `practice_and_context` is
+F2 and `shrinkage_parity` is F3, because the written results section reaches
+the availability claim before the parity grid. **The section order above has
+not been changed to match**: this skeleton still lists R2 as the hedging
+argument and R3 as the practice comparison, so on the numbering rule the
+pairs now run R2 → F3 and R3 → F2. Either the sections swap or the plan
+reads the way the paper does; that is a narrative call and has not been
+made.
 
 **The supplement follows its own section order, not first mention** (user,
 2026-12-03): S-A takes S1 and S2, S-B takes S3, S-C takes S4. So S4 is
@@ -362,11 +370,11 @@ successor, with the axis it lacked.
    that keeps getting better.
 7. **Half II: the other 127 mixtures.** The 33 are the industrially named
    subset; extending needs step 4a inference re-run on the full set.
-8. ~~The main text is D1 only.~~ **Addressed (user, 2026-12-03) by F3**,
+8. ~~The main text is D1 only.~~ **Addressed (user, 2026-12-03) by F2**,
    which carries the availability counts and the D1/D2/D3 ladder. What is
    still D1-only is every *other* main-text figure, so a reviewer asking
    "does the parity result hold on D2 and D3" is answered from the
-   supplement or not at all; the D2/D3 twins of F2 and F3's lower row
+   supplement or not at all; the D2/D3 twins of F3 and F2's lower row
    already exist in
    `reports/figures/parity/` and `reports/figures/balance/` and would be
    the cheapest supplement to add.

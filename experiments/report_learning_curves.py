@@ -586,13 +586,13 @@ def _save_fig(fig, name: str):
     return path
 
 
-#: F2's columns. The four released models, the parametric baseline a
+#: F3's columns. The four released models, the parametric baseline a
 #: practitioner would fit to the k points, and UNIFAC as the no-context
 #: control. Ordered released-then-baselines so the eye reads the models first.
 PAPER_PARITY_METHODS = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost",
                         "unifac", "nrtl_fit_target")
 
-#: The two rungs F2 contrasts, and the split. D1 because it is the only
+#: The two rungs F3 contrasts, and the split. D1 because it is the only
 #: dataset with a composition axis, which is what a parity plot of ln gamma
 #: against measurement is about.
 PAPER_PARITY_TASKS = ("xsys_pair_k0", "xsys_pair_k2", "xsys_pair_k5")
@@ -644,7 +644,7 @@ PARITY_TABLE_GROUP = {
 def parity_table(shrink: pd.DataFrame) -> pd.DataFrame:
     """Slope and R-squared for every method on D1, D2 and D3, at every rung.
 
-    This replaces F2's lower panel (user, 2026-11-13). The panel could show
+    This replaces F3's lower panel (user, 2026-11-13). The panel could show
     one number per (method, dataset, rung) and had room for two rungs; a
     table shows **slope and R-squared together**, which is the pair the
     figure's own caption says must be read together -- a slope below 1 can be
@@ -739,7 +739,7 @@ RANDOM_SHOT_RUN = RANDOM_SHOT_RUNS["d1_thermoml"]
 
 
 def shot_placement(predictions: pd.DataFrame) -> pd.DataFrame:
-    """T2: what F2's headline costs when the k measurements are not placed well.
+    """T2: what F3's headline costs when the k measurements are not placed well.
 
     `_spread_positions` samples the k shots evenly over the system's
     condition range. That is the best case: with the shots spread, a query
@@ -751,7 +751,7 @@ def shot_placement(predictions: pd.DataFrame) -> pd.DataFrame:
     Returns one row per (method, k) carrying slope, R-squared and pooled MAE
     under both rules, plus `gap_closed_*` -- the share of the distance from
     the k = 0 slope to parity that the rung closes, which is the statistic
-    F2's title prints.
+    F3's title prints.
     """
     rdir = EVAL_DIR / RANDOM_SHOT_RUN / "predictions.parquet"
     if not rdir.exists():
@@ -816,7 +816,7 @@ def random_shot_predictions(predictions: pd.DataFrame,
     The k = 0 row comes from the spread run unchanged, because with no shots
     the two rules are the same task -- not an approximation, the same
     computation. The random tasks are renamed to the plain `xsys_pair_k*` so
-    every downstream statistic keys on them exactly as it does for F2, and
+    every downstream statistic keys on them exactly as it does for F3, and
     `shot_rule` records which run each row came from.
     """
     run = RANDOM_SHOT_RUNS.get(split)
@@ -852,7 +852,7 @@ def one_sided_predictions(axis: str = "x",
     one-sided parity. Renaming the tasks lets the same grid draw them.
 
     A different population from the spread grid's, and the captions say so: these systems
-    need five rows below the cutoff and at least one above, where F2's need
+    need five rows below the cutoff and at least one above, where F3's need
     sixteen rows in total.
 
     ``axis="x"`` exists on D1 alone -- D2 sits at x1 = 0 exactly and 57 of
@@ -885,15 +885,15 @@ def paper_shrinkage_figure(
     shrink: pd.DataFrame,
     *,
     split: str = PAPER_PARITY_SPLIT,
-    name: str = "F2_shrinkage_parity",
+    name: str = "F3_shrinkage_parity",
     rule: str = "spread",
     contrast: pd.DataFrame | None = None,
     shrink_all: pd.DataFrame | None = None,
     task_names: tuple[str, ...] | None = None,
 ):
-    """F2: the hedge at k = 0, and measurements undoing it.
+    """F3: the hedge at k = 0, and measurements undoing it.
 
-    Called three times, once per dataset. D1 is F2 and carries the
+    Called three times, once per dataset. D1 is F3 and carries the
     all-dataset summary axis; D2 and D3 do not, because
     repeating one panel three times teaches nobody anything. Everything else
     -- the method set, the axis range, the title -- is computed from the
@@ -967,6 +967,17 @@ def paper_shrinkage_figure(
             # Printed in place of the slope (user, 2026-12-07). Read from the
             # committed shrinkage table rather than recomputed here, so the
             # panel cannot print a number the table does not carry.
+            #
+            # **Pooled, and the panel says plain "MAE"** (user, 2026-12-17).
+            # `shrinkage_table` averages the absolute error over every row of
+            # the panel and over all three seeds, because the number has to
+            # describe the same population as the dashed fit beside it. That
+            # is roughly twice the ladder's median-over-mixtures headline --
+            # 0.060 against 0.030 for Causilo on D1 at k = 2 -- so a reader
+            # matching this panel to the body text will not find the same
+            # number. "Pooled MAE" was tried in the panel and dropped; the
+            # caption carries it. F2, which draws both statistics in one
+            # figure and so cannot leave either bare, marks its pooled axis.
             mae = float(srow["mae"].iloc[0]) if len(srow) else float("nan")
             intercept = (float(srow["intercept"].iloc[0]) if len(srow)
                          else float("nan"))
@@ -1213,7 +1224,7 @@ def paper_shrinkage_figure(
             f"On {label}, two measurements drawn at random close "
             f"{min(closed):.0%}-{max(closed):.0%} of the distance to parity "
             f"— against {min(rnd_closed):.0%}-{max(rnd_closed):.0%} when "
-            "they are spread (F2)"
+            "they are spread (F3)"
             if rule == "random" and rnd_closed else
             f"On {label}, two measurements close {min(closed):.0%}-"
             f"{max(closed):.0%} of the distance to parity when they are well "
@@ -1415,7 +1426,12 @@ def variant_contrast_figure(trio: pd.DataFrame, versus: pd.DataFrame):
         if ds == datasets[len(datasets) // 2]:
             ax.set_xlabel("Number of measurements, $k$")
         if ds == datasets[0]:
-            ax.set_ylabel(r"MAE of $\ln\gamma$")
+            # **"Median", because F2's lower row says "Pooled"** (user,
+            # 2026-12-17). `variant_contrast` reads `median_mae_mean` and
+            # nothing else, so this axis is the median over mixtures of the
+            # per-mixture MAE, averaged over three seeds -- the same statistic
+            # the ladder and the caption quote.
+            ax.set_ylabel(r"Median MAE of $\ln\gamma$")
         ax.set_title(f"{panel_tag(datasets.index(ds))}   "
                      f"{dataset_label(ds)}", loc="left")
         ax.grid(alpha=0.22, which="both")
@@ -1580,7 +1596,7 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
             n, n_total = served[(ds, key)], total[ds]
             heights.append(n / n_total if n_total else float("nan"))
             counts.append((n, n_total))
-            drawn.append({"figure": "F3_practice_and_context",
+            drawn.append({"figure": "F2_practice_and_context",
                           "panel": "coverage", "dataset": ds, "series": key,
                           "n_systems_served": n, "n_systems_total": n_total,
                           "value": n / n_total if n_total else float("nan")})
@@ -1632,7 +1648,7 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
                 label=method_label(method) if ds == datasets[0] else None,
             )
             for r in g.itertuples():
-                drawn.append({"figure": "F3_practice_and_context",
+                drawn.append({"figure": "F2_practice_and_context",
                               "panel": "ladder", "dataset": ds,
                               "series": method, "k": int(r.k),
                               "value": float(r.median_mae_mean),
@@ -1719,7 +1735,7 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
                     ax.scatter([r.mae_mean], [r.interval_width_90_mean],
                                s=170, facecolors="none", edgecolors="#b03030",
                                linewidths=1.5, zorder=4)
-                drawn.append({"figure": "F3_practice_and_context",
+                drawn.append({"figure": "F2_practice_and_context",
                               "panel": "trajectory", "dataset": ds,
                               "series": method, "k": PAPER_CONTEXT_RUNG,
                               "n_requested": int(r.n_requested),
@@ -1734,7 +1750,14 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
         ax.set_yscale("log")
         plain_log_ticks(ax, axis="y")
         if ds == datasets[len(datasets) // 2]:
-            ax.set_xlabel(r"MAE of $\ln\gamma$")
+            # **Pooled, where the upper row is the median** (user,
+            # 2026-12-17). The paths come from `balance_cells_*`, whose MAE is
+            # `accuracy_table`'s: pooled over the seed's query rows, then
+            # averaged over seeds -- a different statistic from the
+            # `Median MAE` two rows up, and roughly twice it. Both are in this
+            # one figure, so both axes name theirs; F3 is a figure of its own
+            # and leaves its pooled number to the caption.
+            ax.set_xlabel(r"Pooled MAE of $\ln\gamma$")
         ax.grid(alpha=0.25, which="both")
         if ds == datasets[0]:
             ax.set_ylabel("Width, 90% interval")
@@ -1744,7 +1767,7 @@ def paper_context_figure(unavail: pd.DataFrame, curve: pd.DataFrame,
                frameon=False, bbox_to_anchor=(0.5, -0.035), fontsize=TYPE["legend"])
     fig.tight_layout(rect=(0, 0.035, 1, 1.0))
     PAPER_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-    path = PAPER_FIGURE_DIR / "F3_practice_and_context.png"
+    path = PAPER_FIGURE_DIR / "F2_practice_and_context.png"
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
     return path, pd.DataFrame(drawn)
@@ -1856,7 +1879,7 @@ def main(argv: list[str] | None = None) -> None:
 
     shrink = shrinkage(predictions)
     shrink.to_csv(TABLE_DIR / f"{PREFIX}_shrinkage.csv", index=False)
-    print("\n-- parity slope on the paired ladder (F2's source)")
+    print("\n-- parity slope on the paired ladder (F3's source)")
     print(
         shrink[shrink["task"].isin(PAPER_PARITY_TASKS)
                & shrink["method"].isin(PAPER_PARITY_METHODS)]
@@ -1880,7 +1903,7 @@ def main(argv: list[str] | None = None) -> None:
     ]
     # The random grid: the same D1 ladder with the shots drawn. Built
     # from a frame that stitches the random run's k = 2 and k = 5 onto the
-    # shared k = 0, so every statistic is computed the same way F2's is.
+    # shared k = 0, so every statistic is computed the same way F3's is.
     # Slope tables for the variants, which `s36_shrinkage.csv` does not
     # cover; without them the figures would print numbers that live
     # nowhere else.
@@ -1935,7 +1958,7 @@ def main(argv: list[str] | None = None) -> None:
             PAPER_TABLE_DIR / "T4_parity_variant_slopes.csv", index=False
         )
 
-    # T1 replaces F2's old lower panel: the same cross-dataset comparison,
+    # T1 replaces F3's old lower panel: the same cross-dataset comparison,
     # with R-squared beside each slope, which a scatter of markers could not
     # carry.
     place = place_t2

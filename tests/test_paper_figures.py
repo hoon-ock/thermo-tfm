@@ -38,13 +38,13 @@ def _rows(name, *, step: bool = False, parity: bool = False,
     return list(csv.DictReader(open(path)))
 
 
-# -- F2: the shrinkage parity figure ---------------------------------------- #
+# -- F3: the shrinkage parity figure ---------------------------------------- #
 
 
 #: The three parity figures: (sidecar, the split each is allowed to draw).
 #: (sidecar, split, shot rule). The filename says all three, which is why
 #: the family left the numbered paper set: `parity_d3_onesided_temperature`
-#: identifies itself and `F2-8` does not.
+#: identifies itself and `F3-8` does not.
 PARITY_GRIDS = (
     ("parity_d2_spread_data.csv", "d2_brouwer", "spread"),
     ("parity_d1_spread_data.csv", "d1_thermoml", "spread"),
@@ -125,7 +125,7 @@ def test_every_parity_filename_describes_its_own_contents():
 
     The whole reason this family left the numbered set is that the name is
     the documentation. A file called `parity_d3_onesided_temperature` whose
-    rows say D2 would be worse than one called F2-8.
+    rows say D2 would be worse than one called F3-8.
     """
     for sidecar, split, rule in PARITY_GRIDS:
         rows = _rows(sidecar, parity=True)
@@ -358,7 +358,7 @@ def test_unifac_is_the_figures_example_of_why_slope_is_not_read_alone():
     assert float(d2["slope"]) < float(d1["slope"])
 
 
-# -- T1: the cross-dataset table that replaced F2's lower panel ------------- #
+# -- T1: the cross-dataset table that replaced F3's lower panel ------------- #
 
 
 def _t1():
@@ -395,7 +395,7 @@ def test_the_table_keeps_d1_as_the_outlier_the_figures_claim_it_is():
     """The claim the removed panel existed to make, now checked on T1.
 
     D2 and D3 get no parity grid of their own in the paper's main sequence
-    unless a reader opens F2-2/F2-3, so this is the only place the
+    unless a reader opens F3-2/F3-3, so this is the only place the
     "D1-specific" claim is asserted against data.
     """
     k0 = {(r["dataset"], r["method"]): float(r["slope"]) for r in _t1()
@@ -432,7 +432,7 @@ def test_no_parity_figure_still_writes_summary_rows():
 
 
 def test_the_two_rows_of_f2_are_the_same_systems():
-    """The reason F2 moved off S2.4: its two rows were different draws.
+    """The reason F3 moved off S2.4: its two rows were different draws.
 
     S2.4 seeded each task's stream from a name containing k, so `xsys_pair_k0`
     and `xsys_pair_k5` shared 1 of 50 systems and a top-to-bottom contrast was
@@ -452,7 +452,7 @@ def test_the_two_rows_of_f2_are_the_same_systems():
 
 def test_shrinkage_figure_exists_beside_its_sidecar():
     _rows("parity_d1_spread_data.csv", parity=True)
-    assert (FIGURES / "F2_shrinkage_parity.png").exists()
+    assert (FIGURES / "F3_shrinkage_parity.png").exists()
     assert (PARITY_FIGURES / "parity_d1_spread.png").exists()
 
 
@@ -729,7 +729,7 @@ def test_unifacs_two_columns_are_identical_which_is_the_control_claim():
 def test_the_two_columns_show_the_same_systems():
     """Within-system contrast, or the comparison is a change of sample.
 
-    S2.4's k = 0 and k = 5 tasks shared 1 of 50 systems, which is why F2
+    S2.4's k = 0 and k = 5 tasks shared 1 of 50 systems, which is why F3
     cannot be read down its columns. The dense-grid ladder is paired by
     construction and this asserts it held here.
     """
@@ -778,7 +778,7 @@ def test_the_placement_table_covers_every_method_the_random_run_scored():
 def test_f2s_title_range_is_the_one_in_the_placement_table():
     """The title prints two ranges; both have to be the real ones.
 
-    The spread range is F2's original headline and the random range is what
+    The spread range is F3's original headline and the random range is what
     the same two measurements buy when they are not placed for the model's
     convenience. If the second drifts, the figure overstates the claim.
     """
@@ -831,7 +831,7 @@ def test_the_curve_still_reaches_the_half_it_was_not_measured_in():
 def test_each_parity_grid_declares_which_shot_rule_it_drew():
     """Three rules now share one drawing function; the sidecar must say which.
 
-    F2 places the k measurements, F2-4 draws them, F2-5 takes them all from
+    F3 places the k measurements, F3-4 draws them, F3-5 takes them all from
     one half. The panels look alike and only the recorded rule tells them
     apart, so the figure that forgot to record it would be unfalsifiable.
     """
@@ -868,10 +868,10 @@ def test_the_three_rules_disagree_in_the_direction_the_captions_claim():
 
 
 def test_the_one_sided_grid_shares_k0_with_nothing_it_should_not():
-    """F2-4 shares its k = 0 row with F2; F2-5 does not, and must not.
+    """F3-4 shares its k = 0 row with F3; F3-5 does not, and must not.
 
-    With no shots, spread and random are the same computation -- so F2-4's
-    k = 0 is F2's, deliberately. F2-5 queries only the upper composition
+    With no shots, spread and random are the same computation -- so F3-4's
+    k = 0 is F3's, deliberately. F3-5 queries only the upper composition
     half, which is a different question at every rung including k = 0.
     """
     def k0(sidecar):
@@ -886,7 +886,7 @@ def test_the_one_sided_grid_shares_k0_with_nothing_it_should_not():
     for m in ("tabpfn", "tabicl", "causilo", "tabdpt"):
         assert base[m] == pytest.approx(rnd[m], abs=5e-5), m
         assert abs(base[m] - one[m]) > 0.1, (
-            f"{m}: F2-5's k = 0 matches F2's, so it is not the one-sided question"
+            f"{m}: F3-5's k = 0 matches F3's, so it is not the one-sided question"
         )
 
 
@@ -1055,15 +1055,16 @@ def test_the_manifest_lists_the_whole_numbered_set_and_nothing_else():
 def test_the_main_text_is_numbered_in_first_mention_order():
     """The number a figure carries is where the text first reaches it.
 
-    Renumbered to this on 2026-12-03 (user) and then settled when the
-    coverage figure was inserted: R1 reaches F1, R2 the parity grid, R3 the
-    coverage figure, R4 the VLE ladder. A reader meeting the figures in
+    Renumbered to this on 2026-12-03 (user), settled when the coverage
+    figure was inserted, and corrected on 2026-12-17 (user) when the two
+    traded numbers: R1 reaches F1, R2 the coverage figure, R3 the parity
+    grid, R4 the VLE ladder. A reader meeting the figures in
     order meets them in the order the argument needs them. The two pinned
     below are the ones whose numbers moved; a future edit that swaps either
     has to say so here and in the skeleton.
     """
     files = {r["figure"]: r["promoted_from"] for r in _manifest()}
-    assert files["F2"] == "parity/parity_d1_spread.png", files["F2"]
+    assert files["F3"] == "parity/parity_d1_spread.png", files["F3"]
     assert files["F4"] == "pxy/pxy_vle_d1_k.png", files["F4"]
 
 
@@ -1084,15 +1085,15 @@ def test_the_main_text_is_numbered_without_a_gap():
 
 
 def test_the_coverage_figure_counts_only_what_the_committed_table_counts():
-    """F3 is the availability claim, and a count it invents is the one
+    """F2 is the availability claim, and a count it invents is the one
     failure that would matter.
 
     Every bar is checked back against `s36_unavailable.csv`, which is where
     "UNIFAC answers none of D3's 104 systems" actually lives, and every
     ladder point against `s36_learning_curve.csv`.
     """
-    side = _rows("F3_practice_and_context_data.csv")
-    assert side, "F3 sidecar is empty"
+    side = _rows("F2_practice_and_context_data.csv")
+    assert side, "F2 sidecar is empty"
     unavail = _rows("s36_unavailable.csv", step=True)
     served = {(r["dataset"], r["k"], r["method"]): r for r in unavail}
     for r in side:
@@ -1117,14 +1118,14 @@ def test_the_coverage_figure_counts_only_what_the_committed_table_counts():
 
 
 def test_practice_answers_nothing_on_d3_which_is_why_the_figure_exists():
-    """The claim F3 is in the main text to carry.
+    """The claim F2 is in the main text to carry.
 
     UNIFAC resolves no group assignment for any of D3's 104 ionic-liquid
     systems, and a correlation fitted to the target's own measurements has
     nothing to fit at k = 0 on any dataset. If either stops being true the
     figure is making a point the data no longer supports.
     """
-    side = [r for r in _rows("F3_practice_and_context_data.csv")
+    side = [r for r in _rows("F2_practice_and_context_data.csv")
             if r["panel"] == "coverage"]
     by = {(r["dataset"], r["series"]): r for r in side}
     d3 = by[("d3", "unifac")]
@@ -1161,13 +1162,13 @@ def test_the_consistency_figure_is_in_the_supplement_and_only_there():
 
 
 def test_the_context_trajectory_is_a_panel_of_the_coverage_figure():
-    """The trajectory is a panel of F3 now, drawn from the balance tables."""
+    """The trajectory is a panel of F2 now, drawn from the balance tables."""
     rows = {r["figure"]: r for r in _manifest()}
-    assert rows["F3"]["promoted_from"] == "", rows["F3"]["promoted_from"]
+    assert rows["F2"]["promoted_from"] == "", rows["F2"]["promoted_from"]
     for ds in ("d1", "d2", "d3"):
         assert (STEP_TABLES / "balance"
                 / f"balance_trajectory_{ds}_spread_data.csv").exists(), (
-            f"F3's lower row has no sidecar for {ds}"
+            f"F2's lower row has no sidecar for {ds}"
         )
 
 

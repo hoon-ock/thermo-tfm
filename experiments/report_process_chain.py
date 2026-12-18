@@ -842,7 +842,7 @@ def paper_selection_table(cases: list[dict], resolution: float, *,
     * `n_designs_unifac`, which is the `fails` criterion -- the mixture
       chosen is the only candidate where current practice produces no
       column at all, so the figure's third column carries three empty
-      slots and the design half inherits F3's availability point.
+      slots and the design half inherits F2's availability point.
 
     `chosen` marks the rows F5 actually drew, so the table answers "why
     these" and "what else was available" in one place.

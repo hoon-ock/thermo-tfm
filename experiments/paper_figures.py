@@ -81,7 +81,7 @@ PROCESS_TAG = "process_tiera"
 #: is **the only candidate where current practice produces no column at
 #: all** (`n_designs_unifac` 0 against 15 for the other three), so the
 #: figure's third column carries three empty slots and the design half
-#: inherits F3's availability point. It is also the skeleton's named case,
+#: inherits F2's availability point. It is also the skeleton's named case,
 #: and it is deliberately *not* the most dramatic failure — second of the
 #: four by reflux error, behind `methyl acetate + methanol` — so the row
 #: illustrates rather than advertises. Under TabICL it still fails the way
@@ -141,10 +141,15 @@ CHAIN_SUPPLEMENT_STEM = "S5_process_chain_rungs"
 #: reaches the coupling before anything reaches the control.
 #:
 #: **The order is first mention in the text, not topic** (user, 2026-12-03).
-#: R2 reaches the VLE ladder and R3 the parity grid, so the ladder is F2 and
-#: the grid F3 even though the grid is the earlier result. The supplement is
-#: not reordered with them: S1 is first named where main message (b) hands
-#: its argument to the supplement, which is ahead of R4's reference to S2.
+#: The supplement is not reordered with the main text: S1 is first named
+#: where main message (b) hands its argument to the supplement, which is
+#: ahead of R4's reference to S2.
+#:
+#: **The availability figure and the parity grid traded numbers** (user,
+#: 2026-12-17). R2 reaches `practice_and_context` and R3 `shrinkage_parity`,
+#: so the first is F2 and the grid F3 even though the grid is the earlier
+#: result. This is the rule the paragraph above already stated; the table
+#: had them the other way round and the text did not.
 FIGURES = (
     ("F1", "F1_context_schematic.png", "property",
      "what a released model is given and how its answer becomes a column: "
@@ -153,14 +158,7 @@ FIGURES = (
      "coefficients through the isobaric x-y curve, the McCabe-Thiele "
      "construction and a rigorous MESH column to what it reached",
      "paper_figures.py", ()),
-    ("F2", "F2_shrinkage_parity.png", "property",
-     "measurements identify the mixture: the k = 0 prediction is hedged "
-     "towards the mean and five points remove it, MAE 0.108-0.116 -> "
-     "0.035-0.051 in ln gamma at R2 0.70-0.72 -> 0.78-0.96, with UNIFAC "
-     "and the k-point NRTL fit as controls; the other seven grids of "
-     "the family are in reports/figures/parity/",
-     "report_learning_curves.py", ("parity/parity_d1_spread.png",)),
-    ("F3", "F3_practice_and_context.png", "property",
+    ("F2", "F2_practice_and_context.png", "property",
      "what practice cannot answer, what target measurements buy, and what "
      "context measurements buy, on D1-D3: UNIFAC resolves no group "
      "assignment for a single one of D3's 104 ionic-liquid systems and a "
@@ -168,6 +166,13 @@ FIGURES = (
      "practice on all three datasets, and 50 to 2,000 context rows walks "
      "every method down and to the left so the interval tracks the accuracy",
      "report_learning_curves.py", ()),
+    ("F3", "F3_shrinkage_parity.png", "property",
+     "measurements identify the mixture: the k = 0 prediction is hedged "
+     "towards the mean and five points remove it, MAE 0.108-0.116 -> "
+     "0.035-0.051 in ln gamma at R2 0.70-0.72 -> 0.78-0.96, with UNIFAC "
+     "and the k-point NRTL fit as controls; the other seven grids of "
+     "the family are in reports/figures/parity/",
+     "report_learning_curves.py", ("parity/parity_d1_spread.png",)),
     ("F4", "F4_vle_k_ladder.png", "property",
      "what the error costs in the units a separation is specified in -- "
      "bubble-point pressure, vapour composition and relative volatility -- "
@@ -320,7 +325,7 @@ def _input_output(ax) -> None:
     it is known and empty where it is asked for. Second that the model is
     used as released -- nothing is fitted, the table is the whole of the
     conditioning. Third that what comes back is a **distribution** and not a
-    number, which is where the interval in F3's lower row and the word
+    number, which is where the interval in F2's lower row and the word
     "coverage" come from.
 
     **No invented numbers.** The cells are drawn as marks, not values, and
@@ -928,7 +933,7 @@ def render() -> list[str]:
     if schematic_figure() is None:
         missing.append("F1")
 
-    # F3 reads two committed tables rather than the prediction sweep, so it
+    # F2 reads two committed tables rather than the prediction sweep, so it
     # builds anywhere the repository is checked out.
     tables = REPO_ROOT / "reports" / "tables"
     unavail_path = tables / "s36_unavailable.csv"
@@ -944,12 +949,12 @@ def render() -> list[str]:
             {ds: pd.read_csv(f) for ds, f in traj.items() if f.exists()},
         )
         if path is None:
-            missing.append("F3")
+            missing.append("F2")
         else:
-            drawn.to_csv(PAPER_TABLE_DIR / "F3_practice_and_context_data.csv",
+            drawn.to_csv(PAPER_TABLE_DIR / "F2_practice_and_context_data.csv",
                          index=False)
     else:
-        missing.append("F3")
+        missing.append("F2")
 
     # F5 is the whole design half now: the chain rows and the ladder.
     chain = chain_figure()

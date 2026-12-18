@@ -749,7 +749,7 @@ def curve_demo_figure(rule: str = "spread", *, stem: str | None = None,
     dashed reference and is identical between columns, because it cannot read
     a context -- so any difference between the two columns is those points.
 
-    **The right rung is k = 2** (user, 2026-11-13), matching F2's headline:
+    **The right rung is k = 2** (user, 2026-11-13), matching F3's headline:
     two measurements close 64-74% of the distance to parity on D1, so the
     diagram a reader is shown is the one at the rung where most of the
     correction has already happened. The k = 5 run is still on disk; passing

@@ -1363,7 +1363,10 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame,
     ax.set_yscale("log")
     ax.set_xlabel("Area test $D$ [% of own area]")
     ax.set_title(panel_tag(0), loc="left", fontsize=TYPE["title"])
-    ax.set_ylabel(r"MAE of $\ln\gamma$, held out")
+    # **"Median"** (user, 2026-12-17): `ln_gamma_mae` is one mixture's own
+    # held-out rows, both coefficients, and the figure plots the median of it
+    # over mixtures. The floor lines below are medians of the same kind.
+    ax.set_ylabel(r"Median MAE of $\ln\gamma$, held out")
     # UNIFAC is labelled where it sits (user asked where it was, 2026-11-21).
     # Every other method travels a visible three-rung path in the right-hand
     # quarter of the axis; UNIFAC is pinned three decades to the left at
@@ -1418,7 +1421,7 @@ def fit_figure(acc: pd.DataFrame, floor_sum: pd.DataFrame,
                         lw=0, label="cost of the coupling")
         ax.set_xlabel("Redlich-Kister order")
         ax.set_title(panel_tag(1), loc="left", fontsize=TYPE["title"])
-        ax.set_ylabel(r"Residual MAE of $\ln\gamma$")
+        ax.set_ylabel(r"Median residual MAE of $\ln\gamma$")
         pass
         ax.legend(frameon=False, loc="upper right")
         ax.grid(alpha=0.25, lw=0.5)
