@@ -6,6 +6,27 @@ The full research plan, prior work, and experimental design are in the file belo
 
 @docs/RESEARCH_PLAN.md
 
+## Code scope (2026-12-21)
+
+The code on `main` covers **the paper and nothing else**: D1–D3, the four
+frozen TFMs, UNIFAC / k-point NRTL / XGBoost, k = 0, 1, 2, 5 with `spread`
+placement, pair hold-out, context sizes 50 / 200 / 1000 / 2000, the D1 VLE
+errors, the column-design chain (`tfm_direct` and `nrtl_k`), and the TabICL
+further-pretraining control. Everything else the plan below describes — the toy
+TFM, Stage 1, the GP and `constant` baselines, the consistency / Gibbs–Duhem
+metrics, one-sided and random placement, the OOD steps, the refit path — was
+removed from `main` and lives at the tag `pre-streamline-full-record`. The
+plan and `docs/log/` are kept as the record; they cite scripts and tables that
+now exist only at that tag.
+
+- Saved results still contain out-of-scope rows. Scope is applied where
+  results are read: `thermotfm.reports.grid.in_scope` and
+  `thermotfm.process.scope.in_scope`. Read through them.
+- File names the paper cites (`s36_*`, `s36c_*`, `s36n_*`, `process_s4`,
+  `s34_*`) keep their step codes until submission.
+- `docs/` and this file are `export-ignore`d: a public release is a
+  `git archive` snapshot, not a push of this history.
+
 ## Working rules
 
 - **Current stage: Stage 1 (Feasibility)** with one toy TFM and toy data (plan Section 9). Do not start Stage 2 work (other TFMs, D1–D3 benchmark) until I approve the Stage 1 go/no-go gate.
@@ -20,22 +41,23 @@ The full research plan, prior work, and experimental design are in the file belo
 - Keep every TFM behind one common wrapper interface (`fit(X_ctx, y_ctx)`, `predict_dist(X_qry)`) so all experiments run on all models without per-model code.
 - Main results use only open datasets (D1–D3 in the plan). Licensed data (DDB, DECHEMA) may be used only in separately labeled experiments and must never be committed.
 
-## Suggested layout
+## Layout
 
 ```
-data/raw/          # ThermoML originals (not in git)
-data/processed/    # schema conversion + descriptors
-data/splits/       # frozen splits
-src/generators/    # synthetic generators (nrtl.py, wilson.py, uniquac.py; later pr.py, pcsaft.py)
-src/datasets/      # real-data loaders to the shared schema (toy_real first; later D1–D5)
-src/tasks/         # context/query splits: k-shot, extrapolation, family holdout
-src/models/        # common TFM/baseline wrappers (toy TFM first)
-src/train/         # pretraining loop for models we can pretrain
-src/eval/          # accuracy, consistency, calibration metrics
-reports/           # tables and figures regenerated from saved results
-configs/           # experiment configs
-experiments/       # experiment scripts
-docs/log/          # per-step results
+data/splits/              # frozen splits (d1_thermoml, d2_brouwer, d3_ilthermo)
+src/thermotfm/generators/ # NRTL, Wilson, UNIQUAC tables for the pretraining priors
+src/thermotfm/datasets/   # real-data loaders to the shared schema
+src/thermotfm/tasks/      # cross-system context/query, dense composition grid
+src/thermotfm/models/     # common wrappers: frozen/ TFMs, baselines/
+src/thermotfm/train/      # the two priors of the pretraining control
+src/thermotfm/eval/       # runner, accuracy, calibration, VLE, guards
+src/thermotfm/process/    # bubble points, McCabe-Thiele, MESH check, references
+src/thermotfm/reports/    # results-grid loader, figure and table helpers
+reports/                  # tables and figures regenerated from saved results
+configs/                  # eval and prior configs
+experiments/              # one script per step
+scripts/                  # cluster jobs
+docs/log/                 # per-step results (not released)
 ```
 
 ## Code style

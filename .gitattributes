@@ -1,0 +1,9 @@
+# The research record stays in the repository and out of a release.
+# `git archive` skips these, so a public snapshot is made with
+#
+#     git archive --format=tar.gz --prefix=thermo-tfm/ -o thermo-tfm.tar.gz HEAD
+#
+# and never by pushing this history, which contains them.
+docs/           export-ignore
+CLAUDE.md       export-ignore
+.gitattributes  export-ignore
