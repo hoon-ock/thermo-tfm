@@ -1,3 +1,0 @@
-split,method,pass_rate_mean,pass_rate_std,n_systems,n_seeds
-d1_thermoml,tabicl_general,0.9912280701754387,0.015193428136569065,40.0,3
-d1_thermoml,tabicl_thermo,0.5135964912280702,0.20494380240006674,40.0,3

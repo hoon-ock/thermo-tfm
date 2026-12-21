@@ -1,4 +1,0 @@
-eval_prior,eval_model,winner,winner_saw_the_model,winner_loss,n_arms_that_saw_it,gap_seen_vs_unseen,max_seed_std_in_column,gap_exceeds_seed_std
-p_nrtl,nrtl,nrtl_wilson,True,2.0542692260609736,3,,0.2038740222751206,
-p_uniquac,uniquac,three,True,2.146845893727409,1,0.025667748517460343,0.20769032290755368,False
-p_wilson,wilson,nrtl_wilson,True,2.2394914279381433,2,0.33838930891619823,0.17812153455086238,True

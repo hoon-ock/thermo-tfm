@@ -1,0 +1,92 @@
+family,table,status,rows_old,rows_new,cols_lost,cols_gained,worst_rel_diff,worst_abs_diff,worst_column,nan_cells_moved
+balance,balance/balance_cells_d1_spread.csv,rows changed,210,108,,,0.0,0.0,,0
+balance,balance/balance_cells_d2_spread.csv,rows changed,210,108,,,0.0,0.0,,0
+balance,balance/balance_cells_d3_spread.csv,rows changed,186,92,,,0.0,0.0,,0
+balance,balance/balance_crossover_d1_spread.csv,values changed,20,20,,,0.9956836799914742,0.020552791679147704,max_seed_std,0
+balance,balance/balance_crossover_d2_spread.csv,values changed,20,20,,,0.8022399205630586,0.06945610528868269,max_seed_std,0
+balance,balance/balance_crossover_d3_spread.csv,values changed,20,20,,,0.9,900.0,crosses_practice_at,0
+balance,balance/balance_flatness_d1_spread.csv,rows changed,33,21,,,0.0,0.0,,0
+balance,balance/balance_flatness_d2_spread.csv,rows changed,33,21,,,0.0,0.0,,0
+balance,balance/balance_flatness_d3_spread.csv,rows changed,21,9,,,0.0,0.0,,0
+balance,balance/balance_ladder_d1_spread_data.csv,rows changed,210,108,,,0.0,0.0,,0
+balance,balance/balance_ladder_d2_spread_data.csv,rows changed,210,108,,,0.0,0.0,,0
+balance,balance/balance_ladder_d3_spread_data.csv,rows changed,186,92,,,0.0,0.0,,0
+balance,balance/balance_ladder_limits.csv,values changed,3,3,,,2.0,6.0,sweeps_spanned,0
+balance,balance/balance_movement_d1_spread.csv,rows changed,35,27,,,0.0,0.0,,0
+balance,balance/balance_movement_d2_spread.csv,rows changed,35,27,,,0.0,0.0,,0
+balance,balance/balance_movement_d3_spread.csv,rows changed,31,23,,,0.0,0.0,,0
+balance,balance/balance_pairing_d1_spread.csv,values changed,12,12,,,0.5,2.0,n_sizes,0
+balance,balance/balance_pairing_d2_spread.csv,values changed,12,12,,,0.5,2.0,n_sizes,0
+balance,balance/balance_pairing_d3_spread.csv,values changed,12,12,,,0.5,2.0,n_sizes,0
+balance,balance/balance_practice_d123_kcontext_spread_context.csv,rows changed,156,80,,,0.0,0.0,,0
+balance,balance/balance_practice_d123_kcontext_spread_k.csv,rows changed,125,101,,,0.0,0.0,,0
+balance,balance/balance_realised_d1_spread.csv,rows changed,24,16,,,0.0,0.0,,0
+balance,balance/balance_realised_d2_spread.csv,rows changed,24,16,,,0.0,0.0,,0
+balance,balance/balance_realised_d3_spread.csv,rows changed,24,16,,,0.0,0.0,,0
+balance,balance/balance_trajectory_d1_spread_data.csv,rows changed,210,108,,,0.0,0.0,,0
+balance,balance/balance_trajectory_d2_spread_data.csv,rows changed,210,108,,,0.0,0.0,,0
+balance,balance/balance_trajectory_d3_spread_data.csv,rows changed,186,92,,,0.0,0.0,,0
+parity,parity/parity_d1_spread_data.csv,values changed,21,21,,,0.005584566289527154,0.01540000000000008,xlim_hi,0
+parity,parity/parity_d2_spread_data.csv,same,21,21,,,0.0,0.0,,0
+parity,parity/parity_d3_spread_data.csv,same,18,18,,,0.0,0.0,,0
+pxy,pxy/pxy_demo_d1_spread_curves.csv,same,3618,3618,,,0.0,0.0,,0
+pxy,pxy/pxy_demo_d1_spread_points.csv,same,108,108,,,0.0,0.0,,0
+pxy,pxy/pxy_demo_d1_spread_systems.csv,same,9,9,,,0.0,0.0,,0
+pxy,pxy/pxy_error_d1_kcontext_context_curve.csv,rows changed,42,28,,,0.0,0.0,,0
+pxy,pxy/pxy_error_d1_kcontext_context_spread.csv,same,7,7,,,0.0,0.0,,0
+pxy,pxy/pxy_error_d1_kcontext_k_ladder.csv,same,27,27,,,0.0,0.0,,0
+pxy,pxy/pxy_error_d1_kcontext_k_spread.csv,same,7,7,,,0.0,0.0,,0
+pxy,pxy/pxy_vle_d1_k_ladder.csv,same,81,81,,,0.0,0.0,,0
+pxy,pxy/pxy_vle_d1_k_vs_practice.csv,same,84,84,,,0.0,0.0,,0
+process,process/design_agreement.csv,same,184,184,,,0.0,0.0,,0
+process,process/design_agreement_summary.csv,same,31,31,,,0.0,0.0,,0
+process,process/design_defects_found.csv,same,4,4,,,0.0,0.0,,0
+process,process/example_curves_process_tiera.csv,same,8,8,,,0.0,0.0,,0
+process,process/mccabe_construction_benzene_toluene_k1_spread.csv,same,1,1,,,0.0,0.0,,0
+process,process/mccabe_construction_benzene_toluene_k1_spread_stages.csv,same,14,14,,,0.0,0.0,,0
+process,process/mesh_methods_process_quick5.csv,same,4948,4948,,,0.0,0.0,,0
+process,process/mesh_methods_process_tiera.csv,same,25592,25592,,,0.0,0.0,,0
+process,process/mesh_profile.csv,same,20,20,,,0.0,0.0,,0
+process,process/mesh_profile_process_quick5.csv,same,24,24,,,0.0,0.0,,0
+process,process/mesh_profile_process_tiera.csv,same,24,24,,,0.0,0.0,,0
+process,process/mesh_reference.csv,same,160,160,,,0.0,0.0,,0
+process,process/mesh_reference_process_quick5.csv,same,5,5,,,0.0,0.0,,0
+process,process/mesh_reference_process_tiera.csv,same,33,33,,,0.0,0.0,,0
+process,process/process_by_system_process_quick5.csv,same,1130,1130,,,0.0,0.0,,0
+process,process/process_by_system_process_tiera.csv,rows changed,7172,1614,,,0.0,0.0,,0
+process,process/process_metrics_process_quick5.csv,same,3905,3905,,,0.0,0.0,,0
+process,process/process_metrics_process_tiera.csv,columns changed,20757,3876,refit_rmse,,0.0,0.0,,0
+process,process/process_paired_process_quick5.csv,same,387,387,,,0.0,0.0,,0
+process,process/process_paired_process_tiera.csv,rows changed,774,144,,,0.0,0.0,,0
+process,process/process_viability_checks_process_quick5.csv,same,11,11,,,0.0,0.0,,0
+process,process/process_viability_checks_process_tiera.csv,values changed,17,17,,,1.5e+301,15927.0,value,0
+process,process/process_viability_process_quick5.csv,same,77,77,,,0.0,0.0,,0
+process,process/process_viability_process_tiera.csv,rows changed,154,36,,,0.0,0.0,,0
+process,process/property_to_design_cancellation_process_tiera.csv,rows changed,82,34,,,0.0,0.0,,0
+process,process/property_to_design_correlations_process_tiera.csv,rows changed,3280,1360,,,0.0,0.0,,0
+process,process/property_to_design_process_tiera.csv,rows changed,11223,3777,,,0.0,0.0,,0
+process,process/reference_agreement.csv,same,165,165,,,0.0,0.0,,0
+process,process/reference_designs.csv,same,165,165,,,0.0,0.0,,0
+process,process/reference_profile.csv,same,37,37,,,0.0,0.0,,0
+process,process/reference_rk_temperature.csv,same,30,30,,,0.0,0.0,,0
+process,process/reference_shot_sensitivity.csv,same,1650,1650,,,0.0,0.0,,0
+process,process/s4_designs_process_s4.csv,columns changed,28305,3876,refit_rmse,,0.0,0.0,,0
+process,process/s4_failure_modes.csv,values changed,10,10,,,9.999999999999999e+299,1.0,observed,0
+process,process/s4_failure_rate_by_method.csv,same,24,24,,,0.0,0.0,,0
+process,process/s4_plan_process_s4.csv,same,21,21,,,0.0,0.0,,0
+process,process/selection_funnel.csv,same,14,14,,,0.0,0.0,,0
+process,process/selection_profile.csv,same,33,33,,,0.0,0.0,,0
+process,process/selection_psat_spread.csv,same,109,109,,,0.0,0.0,,0
+process,process/selection_systems.csv,same,956,956,,,0.0,0.0,,0
+process,process/selection_thresholds.csv,same,16,16,,,0.0,0.0,,0
+process,process/tier_a_coverage.csv,same,18,18,,,0.0,0.0,,0
+process,process/tier_a_systems.csv,same,33,33,,,0.0,0.0,,0
+paper,paper/F1_context_schematic_data.csv,same,201,201,,,0.0,0.0,,0
+paper,paper/F2_practice_and_context_data.csv,same,146,146,,,0.0,0.0,,0
+paper,paper/F5_chain_selection.csv,same,8,8,,,0.0,0.0,,0
+paper,paper/F5_design_ladder_data.csv,same,72,72,,,0.0,0.0,,0
+paper,paper/F5_process_chain_data.csv,same,36,36,,,0.0,0.0,,0
+paper,paper/F6_design_ladder_data.csv,same,72,72,,,0.0,0.0,,0
+paper,paper/S5_process_chain_rungs_data.csv,same,51,51,,,0.0,0.0,,0
+paper,paper/T1_parity_by_dataset.csv,rows changed,93,75,,,0.0,0.0,,0
+paper,paper/figure_manifest.csv,rows changed,11,9,,,0.0,0.0,,0

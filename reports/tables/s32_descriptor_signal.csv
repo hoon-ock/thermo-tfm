@@ -1,4 +1,0 @@
-features,n_tables,n_features,r2_mean,r2_std
-conditions_only,12,2,0.0126,0.3697
-conditions_plus_descriptors,12,42,0.5161,0.2228
-lift_from_descriptors,12,40,0.5035,

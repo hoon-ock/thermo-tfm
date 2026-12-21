@@ -1,7 +1,0 @@
-arm,seed,slice_json,prior_config,resolved_recorded,thermo_frac,weights,n_models,steps_total,batch_size,evidence,matched_config,weights_apply
-thermo,0,missing,,False,1.0,nrtl=0.34;wilson=0.33;uniquac=0.33,3,,,byte_identified,configs/prior/fb_three.yaml,True
-thermo,1,missing,,False,1.0,nrtl=0.34;wilson=0.33;uniquac=0.33,3,,,byte_identified,configs/prior/s34_thermo.yaml,True
-thermo,2,missing,,False,1.0,nrtl=0.34;wilson=0.33;uniquac=0.33,3,,,byte_identified,configs/prior/s34_thermo.yaml,True
-general,0,missing,,False,0.0,nrtl=0.5;wilson=0.5,2,,,byte_identified,configs/prior/s34_general.yaml,False
-general,1,missing,,False,0.0,nrtl=0.5;wilson=0.5,2,,,byte_identified,configs/prior/s34_general.yaml,False
-general,2,missing,,False,0.0,nrtl=0.5;wilson=0.5,2,,,byte_identified,configs/prior/s34_general.yaml,False

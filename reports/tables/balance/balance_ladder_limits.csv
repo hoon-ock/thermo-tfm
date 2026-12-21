@@ -1,4 +1,4 @@
 metric,y_lo,y_hi,sweeps_spanned,datasets,rules
-mae_mean,0.02947751834769725,1.5213771766096749,9,"d1,d2,d3","onesided,random,spread"
-interval_width_90_mean,0.13093120125662466,6.046257327400937,9,"d1,d2,d3","onesided,random,spread"
-coverage_90_mean,0.4112713115430052,0.9975878607843952,9,"d1,d2,d3","onesided,random,spread"
+mae_mean,0.02947751834769725,1.5213771766096749,3,"d1,d2,d3",spread
+interval_width_90_mean,0.13502232623062935,5.777967390589503,3,"d1,d2,d3",spread
+coverage_90_mean,0.4266560181241315,0.9930558677136123,3,"d1,d2,d3",spread

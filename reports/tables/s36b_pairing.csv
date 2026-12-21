@@ -1,4 +1,0 @@
-seed,ks_present,n_systems_at_lowest_k,n_shared_across_ks,ladder_identical
-0,"0,2,5",40,40,True
-1,"0,2,5",40,40,True
-2,"0,2,5",38,38,True

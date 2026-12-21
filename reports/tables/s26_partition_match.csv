@@ -1,7 +1,0 @@
-other_run,seed,n_here,n_there,n_shared,identical
-s33_ablation,0,50,50,50,True
-s33_ablation,1,50,50,50,True
-s33_ablation,2,50,50,50,True
-s24_d1,0,50,50,3,False
-s24_d1,1,50,50,0,False
-s24_d1,2,50,50,3,False

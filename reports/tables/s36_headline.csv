@@ -1,6 +1,5 @@
 method,role,n_cells,n_beats_practice,n_beats_clearing_scatter,n_datasets,n_datasets_with_crossover,n_datasets_with_crossover_clearing
 causilo,reference,11,10,9,3,3,3
-fb_three,proposed,11,0,0,3,0,0
 tabdpt,reference,11,9,9,3,3,3
 tabicl,reference,11,10,9,3,3,3
 tabicl_general,reference,11,9,3,3,3,2

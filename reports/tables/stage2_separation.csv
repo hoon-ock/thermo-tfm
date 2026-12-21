@@ -1,5 +1,0 @@
-axis,n_pairs,n_separated,frac_separated,n_seeds_min,separation_threshold_sigma,closest_unseparated,unseparated_pairs
-gd_residual_norm_d1,15,12,0.8,3,2.0,causilo-tabicl=0.88s,causilo-tabicl=0.88s;tabdpt-tabpfn=1.16s;tabdpt-tabicl=1.54s
-oscillation_pass_rate_d1,15,10,0.6666666666666666,3,2.0,tabdpt-tabicl=0.26s,tabdpt-tabicl=0.26s;causilo-tabpfn=1.21s;causilo-xgboost=1.21s;tabicl-unifac=1.83s;tabpfn-xgboost=nans
-neg_band_bias_d1_pair_k0,15,5,0.3333333333333333,3,2.0,causilo-tabpfn=0.03s,causilo-tabpfn=0.03s;causilo-tabicl=0.07s;tabicl-tabpfn=0.09s;tabdpt-tabicl=0.26s;causilo-tabdpt=0.32s;tabdpt-tabpfn=0.33s;tabpfn-unifac=1.81s;tabdpt-unifac=1.86s;tabpfn-xgboost=1.89s;causilo-unifac=1.98s
-shrinkage_slope_d1_pair_k0,15,5,0.3333333333333333,3,2.0,causilo-tabpfn=0.11s,causilo-tabpfn=0.11s;tabicl-tabpfn=0.14s;tabdpt-tabicl=0.15s;causilo-tabicl=0.24s;tabdpt-tabpfn=0.29s;causilo-tabdpt=0.40s;tabdpt-unifac=1.10s;tabicl-unifac=1.23s;tabpfn-unifac=1.35s;causilo-unifac=1.44s

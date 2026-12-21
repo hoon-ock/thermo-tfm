@@ -1,5 +1,0 @@
-package,version,verdict,importable,has_training_code,has_custom_prior_hook,supports_regression,entrypoint,blocker,evidence
-tabicl,2.2.0,A,True,True,True,True,python -m tabicl.train --checkpoint_path ... --only_load_model True --prior_dir ...,wandb and transformers are imported but undeclared; install separately,"tabicl/train/_run.py (Trainer.load_checkpoint), tabicl/prior/_genload.py (LoadPriorDataset)"
-tabpfn,9.2.0,C,True,True,False,True,"FinetunedTabPFNRegressor.fit(X, y)","no prior module ships; fit() takes one labelled table, not a stream of prior tables",tabpfn/finetuning/finetuned_regressor.py; no prior/ or synthetic generator in the wheel
-causilo,1.0.3,D,True,False,False,True,,"inference only; no optimizer, loss or backward() in the wheel",causilo/__init__.py 'Tabular prediction with fixed pretrained context models.'
-tabdpt,1.3.1,D,True,False,False,True,,inference only; every estimator path is @torch.inference_mode(),"tabdpt/estimator.py, tabdpt/model.py (model.eval(); no optimizer or loss)"

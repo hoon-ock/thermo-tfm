@@ -1,4 +1,0 @@
-figure,run,method,rank_label,system_id,gd_integral_mismatch_stored,gd_integral_mismatch_recomputed_from_plot,n_points_plotted,n_points_inside_x_max
-s36b_gibbs_duhem_mechanism,s36b_base_d1_k0_s0,tabicl,best,thermoml_2020_09_30::BKIMMITUMNQMOS-UHFFFAOYSA-N|URLKBWYHVLBVBO-UHFFFAOYSA-N,0.006147271655244587,0.006147271655244587,201,181
-s36b_gibbs_duhem_mechanism,s36b_base_d1_k0_s0,tabicl,median,thermoml_2020_09_30::BTANRVKWQNVYAZ-UHFFFAOYSA-N|DHXVGJBLRPWPCS-UHFFFAOYSA-N,0.06954109108761815,0.06954109108761815,201,181
-s36b_gibbs_duhem_mechanism,s36b_base_d1_k0_s0,tabicl,worst,thermoml_2020_09_30::BDERNNFJNOPAEC-UHFFFAOYSA-N|IBYHHJPAARCAIE-UHFFFAOYSA-N,0.5436554224199216,0.5436554224199216,201,181
