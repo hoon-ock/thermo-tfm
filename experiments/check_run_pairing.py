@@ -115,10 +115,42 @@ def verdict(table: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+#: Context sizes of the grid; the held-out mixtures must not depend on them.
+SIZES = (50, 200, 1000, 2000)
+
+
+def held_out() -> pd.DataFrame:
+    """Which mixtures each seed of the published grid scored.
+
+    The record `tests/test_stream_names.py` holds the code to: a rerun must
+    draw these mixtures, which it does only while the random streams stay
+    keyed on the names in `thermotfm.datasets.splits.STREAM_NAMES`.
+    """
+    rows = []
+    for ds in DATASETS:
+        seen: dict[int, dict[int, frozenset[str]]] = {}
+        for n in SIZES:
+            pred = EVAL_DIR / PASSES["base"].format(ds=ds, n=n) / "predictions.parquet"
+            if not pred.exists():
+                raise SystemExit(f"{pred} is missing; the record needs every grid cell")
+            frame = pd.read_parquet(pred, columns=["seed", "task", "system_id"])
+            frame = frame[frame["task"] == TASK]
+            for seed, g in frame.groupby("seed"):
+                seen.setdefault(int(seed), {})[n] = frozenset(g["system_id"])
+        for seed, by_size in sorted(seen.items()):
+            if len(set(by_size.values())) != 1:
+                raise SystemExit(
+                    f"{ds} seed {seed}: the context sizes scored different mixtures")
+            rows += [{"dataset": ds, "seed": seed, "system_id": sid}
+                     for sid in sorted(next(iter(by_size.values())))]
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     table = audit()
     out = verdict(table)
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
+    held_out().to_csv(TABLE_DIR / "held_out_systems.csv", index=False)
     table.to_csv(TABLE_DIR / "s36_run_pairing_audit.csv", index=False)
     out.to_csv(TABLE_DIR / "s36_run_pairing_verdict.csv", index=False)
     print(out.to_string(index=False))

@@ -42,3 +42,25 @@ def swapped_id(system_id: str) -> str:
     return (
         system_id[: -len("_swapped")] if system_id.endswith("_swapped") else f"{system_id}_swapped"
     )
+
+
+#: The name each split's **random streams** are keyed on, where it differs from
+#: the split's own name.
+#:
+#: The binary-VLE and infinite-dilution datasets swapped numbers on 2026-12-05,
+#: after the published runs were made: D1 was `d2_thermoml` and D2 was
+#: `d1_brouwer` when their held-out mixtures were drawn. The stream that draws
+#: them is keyed on the split's name, so under the new names a rerun would
+#: hold out different mixtures -- 3 or 4 of the published 50 on D1 -- and
+#: reproduce none of the published numbers. Files, tables and figures carry the
+#: new names; only the key below keeps the old one.
+#:
+#: Do not "fix" this by deleting the entries: the mixtures the paper reports
+#: on are the ones these names draw (`reports/tables/held_out_systems.csv`,
+#: enforced by `tests/test_stream_names.py`).
+STREAM_NAMES = {"d1_thermoml": "d2_thermoml", "d2_brouwer": "d1_brouwer"}
+
+
+def stream_name(split: str) -> str:
+    """The name to key a split's random streams on."""
+    return STREAM_NAMES.get(split, split)

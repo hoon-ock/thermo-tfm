@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from thermotfm import schema
-from thermotfm.datasets.splits import iter_systems, load_split, swapped_id
+from thermotfm.datasets.splits import iter_systems, load_split, stream_name, swapped_id
 from thermotfm.models.base import TFMRegressor
 from thermotfm.models.registry import MethodFactory
 from thermotfm.tasks.base import InsufficientRows, Task
@@ -122,7 +122,7 @@ def run_predictions(
             for seed in seeds:
                 # Task stream is independent of the method, so every method
                 # gets exactly the same context and query rows.
-                rng = rng_for(seed, f"task/{task.stream_key}/{split_name}")
+                rng = rng_for(seed, f"task/{task.stream_key}/{stream_name(split_name)}")
                 instances = list(task.instances(df, rng))
                 for method in methods:
                     t0 = time.time()
@@ -199,8 +199,10 @@ def run_paired_curves(
         by_id = {str(k): v.reset_index(drop=True) for k, v in df.groupby(schema.SYSTEM_ID)}
 
         for seed in seeds:
-            rng = rng_for(seed, f"task/dense_grid/{split_name}")
-            pool_rng = rng_for(seed, f"task/{cross_system.stream_key}/{split_name}")
+            rng = rng_for(seed, f"task/dense_grid/{stream_name(split_name)}")
+            pool_rng = rng_for(
+                seed, f"task/{cross_system.stream_key}/{stream_name(split_name)}"
+            )
             base_rows = df[~df[schema.SYSTEM_ID].str.endswith("_swapped")]
             train_ids, held_out = cross_system._partition(base_rows, pool_rng)
             train = base_rows[base_rows[schema.SYSTEM_ID].isin(train_ids)]

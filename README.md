@@ -93,6 +93,26 @@ load_grid()          # one frame: dataset, k, n_context, seed, method, ...
 
 A missing cell stops the read rather than thinning a curve nobody measured.
 
+### Dataset names and the random streams
+
+The mixtures a seed holds out are drawn from a random stream keyed on the
+dataset's name. Two datasets were renumbered after the published runs were
+made, so that the numbering follows the order the paper argues in:
+
+| now | split file | name its streams are keyed on |
+|---|---|---|
+| D1, binary VLE | `d1_thermoml` | `d2_thermoml` |
+| D2, infinite dilution | `d2_brouwer` | `d1_brouwer` |
+| D3, ionic liquids | `d3_ilthermo` | `d3_ilthermo` |
+
+Every file, table and figure uses the names in the first two columns. The
+third appears in exactly one place, `STREAM_NAMES` in
+`src/thermotfm/datasets/splits.py`, and exists so that a rerun holds out the
+same mixtures the paper reports on; keyed on the new names it would hold out
+different ones and reproduce none of the published numbers. The mixtures
+themselves are listed per seed in `reports/tables/held_out_systems.csv`, and
+`tests/test_stream_names.py` fails if a rerun would draw any others.
+
 ### The pretraining control
 
 The paper's discussion compares TabICL further pretrained on a thermodynamic

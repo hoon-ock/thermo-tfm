@@ -24,6 +24,9 @@ now exist only at that tag.
   `thermotfm.process.scope.in_scope`. Read through them.
 - File names the paper cites (`s36_*`, `s36c_*`, `s36n_*`, `process_s4`,
   `s34_*`) keep their step codes until submission.
+- Random streams for D1 and D2 are keyed on their pre-renumbering names
+  (`datasets.splits.STREAM_NAMES`), because the published runs were drawn
+  under them. Never key a new stream on a raw split name; use `stream_name`.
 - `docs/` and this file are `export-ignore`d: a public release is a
   `git archive` snapshot, not a push of this history.
 
