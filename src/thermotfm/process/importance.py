@@ -52,6 +52,13 @@ def _entry(a: str, b: str, category: str, reason: str, citation: str) -> Importa
 
 #: The catalogue. Every entry was checked against the designable set, so each
 #: one is a system this project can actually design a column for.
+#:
+#: **Citations were re-verified on 2026-12-21** against text retrieved from the
+#: source itself (abstract, open full text or patent text): a citation stays
+#: only if that text names both components in a separation or process context.
+#: ``UNVERIFIED`` marks an entry for which no such source was found; it prints
+#: as an unresolved mark in the SI table. The ``reason`` strings were *not*
+#: rewritten, and several say more than the cited source does.
 IMPORTANT_SYSTEMS: tuple[ImportantSystem, ...] = (
     # --- close-boiling, energy-intensive ----------------------------------- #
     _entry(
@@ -59,25 +66,25 @@ IMPORTANT_SYSTEMS: tuple[ImportantSystem, ...] = (
         "The canonical energy-intensive distillation: relative volatility "
         "1.3-1.4, and the ethylbenzene/styrene column accounts for 75-80% of "
         "the energy in styrene production.",
-        "10.1016/j.cherd.2012.06.014",
+        "10.1021/ie2011627",
     ),
     _entry(
         "styrene", "p-xylene", "close_boiling",
         "Styrene recovery from a mixed-xylene stream; the isomers boil within "
         "a degree of each other and of styrene.",
-        "10.1016/j.seppur.2014.09.034",
+        "US5849982",
     ),
     _entry(
         "m-xylene", "styrene", "close_boiling",
         "The other half of the styrene / mixed-xylene problem.",
-        "10.1016/j.seppur.2014.09.034",
+        "US5849982",
     ),
     _entry(
         "1-hexene", "hexane", "olefin_paraffin",
         "Olefin-paraffin separation, named by the US DOE as a priority for "
         "energy reduction. 1-hexene and n-hexane are the pair the extractive "
         "distillation literature uses as its representative olefin/paraffin.",
-        "DOE/ITP hybrid separations (2005)",
+        "10.1002/amp2.10182",
     ),
     _entry(
         "benzene", "toluene", "benchmark",
@@ -96,43 +103,43 @@ IMPORTANT_SYSTEMS: tuple[ImportantSystem, ...] = (
     _entry(
         "dimethyl carbonate", "isopropanol", "azeotrope_process",
         "DMC purification against a second alcohol.",
-        "10.1021/acsomega.3c00656",
+        "UNVERIFIED",
     ),
     _entry(
         "methyl acetate", "methanol", "azeotrope_process",
         "The methyl acetate / methanol azeotrope, the separation that made "
         "reactive distillation an industrial technology.",
-        "10.1021/ie403049z",
+        "10.3390/separations13010007",
     ),
     _entry(
         "methanol", "ethyl acetate", "azeotrope_process",
         "Solvent-recovery azeotrope, ubiquitous in fine chemicals.",
-        "10.1021/ie403049z",
+        "10.3390/separations13010007",
     ),
     _entry(
         "tetrahydrofuran", "cyclohexane", "azeotrope_process",
         "THF recovery; a minimum-boiling azeotrope with a common hydrocarbon.",
-        "10.1016/j.cep.2018.05.011",
+        "10.1021/je4004993",
     ),
     _entry(
         "isopropanol", "diisopropyl ether", "azeotrope_process",
         "The ether by-product of isopropanol manufacture, azeotropic with it.",
-        "10.1016/j.cep.2018.05.011",
+        "10.1016/j.jclepro.2020.120132",
     ),
     _entry(
         "acetonitrile", "ethyl acetate", "azeotrope_process",
         "Acetonitrile recovery, a solvent whose cost makes recovery worthwhile.",
-        "10.1016/j.cep.2018.05.011",
+        "10.1021/je301204w",
     ),
     _entry(
         "methanol", "acetonitrile", "azeotrope_process",
         "The other acetonitrile recovery azeotrope.",
-        "10.1016/j.cep.2018.05.011",
+        "10.1016/j.fluid.2018.08.009",
     ),
     _entry(
         "methanol", "1,3-dioxolane", "azeotrope_process",
         "Dioxolane / methanol azeotrope from electrolyte-solvent manufacture.",
-        "10.1021/acsomega.3c00656",
+        "UNVERIFIED",
     ),
     # --- extractive distillation: the mixture and its solvent -------------- #
     _entry(
@@ -140,63 +147,63 @@ IMPORTANT_SYSTEMS: tuple[ImportantSystem, ...] = (
         "Cyclohexene/cyclohexane separation feeds the nylon chain and is done "
         "by extractive distillation with an amide solvent. This is the "
         "olefin-with-solvent half of that pair.",
-        "10.1038/s41467-024-46556-6",
+        "UNVERIFIED",
     ),
     _entry(
         "cyclohexane", "morpholine", "extractive",
         "The paraffin-with-solvent half of the same pair -- the two together "
         "are what an extractive-distillation solvent screening consumes.",
-        "10.1038/s41467-024-46556-6",
+        "UNVERIFIED",
     ),
     _entry(
         "thiophene", "toluene", "extractive",
         "Fuel desulfurisation: thiophene is the sulfur species that survives "
         "hydrotreating, and toluene is the aromatic matrix it sits in.",
-        "10.3390/separations13040122",
+        "10.1021/je060093l",
     ),
     _entry(
         "1-propanethiol", "toluene", "extractive",
         "A mercaptan in the same aromatic matrix; the second sulfur class.",
-        "10.3390/separations13040122",
+        "10.1021/je060093l",
     ),
     _entry(
         "2-methyl-1-butanol", "p-xylene", "extractive",
         "Xylene isomers cannot be separated by ordinary distillation; "
         "extractive distillation with an alcohol or ester is the route, and "
         "this is that alcohol-plus-isomer pair.",
-        "US5094723",
+        "10.1088/1742-6596/3092/1/012006",
     ),
     _entry(
         "m-xylene", "2-methyl-1-butanol", "extractive",
         "The m-isomer against the same alcohol.",
-        "US5094723",
+        "10.1088/1742-6596/3092/1/012006",
     ),
     # --- reaction-coupled separations -------------------------------------- #
     _entry(
         "butyl acetate", "1-butanol", "reactive",
         "n-Butyl acetate from butanol and acetic acid is a standard reactive "
         "distillation; the ester/alcohol pair is what the column separates.",
-        "10.1021/ie403049z",
+        "10.1016/j.jct.2020.106349",
     ),
     _entry(
         "isopropyl acetate", "isopropanol", "reactive",
         "The same esterification pattern with a secondary alcohol, azeotropic.",
-        "10.1021/ie403049z",
+        "10.1016/j.seppur.2019.05.061",
     ),
     _entry(
         "hexyl acetate", "1-hexanol", "reactive",
         "A long-chain ester/alcohol pair, the hardest of the three (40 stages).",
-        "10.1021/ie403049z",
+        "10.1021/je050141m",
     ),
     _entry(
         "ethanol", "diethyl carbonate", "reactive",
         "Diethyl carbonate, a battery-electrolyte solvent, against its alcohol.",
-        "10.1021/acsomega.3c00656",
+        "US8618322",
     ),
     _entry(
         "1-butanol", "diethyl carbonate", "reactive",
         "Transesterification to the butyl carbonate.",
-        "10.1021/acsomega.3c00656",
+        "UNVERIFIED",
     ),
     # --- bio-derived and oxygenate streams --------------------------------- #
     _entry(
@@ -204,7 +211,7 @@ IMPORTANT_SYSTEMS: tuple[ImportantSystem, ...] = (
         "Monoethylene glycol against a butanediol: the glycol mixture from "
         "sugar or syngas routes, separated at vacuum and the subject of a "
         "patent family precisely because fractional distillation struggles.",
-        "US8906205B2",
+        "US4966658",
     ),
     _entry(
         "1,2-propanediol", "ethylene glycol", "glycol",
@@ -214,22 +221,22 @@ IMPORTANT_SYSTEMS: tuple[ImportantSystem, ...] = (
     _entry(
         "1,2-butanediol", "1,2-propanediol", "glycol",
         "The MPG/1,2-BDO pair, which closes the three-way diol problem.",
-        "US10221116",
+        "US5423955",
     ),
     _entry(
         "2-methoxyethanol", "diisopropyl ether", "glycol",
         "Glycol-ether recovery from an ether stream.",
-        "US10221116",
+        "10.1016/j.cherd.2016.01.026",
     ),
     _entry(
         "1-propanol", "tert-butyl methyl ether", "oxygenate",
         "MTBE, the fuel oxygenate, against an alcohol impurity.",
-        "10.1016/j.cep.2018.05.011",
+        "UNVERIFIED",
     ),
     _entry(
         "tert-butyl methyl ether", "2-methyl-2-butanol", "oxygenate",
         "MTBE against the tertiary alcohol of the TAME route.",
-        "10.1016/j.cep.2018.05.011",
+        "10.1021/acs.jced.5b00300",
     ),
     # --- the aqueous and the ordinary -------------------------------------- #
     _entry(
@@ -238,13 +245,13 @@ IMPORTANT_SYSTEMS: tuple[ImportantSystem, ...] = (
         "the component UNIFAC and every correlation handles worst, and D1's "
         "aqueous systems were otherwise lost at selection, so this one carries "
         "the whole aqueous case on its own.",
-        "US10221116",
+        "10.1021/je400791n",
     ),
     _entry(
         "acetone", "ethanol", "benchmark",
         "A plain, well-measured solvent pair with no azeotrope in range: the "
         "control for everything above.",
-        "DOE/ITP hybrid separations (2005)",
+        "10.59849/0005-2531.2026.3.104",
     ),
 )
 
