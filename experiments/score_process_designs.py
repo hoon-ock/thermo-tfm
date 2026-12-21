@@ -1,22 +1,16 @@
-"""Step 4b: refit, design and score, from the saved grids alone.
+"""Design and score, from the saved grids alone.
 
     python experiments/score_process_designs.py --run process_s4
 
-Memo section 6b step 4, second half. Reads the activity-coefficient grids
-`predict_process_curves.py` wrote and **calls no model**: every path from here
-to a stage count is a fit, a bubble-point solve and a McCabe-Thiele
-construction, so the tables below regenerate from disk, which is what CLAUDE.md
-requires of every number in a log.
+Reads the activity-coefficient grids `predict_process_curves.py` wrote and
+**calls no model**: every path from here to a stage count is a fit, a
+bubble-point solve and a McCabe-Thiele construction, so the table below
+regenerates from disk.
 
-Four paths per method, and the pairs that matter:
-
-* ``unifac`` versus ``nrtl_k`` is current practice with and without
-  measurements -- practice is the better of the two at each rung, as S3.6
-  defined it.
-* ``tfm_refit`` versus ``tfm_direct`` is what thermodynamic inconsistency costs
-  **at the design level**. NRTL is consistent at any parameters, so the refit
-  projects the violation out; the direct path keeps it. No property-level
-  metric in this project could price that.
+Two paths (:data:`thermotfm.process.paths.PATHS`). ``nrtl_k`` is current
+practice with measurements, NRTL fitted to the k points. ``tfm_direct`` is a
+predictor's grid used as the activity-coefficient model itself, which is how
+the released models and UNIFAC both reach a design.
 
 Writes `reports/tables/process/s4_designs_<run>.csv`, one row per method, path,
 system and configuration. The run name is in the filename because more than one
@@ -38,7 +32,7 @@ import pandas as pd
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import d1_thermoml as d1
-from thermotfm.process import bubble, isobar, nrtl_refit, paths, shots, spec
+from thermotfm.process import bubble, isobar, nrtl_refit, paths, scope, shots, spec
 
 SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
 REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
@@ -232,25 +226,6 @@ def _score_system(record: dict, series: dict, here: pd.DataFrame,  # noqa: C901
                     "tfm_direct", None, 0, float("nan"), str(error)[:60])
             out.append({**common, "method": method,
                         **paths.score_against_reference(direct, ref_row)})
-
-            try:
-                fit = paths.refit_grid_to_nrtl(
-                    x1, T_K, g1, g2, T_window=direct.T_window
-                )
-                refit = paths.design_path(
-                    "tfm_refit", gamma=bubble.nrtl_gamma_model(fit.params),
-                    cas1=record["cas1"], cas2=record["cas2"],
-                    P_Pa=record["P_Pa"], problem=problem,
-                    light_key=int(record["light_key"]),
-                )
-                rmse = fit.rmse
-            except ValueError as error:
-                refit = paths.PathResult(
-                    "tfm_refit", None, 0, float("nan"), str(error)[:60])
-                rmse = float("nan")
-            out.append({**common, "method": method,
-                        **paths.score_against_reference(refit, ref_row),
-                        "refit_rmse": rmse})
     return out
 
 
@@ -327,7 +302,9 @@ def main() -> None:
     reference = {
         d["system_id"]: d for d in json.loads(REFERENCE_PATH.read_text())["designs"]
     }
-    grids = pd.concat([pd.read_parquet(p) for p in grid_paths], ignore_index=True)
+    grids = scope.in_scope(
+        pd.concat([pd.read_parquet(p) for p in grid_paths], ignore_index=True)
+    )
     found = sorted(grids["method"].unique())
     print(f"{len(grid_paths)} grid file(s), {len(grids):,} rows, "
           f"methods: {found}")
@@ -346,7 +323,7 @@ def main() -> None:
         missing = []
     if missing:
         print(f"  WARNING missing from the run: {missing}")
-    shot_log = pd.read_csv(run_dir / "shots.csv")
+    shot_log = scope.in_scope(pd.read_csv(run_dir / "shots.csv"))
 
     table = d1.load()
     base_all = table[~table["system_id"].str.endswith("_swapped")]
@@ -439,13 +416,16 @@ def main() -> None:
             parts.append(pd.read_csv(path))
     out = pd.concat(parts, ignore_index=True).to_dict("records") if parts else []
 
-    designs = pd.DataFrame(out)
+    # A checkpoint written before the scope was fixed holds rows that are no
+    # longer part of the comparison; the table carries only what is.
+    designs = scope.in_scope(pd.DataFrame(out)).drop(
+        columns=["refit_rmse"], errors="ignore"
+    )
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     out_path = TABLE_DIR / f"s4_designs_{args.run}.csv"
     designs.to_csv(out_path, index=False)
     print(f"\n{len(designs):,} rows -> {out_path.relative_to(REPO_ROOT)}")
-    print(f"\nheadline tables:  python experiments/report_process_designs.py "
-          f"--run {args.run}")
+    print("\nnext: python experiments/verify_process_designs.py --methods")
 
 
 if __name__ == "__main__":

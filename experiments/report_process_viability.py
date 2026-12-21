@@ -115,7 +115,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from thermotfm.config import REPO_ROOT
-from thermotfm.process import aggregate, spec
+from thermotfm.process import aggregate, scope, shots, spec
 from thermotfm.reports import figures
 
 TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
@@ -199,25 +199,14 @@ DODGE = 0.22
 
 PLACEMENT_LABELS = {
     "spread": "Spread",
-    "onesided_low": "One-sided low",
-    "onesided_high": "One-sided high",
 }
 
 #: The two forms of current practice a method is paired against in
 #: :func:`paired`: UNIFAC reads no measurement, the k-point NRTL fit does.
 BASELINES = (("unifac", "tfm_direct"), ("practice", "nrtl_k"))
 
-#: Drawn as context, never scored against. ``constant`` is the floor that
-#: makes a number mean something; the other two are current practice.
+#: Drawn as context, never scored against: the two forms of current practice.
 CONTEXT = {"unifac", "practice"}
-
-#: Dropped from every table and figure (user, 2026-11-29). ``fb_three`` is
-#: this project's toy TFM carrying the thermodynamic prior and ``constant`` is
-#: the flat-prediction floor; both were carried through the first pass as
-#: controls on a comparison that no longer runs. Their designs are still in
-#: `s4_designs_*.csv` and `mesh_methods_*.csv`, so nothing is lost -- they are
-#: filtered at the report, not at the source.
-EXCLUDED = {"fb_three", "constant"}
 
 #: ``practice`` here is NRTL fitted to the k measurements, which the rest of
 #: the repository calls ``nrtl_fit_target``. Borrowing that colour and label
@@ -258,8 +247,7 @@ def load(base_run: str, tag: str, patterns: list[str]) -> pd.DataFrame:
     and no table carried both, so the diagnostic error and its engineering
     consequence could not be read on the same line.
     """
-    designs = pd.read_csv(TABLE_DIR / f"s4_designs_{base_run}.csv")
-    designs = designs[~designs["method"].isin(EXCLUDED)].copy()
+    designs = scope.in_scope(pd.read_csv(TABLE_DIR / f"s4_designs_{base_run}.csv"))
     if patterns:
         keep = designs.apply(
             lambda r: any(
@@ -285,7 +273,7 @@ def load(base_run: str, tag: str, patterns: list[str]) -> pd.DataFrame:
             f"  experiments/verify_process_designs.py --methods --run "
             f"{base_run} --tag {tag} ..."
         )
-    mesh = pd.read_csv(mesh_path)
+    mesh = scope.in_scope(pd.read_csv(mesh_path))
     key = ["system_id", "method", "path", "k", "placement", "seed", "draw"]
     carried = ["mesh_converged", "mesh_separated", "mesh_products",
                "excess_shortfall",
@@ -1027,9 +1015,8 @@ def _share_k0(frame: pd.DataFrame, placements: list[str]) -> pd.DataFrame:
     """Copy the k = 0 rung into every placement.
 
     With no measurements there is nowhere to place them, so step 4 scores
-    k = 0 once. Without this each one-sided panel starts at k = 1 and the
-    reader cannot see what the measurement bought, which is the whole content
-    of a one-sided placement.
+    k = 0 once, under no placement. Without this a placement's panel starts
+    at k = 1 and the reader cannot see what the measurement bought.
     """
     zero = frame[frame["k"] == 0]
     if zero.empty:
@@ -1070,8 +1057,7 @@ def figure(head: pd.DataFrame, tag: str, *, subset: str = "all") -> None:
     Multiply the first by nothing -- it is a gate, and the three pass rates
     already include it.
     """
-    placements = [p for p in ("spread", "onesided_low", "onesided_high")
-                  if p in set(head["placement"])]
+    placements = [p for p in shots.PLACEMENTS if p in set(head["placement"])]
     direct = head[(head["path"] == "tfm_direct")
                   | ((head["method"] == "practice")
                      & (head["path"] == "nrtl_k"))]
@@ -1151,13 +1137,10 @@ def paper_ladder_figure(head: pd.DataFrame, *, subset: str = "all",
                         xlabel: bool = True, letter_from: int | None = None):
     """The manuscript's design ladder: the spread placement, on one row.
 
-    :func:`figure` draws the same four panels for all three shot placements,
-    because the step's own question is whether placement decides the result.
-    The paper's R6 (its F6) makes one claim -- *one measurement spread across the
-    composition range makes the column buildable* -- and the two one-sided
-    rows are the condition stated beside it, not part of the claim. So this
-    is the top row of that figure and nothing else, at a page's aspect ratio
-    rather than a screen's.
+    The same four panels :func:`figure` draws, at a page's aspect ratio
+    rather than a screen's. The paper makes one claim from them -- *one
+    measurement spread across the composition range makes the column
+    buildable*.
 
     Nothing is recomputed here. The frame is the committed
     ``process_viability_<tag>.csv``, and every plotted value is written back

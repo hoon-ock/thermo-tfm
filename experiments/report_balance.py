@@ -39,30 +39,12 @@ EXPERIMENTS = pathlib.Path(__file__).resolve().parent
 
 #: The context-size sweep sweep: held-out pairs, three seeds, k = 0 and k = 2.
 SIZES = grid.SIZES
-#: Shot rule -> (run-name prefix, the rungs that rule was run at).
-#:
-#: ``spread`` places the k measurements evenly across the target system's
-#: composition range, which is the best case: a query between two shots is
-#: interpolation. ``random`` draws them, which is what a practitioner handed
-#: measurements they did not choose has.
-#:
-#: **The random sweep has no k = 0 rung and is not given one.** With no shots
-#: the rule cannot act, so that rung would be the spread sweep's own numbers
-#: under another name. Drawing only what was measured is the alternative to
-#: borrowing a row and hoping the reader notices.
-#: Shot rule -> the rungs its panels draw. Separate from what the runs hold:
-#: a cell carries k = 0, 1, 2 and 5, and these are the rungs the figures show,
-#: kept as published. Adding a rung here adds a panel.
-#: Rungs each rule's ladder draws. **k = 0 is in all three** (user,
-#: 2026-11-21): with no shots the placement rule cannot matter, so that rung
-#: is one measurement shared by the three ladders rather than three. It is
-#: the baseline the k = 2 row is read against, and without it the random and
-#: one-sided ladders show a level with nothing to be a level above.
-RULES = {
-    "spread": (0, 2),
-    "random": (0, 2),
-    "onesided": (0, 2),
-}
+#: The placement of the k target measurements -> the rungs the panels draw.
+#: ``spread`` places them evenly across the target system's own condition
+#: range and is the only placement there is; the name stays in the output
+#: file names because the committed tables and the paper figure carry it. A
+#: cell holds k = 0, 1, 2 and 5; these are the rungs the figures show.
+RULES = {"spread": (0, 2)}
 DEFAULT_RULE = "spread"
 
 #: The datasets the sweep can run on, as `key -> (split, label, run prefix)`.
@@ -82,27 +64,16 @@ FROZEN = ("tabpfn", "tabicl", "causilo", "tabdpt")
 
 #: Methods whose predictive interval is their own. The order is the drawing
 #: order and the legend order.
-INTRINSIC = ("tabpfn", "tabicl", "causilo", "tabdpt", "fb_three", "xgboost")
+INTRINSIC = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost")
 
 #: No cross-system context is read, so these are flat by construction, and
 #: Their intervals were attached by this project rather than produced by the
 #: method (`stage1_calibration_band.csv`). Instruments, not contestants.
-FLAT = ("unifac", "nrtl_fit_target", "constant")
+FLAT = ("unifac", "nrtl_fit_target")
 
-#: Measured and tabulated, but not drawn in any figure here (user,
-#: 2026-11-17). `constant` predicts the dataset mean, so on an error axis it
-#: sits an order of magnitude above everything else and sets the scale the
-#: real methods are then squeezed into. It stays in `balance_cells_*.csv`
-#: and in the flatness check, where it is still the floor every other
-#: number is read against -- what is dropped is the line, not the row.
-#: `fb_three` joins it (user, 2026-11-17): the toy TFM under the
-#: thermodynamic prior is this project's own proposal, its behaviour has its
-#: own figures in the prior ablations and the continued-pretraining run, and on these
-#: axes it travels the wrong way
-#: and stretches the range the released models are read in. It is in every
-#: table here, and the trajectory caption still names it as measured but
-#: undrawn -- what is dropped is the line.
-NOT_DRAWN = ("constant", "fb_three")
+#: Methods measured and tabulated but left out of the figures. None at
+#: present: every method the tables carry is drawn.
+NOT_DRAWN: tuple[str, ...] = ()
 
 #: The nominal band, as everywhere else in this project.
 BAND = (0.80, 0.95)
@@ -146,11 +117,7 @@ LADDER_METRICS = (
 LABEL = METHOD_LABELS
 INK = "#333333"
 
-#: Methods drawn in the trajectory figure (user, 2026-11-15). The toy TFM
-#: and `constant` are measured and kept everywhere else; here they are the
-#: Two paths that go nowhere, and both sit in the corner the released models
-#: travel to, so dropping them is what makes the travel readable. The ladder
-#: and trade-off figures still draw them, and the sidecar CSV carries every
+#: Methods drawn in the trajectory figure. The sidecar CSV carries every
 #: method with a `drawn_in_figure` column.
 TRAJECTORY_INTRINSIC = ("tabpfn", "tabicl", "causilo", "tabdpt", "xgboost")
 #: UNIFAC is **not drawn here** (user, 2026-11-20). The y axis is interval
@@ -182,14 +149,7 @@ def load(ds: str, rule: str = DEFAULT_RULE) -> pd.DataFrame:
     points still looks like a path, and the saturation reading would be of a
     curve nobody measured.
     """
-    # The spread cell is requested alongside any other rule, and then
-    # dropped: `share_rule_free_k` copies the k = 0 rung *from* spread into
-    # the other rules, so asking for one rule alone returns a frame with no
-    # k = 0 in it at all. Asking for both and filtering afterwards is what
-    # gets the shared rung attached.
-    want = (rule,) if rule == grid.RULE_FREE_SOURCE else (grid.RULE_FREE_SOURCE, rule)
-    predictions = grid.load_grid(datasets=(ds,), rules=want, sizes=SIZES)
-    predictions = predictions[predictions["rule"] == rule]
+    predictions = grid.load_grid(datasets=(ds,), sizes=SIZES)
     # The name this script has always used for the requested size.
     predictions["n_requested"] = predictions["n_context"]
     return predictions
@@ -259,10 +219,8 @@ def _instruments(bal: pd.DataFrame) -> tuple[str, ...]:
 
     D3 is the case that forces the distinction: UNIFAC declines every
     ionic-liquid system and `nrtl_fit_target` has nothing to fit at k = 0,
-    so once `constant` is undrawn there is no flat line on the page at all.
-    A caption naming three instruments regardless would be describing
-    another dataset, and one naming `constant` would be describing another
-    figure.
+    so there is no flat line on the page at all. A caption naming them
+    regardless would be describing another dataset.
     """
     return _present(bal, FLAT)
 
@@ -395,13 +353,13 @@ def crossover(bal: pd.DataFrame) -> pd.DataFrame:
     # function, any sweep.
     for k in sorted(bal["k"].unique()):
         g = bal[bal["k"] == k]
-        prac = g[g["method"].isin(FLAT) & (g["method"] != "constant")]
+        prac = g[g["method"].isin(FLAT)]
         ref, ref_method = np.inf, ""
         for m, mg in prac.groupby("method"):
             v = float(mg["mae_mean"].mean())
             if v < ref:
                 ref, ref_method = v, m
-        for method in _present(bal, (*FROZEN, "fb_three", "xgboost")):
+        for method in _present(bal, (*FROZEN, "xgboost")):
             mg = g[g["method"] == method].sort_values("n_requested")
             mae = dict(zip(mg["n_requested"], mg["mae_mean"], strict=True))
             # No practice, no crossing. Comparing against an absent baseline
@@ -604,7 +562,7 @@ def trajectory_figure(bal: pd.DataFrame, ds: str, rule: str = DEFAULT_RULE):
           "the sidecar CSV, flagged `drawn_in_figure`.",
         "This is F6's plot with the path reading context size instead of "
         "measurements of the mixture.",
-        f"The released models travel down and to the left by "
+        "The released models travel down and to the left by "
         + ("almost the same factor on both axes, so the interval narrows "
            "with the error rather than in place of it."
            if even else
@@ -676,7 +634,7 @@ def ladder_limits(bals: list[pd.DataFrame]) -> dict[str, tuple[float, float]]:
     Computed from every sweep **on disk**, not from the ones being drawn, so
     redrawing one dataset cannot silently move the axis under the others.
     Only the rows the figure draws are counted: an undrawn method sets no
-    range (`constant` alone would roughly double the MAE axis).
+    range.
     """
     out: dict[str, tuple[float, float]] = {}
     for col, _err, _label, logy in LADDER_METRICS:
@@ -1109,9 +1067,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     ap.add_argument(
         "--rule", nargs="+", default=[DEFAULT_RULE], choices=list(RULES),
-        help="shot rule(s) to draw. `spread` places the k measurements evenly "
-             "across the target system's range, `random` draws them. The "
-             "random sweep has no k = 0 rung and is not given one.",
+        help="placement of the k target measurements; `spread` is the only one.",
     )
     args = ap.parse_args(argv)
 

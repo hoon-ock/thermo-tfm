@@ -39,7 +39,7 @@ EVAL_DIR = REPO_ROOT / "results" / "eval"
 TABLE_DIR = REPO_ROOT / "reports" / "tables"
 
 #: The file in a run directory whose content defines the run. The rest --
-#: `consistency.parquet`, `curves.parquet` -- are computed from the same
+#: `curves.parquet` -- is computed from the same
 #: inference pass, so one digest is enough to say the pass changed.
 ARTIFACT = "predictions.parquet"
 

@@ -1,4 +1,0 @@
-# S3.3 ablation arm. Differs from every sibling only in `prior_config`.
-base: _base_fb.yaml
-run_name: fb_ratio000
-prior_config: configs/prior/fb_ratio000.yaml

@@ -4,7 +4,7 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --time=24:00:00
 #SBATCH --mem=32G
-#SBATCH --array=0-6
+#SBATCH --array=0-4
 #SBATCH --output=logs/slurm-ps4-%A_%a.out
 #
 # Step 4a of the process-modelling comparison: the activity-coefficient grids
@@ -12,21 +12,20 @@
 #
 # ONE ARRAY TASK PER METHOD, AND ONE PARQUET PER METHOD. The methods are
 # independent -- each answers the same queries from the same context -- so
-# splitting by method gives seven equal shards.
+# splitting by method gives equal shards.
 #
-# The first submission lost six of the seven: every task wrote
+# The first submission lost all but one: every task wrote
 # `results/process/process_s4/grids.parquet`, so each overwrote the one before
-# and only the last finisher (tabpfn) survived, with all seven tasks reporting
+# and only the last finisher (tabpfn) survived, with every task reporting
 # COMPLETED. `predict_process_curves.py` now writes `grids_<method>.parquet`
 # and `score_process_designs.py` globs them, so a task that dies shows up as a
 # missing method rather than a quietly smaller table.
 #
-# Scale, measured from `--dry-run` on the 33 industrially named systems:
-#
-#   33 systems x 93 configurations = 3,069, of which 1,887 are distinct
-#   (duplicate shot sets within a seed are dropped; see process/shots.py)
-#   x 7 methods x 2 component orderings = 26,418 inference calls
-#   each answering 51 x 11 = 561 query points from a 1,000-row context
+# Scale: `predict_process_curves.py --dry-run` prints the number of distinct
+# configurations on the 33 industrially named systems (duplicate shot sets
+# within a seed are dropped; see process/shots.py). Each is two inference
+# calls per method, one per component ordering, answering 51 x 11 = 561 query
+# points from a 1,000-row context.
 #
 # Set PROCESS_S4_ALL=1 to run all 160 systems with a feasible reference design
 # instead of the 33. Roughly five times the cost; the tiering decision is in
@@ -39,7 +38,7 @@ set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 source scripts/_preamble.inc
 
-METHODS=(unifac tabpfn tabicl causilo tabdpt fb_three constant)
+METHODS=(unifac tabpfn tabicl causilo tabdpt)
 METHOD="${METHODS[$SLURM_ARRAY_TASK_ID]}"
 
 CONFIG=configs/eval/process_s4.yaml

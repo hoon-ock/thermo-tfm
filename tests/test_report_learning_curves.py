@@ -27,7 +27,6 @@ import importlib.util
 import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -87,7 +86,7 @@ def _rows(dataset, run, method, seed, k, systems, *, y=0.0, pred=0.0, n_rows=4,
 def test_pairing_accepts_a_paired_ladder():
     rows = []
     for k in (0, 1, 2, 5):
-        rows += _rows("d1", "d1_spread_n1000", "constant", 0, k, ["a", "b", "c"])
+        rows += _rows("d1", "d1_spread_n1000", "tabicl", 0, k, ["a", "b", "c"])
     pair = S36.pairing(pd.DataFrame(rows))
     assert pair["ladder_identical"].all()
     assert pair["passes_identical"].all()
@@ -96,8 +95,8 @@ def test_pairing_accepts_a_paired_ladder():
 
 def test_pairing_catches_a_resampled_ladder():
     """The exact failure the default eligibility floor produces."""
-    rows = _rows("d1", "d1_spread_n1000", "constant", 0, 0, ["a", "b", "c"])
-    rows += _rows("d1", "d1_spread_n1000", "constant", 0, 10, ["a", "d", "e"])
+    rows = _rows("d1", "d1_spread_n1000", "tabicl", 0, 0, ["a", "b", "c"])
+    rows += _rows("d1", "d1_spread_n1000", "tabicl", 0, 10, ["a", "d", "e"])
     pair = S36.pairing(pd.DataFrame(rows))
     assert not pair["ladder_identical"].any()
     assert set(pair["ladder_n_shared"]) == {1}
@@ -106,8 +105,8 @@ def test_pairing_catches_a_resampled_ladder():
 def test_pairing_catches_passes_that_saw_different_systems():
     """The base and S3.4 passes are separate runs; the proposal's curve is only
     readable against practice's if they queried the same mixtures."""
-    rows = _rows("d1", "d1_spread_n1000", "constant", 0, 5, ["a", "b", "c"])
-    rows += _rows("d1", "variant_thermo_d1_n1000", "constant", 0, 5, ["a", "b", "x"])
+    rows = _rows("d1", "d1_spread_n1000", "tabicl", 0, 5, ["a", "b", "c"])
+    rows += _rows("d1", "variant_thermo_d1_n1000", "tabicl_thermo", 0, 5, ["a", "b", "x"])
     pair = S36.pairing(pd.DataFrame(rows))
     assert not pair["passes_identical"].any()
     assert pair["n_passes"].iloc[0] == 2
@@ -115,8 +114,8 @@ def test_pairing_catches_passes_that_saw_different_systems():
 
 def test_main_refuses_a_broken_ladder(tmp_path, monkeypatch):
     """Refuse, not warn: a plausible-looking wrong curve is the worst outcome."""
-    rows = _rows("d1", "d1_spread_n1000", "constant", 0, 0, ["a", "b"])
-    rows += _rows("d1", "d1_spread_n1000", "constant", 0, 5, ["a", "z"])
+    rows = _rows("d1", "d1_spread_n1000", "tabicl", 0, 0, ["a", "b"])
+    rows += _rows("d1", "d1_spread_n1000", "tabicl", 0, 5, ["a", "z"])
     frame = pd.DataFrame(rows)
     monkeypatch.setattr(S36, "TABLE_DIR", tmp_path)
     monkeypatch.setattr(S36, "load", lambda: (frame, pd.DataFrame(), [], frame))
@@ -255,12 +254,10 @@ def test_headline_counts_only_wins_that_clear_scatter():
 
 def test_headline_marks_the_projects_own_proposals():
     versus = _versus(
-        [(5, "tabicl_thermo", False, True), (5, "fb_three", False, True),
-         (5, "tabpfn", True, True)]
+        [(5, "tabicl_thermo", False, True), (5, "tabpfn", True, True)]
     )
     out = S36.headline(versus, S36.crossover(versus)).set_index("method")
     assert out.loc["tabicl_thermo", "role"] == "proposed"
-    assert out.loc["fb_three", "role"] == "proposed"
     assert out.loc["tabpfn", "role"] == "reference"
 
 
@@ -382,27 +379,19 @@ def test_ladder_eligibility_separates_the_two_floors():
 
 
 def test_the_ladder_matches_what_the_configs_run():
-    """The report's `KS` and the configs must not drift apart.
-
-    `spread` carries the whole ladder; the drawn and one-sided rules have no
-    k = 0 rung, because with no shots a rule cannot act and that cell would be
-    the spread run's own numbers under another name. `reports.grid` attaches
-    the shared k = 0 to every rule, marked `rule_applies` False.
-    """
+    """The report's `KS` and the configs must not drift apart."""
     import yaml
 
     for ds, ks in S36.KS.items():
-        for rule in ("spread", "random", "onesided"):
-            cfg = yaml.safe_load(
-                (REPO_ROOT / "configs" / "eval" / f"{ds}_{rule}.yaml").read_text()
-            )
-            got = tuple(sorted(t["k"] for t in cfg["tasks"]))
-            want = tuple(sorted(k for k in ks if rule == "spread" or k))
-            assert got == want, \
-                f"{ds}_{rule}: config runs {got}, report expects {want}"
-            # And `min_rows` must exceed the largest k, or the ladder cannot be
-            # paired at its top rung.
-            floors = {t["min_rows"] for t in cfg["tasks"]}
-            assert len(floors) == 1, \
-                f"{ds}_{rule}: min_rows differs across the ladder: {floors}"
-            assert floors.pop() > max(got)
+        cfg = yaml.safe_load(
+            (REPO_ROOT / "configs" / "eval" / f"{ds}_spread.yaml").read_text()
+        )
+        got = tuple(sorted(t["k"] for t in cfg["tasks"]))
+        assert got == tuple(sorted(ks)), \
+            f"{ds}_spread: config runs {got}, report expects {ks}"
+        # And `min_rows` must exceed the largest k, or the ladder cannot be
+        # paired at its top rung.
+        floors = {t["min_rows"] for t in cfg["tasks"]}
+        assert len(floors) == 1, \
+            f"{ds}_spread: min_rows differs across the ladder: {floors}"
+        assert floors.pop() > max(got)

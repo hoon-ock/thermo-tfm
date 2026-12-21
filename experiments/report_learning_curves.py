@@ -23,7 +23,7 @@ from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.reports import grid as grid_io
 from thermotfm.reports import provenance
-from thermotfm.datasets.synthetic_splits import load_split
+from thermotfm.datasets.splits import load_split
 from thermotfm.reports import tables
 from thermotfm.reports.figures import (  # noqa: I001
     TYPE, panel_tag,
@@ -49,18 +49,7 @@ PREFIX = "s36"
 DATASETS = {"d1": "d1_thermoml", "d2": "d2_brouwer", "d3": "d3_ilthermo"}
 SEEDS = (0, 1, 2)
 
-#: The ladder, per dataset. D2 and D3 stop at 5: reaching 10 needs systems with
-#: more than 15 rows, and only **94 of 6,416** (D2) and **96 of 8,881** (D3)
-#: have them, which leaves 8-16 held-out systems per seed -- less evidence than
-#: The seed scatter it would be read against.
-#:
-#: **Corrected 2026-11-11.** This note, and the configs it came from, read
-#: "190 of 6,416 and 382 of 8,881". Those are the counts above **10** rows --
-#: The eligible pool for the ladder as actually run, where `min_rows` is 10 --
-#: not the counts above 15 that k = 10 would need. The sentence attached the
-#: right conclusion to the wrong threshold; measured, the k = 10 pool is
-#: roughly half again smaller, so the decision is better supported than it was
-#: written. `s36_ladder_eligibility.csv` now carries both columns.
+#: The ladder, per dataset.
 KS = {"d1": (0, 1, 2, 5), "d2": (0, 1, 2, 5), "d3": (0, 1, 2, 5)}
 
 #: Rows a system needs for the k = 10 rung: k plus the query rows every rung
@@ -72,8 +61,8 @@ K10_MIN_ROWS = 15
 #: half; `nrtl_fit_target` takes over once measurements exist.
 PRACTICE = ("unifac", "nrtl_fit_target")
 
-#: The project's own proposals, at two scales.
-PROPOSED = ("tabicl_thermo", "fb_three")
+#: TabICL further pretrained on the thermodynamic prior.
+PROPOSED = ("tabicl_thermo",)
 
 #: Scored in separate runs because `--model-path` rewrites every tabicl-typed
 #: method in a config. Still paired: the partition comes from the seed.
@@ -105,16 +94,15 @@ def runs() -> list[tuple[str, str, str, str | None]]:
 def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
     """``(predictions, refusals, configs, all_rows)``, joined across every pass.
 
-    `all_rows` keeps `constant` from all three passes, which `predictions`
-    deduplicates. The pairing check needs those duplicates: `constant` in each
-    pass is the instrument that shows whether the passes saw the same systems.
+    `all_rows` is the same frame; the pairing check reads each pass's TabICL
+    rows from it to see whether the passes scored the same systems.
     """
     frames, refused, configs, missing = [], [], [], []
     for kind, key, ds, variant in runs():
         if kind == "grid":
-            run = grid_io.run_name(ds, "spread", N_CONTEXT)
-            frame = grid_io.load_grid(datasets=(ds,), rules=("spread",),
-                                      sizes=(N_CONTEXT,), require=False)
+            run = grid_io.run_name(ds, N_CONTEXT)
+            frame = grid_io.load_grid(datasets=(ds,), sizes=(N_CONTEXT,),
+                                      require=False)
         else:
             run = key
             try:
@@ -159,7 +147,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
     if not frames:
         raise SystemExit("no k-ladder results found; rsync results/eval/ back first.")
     if missing:
-        # Refuse rather than warn, for the reason report_consistency.py records: the
+        # Refuse rather than warn, because the
         # tables here are committed artifacts over 27 cells, and writing them
         # from a subset replaces three-seed statistics with fewer, silently.
         raise SystemExit(
@@ -171,18 +159,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[dict], pd.DataFrame]:
 
     joined = pd.concat(frames, ignore_index=True)
     joined["k"] = joined["task"].str.extract(r"_k(\d+)$", expand=False).astype(int)
-    # `constant` rides in all three passes as the pairing check's instrument;
-    # keep one copy per cell for the tables.
-    floor = joined["method"] == "constant"
-    # **The `pass` column, not the run name** (fixed 2026-12-03). This
-    # sniffed for `_base_` in the run name, which is the identical trap the
-    # pairing check above records climbing out of: the base pass is a grid
-    # cell now and is called `d2_spread_n1000`, so the test matched nothing
-    # and `constant` was dropped from every cell. It is the floor the other
-    # methods are read against, and its absence is why a local re-run came
-    # back with 9 methods where the committed tables have 10.
-    keep = floor & (joined["pass"] == "base")
-    predictions = joined[~floor | keep].reset_index(drop=True)
+    predictions = joined
     refusals = (
         pd.concat(refused, ignore_index=True) if refused else pd.DataFrame()
     )
@@ -229,12 +206,13 @@ def pairing(all_rows: pd.DataFrame) -> pd.DataFrame:
                           systems at that k? This is what lets the proposal's
                           curve be read against practice's.
 
-    `constant` is the instrument: it is deterministic given a query set, so it
-    is present in every pass at every k and nothing about it can differ except
-    the sample.
+    TabICL is the instrument: every pass carries exactly one TabICL -- the
+    released model in the base pass, a further-pretrained checkpoint in each
+    variant pass -- and it answers every system, so its rows are the query set.
     """
     rows = []
-    base = all_rows[all_rows["method"] == "constant"]
+    instrument = {grid_io.PAIRING_METHOD, *(f"tabicl_{v}" for v in VARIANTS)}
+    base = all_rows[all_rows["method"].isin(instrument)]
     for (ds, seed), g in base.groupby(["dataset", "seed"], sort=True):
         by_k_pass = {
             (int(k), str(pass_name)): set(h["system_id"])
@@ -388,7 +366,7 @@ def vs_practice(curve: pd.DataFrame) -> pd.DataFrame:
         if not prac:
             continue
         best_prac = min(prac, key=lambda m: by.loc[m, "median_mae_mean"])
-        others = [m for m in by.index if m not in PRACTICE and m != "constant"]
+        others = [m for m in by.index if m not in PRACTICE]
         for method in sorted(others):
             delta = by.loc[method, "median_mae_mean"] - by.loc[best_prac, "median_mae_mean"]
             scatter = max(
@@ -620,24 +598,23 @@ def shrinkage(predictions: pd.DataFrame) -> pd.DataFrame:
 
 
 #: Row order for the cross-dataset parity table: the released models first,
-#: then this project's own two proposals, then the baselines. Grouped rather
+#: then the two further-pretrained TabICL variants, then the baselines. Grouped rather
 #: than alphabetical because the table's content is a comparison between those
 #: Three groups.
 PARITY_TABLE_METHODS = (
     "tabpfn", "tabicl", "causilo", "tabdpt",
-    "tabicl_thermo", "tabicl_general", "fb_three",
-    "unifac", "nrtl_fit_target", "xgboost", "constant",
+    "tabicl_thermo", "tabicl_general",
+    "unifac", "nrtl_fit_target", "xgboost",
 )
 
 #: What each row is, so the table does not need a legend.
 PARITY_TABLE_GROUP = {
     "tabpfn": "released TFM", "tabicl": "released TFM",
     "causilo": "released TFM", "tabdpt": "released TFM",
-    "tabicl_thermo": "ours: thermodynamic prior",
-    "tabicl_general": "ours: matched control",
-    "fb_three": "ours: toy TFM",
+    "tabicl_thermo": "further pretrained: thermodynamic prior",
+    "tabicl_general": "further pretrained: general prior",
     "unifac": "practice", "nrtl_fit_target": "practice",
-    "xgboost": "baseline", "constant": "baseline",
+    "xgboost": "baseline",
 }
 
 
@@ -729,166 +706,12 @@ def parity_table_markdown(table: pd.DataFrame) -> str:
     return "\n".join(out)
 
 
-#: The drawn-shot twin of each ladder: the same cells under the `random` shot
-#: rule. Paired with the spread ladder by construction -- the rule is in the
-#: task name and not in `stream_key`, so both hold out the same systems --
-#: which `shot_placement()` checks rather than assumes.
-RANDOM_SHOT_RUNS = {split: grid_io.run_name(ds, "random", N_CONTEXT)
-                    for ds, split in DATASETS.items()}
-RANDOM_SHOT_RUN = RANDOM_SHOT_RUNS["d1_thermoml"]
-
-
-def shot_placement(predictions: pd.DataFrame) -> pd.DataFrame:
-    """T2: what F3's headline costs when the k measurements are not placed well.
-
-    `_spread_positions` samples the k shots evenly over the system's
-    condition range. That is the best case: with the shots spread, a query
-    between them is interpolation, so "two measurements close 64-74% of the
-    distance to parity" is conditioned on the two points being well chosen.
-    Someone holding two measurements they did not choose has no such
-    guarantee, and this is the same ladder with the shots drawn uniformly.
-
-    Returns one row per (method, k) carrying slope, R-squared and pooled MAE
-    under both rules, plus `gap_closed_*` -- the share of the distance from
-    the k = 0 slope to parity that the rung closes, which is the statistic
-    F3's title prints.
-    """
-    rdir = EVAL_DIR / RANDOM_SHOT_RUN / "predictions.parquet"
-    if not rdir.exists():
-        return pd.DataFrame()
-    rand = pd.read_parquet(rdir)
-    base = predictions[predictions["split"] == PAPER_PARITY_SPLIT]
-
-    # Paired or the comparison is void: the rule is in the task name and not
-    # in `stream_key`, so both runs must hold out the same systems.
-    for k in (2, 5):
-        for seed in sorted(base["seed"].unique()):
-            a = set(base[(base["task"] == f"xsys_pair_k{k}")
-                         & (base["seed"] == seed)]["system_id"])
-            b = set(rand[(rand["task"] == f"xsys_pair_k{k}_random")
-                         & (rand["seed"] == seed)]["system_id"])
-            if a and b and a != b:
-                raise SystemExit(
-                    f"shot-placement comparison is not paired at k={k}, "
-                    f"seed={seed}: {len(a & b)} of {len(a)} systems shared"
-                )
-
-    sh_s = tables.shrinkage_table(base)
-    sh_r = tables.shrinkage_table(rand)
-    ac_s = tables.accuracy_table(base)
-    ac_r = tables.accuracy_table(rand)
-
-    def pick(frame, task, method, col):
-        r = frame[(frame["task"] == task) & (frame["method"] == method)]
-        return float(r[col].iloc[0]) if len(r) else float("nan")
-
-    rows = []
-    for method in PARITY_TABLE_METHODS:
-        s0 = pick(sh_s, "xsys_pair_k0", method, "slope")
-        for k in (2, 5):
-            spread_t, random_t = f"xsys_pair_k{k}", f"xsys_pair_k{k}_random"
-            if random_t not in set(rand["task"]):
-                continue
-            row = {
-                "method": method, "group": PARITY_TABLE_GROUP.get(method, ""),
-                "k": k,
-                "slope_spread": pick(sh_s, spread_t, method, "slope"),
-                "slope_random": pick(sh_r, random_t, method, "slope"),
-                "r2_spread": pick(sh_s, spread_t, method, "r2"),
-                "r2_random": pick(sh_r, random_t, method, "r2"),
-                "mae_spread": pick(ac_s, spread_t, method, "mae_mean"),
-                "mae_random": pick(ac_r, random_t, method, "mae_mean"),
-                "slope_k0": s0,
-            }
-            for rule in ("spread", "random"):
-                sk = row[f"slope_{rule}"]
-                row[f"gap_closed_{rule}"] = (
-                    (sk - s0) / (1.0 - s0) if s0 == s0 and sk == sk and s0 < 1 else None
-                )
-            rows.append(row)
-    return pd.DataFrame(rows)
-
-
-def random_shot_predictions(predictions: pd.DataFrame,
-                            split: str = PAPER_PARITY_SPLIT) -> pd.DataFrame:
-    """The D1 ladder with k = 2 and k = 5 taken from the random-shot run.
-
-    The k = 0 row comes from the spread run unchanged, because with no shots
-    the two rules are the same task -- not an approximation, the same
-    computation. The random tasks are renamed to the plain `xsys_pair_k*` so
-    every downstream statistic keys on them exactly as it does for F3, and
-    `shot_rule` records which run each row came from.
-    """
-    run = RANDOM_SHOT_RUNS.get(split)
-    path = EVAL_DIR / run / "predictions.parquet" if run else None
-    if path is None or not path.exists():
-        return pd.DataFrame()
-    rand = pd.read_parquet(path)
-    rand = rand[rand["task"].str.endswith("_random")].copy()
-    rand["shot_rule"] = "random"
-    rand["task"] = rand["task"].str.removesuffix("_random")
-    zero = predictions[(predictions["split"] == split)
-                       & (predictions["task"] == PAPER_PARITY_TASKS[0])].copy()
-    zero["shot_rule"] = "spread (k = 0 is rule-independent)"
-    return pd.concat([zero, rand], ignore_index=True)
-
-
-#: The extrapolation question's composition-extrapolation runs. Already on disk: no new inference
-#: Is needed for a one-sided parity grid, because `cond_extrap_x` *is* one --
-#: The k shots come from x1 <= 0.5 and every query row lies above it.
-#: The condition-extrapolation runs, one per dataset. `cond_extrap_*`
-#: *is* a one-sided parity: the k shots come from one side of a cutoff
-#: and every scored row from the other, so no extra inference is needed.
-ONE_SIDED_RUNS = tuple(f"ood_{ds}" for ds in DATASETS)
-
-
-def one_sided_predictions(axis: str = "x",
-                          split: str | None = None) -> pd.DataFrame:
-    """The extrapolation question's ``cond_{axis}_pair_k*`` rows, renamed onto the
-    parity task names.
-
-    No new inference: `cond_extrap_{x,T}` already draws every shot from one
-    side of a cutoff and every query row from the other, which *is* a
-    one-sided parity. Renaming the tasks lets the same grid draw them.
-
-    A different population from the spread grid's, and the captions say so: these systems
-    need five rows below the cutoff and at least one above, where F3's need
-    sixteen rows in total.
-
-    ``axis="x"`` exists on D1 alone -- D2 sits at x1 = 0 exactly and 57 of
-    D3's 8,881 systems span more than 0.3 in composition. ``axis="T"`` is
-    the axis all three datasets share.
-    """
-    frames = []
-    for run in ONE_SIDED_RUNS:
-        try:
-            frames.append(grid_io.satellite(run))
-        except FileNotFoundError:
-            continue
-    if not frames:
-        return pd.DataFrame()
-    d = pd.concat(frames, ignore_index=True)
-    prefix = f"cond_{axis}_pair_k"
-    d = d[d["task"].str.startswith(prefix)].copy()
-    if split is not None:
-        d = d[d["split"] == split]
-    if d.empty:
-        return d
-    d["shot_rule"] = ("one-sided (x1 <= 0.5)" if axis == "x"
-                      else "one-sided (below the median temperature)")
-    d["task"] = d["task"].str.replace(prefix, "xsys_pair_k", regex=False)
-    return d
-
-
 def paper_shrinkage_figure(
     predictions: pd.DataFrame,
     shrink: pd.DataFrame,
     *,
     split: str = PAPER_PARITY_SPLIT,
     name: str = "F3_shrinkage_parity",
-    rule: str = "spread",
-    contrast: pd.DataFrame | None = None,
-    shrink_all: pd.DataFrame | None = None,
     task_names: tuple[str, ...] | None = None,
 ):
     """F3: the hedge at k = 0, and measurements undoing it.
@@ -918,8 +741,7 @@ def paper_shrinkage_figure(
 
     The population is narrower than the cross-system benchmark's and the caption says so: `min_rows`
     of 15 keeps the 1,416 D1 systems with more than 15 measurements, not all
-    1,912. The targets are no harder there (`constant` scores 0.300 against
-    the cross-system benchmark's 0.304) but the models do better, so the k = 0 slope reads ~0.70
+    1,912. The targets are no harder there but the models do better, so the k = 0 slope reads ~0.70
     where the cross-system benchmark's unpaired draw read ~0.50.
     """
     rows = predictions[predictions.split == split]
@@ -996,7 +818,7 @@ def paper_shrinkage_figure(
                         transform=ax.transAxes, ha="center", va="center",
                         fontsize=11.5, color="#888888", style="italic")
             record.append({
-                "figure": name, "shot_rule": rule,
+                "figure": name, "shot_rule": "spread",
                 "panel_row": r, "panel_col": c,
                 "split": split, "task": task, "k": k,
                 "method": method,
@@ -1053,200 +875,6 @@ def paper_shrinkage_figure(
     pd.DataFrame(record).to_csv(
         PARITY_TABLE_DIR / f"{name}_data.csv", index=False
     )
-    grid = [r for r in record if r["panel_row"] >= 0]
-    n0 = max((r["n_rows_plotted"] for r in grid if r["k"] == 0), default=0)
-    n5 = max((r["n_rows_plotted"] for r in grid if r["k"] == 5), default=0)
-    def _r2(split, task, method):
-        row = shrink[(shrink["split"] == split) & (shrink["task"] == task)
-                     & (shrink["method"] == method)]
-        return float(row["r2"].iloc[0]) if len(row) else float("nan")
-
-
-    def _slope(task, method):
-        return _slope_in(split, task, method)
-
-    def _slope_in(sp, task, method):
-        # This figure's own table first; `ref` only fills datasets it does
-        # not carry, which is what the other-dataset contrast needs.
-        row = shrink[(shrink["split"] == sp)
-                     & (shrink["task"] == task) & (shrink["method"] == method)]
-        if not len(row):
-            row = ref[(ref["split"] == sp)
-                      & (ref["task"] == task) & (ref["method"] == method)]
-        return float(row["slope"].iloc[0]) if len(row) else float("nan")
-
-    # `shrink` is this figure's own; `ref` is the full spread table and is
-    # used **only** for the other-dataset comparison. Reading "here" values
-    # off `ref` made the one-sided grid print UNIFAC's 0.93 when its own
-    # panel says 0.29.
-    ref = shrink if shrink_all is None else shrink_all
-
-    def _disp(split, task, method):
-        row = shrink[(shrink["split"] == split) & (shrink["task"] == task)
-                     & (shrink["method"] == method)]
-        if not len(row):
-            row = ref[(ref["split"] == split) & (ref["task"] == task)
-                      & (ref["method"] == method)]
-        return float(row["dispersion_ratio"].iloc[0]) if len(row) else float("nan")
-
-    # The cleanest proof that slope must not be read alone, and it is in the
-    # figure already: the same method, the same statistic, two datasets, two
-    # different phenomena.
-    d1_u = _disp("d1_thermoml", PAPER_PARITY_TASKS[0], "unifac")
-    d2_u = _disp("d2_brouwer", PAPER_PARITY_TASKS[0], "unifac")
-    d1_s = _slope_in("d1_thermoml", PAPER_PARITY_TASKS[0], "unifac")
-    d2_s = _slope_in("d2_brouwer", PAPER_PARITY_TASKS[0], "unifac")
-    learned_disp = [_disp(split, PAPER_PARITY_TASKS[0], m)
-                    for m in ("tabpfn", "tabicl", "causilo", "tabdpt")]
-    learned_disp = [d for d in learned_disp if d == d]
-    if "unifac" in methods:
-        # Written from the dataset on the page, not always from D1's side:
-        # on parity_d2_* "while on D2 its 0.62..." reads as someone else's
-        # When D2 is exactly what the reader is looking at.
-        # `here` is always this figure's own dataset. Hardcoding the pair as
-        # D1-or-D2 made parity_d3_* print D2's UNIFAC as "here": 0.62 where
-        # Its own panel says 1.26.
-        here = _short_dataset(split)
-        there = "D2" if here != "D2" else "D1"
-        there_split = "d2_brouwer" if there == "D2" else "d1_thermoml"
-        here_s = _slope_in(split, PAPER_PARITY_TASKS[0], "unifac")
-        here_u = _disp(split, PAPER_PARITY_TASKS[0], "unifac")
-        there_s = _slope_in(there_split, PAPER_PARITY_TASKS[0], "unifac")
-        there_u = _disp(there_split, PAPER_PARITY_TASKS[0], "unifac")
-        def _read(d):
-            if d > 1.08:
-                return "over-wide, so the slope is scatter and then some"
-            if d > 0.95:
-                return "the right range, scatter only, not hedging"
-            return "genuinely compressed"
-
-        reading, other = _read(here_u), _read(there_u)
-        # On D3 UNIFAC serves a handful of rows, so its slope is a statistic
-        # about almost nothing and must not be read as a result.
-        n_uni = len(rows[(rows["method"] == "unifac")
-                         & (rows["task"] == task_names[0])])
-        uni_note = (
-            f"UNIFAC is drawn but serves only {n_uni} rows here -- it "
-            "declines nearly every system on this dataset -- so its slope "
-            f"of {here_s:.2f} is a statistic about almost nothing. "
-            if n_uni and n_uni < 100 else
-            f"Read them together: UNIFAC's {here_s:.2f} here comes with a "
-            f"width ratio of {here_u:.3f} — {reading} — while on {there} its "
-            f"{there_s:.2f} comes with {there_u:.3f}, {other}. "
-        )
-    else:
-        uni_note = (
-            "UNIFAC has no column here: it carries no groups for an ionic "
-            "liquid and declines every system on this dataset. "
-        )
-    uni_note += (
-        f"The models' width ratios on this dataset run "
-        f"{min(learned_disp):.2f}-{max(learned_disp):.2f} at k = 0."
-    )
-
-    # Two of the four dip between k = 2 and k = 5 and recover by k = 10. It is
-    # visible in the grid, so it is named here rather than left to be read as
-    # A trend -- the ladder's own k = 10 rung, which this figure does not
-    # draw, is what settles it.
-    # A dip worth naming, not any decrease: on D3 every model moves by 0.01
-    # or less between the rungs, which is rounding, and calling that "not
-    # monotone" buries the real 0.08 on D1.
-    ks = [rung_from_task(t) for t in task_names]
-    # Meaningless without a middle rung, and `_slope` would fall back to
-    # another table and report a dip this grid does not contain.
-    # k = 10 exists on D1 only; D2 and D3 stop at k = 5 by design.
-
-    grid_rows = [r for r in record if r["panel_row"] >= 0]
-    learned = {"tabpfn", "tabicl", "causilo", "tabdpt"}
-    def _slopes(k):
-        return [r["slope_printed"] for r in grid_rows
-                if r["k"] == k and r["method"] in learned
-                and r["slope_printed"] == r["slope_printed"]]
-
-    s0, s2 = _slopes(ks[0]), _slopes(ks[1])
-    # How much of the distance to parity the middle rung closes, computed
-    # rather than asserted -- the first version of this title said "almost
-    # All of the correction", and it is two-thirds. Paired **by method**: a
-    # sorted zip pairs the lowest k = 0 slope with the lowest k = 2 slope,
-    # which belong to different models, and printed 68-70% for a real
-    # 64-74%.
-    slope_by = {(r["k"], r["method"]): r["slope_printed"] for r in grid_rows
-                if r["slope_printed"] == r["slope_printed"]}
-    closed = [
-        (slope_by[(ks[1], m)] - slope_by[(ks[0], m)])
-        / (1.0 - slope_by[(ks[0], m)])
-        for m in sorted(learned) if (ks[0], m) in slope_by and (ks[1], m) in slope_by
-    ]
-    label = _short_dataset(split)
-    # The spread rule is the best case, so the headline has to say so.
-    # `contrast` is T2, always computed from the **spread** run. Deriving it
-    # from `predictions` put the random frame on both sides of the
-    # comparison on the random grid, and the title printed one range twice.
-    place = (contrast if contrast is not None else
-             (shot_placement(predictions) if split == PAPER_PARITY_SPLIT
-              else pd.DataFrame()))
-    rnd = (place[(place["k"] == ks[1]) & place["method"].isin(learned)]
-           if not place.empty else place)
-    # On the spread grid this is the random comparison; on the random grid
-    # grid, the contrast runs the other way and the column flips.
-    other = "gap_closed_spread" if rule == "random" else "gap_closed_random"
-    rnd_closed = rnd[other].dropna().tolist() if len(rnd) else []
-    if rule == "one-sided-T":
-        pass
-    elif rule == "one-sided":
-        pass
-    elif rule == "random":
-        pass
-    else:
-        pass
-    if min(s0) >= 0.90:
-        # Nothing to correct: the sentence about measurements closing a gap
-        # would be false here, so the title says what is actually on the page.
-        others = [r["slope_printed"] for r in grid_rows
-                  if r["k"] == ks[0] and r["method"] not in learned
-                  and r["slope_printed"] == r["slope_printed"]]
-        if not others:
-            pass
-        elif len(others) == 1:
-            pass
-        else:
-            pass
-    else:
-        head = (
-            f"On {label}, extrapolating above the measured temperatures, "
-            f"{ks[1] if len(ks) > 1 else ks[-1]} measurements close "
-            f"{min(closed):.0%}-{max(closed):.0%} of the distance to parity"
-            if rule == "one-sided-T" else
-            f"On {label}, extrapolating past the measured half, two "
-            f"measurements close {min(closed):.0%}-{max(closed):.0%} of the "
-            "distance to parity"
-            if rule == "one-sided" else
-            f"On {label}, two measurements drawn at random close "
-            f"{min(closed):.0%}-{max(closed):.0%} of the distance to parity "
-            f"— against {min(rnd_closed):.0%}-{max(rnd_closed):.0%} when "
-            "they are spread (F3)"
-            if rule == "random" and rnd_closed else
-            f"On {label}, two measurements close {min(closed):.0%}-"
-            f"{max(closed):.0%} of the distance to parity when they are well "
-            f"placed, {min(rnd_closed):.0%}-{max(rnd_closed):.0%} when they "
-            "are not"
-            if rnd_closed else
-            f"On {label}, two measurements close {min(closed):.0%}-"
-            f"{max(closed):.0%} of the distance to parity: slope "
-            f"{min(s0):.2f}-{max(s0):.2f} with none, "
-            f"{min(s2):.2f}-{max(s2):.2f} with two"
-        )
-    # Provenance is per family: the one-sided grids are the extrapolation question runs, whose
-    # pairing guard is a different file and whose system counts are its own.
-    # Two parameters on two points is a real hazard, but it only *bites*
-    # Where the curve has shape to miss. On D2, where each target is one
-    # ln gamma at infinite dilution, the same fit scores R2 0.98 -- so the
-    # sentence is written from the number rather than asserted.
-
-    # Placed just under the legend and anchored at its top: # Placed just under the
-    # legend and anchored at its top: a caption pinned
-    # to y = 0 leaves a blank band that `bbox_inches="tight"` cannot crop,
-    # because the emptiness is *between* artists rather than outside them.
     path = PARITY_FIGURE_DIR / f"{name}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -1887,91 +1515,20 @@ def main(argv: list[str] | None = None) -> None:
         .to_string(index=False)
     )
 
-    place_t2 = shot_placement(predictions)
     figs = [
         learning_curve_figure(curve, versus, cross),
         variant_contrast_figure(trio, versus),
         # D1 carries the all-dataset summary; D2 and D3 are the same grid on
         # Their own data, so a reader can check that summary rather than
         # taking it on trust.
-        paper_shrinkage_figure(predictions, shrink, contrast=place_t2,
+        paper_shrinkage_figure(predictions, shrink,
                                name=parity_name("d1_thermoml", "spread")),
         paper_shrinkage_figure(predictions, shrink, split="d2_brouwer",
                                name=parity_name("d2_brouwer", "spread")),
         paper_shrinkage_figure(predictions, shrink, split="d3_ilthermo",
                                name=parity_name("d3_ilthermo", "spread")),
     ]
-    # The random grid: the same D1 ladder with the shots drawn. Built
-    # from a frame that stitches the random run's k = 2 and k = 5 onto the
-    # shared k = 0, so every statistic is computed the same way F3's is.
-    # Slope tables for the variants, which `s36_shrinkage.csv` does not
-    # cover; without them the figures would print numbers that live
-    # nowhere else.
-    variant_shrink = []
-    for ds in PAPER_SPLIT_ORDER:
-        rnd_pred = random_shot_predictions(predictions, split=ds)
-        if rnd_pred.empty:
-            continue
-        rsh = shrinkage(rnd_pred)
-        figs.append(paper_shrinkage_figure(
-            rnd_pred, rsh, split=ds,
-            name=parity_name(ds, "random"), rule="random",
-            contrast=place_t2, shrink_all=shrink,
-        ))
-        rv = rsh.copy()
-        rv.insert(0, "shot_rule", "random")
-        variant_shrink.append(rv)
-    # The variants' slopes are not in `s36_shrinkage.csv`, which covers the
-    # spread run only, so they get their own source table. Without it the
-    # numbers printed on the two variants would exist nowhere but the figures.
-
-    # The one-sided grid. No new inference -- the extrapolation question's composition
-    # extrapolation already puts the shots below x1 = 0.5 and every query row
-    # above it, which is exactly a one-sided parity.
-    one_pred = one_sided_predictions()
-    if not one_pred.empty:
-        figs.append(paper_shrinkage_figure(
-            one_pred, shrinkage(one_pred),
-            name=parity_name("d1_thermoml", "onesided", "composition"),
-            rule="one-sided",
-            contrast=place_t2, shrink_all=shrink,
-        ))
-        v = shrinkage(one_pred)
-        v.insert(0, "shot_rule", "one-sided")
-        variant_shrink.append(v)
-    # The temperature axis, which unlike composition exists on all three.
-    for ds in ("d1_thermoml", "d2_brouwer", "d3_ilthermo"):
-        tpred = one_sided_predictions(axis="T", split=ds)
-        if tpred.empty:
-            continue
-        tsh = shrinkage(tpred)
-        figs.append(paper_shrinkage_figure(
-            tpred, tsh, split=ds,
-            name=parity_name(ds, "onesided", "temperature"),
-            rule="one-sided-T", contrast=place_t2, shrink_all=shrink,
-        ))
-        tv = tsh.copy()
-        tv.insert(0, "shot_rule", "one-sided-T")
-        variant_shrink.append(tv)
-    if variant_shrink:
-        pd.concat(variant_shrink, ignore_index=True).to_csv(
-            PAPER_TABLE_DIR / "T4_parity_variant_slopes.csv", index=False
-        )
-
-    # T1 replaces F3's old lower panel: the same cross-dataset comparison,
-    # with R-squared beside each slope, which a scatter of markers could not
-    # carry.
-    place = place_t2
-    if not place.empty:
-        place.to_csv(PAPER_TABLE_DIR / "T2_shot_placement.csv", index=False)
-        learned = [m for m in ("tabpfn", "tabicl", "causilo", "tabdpt")]
-        sub = place[(place["k"] == 2) & place["method"].isin(learned)]
-        print("\n-- T2: distance to parity closed at k = 2, by shot placement")
-        print(sub[["method", "gap_closed_spread", "gap_closed_random",
-                   "mae_spread", "mae_random"]].round(3).to_string(index=False))
-    else:
-        print(f"\n(no T2: {RANDOM_SHOT_RUN} absent)")
-
+    # The cross-dataset comparison, with R-squared beside each slope.
     ptab = parity_table(shrink)
     PAPER_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     ptab.to_csv(PAPER_TABLE_DIR / "T1_parity_by_dataset.csv", index=False)

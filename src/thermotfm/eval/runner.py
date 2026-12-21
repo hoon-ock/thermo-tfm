@@ -13,14 +13,7 @@ import numpy as np
 import pandas as pd
 
 from thermotfm import schema
-from thermotfm.datasets.synthetic_splits import (
-    iter_systems,
-    load_params,
-    load_split,
-    swapped_id,
-)
-from thermotfm.eval import consistency as consistency_metrics
-from thermotfm.generators.registry import analytic_ln_gammas
+from thermotfm.datasets.splits import iter_systems, load_split, swapped_id
 from thermotfm.models.base import TFMRegressor
 from thermotfm.models.registry import MethodFactory
 from thermotfm.tasks.base import InsufficientRows, Task
@@ -169,143 +162,61 @@ def run_predictions(
     return pd.DataFrame.from_records(records)
 
 
-def run_consistency(
+def run_paired_curves(
     methods: Sequence[Method],
     split_names: Sequence[str],
     seeds: Sequence[int],
     *,
+    cross_system: CrossSystemTask,
     task: DenseGridTask | None = None,
     max_systems: int | None = None,
-    n_curve_systems: int = 8,
-    shot_x_range: tuple[float, float] | None = None,
-    shot_fraction: float | None = None,
-    curve_seed: int | str | None = None,
-    cross_system: CrossSystemTask | None = None,
     verbose: bool = True,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Score the thermodynamic consistency of each method's predicted curves.
+) -> pd.DataFrame:
+    """Predict ``ln gamma1`` and ``ln gamma2`` of held-out mixtures on a dense grid.
+
+    Each mixture is conditioned twice -- on itself and on its component-swapped
+    twin -- so both activity coefficients land on one composition grid at one
+    temperature. Those curves are what the vapor-liquid equilibrium errors are
+    read from, so that no report has to call a model.
 
     Args:
-        shot_fraction: restrict the k target measurements to the lower
-            fraction of each system's **own** range on the swept axis. The
-            axis-independent form of ``shot_x_range``, and the one that means
-            the same thing as ``CrossSystemTask``'s one-sided rule: a system
-            spanning 0.2-0.6 has no row below an absolute 0.5 cutoff that is
-            also in its own lower half.
-        shot_x_range: restrict the k target measurements to this composition
-            window, leaving the rest of the drawn curve as extrapolation.
-            ``None`` spreads them over the whole isotherm, which makes the
-            curve between them interpolation -- the default every result
-            before 2026-11-13 used.
-        n_curve_systems: how many systems per split to keep full predicted
-            curves for. Those rows are what the qualitative curve figure is
-            drawn from, so that the report never has to re-run a model.
-        curve_seed: which seed's curves to keep, or ``"all"`` for every seed.
-            Defaults to the first. Retention is free -- the curves are
-            computed for every scored system and seed either way -- so the
-            only cost of ``"all"`` is disk, and the only cost of *not* using
-            it is that anything recomputed from the curves has one seed where
-            the metrics beside it have three.
-        cross_system: if given, the context comes from **other systems** via
-            this task's partition, and only its held-out systems are scored.
-
-            This is what makes the consistency question fair. the wrapper audit found the
-            frozen TFMs violating every column -- TabPFN at slope oscillation
-            29.4 against an analytic ceiling of 2.66 -- but on within-system with a
-            context of 1-10 rows from the system itself, which is their worst
-            case. With a thousand rows from other mixtures and 40 descriptor
-            columns, the excuse is gone and the violations either survive or
-            they do not.
+        cross_system: supplies the partition, the context drawn from other
+            mixtures and ``k``. The partition is the one the accuracy ladder
+            uses, so the curves describe the same held-out mixtures.
+        task: the grid; defaults to :class:`DenseGridTask`.
+        max_systems: cap on held-out mixtures per seed, applied after the
+            held-out filter.
 
     Returns:
-        ``(consistency_scores, sampled_curves)``.
+        One row per (method, seed, mixture, grid point).
     """
     task = task or DenseGridTask()
-    # The shot rule has one source: the task. A config that says `onesided`
-    # for the accuracy ladder and leaves the grid spreading its shots is not a
-    # config with two settings, it is a config that is wrong in a way no output
-    # column records -- the curves would be drawn through measurements the run
-    # claims it did not have. Deriving it here means the two cannot diverge.
-    if cross_system is not None and cross_system.k:
-        rule = cross_system.shot_rule
-        if rule == "random":
-            raise ValueError(
-                "shot_rule 'random' has no dense-grid equivalent: the grid "
-                "draws one curve per system and a drawn shot set would differ "
-                "between the two conditionings of a Gibbs-Duhem pair. Score "
-                "the ladder with it and the grid without it, in separate runs."
-            )
-        if rule == "onesided":
-            # This path always sweeps composition, so a task windowing on
-            # temperature would be asking for a different restriction than the
-            # one the grid can apply.
-            if cross_system.shot_axis != "x":
-                raise ValueError(
-                    f"shot_axis={cross_system.shot_axis!r} cannot be applied to "
-                    "the paired grid, which sweeps composition. Use "
-                    "`run_curve_sweep` for a temperature sweep."
-                )
-            if shot_x_range is not None or shot_fraction is not None:
-                raise ValueError(
-                    f"the task already says shot_rule={rule!r}; passing a "
-                    "window as well leaves two answers to one question"
-                )
-            shot_fraction = cross_system.shot_fraction
-
-    keep_all_seeds = curve_seed == "all"
-    curve_seed = seeds[0] if curve_seed is None else curve_seed
-    records: list[dict[str, Any]] = []
     curve_records: list[dict[str, Any]] = []
 
     for split_name in split_names:
         df = load_split(split_name)
         systems = list(iter_systems(df, base_only=True))
-        if max_systems is not None and cross_system is None:
-            # With a cross-system context the cap is applied *after* the
-            # held-out filter instead; capping first would spend it on systems
-            # that are in the context rather than the query set.
-            systems = systems[:max_systems]
-            if verbose:
-                print(f" [{split_name}] consistency capped at {len(systems)} base systems")
         by_id = {str(k): v.reset_index(drop=True) for k, v in df.groupby(schema.SYSTEM_ID)}
-        # Synthetic splits ship the exact generator parameters, so a
-        # thermodynamically perfect reference curve can be evaluated on any
-        # grid. Real measurements have no such thing: there is no exact curve,
-        try:
-            split_params = load_params(split_name)
-        except FileNotFoundError:
-            split_params = None
-            if verbose:
-                print(
-                    f" [{split_name}] no generator parameters: omitting the ground_truth "
-                    "reference row (real data has no exact curve)"
-                )
 
         for seed in seeds:
             rng = rng_for(seed, f"task/dense_grid/{split_name}")
-            context = None
-            scored = systems
-            if cross_system is not None:
-                # Same partition the accuracy sweep used, so the consistency
-                # numbers describe the same held-out systems.
-                pool_rng = rng_for(seed, f"task/{cross_system.stream_key}/{split_name}")
-                base_rows = df[~df[schema.SYSTEM_ID].str.endswith("_swapped")]
-                train_ids, held_out = cross_system._partition(base_rows, pool_rng)
-                train = base_rows[base_rows[schema.SYSTEM_ID].isin(train_ids)]
-                take = min(cross_system.n_context, len(train))
-                pool = train.iloc[np.sort(pool_rng.choice(len(train), size=take, replace=False))]
-                context = cross_system.featurizer.transform(pool)
-                scored = [(sid, t) for sid, t in systems if sid in held_out]
-                if max_systems is not None:
-                    scored = scored[:max_systems]
-                if verbose:
-                    print(f" [{split_name}] seed {seed}: cross-system context "
-                          f"{context[0].shape}, {len(scored)} of {len(held_out)} "
-                          f"held-out systems scored", flush=True)
+            pool_rng = rng_for(seed, f"task/{cross_system.stream_key}/{split_name}")
+            base_rows = df[~df[schema.SYSTEM_ID].str.endswith("_swapped")]
+            train_ids, held_out = cross_system._partition(base_rows, pool_rng)
+            train = base_rows[base_rows[schema.SYSTEM_ID].isin(train_ids)]
+            take = min(cross_system.n_context, len(train))
+            pool = train.iloc[np.sort(pool_rng.choice(len(train), size=take, replace=False))]
+            context = cross_system.featurizer.transform(pool)
+            scored = [(sid, t) for sid, t in systems if sid in held_out]
+            if max_systems is not None:
+                scored = scored[:max_systems]
+            if verbose:
+                print(f" [{split_name}] seed {seed}: cross-system context "
+                      f"{context[0].shape}, {len(scored)} of {len(held_out)} "
+                      f"held-out systems on the grid", flush=True)
 
             pairs = []
             n_skipped = 0
-            curve_ids = {sid for sid, _ in scored[:n_curve_systems]}
             for system_id, base_table in scored:
                 twin = by_id.get(swapped_id(system_id))
                 if twin is None:
@@ -315,19 +226,13 @@ def run_consistency(
                     pairs.append(
                         paired_dense_grid(
                             task, system_id, base_table, twin, child,
-                            context=context,
-                            # Without this the configured k reached the
-                            # partition and nothing else: the grid context was
-                            # the cross-system pool alone at every rung, and
-                            k=(cross_system.k if cross_system is not None else 0),
-                            shot_x_range=shot_x_range,
-                            shot_fraction=shot_fraction,
+                            context=context, k=cross_system.k,
                         )
                     )
                 except InsufficientRows:
                     # The pair is built on one isotherm, so a system whose
                     # swapped twin has fewer than two rows near that
-                    # temperature cannot support the grid. `instances()` skips
+                    # temperature cannot support the grid.
                     n_skipped += 1
 
             if verbose and n_skipped:
@@ -337,12 +242,11 @@ def run_consistency(
             for method in methods:
                 t0 = time.time()
                 model = method.factory(seed)
-                n_unavailable = 0
                 for pair in pairs:
                     try:
                         # Same handshake _predict_rows performs. Without it UNIFAC
                         # reads two descriptor columns as temperature and
-                        # composition and returns a flat curve, which then scores a
+                        # composition and returns a flat curve.
                         layout = (
                             pair.base.meta.get("t_index", 0),
                             pair.base.meta.get("x_index", 1),
@@ -366,63 +270,21 @@ def run_consistency(
                         # The twin is queried at 1 - grid, so its predictions are
                         # already aligned with `grid` index by index.
                         ln_g2 = model.predict_dist(pair.swapped.X_qry).mean
-                    except Exception as exc: # noqa: BLE001
-                        # A method that cannot serve a system is absent
-                        # from that row, not fatal to the run -- UNIFAC
-                        # has no groups for some D1 components. The same
-                        n_unavailable += 1
-                        del exc
+                    except Exception:  # noqa: BLE001
+                        # A method that cannot serve a system is absent from
+                        # that row, not fatal to the run -- UNIFAC has no
+                        # groups for some components.
                         continue
-                    records.append(
-                        {
-                            "method": method.label,
-                            "seed": seed,
-                            "split": split_name,
-                            "system_id": pair.system_id,
-                            "model_name": pair.base.meta.get("model_name", ""),
-                            "T_K": pair.T_K,
-                            "n_context": pair.base.n_context,
-                            **consistency_metrics.consistency_metrics(pair.grid, ln_g1, ln_g2),
-                        }
+                    curve_records.extend(
+                        _curve_rows(method.label, seed, split_name, pair, ln_g1, ln_g2)
                     )
-                    if (keep_all_seeds or seed == curve_seed) \
-                            and pair.system_id in curve_ids:
-                        curve_records.extend(
-                            _curve_rows(method.label, seed, split_name, pair, ln_g1, ln_g2)
-                        )
                 if verbose:
                     print(
                         f" [{split_name}] dense_grid seed {seed} {method.label:18s} "
                         f"{len(pairs):4d} systems {time.time() - t0:6.1f}s",
-                        # Without this the dense-grid progress is invisible
-                        # under redirection, and a long run looks stalled.
                         flush=True,
                     )
-
-            # Reference row: the generator's exact curves on the same grid.
-            for pair in pairs if split_params is not None else []:
-                truth = _analytic_curves_on_grid(pair, split_params)
-                if truth is None:
-                    continue
-                g1, g2 = truth
-                if (keep_all_seeds or seed == curve_seed) \
-                        and pair.system_id in curve_ids:
-                    curve_records.extend(
-                        _curve_rows("ground_truth", seed, split_name, pair, g1, g2)
-                    )
-                records.append(
-                    {
-                        "method": "ground_truth",
-                        "seed": seed,
-                        "split": split_name,
-                        "system_id": pair.system_id,
-                        "model_name": pair.base.meta.get("model_name", ""),
-                        "T_K": pair.T_K,
-                        "n_context": pair.base.n_context,
-                        **consistency_metrics.consistency_metrics(pair.grid, g1, g2),
-                    }
-                )
-    return pd.DataFrame.from_records(records), pd.DataFrame.from_records(curve_records)
+    return pd.DataFrame.from_records(curve_records)
 
 
 def _curve_rows(
@@ -453,33 +315,20 @@ def _curve_rows(
     ]
 
 
-def _analytic_curves_on_grid(pair, split_params) -> tuple[np.ndarray, np.ndarray] | None:
-    """Exact ``ln gamma`` curves for a system on the dense grid."""
-    if split_params is None:
-        return None
-    entry = split_params.get(pair.system_id)
-    if entry is None:
-        return None
-    return analytic_ln_gammas(entry["model_name"], entry["params"], pair.grid, pair.T_K)
-
-
 def write_results(
     output_dir: Path,
     predictions: pd.DataFrame,
-    consistency: pd.DataFrame,
     config: dict[str, Any],
     curves: pd.DataFrame | None = None,
 ) -> dict[str, Path]:
-    """Write predictions, consistency scores, sampled curves and the config."""
+    """Write predictions, the dense-grid curves and the resolved config."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     paths = {
         "predictions": output_dir / "predictions.parquet",
-        "consistency": output_dir / "consistency.parquet",
         "config": output_dir / "config.json",
     }
     predictions.to_parquet(paths["predictions"], index=False)
-    consistency.to_parquet(paths["consistency"], index=False)
     if curves is not None and not curves.empty:
         paths["curves"] = output_dir / "curves.parquet"
         curves.to_parquet(paths["curves"], index=False)

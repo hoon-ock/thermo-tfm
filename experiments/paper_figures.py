@@ -1,19 +1,14 @@
-"""Assemble the manuscript's numbered figures, F1-F7 and S1-S2, into one tree.
+"""Assemble the manuscript's numbered figures into one tree.
 
     python experiments/paper_figures.py
 
-The set is the one `docs/PAPER_SKELETON.md` plans. The main text is in two
-halves -- **F1-F4 the property**, **F5-F7 the design** -- and `S1`, `S2` are
-the supplement's: the matched pretraining control behind main message (b), and
-the area test displaced from the main text by F4. Six of the nine are step
-figures promoted unchanged, because the picture a step already drew is the
-picture the paper wants. F1 is a schematic with no data behind it, F5 is two
-step figures set one above the other, and F6 is the spread row of the design
-ladder, drawn here from the committed table because the step's own figure
-carries all three shot placements and the paper's claim is about one of them.
+`FIGURES` below is the set: the main text's F1-F6 and the supplement's S4-S6.
+Some are step figures promoted unchanged, because the picture a step already
+drew is the picture the paper wants; the rest are rendered here from committed
+tables. The manifest says which is which.
 
 A reader assembling the manuscript should not have to know which is which, so
-this script puts all nine under one directory with one naming scheme, and
+this script puts them all under one directory with one naming scheme, and
 writes `reports/tables/paper/figure_manifest.csv` recording for each: whether
 it is main text or supplement, the claim it supports, the script that drew it,
 the step figures it was built from, and their SHA-256.
@@ -51,8 +46,7 @@ from matplotlib.patches import (FancyArrowPatch,  # noqa: E402
 
 from thermotfm.config import REPO_ROOT  # noqa: E402
 from thermotfm.reports.figures import (FIGURE_DIR,  # noqa: E402
-                                       TYPE, panel_tag,
-                                       METHOD_COLORS, PAPER_FIGURE_DIR,
+                                       TYPE, METHOD_COLORS, PAPER_FIGURE_DIR,
                                        PAPER_TABLE_DIR, compound_label)
 
 EXPERIMENTS = Path(__file__).resolve().parent
@@ -117,9 +111,6 @@ CHAIN_SUPPLEMENT_STEM = "S5_process_chain_rungs"
 #: thing a journal accepts, so whatever leaves the middle, the rest close up
 #: behind it. What is in the supplement and why:
 #:
-#: * `S1`, `S2` -- the coupling, shown and then counted. R4 keeps the
-#:   consistency result in the main text and quotes it from `gibbs_duhem_*`;
-#:   only the pictures are here.
 #: * `S4` -- the per-mixture distribution behind F5's design ladder. (The
 #:   `F6_design_ladder_*` files under `reports/` are that ladder's own
 #:   working name from before F5 and F6 were merged; they are not this
@@ -128,22 +119,11 @@ CHAIN_SUPPLEMENT_STEM = "S5_process_chain_rungs"
 #: **The matched pretraining control moved out of the supplement** (user,
 #: 2026-12-15). It was `S3`; it is now `F6`, in the discussion, where it
 #: answers the reader who asks whether anyone tried building thermodynamics
-#: in. The supplement therefore runs S1, S2, S4, S5, S6 with a hole at S3.
-#: **The hole stays, deliberately** (user, 2026-12-15): renumbering S4-S6
-#: down would move figure numbers co-authors are already commenting against,
-#: which costs more right now than the gap does. It has to close before
-#: submission, so `SUPPLEMENT_IDS` in tests/test_paper_figures.py pins the
-#: present numbering and will fail the day it drifts by accident.
-#:
-#: **The supplement is ordered by the body, not by the main message** (user,
-#: 2026-12-03). The control was `S1` while the Main message block was counted
-#: as its first mention; the order now follows the results sections, where R4
-#: reaches the coupling before anything reaches the control.
-#:
-#: **The order is first mention in the text, not topic** (user, 2026-12-03).
-#: The supplement is not reordered with the main text: S1 is first named
-#: where main message (b) hands its argument to the supplement, which is
-#: ahead of R4's reference to S2.
+#: in. `S1` and `S2` were the Gibbs-Duhem figures and left with that analysis,
+#: so the supplement runs S4, S5, S6. **The numbers stay, deliberately**:
+#: renumbering would move figure numbers co-authors are already commenting
+#: against. It has to close before submission, so `SUPPLEMENT_IDS` in
+#: tests/test_paper_figures.py pins the present numbering.
 #:
 #: **The availability figure and the parity grid traded numbers** (user,
 #: 2026-12-17). R2 reaches `practice_and_context` and R3 `shrinkage_parity`,
@@ -199,22 +179,6 @@ FIGURES = (
      "discussion: the body makes no claim about domain priors and this is "
      "the evidence that one was tried and did not pay",
      "report_learning_curves.py", ("s36_variant_contrast.png",)),
-    ("S1", "S1_gibbs_duhem_demo.png", "property",
-     "what the coupling violation is, on three mixtures ranked best, median "
-     "and worst, at k = 0, 2 and 5: the model's second activity coefficient "
-     "against the one integrating its first implies, with the gap shaded. "
-     "Measurements shrink the gap and do not close it -- S2 then counts "
-     "it over every mixture against the floor",
-     "report_gibbs_duhem.py",
-     ("gibbs_duhem/gibbs_duhem_demo_d1_spread.png",)),
-    ("S2", "S2_area_test_floor.png", "property",
-     "accurate but not consistent: the Redlich-Kister area test rejects the "
-     "predicted curves at every rung while their accuracy reaches the floor "
-     "of a fit that is consistent by construction. Supplementary by the same "
-     "R4 keeps the result and quotes it from `gibbs_duhem_*`; S1 shows "
-     "the violation and this counts it",
-     "report_gibbs_duhem.py",
-     ("gibbs_duhem/gibbs_duhem_fit_d1_spread.png",)),
     ("S4", "S4_design_by_system_spread_k1.png", "design",
      "the design ladder one row per mixture, which is where the ranking "
      "reverses: the method that wins the aggregate is not the method that "

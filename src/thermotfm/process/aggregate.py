@@ -10,8 +10,8 @@ rows are not exchangeable.
 The order used everywhere here:
 
 1. **Within a system**, over its replicates. A system contributes as many
-   designs as it has draws, and that count varies -- a one-sided placement can
-   collapse two shots onto the same measurement, an infeasible configuration
+   designs as it has draws, and that count varies -- two draws can
+   collapse onto the same measurements, an infeasible configuration
    contributes none. Reducing here first is what stops a system that happened
    to succeed often from outvoting one that did not.
 2. **Across systems**, over the per-system values from (1).

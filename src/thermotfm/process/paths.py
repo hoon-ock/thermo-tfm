@@ -1,29 +1,17 @@
-"""The four method paths, from measurements to a column design.
+"""The method paths, from measurements to a column design.
 
-Memo section 6b step 4. Each path ends in an isobaric x-y curve in light-key
-mole fraction, and from there every path is scored by the *same* construction
+Each path ends in an isobaric x-y curve in light-key mole fraction, and from
+there every path is scored by the *same* construction
 (:mod:`thermotfm.process.mccabe`) against the *same* model-free reference
 (:mod:`thermotfm.process.reference_design`), so what is being compared is the
 thermodynamics and nothing else.
 
-``unifac``
-    Current practice with no measurements. It predicts on the same grid as any
-    other method, so the interpolation step is identical and cannot favour one.
 ``nrtl_k``
     Current practice *with* measurements: NRTL fitted to the k points.
-``tfm_refit``
-    The proposal: the model's grid, refitted to NRTL -- which is the form a
-    process simulator accepts.
 ``tfm_direct``
-    The ablation: the model's grid used as the activity-coefficient model
-    itself, with no NRTL in between.
-
-**The refit is the point of the first proposal and the ablation prices it.**
-NRTL is thermodynamically consistent at any parameters, so refitting projects
-out whatever Gibbs-Duhem violation the prediction carries -- S3.6b and S3.6d
-measured that violation and found it large. The gap between ``tfm_refit`` and
-``tfm_direct`` is therefore what inconsistency costs at the design level, which
-no property-level metric in this project could answer.
+    A predictor's grid used as the activity-coefficient model itself. UNIFAC
+    reaches a design this way too: it predicts on the same grid as any other
+    method, so the interpolation step is identical and cannot favour one.
 """
 
 from __future__ import annotations
@@ -34,28 +22,22 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
 from thermotfm.generators.nrtl import NRTLParams
-from thermotfm.process import bubble, mccabe, nrtl_refit, spec
+from thermotfm.process import bubble, mccabe, spec
 
 __all__ = [
     "PATHS",
-    "REFIT_T_SLACK_K",
     "PathResult",
     "design_path",
     "nrtl_params_in_light_key",
     "reference_curve_design",
     "gamma_from_grid",
-    "refit_grid_to_nrtl",
     "score_against_reference",
 ]
 
 #: The paths a design can take, in the order a table should list them.
-#:
-#: **`unifac` is a method, not a path** (corrected 2026-12-02). It reaches a
-#: design through `tfm_direct` and `tfm_refit` like any other predictor --
-#: that is the fairness property the module docstring claims, and listing it
-#: here as a fourth path contradicted it. The scorer has only ever emitted
-#: these three.
-PATHS = ("nrtl_k", "tfm_refit", "tfm_direct")
+#: `unifac` is a method, not a path: it reaches a design through
+#: `tfm_direct` like any other predictor.
+PATHS = ("nrtl_k", "tfm_direct")
 
 
 def gamma_from_grid(
@@ -103,63 +85,6 @@ def gamma_from_grid(
     return model
 
 
-#: How far outside the operating curve's own temperature range the refit still
-#: takes grid points. A few kelvin of slack so the fit is not pinned exactly to
-#: the curve it is about to reproduce.
-REFIT_T_SLACK_K = 5.0
-
-
-def refit_grid_to_nrtl(
-    x1: np.ndarray,
-    T_K: np.ndarray,
-    ln_gamma1: np.ndarray,
-    ln_gamma2: np.ndarray,
-    *,
-    T_window: tuple[float, float] | None = None,
-) -> nrtl_refit.NRTLFit:
-    """Fit NRTL to a predicted grid -- the interface a simulator accepts.
-
-    Two restrictions, both of which change the answer.
-
-    **The pure limits are dropped.** ``ln gamma`` at ``x1 = 0`` and ``1`` is the
-    infinite-dilution value, where a prediction is least constrained by anything
-    in the context and where NRTL's own form is stiffest, so including them lets
-    two points at the edges set parameters the whole curve then wears.
-
-    **Only the temperatures the column actually operates at are fitted**, when
-    ``T_window`` is given. The query rectangle deliberately reaches tens of
-    kelvin beyond the pure boiling points, because a minimum-boiling azeotrope
-    boils below both; but no bubble point visits those corners, and with a
-    ``tau = a + b / T`` form they are where the extrapolation is wildest.
-    Fitting the whole rectangle on one glycol pair returned a curve 23.6% off
-    in ``R_min`` while the same grid used directly was 0.08% off -- the refit,
-    not the prediction, was wrong. Restricted to the operating band the same
-    fit reproduces the curve to 1e-14.
-
-    Args:
-        T_window: ``(low, high)`` of the operating curve, widened by
-            :data:`REFIT_T_SLACK_K`. ``None`` fits every temperature on the
-            grid, which is only right when the grid is already the operating
-            range.
-    """
-    x = np.asarray(x1, dtype=float)
-    T = np.asarray(T_K, dtype=float)
-    keep = (x > 1e-9) & (x < 1.0 - 1e-9)
-    if T_window is not None:
-        low, high = sorted(float(v) for v in T_window)
-        band = (T >= low - REFIT_T_SLACK_K) & (T <= high + REFIT_T_SLACK_K)
-        # Fall back rather than refuse: a curve that failed everywhere would
-        # otherwise take the refit down with it, and the caller already
-        # reports that failure.
-        if band.sum() >= 4:
-            keep &= band
-    return nrtl_refit.fit_nrtl(
-        x[keep], T[keep],
-        np.asarray(ln_gamma1, dtype=float)[keep],
-        np.asarray(ln_gamma2, dtype=float)[keep],
-    )
-
-
 @dataclass(frozen=True)
 class PathResult:
     """One method's curve and design for one mixture under one configuration."""
@@ -169,14 +94,14 @@ class PathResult:
     n_curve_failed: int
     #: Fit residual, set by `_nrtl_k_path` and left ``nan`` elsewhere.
     #: **Carried but not scored**: `score_against_reference` does not emit
-    #: it, so the k-point fit's quality is computed and dropped while the
-    #: refit's is saved as `refit_rmse`. Emitting it would change the
+    #: it, so the k-point fit's quality is computed and dropped. Emitting it
+    #: would change the
     #: `s4_designs` schema and so need a re-score of step 4b, which is not
     #: worth one diagnostic column; recorded here rather than left looking
     #: like a bug.
     nrtl_rmse: float
     reason: str | None
-    #: Temperature range the solved curve spans, for the refit's window.
+    #: Temperature range the solved curve spans.
     T_window: tuple[float, float] | None = None
 
 

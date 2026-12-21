@@ -1,8 +1,7 @@
 # S3.4 proposed arm: TabICLv2 continued-pretrained on the thermodynamic prior.
 #
 # Both knobs are S3.3's answer, not a default: `thermo_frac` 1.00 and all three
-# activity-coefficient models, i.e. the `fb_three` arm
-# (configs/prior/fb_three.yaml), chosen by the rule fixed before the numbers
+# activity-coefficient models, chosen by the rule fixed before the numbers
 # were read -- consistency and coverage decide, MAE breaks ties
 # (docs/RESEARCH_PLAN.md, S3.3; docs/log/2026-11-06-s33-prior-ablations.md).
 #

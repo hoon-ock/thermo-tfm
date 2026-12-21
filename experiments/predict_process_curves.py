@@ -10,7 +10,7 @@ Memo section 6b step 4, split in two. This half does the **inference** and
 nothing else: for every (system, k, placement, seed, draw) it builds a
 cross-system context plus the k measurements of the target mixture, asks each
 method for ``ln gamma`` on a two-dimensional ``(T, x1)`` grid, and writes the
-grid to disk. `score_process_designs.py` then refits, designs and scores from
+grid to disk. `score_process_designs.py` then designs and scores from
 those files, with no model involved.
 
 The split is not organisational. Inference belongs on the cluster and the

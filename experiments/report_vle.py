@@ -8,7 +8,6 @@ identity. Writes the `pxy` figure family.
 
 from __future__ import annotations
 
-import json
 import re
 import textwrap
 
@@ -22,8 +21,9 @@ import matplotlib.pyplot as plt # noqa: E402
 
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
-from thermotfm.datasets.synthetic_splits import load_split
+from thermotfm.datasets.splits import load_split
 from thermotfm.eval import guards, vle
+from thermotfm.reports import grid
 from thermotfm.reports.figures import (FIGURE_DIR, PXY_FIGURE_DIR,
                                        TYPE, panel_tag,
                                        PXY_TABLE_DIR, _color, _style,
@@ -68,15 +68,15 @@ def _psat(cas: str, T_K: np.ndarray) -> np.ndarray:
 
 
 def runs_with_curves() -> list[str]:
-    """Every eval directory that kept dense-grid curves, newest naming first."""
+    """The D1 runs that kept dense-grid curves: the base cells of the grid at
+    every context size, and the two further-pretrained variants."""
+    wanted = [grid.run_name("d1", n) for n in grid.SIZES] + list(VARIANT_FROM_FAMILY)
     return sorted(
-        d.name for d in EVAL_DIR.glob("*") if (d / "curves.parquet").exists()
+        run for run in wanted if (EVAL_DIR / run / "curves.parquet").exists()
     )
 
 
-def shot_rows(table: pd.DataFrame, T_grid: float, k: int,
-              x_range: tuple[float, float] | None = None,
-              x_fraction: float | None = None) -> np.ndarray:
+def shot_rows(table: pd.DataFrame, T_grid: float, k: int) -> np.ndarray:
     """Positional indices of the rows handed to the model as its k measurements.
 
     Reconstructed rather than recorded, which is sound because the selection is
@@ -92,7 +92,6 @@ def shot_rows(table: pd.DataFrame, T_grid: float, k: int,
     """
     return guards.shot_row_indices(
         table, T_grid, k, window_K=WINDOW_K, n_grid=DEFAULT_N_GRID,
-        x_range=x_range, x_fraction=x_fraction,
     )
 
 
@@ -101,8 +100,6 @@ def bubble_point(
     measured: pd.DataFrame,
     cas_cache: dict[str, str | None],
     k: int,
-    x_range: tuple[float, float] | None = None,
-    x_fraction: float | None = None,
 ) -> pd.DataFrame:
     """One row per (method, seed, system): pressure error and the azeotrope call.
 
@@ -146,8 +143,7 @@ def bubble_point(
         # Drop the rows the model was handed. `sys_rows` is reset so the
         # positional indices `shot_rows` returns line up with it.
         sys_reset = sys_rows.reset_index(drop=True)
-        shots = shot_rows(sys_reset, T_grid, int(k), x_range=x_range,
-                          x_fraction=x_fraction)
+        shots = shot_rows(sys_reset, T_grid, int(k))
         in_window = np.flatnonzero(
             (sys_reset[schema.T_K] - T_grid).abs().to_numpy() <= WINDOW_K
         )
@@ -278,62 +274,9 @@ def bubble_point(
     return pd.DataFrame(rows)
 
 
-def run_shot_window(run: str) -> dict:
-    """How this run restricted its k shots, as kwargs for :func:`shot_rows`.
-
-    Read from the run's own resolved config rather than from a map kept by
-    hand. `bubble_point` excludes the handed-over rows from the score by
-    *reconstructing* which ones they were, and the reconstruction returns
-    spread positions unless it is told the restriction -- so a map that fell
-    behind a config would exclude the wrong rows and the error would look like
-    an accuracy.
-
-    The one-sided rule confines the shots to the lower fraction of each
-    system's *own* range, which is not an absolute band: a system spanning
-    0.2-0.6 has rows below 0.5 but its own lower half ends at 0.4.
-    """
-    path = EVAL_DIR / run / "config.json"
-    if not path.exists():
-        return {}
-    cfg = json.loads(path.read_text())
-    ctx = cfg.get("cross_system_context") or {}
-    if ctx.get("shot_rule") != "onesided":
-        return {}
-    if ctx.get("shot_axis", "x") != "x":
-        return {}
-    return {"x_fraction": float(ctx.get("shot_fraction", 0.5))}
-
-
 def run_family(run: str) -> str:
-    """``s24b_s0`` -> ``s24b``; the seed is a column, the run family is not.
-
-    the consistency-against-k run's names carry the rung too (``s36b_base_d1_k2_s1``), and `k` is
-    pulled out separately so the ladder reads as a column rather than as three
-    unrelated families.
-
-    **The seed is optional in the same way the rung is.** the out-of-distribution study's one-sided
-    runs are named ``s36bx_d1_k2`` -- rung, no seed -- and the stricter
-    pattern left the rung glued to the family, which filed `s36bx_d1_k2` and
-    `s36bx_d1_k5` as two unrelated families and, worse, made
-    :func:`run_shot_window` miss them: their shots were then reconstructed as
-    spread positions, so the *wrong* rows were excluded from their score.
-    """
-    return re.sub(r"(_k\d+)?(_s\d+)?$", "", str(run))
-
-
-def run_k(run: str) -> int:
-    """The rung a run scored, from its name. 0 for runs that predate the ladder.
-
-    the dense-grid consistency run, the Gaussian-process comparison, the prior ablations
-    and the continued-pretraining run all conditioned on other mixtures alone, which
-    is k = 0 -- and that is not an assumption about their names: every one of
-    their configs sets `cross_system_context.k: 0`.
-    """
-    # The seed suffix is optional: the out-of-distribution study's one-sided runs are named
-    # `s36bx_d1_k2`, with the rung and no seed, and the stricter pattern
-    # returned 0 for them -- which filed a k = 2 run as zero-shot.
-    m = re.search(r"_k(\d+)(?:_s\d+)?$", str(run))
-    return int(m.group(1)) if m else 0
+    """The run a row came from, without a trailing seed suffix."""
+    return re.sub(r"(_s\d+)?$", "", str(run))
 
 
 def run_overlap(detail: pd.DataFrame) -> pd.DataFrame:
@@ -459,13 +402,10 @@ VARIANT_FROM_FAMILY = {
 #: The run whose rows carry the frozen methods and the baselines.
 LADDER_FAMILY = "d1_spread_n1000"
 
-#: Left out of the two error figures (user, 2026-11-17). `constant` predicts
-#: The dataset mean, so on a pressure-error axis it sits an order of
-#: magnitude above everything and sets the range the real methods are then
-#: squeezed into. The two the continued-pretraining run checkpoints are this project's own proposals
-#: and have their own figures -- F3, F5 and the continued-pretraining run report. All three stay
-#: in `report_vle.csv` and `s36c_per_system.csv`.
-NOT_DRAWN_ERROR = ("constant", "tabicl_general", "tabicl_thermo")
+#: Left out of the two error figures: the two further-pretrained checkpoints
+#: have their own figure. Both stay in `s36c_bubble_point.csv` and
+#: `s36c_per_system.csv`.
+NOT_DRAWN_ERROR = ("tabicl_general", "tabicl_thermo")
 
 #: **Current practice has two halves and both are drawn** (user, 2026-12-07).
 #: `nrtl_fit_target` was missing from this tuple, and the figure log recorded
@@ -486,16 +426,8 @@ NOT_DRAWN_ERROR = ("constant", "tabicl_general", "tabicl_thermo")
 DRAWN = (
     "tabicl", "tabpfn", "causilo", "tabdpt",
     "tabicl_general", "tabicl_thermo", "xgboost", "unifac",
-    "nrtl_fit_target", "constant",
+    "nrtl_fit_target",
 )
-
-#: `constant` is kept off the diagnostic panel **by name**, not by a test for a
-#: zero residual. Its Gibbs-Duhem is 2.99e-14, not 0, so a `y > 0` filter lets
-#: it through -- and at 1e-14 it stretches a log axis over fourteen decades and
-#: crushes the four that carry the result. The first render did exactly that
-#: while the caption said it had been omitted.
-LEFT_DRAWN = tuple(m for m in DRAWN if m != "constant")
-
 
 def _save_fig(fig_, name: str):
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
@@ -514,19 +446,10 @@ def _ladder_keep(frame: pd.DataFrame) -> pd.DataFrame:
     ``--model-path`` rewrites every tabicl-typed method in a config. They
     have to be renamed to the variant to appear at all.
 
-    **A variant family carries more than its checkpoint**, and that is what
-    the previous version of this got wrong. `s36b_s34_*_d1` runs its config's
-    `constant` row as well, because the collapse detector is in every pass.
-    Renaming *by family* renamed that too, so the mean-predictor's 17% was
-    drawn a second time under the variant's name -- the vertical spikes in
-    F5's right-hand panel, which read as a line jumping rather than as a
-    stray series. The `dup` filter meant to catch it tested the name after
-    the rename, by which point no row was called `constant` any more.
-
-    The rule here does not hardcode the checkpoint's method name: in a
-    variant family, keep exactly the methods the base family does **not**
-    already have. Those are the checkpoint rows; anything else is a second
-    copy of a baseline that is already drawn once.
+    A variant family carries more than its checkpoint -- the baselines ride
+    in every pass -- so in a variant family only the methods the base family
+    does **not** already have are kept. Those are the checkpoint rows;
+    anything else is a second copy of a baseline that is already drawn once.
     """
     base = frame[frame["run_family"] == LADDER_FAMILY]
     shared = set(base["method"])
@@ -544,101 +467,6 @@ def _ladder_detail(detail: pd.DataFrame) -> pd.DataFrame:
 def _ladder_frame(summary: pd.DataFrame) -> pd.DataFrame:
     """:func:`_ladder_keep` on the summary rows, which is what F5 draws."""
     return _ladder_keep(summary)
-
-
-def decoupling_figure(summary: pd.DataFrame, consistency_path):
-    """The point of the consistency-against-k run and the bubble-point step together, on one k axis.
-
-    Left: the Gibbs-Duhem residual barely moves and stays four decades above a
-    parametric model. Right: the bubble-point error computed **from those very
-    curves** falls by a factor of six and passes UNIFAC.
-
-    Two tables cannot make that comparison; the reader has to hold one column
-    in their head while reading the other, and the whole claim is the contrast.
-    One figure, same x, same models, same 40 systems.
-    """
-    if summary.empty or not consistency_path.exists():
-        return None
-    cons = pd.read_csv(consistency_path)
-    right = _ladder_frame(summary)
-    if right.empty:
-        return None
-
-    ks = sorted(set(right["k"]) & set(cons["k"]))
-    if len(ks) < 2:
-        return None
-    pos = {int(k): i for i, k in enumerate(ks)}
-    fig_, axes = plt.subplots(1, 2, figsize=(12.6, 5.6))
-
-    # Left: what the diagnostic says.
-    for method in LEFT_DRAWN:
-        g = cons[(cons["method"] == method) & (cons["k"].isin(ks))].sort_values("k")
-        if g.empty or "gd_residual_norm_mean" not in g:
-            continue
-        y = g["gd_residual_norm_mean"].to_numpy()
-        if not np.all(y > 0):
-            continue
-        ls, marker = _style(method)
-        axes[0].plot([pos[int(k)] for k in g["k"]], y, color=_color(method),
-                     label=method, ls=ls, marker=marker,
-                     lw=2.4 if method == "unifac" else 1.7, ms=5.5,
-                     zorder=4 if method == "unifac" else 3)
-
-    # Right: what it costs.
-    #
-    # **Only methods the left panel can also draw.** The whole figure is one
-    # model's diagnostic beside the same model's cost, so a line with no
-    # counterpart on the left has no contrast to contribute and invites the
-    # reader to pair it with whatever is nearest. `nrtl_fit_target` is the
-    # case that forced the rule: it joined `DRAWN` for the k ladder
-    # (2026-12-07) and the consistency run never scored it, so it would
-    # appear on the right alone. `constant` and the two continued-pretrained
-    # checkpoints are in `s36b_ladder.csv` and stay on both sides.
-    diagnosed = set(cons["method"])
-    for method in DRAWN:
-        if method not in diagnosed:
-            continue
-        # Both panels are drawn on the shared rungs -- `pos` is built from the
-        # intersection, so a rung only one side carries has no x position.
-        # The left panel filtered and this one did not, which never showed
-        # while every family happened to carry the same ladder.
-        g = right[(right["method"] == method)
-                  & right["k"].isin(ks)].sort_values("k")
-        if g.empty:
-            continue
-        y = g["P_mape_pct_mean"].to_numpy()
-        e = g["P_mape_pct_std"].fillna(0.0).to_numpy()
-        x = [pos[int(k)] for k in g["k"]]
-        ls, marker = _style(method)
-        axes[1].plot(x, y, color=_color(method), label=method, ls=ls, marker=marker,
-                     lw=2.4 if method == "unifac" else 1.7, ms=5.5,
-                     zorder=4 if method == "unifac" else 3)
-        if np.all(y - e > 0):
-            axes[1].fill_between(x, y - e, y + e, color=_color(method),
-                                 alpha=0.13, lw=0, zorder=1)
-
-    for ax, title in zip(
-        axes,
-        ("the diagnostic: Gibbs-Duhem residual",
-         "what it costs: bubble-point error [% of P]"),
-        strict=True,
-    ):
-        ax.set_yscale("log")
-        ax.set_xticks(range(len(ks)))
-        ax.set_xticklabels([str(int(k)) for k in ks])
-        ax.set_xlim(-0.3, len(ks) - 0.7)
-        ax.set_xlabel("k measurements on the target system")
-        ax.set_ylabel(title)
-        ax.grid(alpha=0.22, which="both")
-        ax.set_axisbelow(True)
-        for spine in ("top", "right"):
-            ax.spines[spine].set_visible(False)
-
-    handles, labels = axes[1].get_legend_handles_labels()
-    fig_.tight_layout(rect=(0, 0.30, 1, 0.91))
-    fig_.legend(handles, labels, frameon=False, ncol=5,
-                loc="upper center", bbox_to_anchor=(0.5, 0.275))
-    return _save_fig(fig_, "s36c_decoupling.png")
 
 
 def _system_strip(ax, per: pd.DataFrame, order, at_label: str,
@@ -705,9 +533,8 @@ def _error_undrawn_note(summary: pd.DataFrame) -> str:
     return (", ".join(method_label(m) for m in gone)
             + (" is" if len(gone) == 1 else " are")
             + " measured and in report_vle.csv, but not drawn here: "
-              "the mean-predictor sets the axis range rather than the "
-              "comparison, and the two continued-pretrained checkpoints have "
-              "their own figures.")
+              "the two continued-pretrained checkpoints have their own "
+              "figure.")
 
 
 def _k_ladder_panel(ax, summary: pd.DataFrame):
@@ -765,9 +592,9 @@ VLE_PANELS = (
 #: parameters on zero points is not a fit.
 PRACTICE = ("unifac", "nrtl_fit_target")
 
-#: The released models R4's claim is about. XGBoost and `constant` are on
-#: the figure as controls, not as the claim, so a ratio against practice
-#: would read as if they were.
+#: The released models R4's claim is about. XGBoost is on
+#: the figure as a control, not as the claim, so a ratio against practice
+#: would read as if it were.
 RELEASED = ("tabpfn", "tabicl", "causilo", "tabdpt")
 
 
@@ -1098,26 +925,24 @@ def main() -> None:
 
     frames = []
     for run in runs_with_curves():
-        c = pd.read_parquet(EVAL_DIR / run / "curves.parquet")
+        c = grid.in_scope(pd.read_parquet(EVAL_DIR / run / "curves.parquet"))
         if "split" in c and not (c["split"] == SPLIT).any():
             continue
         c = c[c["split"] == SPLIT] if "split" in c else c
         if c.empty:
             continue
-        window = run_shot_window(run)
         # One run carries the whole ladder, so the rung comes from the curves
         # themselves. It used to come from the directory name, which is why
         # every figure here once needed a run per rung. A run that predates
         # the column is k = 0, which is what those runs were.
-        rungs = sorted(c["k"].unique()) if "k" in c else [run_k(run)]
-        for k in rungs:
-            g = c[c["k"] == k] if "k" in c else c
+        for k in sorted(c["k"].unique()):
+            g = c[c["k"] == k]
             # A composition curve only; a temperature sweep has no x1 axis to
             # read a bubble point along.
             if "axis" in g and not (g["axis"] == "x").any():
                 continue
             g = g[g["axis"] == "x"] if "axis" in g else g
-            d = bubble_point(g, measured, cas_cache, int(k), **window)
+            d = bubble_point(g, measured, cas_cache, int(k))
             if d.empty:
                 continue
             d["run"] = run
@@ -1195,10 +1020,9 @@ def main() -> None:
     print("\n-- bubble-point error on D1 (median over systems, mean over seeds)")
     print(summary.to_string(index=False))
 
-    for rule in PXY_VARIANTS:
-        pxy = pxy_demo_figure(detail, measured, cas_cache, rule=rule)
-        print(f"\nwrote figure {pxy}" if pxy is not None else
-              f"\n(no {rule} P-x-y demo: a rung's dense-grid curves are absent)")
+    pxy = pxy_demo_figure(detail, measured, cas_cache)
+    print(f"\nwrote figure {pxy}" if pxy is not None else
+          "\n(no P-x-y demo: a rung's dense-grid curves are absent)")
 
     err = error_figure(summary, detail)
     print(f"\nwrote figure {err}" if err is not None else
@@ -1209,11 +1033,6 @@ def main() -> None:
           "\n(no VLE ladder: the consistency-against-k run family is absent, or no system in it "
           "reports a vapour composition)")
 
-    path = decoupling_figure(summary, TABLE_DIR / "s36b_ladder.csv")
-    if path is not None:
-        print(f"\nwrote figure {path}")
-    else:
-        print("\n(no decoupling figure: s36b_ladder.csv absent -- run report_consistency.py)")
     print(f"wrote 3 tables to {TABLE_DIR}")
 
 
@@ -1233,16 +1052,9 @@ round_trip = vle.round_trip
 # demonstration in the variable a flash calculation consumes.
 # --------------------------------------------------------------------------- #
 
-#: The rungs each pressure demonstration draws, at seed 0. One run carries
-#: all of them; the one-sided cell borrows the shared k = 0, because with no
-#: measurements there is nothing to confine.
+#: The rungs the pressure demonstration draws, at seed 0.
 PXY_RUNGS = (0, 2, 5)
 PXY_SEED = 0
-
-#: ``shot rule`` for every pressure demonstration. The restriction each run
-#: applied is read from its own config by :func:`run_shot_window`, so there is
-#: nothing to keep in step here.
-PXY_VARIANTS = ("spread", "onesided")
 
 #: The model drawn, and the parametric control. The same pair the `ln gamma`
 #: demonstrations use, so the two figures can be read against each other.
@@ -1277,8 +1089,7 @@ def _pxy_grid(g: pd.DataFrame, cas1: str, cas2: str, T_grid: float):
 
 
 def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
-                    cas_cache: dict[str, str | None], *,
-                    rule: str = "spread"):
+                    cas_cache: dict[str, str | None]):
     """Three systems x three rungs of the predicted P-x-y diagram.
 
     **Ranked, not chosen.** The systems are the best, median and worst of the
@@ -1300,7 +1111,7 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
     the median |dT| it is stretching over, and the pressure axis is the
     measurement's own.
     """
-    run = f"d1_{rule}_n1000"
+    run = LADDER_FAMILY
     path = EVAL_DIR / run / "curves.parquet"
     if not path.exists():
         return None
@@ -1308,16 +1119,6 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
     drawn = drawn[drawn["split"] == SPLIT] if "split" in drawn else drawn
     if "axis" in drawn:
         drawn = drawn[drawn["axis"] == "x"]
-    if rule != "spread":
-        # The shared k = 0 lives in the spread cell: with no shots the rule
-        # cannot act, so repeating it would buy a number identical by
-        # construction.
-        shared = pd.read_parquet(EVAL_DIR / "d1_spread_n1000" / "curves.parquet")
-        shared = shared[shared["split"] == SPLIT] if "split" in shared else shared
-        if "axis" in shared:
-            shared = shared[shared["axis"] == "x"]
-        drawn = pd.concat([shared[shared["k"] == 0], drawn], ignore_index=True)
-    window = run_shot_window(run)
     frames = {k: drawn[(drawn["k"] == k) & (drawn["seed"] == PXY_SEED)]
               for k in PXY_RUNGS}
     if any(not len(f) for f in frames.values()):
@@ -1328,8 +1129,7 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
     # `tabicl` row -- the variant runs and legacy families do -- and on a
     # machine holding the full results they would enter the ranking alongside
     # these, so the figure would rank over a pool it did not produce.
-    sources = {run} | ({"d1_spread_n1000"} if rule != "spread" else set())
-    detail = detail[detail["run"].isin(sources) & detail["k"].isin(PXY_RUNGS)]
+    detail = detail[(detail["run"] == run) & detail["k"].isin(PXY_RUNGS)]
     scored_all = set.intersection(*(
         set(f[f["method"] == PXY_METHOD][schema.SYSTEM_ID]) for f in frames.values()
     ))
@@ -1390,7 +1190,7 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
             T_grid = float(g["T_K"].iloc[0])
             in_win = (sys_rows[schema.T_K] - T_grid).abs() <= WINDOW_K
             pts = sys_rows[in_win]
-            shots = shot_rows(sys_rows, T_grid, int(k), **window)
+            shots = shot_rows(sys_rows, T_grid, int(k))
 
             x, P, y1 = _pxy_grid(g, cas1, cas2, T_grid)
             # Named, not called "model": the panel beside it says UNIFAC,
@@ -1471,13 +1271,6 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
                             linespacing=1.35)
             if r == len(picks) - 1:
                 ax.set_xlabel(r"$x_1$, $y_1$")
-            if "x_fraction" in window and k > 0:
-                # The band is per system, not absolute: the shots came from
-                # the lower fraction of *this* mixture's own measured range.
-                lo = float(np.nanmin(sys_rows[schema.X1]))
-                hi = lo + window["x_fraction"] * (
-                    float(np.nanmax(sys_rows[schema.X1])) - lo)
-                ax.axvspan(lo, hi, color="#1a1a1a", alpha=0.045, lw=0, zorder=0)
             ax.set_xlim(0, 1)
             ax.grid(alpha=0.2)
             ax.set_axisbelow(True)
@@ -1502,7 +1295,7 @@ def pxy_demo_figure(detail: pd.DataFrame, measured: pd.DataFrame,
     sysf = pd.DataFrame(system_rows)
     fig.tight_layout(rect=(0, 0.17, 1, 0.96))
 
-    name = pxy_name("demo", SPLIT, rule)
+    name = pxy_name("demo", SPLIT, grid.RULE)
     PXY_FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     PXY_TABLE_DIR.mkdir(parents=True, exist_ok=True)
     pd.concat(curve_rows, ignore_index=True).assign(figure=name).to_csv(

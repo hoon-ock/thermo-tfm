@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from thermotfm import schema
-from thermotfm.eval import calibrate, consistency, floors, guards, null_gate, vle
+from thermotfm.eval import guards, vle
 
 # --- VLE: the quantities a table reports ----------------------------------- #
 
@@ -51,7 +51,7 @@ def test_short_smiles_resolve_to_the_molecule_not_the_element():
 
 def _paired(k_runs):
     return pd.DataFrame(
-        [{"method": "constant", "dataset": "d", "seed": 0, "k": k, "run": r,
+        [{"method": "tabicl", "dataset": "d", "seed": 0, "k": k, "run": r,
           "system_id": s} for k, r, s in k_runs]
     )
 
@@ -104,54 +104,6 @@ def test_the_match_guard_tolerates_two_roundings_of_zero_but_not_a_real_change()
         )
 
 
-# --- calibration: what the metric reads when the answer is right ----------- #
-
-
-def _area(x, g1, g2):
-    return consistency.area_test(x, g1, g2)
-
-
-def test_exact_curves_sit_far_inside_the_literature_band():
-    floor = calibrate.metric_floor(_area, calibrate.analytic_curves(4))
-    assert floor["area_test_D_pct"].max() < 0.1 * consistency.AREA_TEST_D_LIMIT
-
-
-def test_the_analytic_draws_are_deterministic():
-    a = calibrate.analytic_curves(2)
-    b = calibrate.analytic_curves(2)
-    assert all(np.array_equal(x.ln_gamma1, y.ln_gamma1) for x, y in zip(a, b, strict=True))
-
-
-def test_the_area_test_is_not_fooled_by_a_collapsed_prediction():
-    probe = calibrate.degenerate_probe(_area).set_index("case")["area_test_D_pct"]
-    assert probe["constant_split"] == pytest.approx(100.0)
-
-
-def test_the_area_test_accepts_pure_noise_which_is_why_smoothness_rides_beside_it():
-    """The probe's point: this metric integrates a symmetric wiggle away.
-
-    A curve pair that is nothing but noise is *accepted* by the literature band,
-    so the area test cannot be the only consistency number reported -- the
-    oscillation measure is what sees this failure.
-    """
-    probe = calibrate.degenerate_probe(_area).set_index("case")["area_test_D_pct"]
-    assert probe["noise"] < consistency.AREA_TEST_D_LIMIT
-    # The measure that does see it: a smooth curve oscillates about once, noise
-    # tens of times.
-    grid = np.linspace(0.005, 0.995, 201)
-    noise = consistency.smoothness(grid, np.random.default_rng(0).normal(0, 0.1, 201))
-    smooth = consistency.smoothness(grid, 1.8 * (1 - grid) ** 2)
-    assert noise["slope_oscillation"] > 10 * smooth["slope_oscillation"]
-
-
-def test_reading_an_exact_curve_sparsely_costs_something_measurable():
-    draws = calibrate.analytic_curves(3)
-    sparse = [np.linspace(0.08, 0.92, 7)]
-    dense = calibrate.metric_floor(_area, draws)["area_test_D_pct"].median()
-    thin = calibrate.resolution_probe(_area, draws, sparse)["area_test_D_pct"].median()
-    assert thin > dense
-
-
 # --- floors: what the data permits ----------------------------------------- #
 
 
@@ -163,36 +115,6 @@ def _consistent_pair(x, coeffs):
     return g + (1 - x) * dg, g - x * dg
 
 
-def test_the_floor_reads_zero_on_data_from_a_consistent_surface():
-    x = np.linspace(0.05, 0.95, 25)
-    l1, l2 = _consistent_pair(x, [0.8, -0.3, 0.1])
-    fit = floors.fit_floor(x, l1, l2, 4)
-    assert fit is not None and fit["coupled_mae"] < 1e-12
-
-
-def test_the_coupled_model_is_a_subspace_of_its_control_at_every_order():
-    """Otherwise the cost of coupling could come out negative, which is impossible."""
-    x = np.linspace(0.05, 0.95, 25)
-    for order in floors.FLOOR_ORDERS[:6]:
-        c = floors.rk_coupled_design(x, order)
-        u = floors.rk_uncoupled_design(x, order)
-        resid = np.abs(u @ np.linalg.lstsq(u, c, rcond=None)[0] - c).max()
-        assert resid < 1e-10, order
-
-
-def test_the_floor_declines_a_system_too_thin_to_carry_the_order():
-    x = np.linspace(0.1, 0.9, 4)
-    l1, l2 = _consistent_pair(x, [0.5])
-    assert floors.fit_floor(x, l1, l2, 8) is None
-
-
-def test_inconsistent_data_costs_the_gibbs_duhem_something_positive():
-    x = np.linspace(0.05, 0.95, 25)
-    l1, l2 = _consistent_pair(x, [0.8, -0.3])
-    fit = floors.fit_floor(x, l1, l2 + 0.05 * np.sin(9 * x), 4)
-    assert fit is not None and fit["gibbs_duhem_cost"] > 0.0
-
-
 # --- the null gate --------------------------------------------------------- #
 
 
@@ -202,39 +124,3 @@ def _system(n=12, scatter=0.0, slope=1.5, seed=0):
     x = x + np.tile([0.0, 0.005], n // 2)          # near-duplicate pairs
     y = slope * (1 - x) ** 2 + rng.normal(0.0, scatter, x.size)
     return pd.DataFrame({schema.T_K: 330.0, schema.X1: x, schema.LN_GAMMA1: y})
-
-
-def test_the_scatter_estimate_needs_near_duplicates():
-    assert np.isnan(null_gate.measurement_scatter(
-        pd.DataFrame({schema.T_K: 330.0, schema.X1: np.linspace(0, 1, 9),
-                      schema.LN_GAMMA1: np.zeros(9)})
-    ))
-
-
-def test_the_scatter_estimate_recovers_the_noise_it_was_given():
-    s = null_gate.measurement_scatter(_system(n=60, scatter=0.05))
-    assert 0.02 < s < 0.09
-
-
-def test_a_target_well_above_its_own_noise_passes_the_gate():
-    t = _system(n=60, scatter=0.01)
-    gate = null_gate.null_gate(
-        t[schema.LN_GAMMA1].to_numpy(),
-        scatter=null_gate.measurement_scatter(t),
-        label="ln_gamma1",
-    )
-    assert set(gate["null"]) == {"zero_excess", "dataset_mean"}
-    assert (gate["verdict"] == "signal").all()
-
-
-def test_a_target_indistinguishable_from_its_noise_fails_the_gate():
-    t = _system(n=60, scatter=0.8, slope=0.0)
-    gate = null_gate.null_gate(
-        t[schema.LN_GAMMA1].to_numpy(), scatter=null_gate.measurement_scatter(t)
-    )
-    assert (gate["verdict"] == "no signal").all()
-
-
-def test_an_unknown_scatter_is_reported_as_unknown_not_as_a_pass():
-    gate = null_gate.null_gate(np.linspace(0, 1, 10), scatter=float("nan"))
-    assert (gate["verdict"] == "unknown").all()

@@ -1,4 +1,0 @@
-# Proposed arm: toy TFM pretrained on the thermodynamic simulator prior.
-base: _base.yaml
-run_name: toy_thermo
-prior_config: configs/prior/thermo_acm.yaml

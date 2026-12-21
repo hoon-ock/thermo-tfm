@@ -8,15 +8,9 @@ simulator takes neither -- it takes one pair of binary parameters that produces
 *both* coefficients, so both have to be fitted together.
 
 It is used twice, on purpose. In step 1 it answers "does NRTL describe this
-mixture at all", fitted to the measured series; in step 4 it is the interface
-between a TFM and the column, fitted to the predicted curve. Writing it once
+mixture at all", fitted to the measured series; in step 4 it is current
+practice, fitted to the k measurements of the target mixture. Writing it once
 means the selection criterion and the method path cannot drift apart.
-
-The refit is also what keeps the Gibbs-Duhem weakness measured in S3.6b and
-S3.6d out of the design: NRTL is consistent by construction at any parameters,
-so whatever inconsistency the prediction carries is projected out here. The
-memo's ablation -- feeding the predicted curve to the column directly -- is
-what prices that projection.
 """
 
 from __future__ import annotations

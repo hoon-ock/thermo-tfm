@@ -112,16 +112,6 @@ def test_round_trip_tolerance_is_tight_enough_to_catch_a_wrong_psat():
     assert S36C.ROUND_TRIP_TOL_PCT <= 0.1
 
 
-def test_the_decoupling_figure_needs_both_halves(tmp_path, monkeypatch):
-    """It is the contrast or it is nothing: no consistency table, no figure."""
-    monkeypatch.setattr(S36C, "FIGURE_DIR", tmp_path)
-    summary = pd.DataFrame(
-        {"run_family": ["s36b_base_d1"], "k": [0], "method": ["tabicl"],
-         "P_mape_pct_mean": [3.3], "P_mape_pct_std": [0.4]}
-    )
-    assert S36C.decoupling_figure(summary, tmp_path / "absent.csv") is None
-
-
 def test_the_two_s34_variants_are_renamed_to_match_the_consistency_table():
     """Both arrive as `tabicl_s34`; the run family is the only thing that
     distinguishes them, and the left panel keys on the S3.6b names."""
@@ -140,17 +130,6 @@ def test_the_two_s34_variants_are_renamed_to_match_the_consistency_table():
     assert (out["method"] == "constant").sum() == 1, "one copy of the floor"
 
 
-def test_constant_is_excluded_from_the_diagnostic_panel_by_name():
-    """A `y > 0` filter does not exclude it: its residual is 2.99e-14, not 0.
-
-    Left in, it stretches a log axis over fourteen decades and flattens the
-    four that carry the result -- which the first render did, while the caption
-    claimed it had been dropped.
-    """
-    assert "constant" in S36C.DRAWN, "it belongs on the pressure panel"
-    assert "constant" not in S36C.LEFT_DRAWN
-
-
 def test_both_halves_of_practice_are_on_the_k_ladder():
     """`nrtl_fit_target` was off the ladder and the figure log called it a data gap.
 
@@ -164,20 +143,6 @@ def test_both_halves_of_practice_are_on_the_k_ladder():
     assert "unifac" in S36C.DRAWN
     assert "nrtl_fit_target" in S36C.DRAWN
     assert set(S36C.PRACTICE) <= set(S36C.DRAWN)
-
-
-def test_the_decoupling_figure_draws_only_methods_it_can_diagnose():
-    """One panel is the diagnostic and the other is its cost, for the same model.
-
-    A method with no consistency row has no left-hand counterpart, so a
-    line for it on the right invites the reader to pair it with whichever
-    curve is nearest. `nrtl_fit_target` is that case.
-    """
-    src = (REPO / "experiments" / "report_vle.py").read_text()
-    body = src.split("# Right: what it costs.", 1)[1].split("for ax, title", 1)[0]
-    assert "if method not in diagnosed:" in body, (
-        "the right panel draws every method in DRAWN again"
-    )
 
 
 def test_a_rung_practice_cannot_score_gets_no_ratio():

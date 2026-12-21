@@ -48,7 +48,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from thermotfm.config import REPO_ROOT  # noqa: E402
 from thermotfm.datasets import d1_thermoml as d1  # noqa: E402
 from thermotfm.process import (bubble, curves as curve_tools,  # noqa: E402
-                               mccabe, spec, task)
+                               mccabe, scope, spec, task)
 from thermotfm.reports import figures  # noqa: E402
 from thermotfm.reports.figures import (compound_label,  # noqa: E402
                                        mixture_label, panel_tag)
@@ -67,14 +67,11 @@ TABLE_DIR = REPO_ROOT / "reports" / "tables" / "process"
 #: curve in panel (b) is one an independent implementation reproduces.
 DEMO_PATTERN = "benzene toluene"
 
-#: The released model demonstrated on, matching `report_process_chain.py` and
-#: `report_gibbs_duhem.py`: one model's story across the paper's
-#: demonstrations rather than three.
+#: The released model demonstrated on, matching `report_process_chain.py`:
+#: one model's story across the paper's demonstrations.
 DEMO_METHOD = "tabicl"
 
 #: `tfm_direct` -- the predicted grid used as the activity-coefficient model.
-#: The refit path reaches the same construction through NRTL, and which path
-#: is drawn is beside the point this figure makes.
 DEMO_PATH = "tfm_direct"
 
 DEMO_K = 1
@@ -365,7 +362,8 @@ def main() -> None:
     if not problem.feasible:
         raise SystemExit(f"the spec for this mixture is {problem.reason}")
 
-    designs = pd.read_csv(TABLE_DIR / f"s4_designs_{args.run}.csv")
+    designs = scope.in_scope(
+        pd.read_csv(TABLE_DIR / f"s4_designs_{args.run}.csv"))
     seed, draw = typical_draw(designs, sid, method=args.method,
                               path=args.path, k=args.k,
                               placement=args.placement)

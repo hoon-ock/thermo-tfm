@@ -1,4 +1,0 @@
-# Control arm: same architecture, same compute, general-purpose prior.
-base: _base.yaml
-run_name: toy_general
-prior_config: configs/prior/general_mlp.yaml

@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from thermotfm import schema
-from thermotfm.generators import base, mixture_prior, nrtl, registry, uniquac, wilson
+from thermotfm.generators import base, nrtl, registry, uniquac, wilson
 from thermotfm.utils.seeding import rng_for
 
 thermo = pytest.importorskip("thermo")
@@ -132,32 +132,6 @@ def test_swap_components_is_an_involution() -> None:
     back = base.swap_components(base.swap_components(df))
     for col in (schema.X1, schema.LN_GAMMA1, schema.LN_GAMMA2, schema.T_K):
         np.testing.assert_allclose(back[col].to_numpy(), df[col].to_numpy())
-
-
-def test_mixture_generator_covers_its_models_and_logs_rejections() -> None:
-    gen = mixture_prior.MixtureGenerator(
-        {"nrtl": 0.5, "wilson": 0.5}, base.GeneratorConfig(n_rows=20), swap_prob=0.5
-    )
-    df = gen.sample_dataset(rng_for(5, "test/mixture"), n_systems=40)
-
-    assert set(df[schema.MODEL_NAME].unique()) == {"nrtl", "wilson"}
-    assert df[schema.SYSTEM_ID].nunique() == 40
-    assert 0.0 <= gen.stats.rejection_rate < 1.0
-    assert gen.stats.accepted >= 40
-
-
-def test_generator_produces_both_deviation_signs() -> None:
-    """The prior must contain negative-deviation systems, not only positive ones.
-
-    Without them the model would never see acetone-chloroform-like behaviour.
-    """
-    gen = mixture_prior.MixtureGenerator(
-        {"nrtl": 0.5, "wilson": 0.5}, base.GeneratorConfig(n_rows=20, noise=False)
-    )
-    df = gen.sample_dataset(rng_for(7, "test/signs"), n_systems=200)
-    mean_by_system = df.groupby(schema.SYSTEM_ID)[schema.LN_GAMMA1].mean()
-    assert (mean_by_system > 0.05).sum() >= 20, "too few positive-deviation systems"
-    assert (mean_by_system < -0.05).sum() >= 20, "too few negative-deviation systems"
 
 
 # -- the identity that licenses the S3.5 lambda ladder ---------------------- #

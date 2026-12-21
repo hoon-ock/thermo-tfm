@@ -10,35 +10,17 @@ import numpy as np
 import pytest
 
 from thermotfm.models.base import MEASUREMENT_SIGMA_FLOOR, TFMRegressor
-from thermotfm.models.baselines.constant import ConstantRegressor
-from thermotfm.models.baselines.gp import GPRegressor
 from thermotfm.models.baselines.nrtl_fit import NRTLFitRegressor
 from thermotfm.models.baselines.unifac import UNIFACRegressor
+from thermotfm.models.baselines.xgboost_quantile import XGBoostQuantileRegressor
 from thermotfm.models.distributions import GaussianDist
 from thermotfm.models.registry import build_method
-from thermotfm.models.toy_tfm import NanoTabPFNRegressor
 from thermotfm.utils.seeding import rng_for
-
-SMALL_ARCH = {
-    "embedding_size": 32,
-    "num_attention_heads": 4,
-    "mlp_hidden_size": 64,
-    "num_layers": 2,
-}
-
-
-def _toy(head="riemann") -> NanoTabPFNRegressor:
-    spec = {"name": head, "n_bins": 32} if head == "riemann" else {"name": head}
-    return NanoTabPFNRegressor.build(SMALL_ARCH, spec, device="cpu", name=f"toy_{head}")
-
 
 def all_methods() -> list[TFMRegressor]:
     return [
-        _toy("riemann"),
-        _toy("gaussian"),
         NRTLFitRegressor(),
-        GPRegressor(),
-        ConstantRegressor(),
+        XGBoostQuantileRegressor(),
     ]
 
 
@@ -91,7 +73,7 @@ def test_rejects_mismatched_shapes(model: TFMRegressor) -> None:
 
 
 @pytest.mark.parametrize(
-    "model", [NRTLFitRegressor(), GPRegressor()], ids=lambda m: m.name
+    "model", [NRTLFitRegressor()], ids=lambda m: m.name
 )
 def test_residual_based_sigma_respects_the_measurement_floor(model: TFMRegressor) -> None:
     """A saturated fit must not claim more certainty than the measurement allows."""
@@ -128,35 +110,6 @@ def test_nrtl_fit_recovers_parameters_it_generated() -> None:
     X, y = DEFAULT_FEATURIZER.transform(table)
     pred = NRTLFitRegressor().fit(X, y).predict(X)
     assert np.mean(np.abs(pred - y)) < 0.01
-
-
-def test_toy_tfm_is_invariant_to_context_row_order() -> None:
-    X, y = _data()
-    model = _toy()
-    a = model.fit(X[:30], y[:30]).predict_dist(X[30:]).mean
-    perm = rng_for(2, "perm").permutation(30)
-    b = model.fit(X[:30][perm], y[:30][perm]).predict_dist(X[30:]).mean
-    np.testing.assert_allclose(a, b, rtol=1e-4, atol=1e-5)
-
-
-@pytest.mark.parametrize("head", ["riemann", "gaussian"])
-def test_toy_tfm_checkpoint_round_trip(head: str, tmp_path) -> None:
-    X, y = _data()
-    model = _toy(head)
-    before = model.fit(X[:30], y[:30]).predict_dist(X[30:]).mean
-    model.save(tmp_path / "m.pt")
-
-    restored = NanoTabPFNRegressor.load(tmp_path / "m.pt", device="cpu")
-    after = restored.fit(X[:30], y[:30]).predict_dist(X[30:]).mean
-    np.testing.assert_allclose(before, after, rtol=0, atol=0)
-    assert restored.head.config() == model.head.config()
-
-
-def test_toy_tfm_rejects_a_feature_count_mismatch() -> None:
-    X, y = _data()
-    model = _toy().fit(X[:20], y[:20])
-    with pytest.raises(ValueError):
-        model.predict_dist(np.zeros((5, 3)))
 
 
 def test_unifac_requires_components_and_says_so() -> None:

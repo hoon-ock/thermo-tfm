@@ -24,9 +24,6 @@ SRC = REPO_ROOT / "src" / "thermotfm"
 #: Import name -> distribution name, where PyPI disagrees with the module.
 DISTRIBUTION_OF = {"sklearn": "scikit-learn", "yaml": "pyyaml", "PIL": "pillow"}
 
-#: Vendored upstream, excluded by its own NOTICE from our dependency surface.
-VENDORED = "nanotabpfn"
-
 
 def _declared() -> set[str]:
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
@@ -48,8 +45,6 @@ def _imported_top_level() -> dict[str, set[str]]:
     stdlib = set(sys.stdlib_module_names)
     found: dict[str, set[str]] = {}
     for path in SRC.rglob("*.py"):
-        if VENDORED in path.parts:
-            continue
         tree = ast.parse(path.read_text())
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

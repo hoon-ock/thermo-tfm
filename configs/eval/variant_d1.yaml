@@ -10,6 +10,3 @@ run_name: variant_d1
 
 methods:
   - {type: tabicl, name: tabicl_s34, device: cpu}
-  # The collapse detector travels with it: three of the five consistency
-  # metrics are satisfied exactly by a flat prediction.
-  - {type: constant, name: constant}

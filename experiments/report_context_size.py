@@ -30,7 +30,6 @@ TABLE_DIR = REPO_ROOT / "reports" / "tables"
 PREFIX = "s36n"
 
 DATASET = "d1"
-RULE = "spread"
 SPLIT = "d1_thermoml"
 
 #: Every rung the cell carries. One run per context size holds the whole
@@ -43,7 +42,7 @@ LEARNED = ("tabpfn", "tabicl", "causilo", "tabdpt")
 
 #: Methods that cannot read a cross-system context. Their curves are the
 #: instrument: flat means the sweep measures what it says it measures.
-FLAT = ("unifac", "nrtl_fit_target", "constant")
+FLAT = ("unifac", "nrtl_fit_target")
 
 
 def load() -> pd.DataFrame:
@@ -53,8 +52,7 @@ def load() -> pd.DataFrame:
     points still looks like a path, and the saturation reading would be of a
     curve nobody measured.
     """
-    predictions = grid.load_grid(datasets=(DATASET,), rules=(RULE,),
-                                 sizes=SIZES)
+    predictions = grid.load_grid(datasets=(DATASET,), sizes=SIZES)
     # The name downstream has always used for the requested size.
     predictions["n_requested"] = predictions["n_context"]
     return predictions
@@ -70,7 +68,7 @@ def pairing(predictions: pd.DataFrame) -> pd.DataFrame:
     """Same systems at every context size? The whole curve is void if not."""
     rows = []
     for (k, seed), g in predictions[
-        predictions["method"] == "constant"
+        predictions["method"] == grid.PAIRING_METHOD
     ].groupby([predictions["task"], "seed"], sort=True):
         per_n = {n: frozenset(gg["system_id"]) for n, gg in g.groupby("n_requested")}
         shared = set.intersection(*(set(v) for v in per_n.values()))
@@ -165,9 +163,9 @@ def saturation(cur: pd.DataFrame) -> pd.DataFrame:
                 (mae[1000] - mae[2000]) / mae[1000]
                 if 1000 in mae and 2000 in mae else None
             ),
-            "gain_500_to_1000": (
-                (mae[500] - mae[1000]) / mae[500]
-                if 500 in mae and 1000 in mae else None
+            "gain_200_to_1000": (
+                (mae[200] - mae[1000]) / mae[200]
+                if 200 in mae and 1000 in mae else None
             ),
             "unifac_mae": uni.get((k, "unifac")),
             "crosses_unifac_at": min(beat) if beat else None,

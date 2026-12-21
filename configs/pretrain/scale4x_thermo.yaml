@@ -1,4 +1,0 @@
-# 4x scale, thermodynamic prior.
-base: _base_4x.yaml
-run_name: scale4x_thermo
-prior_config: configs/prior/thermo_acm.yaml

@@ -12,14 +12,14 @@ import numpy as np
 import pytest
 import torch
 
-from thermotfm.config import controlled_diff, load_config
+from thermotfm.config import load_config
 from thermotfm.train.build import build_prior
 from thermotfm.train.general_prior import GeneralPriorConfig, sample_random_mlp_table
 from thermotfm.train.priors import TableSpec, standardize_with_context
 from thermotfm.utils.seeding import rng_for
 
-SPEC = TableSpec(n_rows=(40, 120))
-PRIOR_CONFIGS = ["configs/prior/thermo_acm.yaml", "configs/prior/general_mlp.yaml"]
+SPEC = TableSpec(n_rows=(40, 120), n_features=42)
+PRIOR_CONFIGS = ["configs/prior/s34_thermo.yaml", "configs/prior/s34_general.yaml"]
 
 
 def make_prior(path: str, *, steps: int = 6, batch: int = 8, seed: int = 0):
@@ -125,12 +125,6 @@ def test_general_prior_reproduces_the_quantized_feature_quirk() -> None:
         assert np.unique(X[:, 0]).size <= 5
 
 
-def test_pretraining_configs_differ_only_in_the_prior() -> None:
-    a = load_config("configs/pretrain/toy_thermo.yaml")
-    b = load_config("configs/pretrain/toy_general.yaml")
-    assert controlled_diff(a, b, allowed={"run_name", "prior_config"}) == {}
-
-
 def test_prior_describe_is_json_serialisable() -> None:
     import json
 
@@ -138,30 +132,6 @@ def test_prior_describe_is_json_serialisable() -> None:
         prior = make_prior(path, steps=1)
         list(prior)
         json.dumps(prior.describe())
-
-
-def test_pretraining_actually_samples_the_k_shot_regime() -> None:
-    """The configured TableSpec must produce contexts of 1, 2 and 3 points.
-
-    Regression test for a silent failure: ``context_frac`` of 0.1 applied to
-    at least 40 rows is already 4 context points, so ``min_context = 1`` never
-    bound and the small-k regime was absent from pretraining entirely -- while
-    the k-shot evaluation and gate G3 are built around exactly k <= 3. A model
-    trained without this is being evaluated out of distribution at the one
-    point the research question cares most about.
-    """
-    from thermotfm.train.priors import PriorLoader
-
-    spec = TableSpec.from_mapping(
-        load_config("configs/pretrain/_base.yaml").table_spec.to_dict()
-    )
-    rng = rng_for(0, PriorLoader.SHAPE_STREAM)
-    sizes = np.array([spec.sample_shape(rng)[1] for _ in range(4000)])
-
-    for k in (1, 2, 3, 5, 10):
-        assert (sizes == k).sum() >= 20, f"context size {k} is nearly absent from pretraining"
-    # Still mostly the ordinary regime: small contexts must not take over.
-    assert 0.15 < np.mean(sizes <= 12) < 0.6
 
 
 def test_small_context_regime_respects_its_bounds() -> None:
@@ -178,30 +148,3 @@ def test_both_arms_see_identical_context_sizes() -> None:
     assert [b["train_test_split_index"] for b in thermo] == [
         b["train_test_split_index"] for b in general
     ]
-
-
-def test_degenerate_context_sigma_is_shared_by_training_and_inference() -> None:
-    """A mismatch here rescales every prediction made from a 1-row context.
-
-    The prior loader standardises a degenerate context with
-    DEGENERATE_CONTEXT_SIGMA; the wrapper must invert that transform with the
-    same value, or the model's learned notion of "1 sigma" means something
-    different at inference than it did in training.
-    """
-    from thermotfm.models.toy_tfm import NanoTabPFNRegressor
-    from thermotfm.train.priors import DEGENERATE_CONTEXT_SIGMA
-
-    model = NanoTabPFNRegressor.build(
-        {"embedding_size": 16, "num_attention_heads": 2, "mlp_hidden_size": 32, "num_layers": 1},
-        {"name": "riemann", "n_bins": 16},
-        device="cpu",
-    )
-    assert model.default_sigma == DEGENERATE_CONTEXT_SIGMA
-
-    base_cfg = load_config("configs/pretrain/_base.yaml")
-    assert base_cfg.model.default_sigma == DEGENERATE_CONTEXT_SIGMA
-
-    # A one-row context must reproduce the loader's transform exactly.
-    model.fit(np.array([[300.0, 0.4]]), np.array([0.7]))
-    assert model._sigma == DEGENERATE_CONTEXT_SIGMA
-    assert model._mu == 0.7

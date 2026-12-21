@@ -15,7 +15,7 @@ import pandas as pd
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import descriptors as desc
-from thermotfm.datasets.synthetic_splits import SPLIT_DIR
+from thermotfm.datasets.splits import SPLIT_DIR
 from thermotfm.datasets.thermoml.parse import join_vle_blocks, parse_file
 from thermotfm.datasets.thermoml.vle_to_gamma import ConversionStats, vle_to_ln_gamma
 from thermotfm.generators.base import swap_components
@@ -215,7 +215,8 @@ def build(archive_dir: Path | None = None, *, verbose: bool = True, limit: int |
     report.n_rows_base = len(base)
 
     # Component order is a relabelling for VLE, so both orientations are stored
-    # -- the Gibbs-Duhem metrics compare them. (D2 must never do this.)
+    # -- the dense grid predicts ln gamma2 from the swapped twin. (D2 must
+    # never do this.)
     frames = []
     for _, table in base.groupby(schema.SYSTEM_ID, sort=True):
         table = table.reset_index(drop=True)

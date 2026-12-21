@@ -13,8 +13,8 @@ level needs.
 
 The activity coefficients arrive as a callable, so the same solver serves every
 method path in memo section 6b step 4: NRTL parameters from a full-data fit,
-from a k-point fit, from the TFM refit, or -- for the ablation -- a predicted
-curve interpolated directly, with no NRTL in between.
+from a k-point fit, or a predicted curve interpolated directly, with no NRTL
+in between.
 
 Verified against thermosteam's own ``BubblePoint`` under the same NRTL
 parameters: 365.2960 K and ``y1`` agreeing to the last digit on

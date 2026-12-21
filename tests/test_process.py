@@ -815,7 +815,7 @@ def test_bootstrap_design_reports_an_empty_spread_rather_than_crashing() -> None
 
 def test_rk_fit_recovers_a_redlich_kister_curve_exactly() -> None:
     """A curve generated from the same form must come back with zero residual."""
-    from thermotfm.eval.floors import rk_coupled_design
+    from thermotfm.process.reference_design import rk_coupled_design
 
     x1 = np.tile(np.linspace(0.05, 0.95, 19), 2)
     T = np.repeat([330.0, 360.0], 19)
@@ -842,7 +842,7 @@ def test_rk_fit_is_temperature_dependent() -> None:
     coefficients move with T, so this asserts the fitted model actually varies
     with temperature rather than quietly ignoring the argument.
     """
-    from thermotfm.eval.floors import rk_coupled_design
+    from thermotfm.process.reference_design import rk_coupled_design
 
     x1 = np.tile(np.linspace(0.05, 0.95, 19), 2)
     T = np.repeat([320.0, 380.0], 19)
@@ -883,11 +883,12 @@ def test_frozen_reference_is_consistent_with_the_selection() -> None:
 
 def test_shot_placements_sit_where_they_say() -> None:
     x1 = np.linspace(0.02, 0.98, 30)
-    low = shots.shot_positions(x1, 2, "onesided_low", system_id="s", seed=0, draw=0)
-    high = shots.shot_positions(x1, 2, "onesided_high", system_id="s", seed=0, draw=0)
     mid = shots.shot_positions(x1, 1, "spread", system_id="s", seed=0, draw=0)
-    assert x1[low].max() < 0.5 and x1[high].min() > 0.5
+    two = shots.shot_positions(x1, 2, "spread", system_id="s", seed=0, draw=0)
     assert 0.3 < x1[mid][0] < 0.7, "k=1 spread should sit near the middle"
+    assert x1[two].min() < 0.5 < x1[two].max(), "k=2 spread straddles the middle"
+    with pytest.raises(ValueError):
+        shots.shot_positions(x1, 1, "onesided_low", system_id="s", seed=0, draw=0)
 
 
 def test_shot_count_never_exceeds_k() -> None:
@@ -926,14 +927,21 @@ def test_shot_positions_are_reproducible() -> None:
 
 
 def test_shot_positions_ignore_row_order() -> None:
-    """Shots are chosen by composition, not by how the table was stored."""
+    """Shots are placed by composition, not by how the table was stored.
+
+    The targets and the pool of nearby rows are the same in any row order.
+    Which member of a pool a draw lands on is not -- the pool is indexed by
+    row -- so the claim is about where the shots sit, not which rows they are.
+    """
     x1 = np.linspace(0.02, 0.98, 20)
     shuffled_order = np.array([*range(19, -1, -1)])
-    straight = shots.shot_positions(x1, 2, "onesided_low", system_id="s", seed=0, draw=0)
+    targets = np.linspace(x1.min(), x1.max(), 4)[1:-1]
+    straight = shots.shot_positions(x1, 2, "spread", system_id="s", seed=0, draw=0)
     reversed_ = shots.shot_positions(
-        x1[shuffled_order], 2, "onesided_low", system_id="s", seed=0, draw=0
+        x1[shuffled_order], 2, "spread", system_id="s", seed=0, draw=0
     )
-    assert np.allclose(np.sort(x1[straight]), np.sort(x1[shuffled_order][reversed_]))
+    for got in (np.sort(x1[straight]), np.sort(x1[shuffled_order][reversed_])):
+        assert np.all(np.abs(got - targets) <= shots.NEARBY_X1 + 1e-12)
 
 
 def test_condition_grid_is_a_full_rectangle_with_x_fastest() -> None:
@@ -978,36 +986,6 @@ def test_gamma_from_grid_refuses_a_ragged_grid() -> None:
         )
 
 
-def test_refit_recovers_nrtl_from_a_grid() -> None:
-    from thermotfm.process.task import condition_grid
-
-    truth = NRTLParams(a12=0.4, a21=-0.3, b12_K=150.0, b21_K=-90.0, alpha=0.3)
-    x1, T = condition_grid((330.0, 380.0), n_x=51, n_t=11)
-    g1, g2 = ln_gammas(x1, *truth.taus(T), truth.alpha)
-    fit = paths.refit_grid_to_nrtl(x1, T, g1, g2)
-    assert fit.rmse < 1e-8
-    assert fit.form == "temperature"
-
-
-def test_refit_window_restricts_the_temperatures_fitted() -> None:
-    """The fix worth a test: fitting the query rectangle's corners misled it.
-
-    On one glycol pair, refitting the whole rectangle put ``R_min`` 23.6% off
-    while the same grid used directly was 0.08% off -- the refit, not the
-    prediction, was wrong, because a ``tau = a + b/T`` form extrapolated into
-    temperatures no bubble point visits.
-    """
-    from thermotfm.process.task import condition_grid
-
-    x1, T = condition_grid((300.0, 450.0), n_x=21, n_t=31)
-    g1 = np.where(T > 400.0, 99.0, 0.3)   # nonsense outside the operating band
-    g2 = np.where(T > 400.0, 99.0, 0.2)
-    windowed = paths.refit_grid_to_nrtl(x1, T, g1, g2, T_window=(330.0, 360.0))
-    whole = paths.refit_grid_to_nrtl(x1, T, g1, g2)
-    assert windowed.rmse < whole.rmse / 10.0
-    assert windowed.n_points < whole.n_points
-
-
 def test_design_path_applies_the_light_key_flip() -> None:
     """Forgetting it is total: every design fails rather than being wrong.
 
@@ -1048,12 +1026,11 @@ def test_design_path_returns_failures_rather_than_raising() -> None:
 
 
 def test_design_path_round_trips_a_known_nrtl_through_the_grid() -> None:
-    """The end-to-end check: grid -> refit -> curve -> design must come back.
+    """The end-to-end check: grid -> curve -> design must come back.
 
-    Generating the grid from a known NRTL and running the whole step-4 path on
-    it has to reproduce the design that NRTL gives directly. On three real
-    systems this agrees to **0.000%** in ``R_min`` after the refit window was
-    added, and to 0.03-0.24% through the interpolated path.
+    Generating the grid from a known NRTL and running the direct path on it
+    has to reproduce the design that NRTL gives directly. On three real
+    systems this agrees to 0.03-0.24% in ``R_min``.
     """
     from thermotfm.process.task import condition_grid, temperature_bracket
 
@@ -1069,21 +1046,13 @@ def test_design_path_round_trips_a_known_nrtl_through_the_grid() -> None:
         "tfm_direct", gamma=paths.gamma_from_grid(x1, T, g1, g2),
         cas1=BENZENE, cas2=TOLUENE, P_Pa=101325.0, problem=problem, light_key=1,
     )
-    fit = paths.refit_grid_to_nrtl(x1, T, g1, g2, T_window=direct.T_window)
-    refit = paths.design_path(
-        "tfm_refit", gamma=bubble.nrtl_gamma_model(fit.params),
-        cas1=BENZENE, cas2=TOLUENE, P_Pa=101325.0, problem=problem, light_key=1,
-    )
     exact = paths.design_path(
         "exact", gamma=bubble.nrtl_gamma_model(truth),
         cas1=BENZENE, cas2=TOLUENE, P_Pa=101325.0, problem=problem, light_key=1,
     )
     assert exact.design is not None and exact.design.feasible
-    for result, tolerance in ((refit, 0.01), (direct, 0.02)):
-        assert result.design is not None and result.design.feasible
-        assert result.design.r_min == pytest.approx(
-            exact.design.r_min, rel=tolerance
-        )
+    assert direct.design is not None and direct.design.feasible
+    assert direct.design.r_min == pytest.approx(exact.design.r_min, rel=0.02)
 
 
 def test_score_against_reference_reports_the_azeotrope_as_a_displacement() -> None:
@@ -1237,63 +1206,3 @@ def test_simulate_design_reaches_near_its_spec_on_a_simple_column() -> None:
     assert result.x_bottoms < problem.z_feed
     assert 0.0 < result.distillate_split < 1.0
     assert result.separated, "the column must actually separate something"
-
-
-# --- the design's sensitivity to a wrong curve ------------------------------ #
-
-
-def _sensitivity_module():
-    import importlib.util
-
-    # Archived 2026-11-29 with the rest of the first-pass reporting; the
-    # probe it tests is still the only thing that measures how a bent curve
-    # moves a design, so the test follows the file rather than being deleted.
-    path = pathlib.Path(__file__).resolve().parents[1] / "archive" \
-        / "process_v1" / "experiments" / "report_design_sensitivity.py"
-    spec_ = importlib.util.spec_from_file_location("report_design_sensitivity", path)
-    module = importlib.util.module_from_spec(spec_)
-    sys.modules["report_design_sensitivity"] = module
-    spec_.loader.exec_module(module)
-    return module
-
-
-def test_bending_a_curve_leaves_the_azeotrope_where_it_was() -> None:
-    """The stated limitation of the sensitivity probe, asserted rather than claimed.
-
-    Scaling ``ln alpha`` cannot move its zero crossing, so the probe changes
-    how hard the separation is and not where the wall is. A real prediction
-    moves both, which is why the azeotrope verdict is scored separately.
-    """
-    sens = _sensitivity_module()
-    x1 = np.linspace(0.05, 0.95, 40)
-    ln_alpha = 1.4 * (0.7 - x1)
-    ref = reference.fit_reference(
-        x1, reference.y1_from_ln_alpha(x1, ln_alpha), np.full(x1.size, 350.0)
-    )
-    for bend in (-0.2, 0.0, 0.2):
-        found = mccabe.azeotropes(sens.bent_curve(ref, 1, bend))
-        assert found == pytest.approx([0.7], abs=1e-5), f"moved at bend {bend}"
-
-
-def test_bending_scales_the_separation_difficulty() -> None:
-    """A positive bend must make every point easier, a negative one harder."""
-    sens = _sensitivity_module()
-    x1 = np.linspace(0.05, 0.95, 30)
-    ref = reference.fit_reference(
-        x1, _constant_alpha_curve(2.2)(x1), np.full(x1.size, 350.0)
-    )
-    probe = np.linspace(0.1, 0.9, 9)
-    easier = sens.bent_curve(ref, 1, 0.10)(probe)
-    truth = sens.bent_curve(ref, 1, 0.0)(probe)
-    harder = sens.bent_curve(ref, 1, -0.10)(probe)
-    assert np.all(easier > truth) and np.all(truth > harder)
-
-
-def test_bending_respects_the_light_key_flip() -> None:
-    sens = _sensitivity_module()
-    x1 = np.linspace(0.05, 0.95, 30)
-    ref = reference.fit_reference(
-        x1, _constant_alpha_curve(2.2)(x1), np.full(x1.size, 350.0)
-    )
-    flipped = sens.bent_curve(ref, 2, 0.0)(np.array([0.3]))[0]
-    assert flipped == pytest.approx(1.0 - ref.y1(np.array([0.7]))[0])

@@ -42,7 +42,7 @@ import pandas as pd
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import d1_thermoml as d1
-from thermotfm.process import bubble, curves, isobar, nrtl_refit, paths
+from thermotfm.process import bubble, curves, isobar, nrtl_refit, paths, scope
 from thermotfm.reports import figures
 
 SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
@@ -192,10 +192,10 @@ def grid_property_errors(
     same rule applies here or the first link of the chain would strengthen
     with `k` for a reason that has nothing to do with the model.
     """
-    shot_log = pd.read_csv(run_dir / "shots.csv")
+    shot_log = scope.in_scope(pd.read_csv(run_dir / "shots.csv"))
     rows = []
     for path in sorted(run_dir.glob("grids_*.parquet")):
-        grids = pd.read_parquet(path)
+        grids = scope.in_scope(pd.read_parquet(path))
         for (method, sid, k, placement, seed, draw), cell in grids.groupby(
             ["method", "system_id", "k", "placement", "seed", "draw"], sort=False
         ):
@@ -255,7 +255,7 @@ def practice_property_errors(
     `score_process_designs._nrtl_k_path`'s, on the same rows, so the parameters
     are the ones that produced the committed design.
     """
-    shot_log = pd.read_csv(run_dir / "shots.csv")
+    shot_log = scope.in_scope(pd.read_csv(run_dir / "shots.csv"))
     rows = []
     for cfg in configurations.itertuples():
         series = series_of.get(cfg.system_id)
@@ -299,7 +299,7 @@ KEYS = ["system_id", "method", "path", "k", "placement", "seed", "draw"]
 
 def join_designs(prop: pd.DataFrame, tag: str) -> pd.DataFrame:
     """Attach the committed design outcomes to the property errors."""
-    metrics = pd.read_csv(TABLE_DIR / f"process_metrics_{tag}.csv")
+    metrics = scope.in_scope(pd.read_csv(TABLE_DIR / f"process_metrics_{tag}.csv"))
     wanted = KEYS + [
         "comp1_name", "comp2_name", "tier_a", "azeotropic", "feasible",
         "reference_usable", "draw_multiplicity",

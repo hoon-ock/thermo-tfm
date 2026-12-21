@@ -204,28 +204,3 @@ def test_the_matched_control_shares_the_shape():
     a, b = next(iter(thermo)), next(iter(general))
     assert a["x"].shape == b["x"].shape
     assert a["train_test_split_index"] == b["train_test_split_index"]
-
-
-def test_generated_curves_are_thermodynamically_consistent():
-    """A prior that violates Gibbs-Duhem cannot teach the fix for it."""
-    from thermotfm.eval import consistency
-    from thermotfm.generators import registry
-
-    rng = rng_for(0, "test/consistency")
-    pool = ComponentPool(rng, 64)
-    mix = CrossSystemMixture(pool, WEIGHTS)
-    grid = np.linspace(0.005, 0.995, 201)
-    worst_gd = 0.0
-    for _ in range(40):
-        c1, c2 = pool.sample_pair(rng)
-        name = mix.model_names[int(rng.choice(len(mix.model_names), p=mix.model_probs))]
-        params = registry.GENERATORS[name].sample_params(
-            rng, c1.latent, c2.latent, base.sample_param_map(rng), mix.config
-        )
-        g1, g2 = registry.analytic_ln_gammas(name, params.__dict__, grid, 320.0)
-        if not (np.isfinite(g1).all() and np.isfinite(g2).all()):
-            continue
-        m = consistency.consistency_metrics(grid, g1, g2)
-        worst_gd = max(worst_gd, m["gd_residual_norm"])
-        assert m["slope_oscillation"] <= 2.66
-    assert worst_gd < 5e-3, worst_gd

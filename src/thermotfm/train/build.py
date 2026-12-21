@@ -10,7 +10,7 @@ import torch
 from thermotfm.train.general_prior import build_general_prior
 from thermotfm.train.priors import PriorLoader, TableSpec
 
-BUILDERS = {"thermo": None, "thermo_b": None, "mixed": None, "general": build_general_prior}
+BUILDERS = {"thermo_b": None, "mixed": None, "general": build_general_prior}
 
 
 def build_prior(
@@ -30,10 +30,6 @@ def build_prior(
         "seed": seed,
         "device": device,
     }
-    if kind == "thermo":
-        from thermotfm.train.thermo_prior import build_thermo_prior
-
-        return build_thermo_prior(cfg, table_spec, **kwargs)
     if kind == "thermo_b":
         from thermotfm.train.thermo_prior import build_cross_system_prior
 

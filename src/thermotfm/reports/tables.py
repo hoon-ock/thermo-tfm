@@ -62,28 +62,6 @@ def calibration_table(predictions: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def kshot_table(predictions: pd.DataFrame) -> pd.DataFrame:
-    """k-shot learning curve: MAE against the number of context measurements."""
-    kshot = predictions[predictions["task"].str.startswith("kshot")].copy()
-    if kshot.empty:
-        return pd.DataFrame()
-    kshot["k"] = kshot["n_context"].astype(int)
-    per_seed = _per_seed_metrics(kshot)
-    per_seed["k"] = (
-        per_seed["task"].str.extract(r"kshot_(\d+)", expand=False).astype(int)
-    )
-    return _summarise(per_seed, ["mae", "rmse", "coverage_90"], ["split", "k", "method"])
-
-
-CONSISTENCY_METRICS = [
-    "pure_limit_max",
-    "gd_residual_norm",
-    "gd_integral_mismatch_norm",
-    "roughness_norm",
-    "slope_oscillation",
-]
-
-
 def shrinkage_table(
     predictions: pd.DataFrame, label_map: dict[str, str] | None = None
 ) -> pd.DataFrame:
@@ -120,87 +98,6 @@ def shrinkage_table(
             }
         )
     return pd.DataFrame(rows).sort_values(["dataset", "task", "method"])
-
-
-def consistency_table(consistency: pd.DataFrame) -> pd.DataFrame:
-    """Thermodynamic-consistency scores of the predicted curves."""
-    if consistency.empty:
-        return pd.DataFrame()
-    per_seed = (
-        consistency.groupby(["split", "method", "seed"], sort=True)[CONSISTENCY_METRICS]
-        .median()
-        .reset_index()
-    )
-    return _summarise(per_seed, CONSISTENCY_METRICS, ["split", "method"])
-
-
-def ordering_gap_table(predictions: pd.DataFrame) -> pd.DataFrame:
-    """Does a method do equally well on both component orderings?"""
-    df = predictions.copy()
-    df["ordering"] = np.where(
-        df["system_id"].str.endswith("_swapped"), "swapped", "base"
-    )
-    rows = []
-    for (split, task, method, seed, ordering), g in df.groupby(
-        ["split", "task", "method", "seed", "ordering"], sort=True
-    ):
-        rows.append(
-            {
-                "split": split,
-                "task": task,
-                "method": method,
-                "seed": seed,
-                "ordering": ordering,
-                "mae": accuracy.mae(g["y_true"].to_numpy(), g["pred_mean"].to_numpy()),
-            }
-        )
-    wide = (
-        pd.DataFrame(rows)
-        .pivot_table(index=["split", "task", "method", "seed"], columns="ordering", values="mae")
-        .reset_index()
-    )
-    if "base" not in wide or "swapped" not in wide:
-        return pd.DataFrame()
-    wide["ordering_gap"] = (wide["base"] - wide["swapped"]).abs()
-    return _summarise(wide, ["ordering_gap", "base", "swapped"], GROUP)
-
-
-def format_mean_std(
-    table: pd.DataFrame, metric: str, *, decimals: int = 4, lower_is_better: bool = True
-) -> pd.DataFrame:
-    """Pivot one metric into a method x task grid of ``mean +/- std`` strings."""
-    mean_col, std_col = f"{metric}_mean", f"{metric}_std"
-    if mean_col not in table.columns:
-        raise KeyError(f"{metric!r} not in table; have {sorted(table.columns)}")
-
-    index_cols = [c for c in ("split", "k", "task") if c in table.columns]
-    pivot_mean = table.pivot_table(
-        index="method", columns=index_cols, values=mean_col, dropna=False
-    )
-    # With a single seed every std is NaN, and pivot_table would drop those
-    # columns entirely. Reindex onto the mean's axes so the two always align.
-    pivot_std = table.pivot_table(
-        index="method", columns=index_cols, values=std_col, dropna=False
-    ).reindex(index=pivot_mean.index, columns=pivot_mean.columns)
-
-    out = pd.DataFrame(index=pivot_mean.index, columns=pivot_mean.columns, dtype=object)
-    for col in pivot_mean.columns:
-        column = pivot_mean[col]
-        # `ground_truth` is a reference row, not a competitor for "best".
-        competitors = column.drop(labels=["ground_truth"], errors="ignore").dropna()
-        if len(competitors):
-            best = competitors.min() if lower_is_better else competitors.max()
-        else:
-            best = np.nan
-        for method in pivot_mean.index:
-            m, s = pivot_mean.loc[method, col], pivot_std.loc[method, col]
-            if pd.isna(m):
-                out.loc[method, col] = ""
-                continue
-            star = "*" if (method != "ground_truth" and np.isclose(m, best)) else " "
-            spread = 0.0 if pd.isna(s) else s
-            out.loc[method, col] = f"{m:.{decimals}f} +/- {spread:.{decimals}f}{star}"
-    return out
 
 
 def to_markdown(table: pd.DataFrame, title: str = "") -> str:

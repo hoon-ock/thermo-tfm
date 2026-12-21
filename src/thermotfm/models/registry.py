@@ -3,13 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from pathlib import Path
 from typing import Any
 
-from thermotfm.config import REPO_ROOT
 from thermotfm.models.base import TFMRegressor
-from thermotfm.models.baselines.constant import ConstantRegressor
-from thermotfm.models.baselines.gp import GPRegressor
 from thermotfm.models.baselines.nrtl_fit import NRTLFitRegressor
 from thermotfm.models.baselines.target_only import TargetOnlyRegressor
 from thermotfm.models.baselines.unifac import UNIFACRegressor
@@ -18,35 +14,8 @@ from thermotfm.models.frozen.causilo import CausiloFrozenRegressor
 from thermotfm.models.frozen.tabdpt import TabDPTFrozenRegressor
 from thermotfm.models.frozen.tabicl import TabICLFrozenRegressor
 from thermotfm.models.frozen.tabpfn import TabPFNFrozenRegressor
-from thermotfm.models.toy_tfm import NanoTabPFNRegressor
 
 MethodFactory = Callable[[int], TFMRegressor]
-
-PRETRAIN_DIR = REPO_ROOT / "results" / "pretrain"
-
-
-def _toy_tfm_factory(spec: Mapping[str, Any]) -> MethodFactory:
-    """Factory loading the checkpoint pretrained with ``run_name`` at a given seed."""
-    run_name = str(spec["run_name"])
-    device = str(spec.get("device", "auto"))
-    label = str(spec.get("name", run_name))
-    cache: dict[int, NanoTabPFNRegressor] = {}
-
-    def build(seed: int) -> TFMRegressor:
-        if seed not in cache:
-            root = Path(spec.get("pretrain_dir", PRETRAIN_DIR))
-            path = root / f"{run_name}_seed{seed}" / "model.pt"
-            if not path.exists():
-                raise FileNotFoundError(
-                    f"no checkpoint at {path}. Run:\n"
-                    f" python experiments/archive/s13_pretrain.py "
-                    f"--config configs/pretrain/{run_name.replace('toy_', 'toy_')}.yaml"
-                )
-            cache[seed] = NanoTabPFNRegressor.load(path, device=device, name=label)
-        return cache[seed]
-
-    return build
-
 
 def _frozen_factory(cls: type[TFMRegressor], spec: Mapping[str, Any]) -> MethodFactory:
     """Factory for a released TFM, caching one instance per seed."""
@@ -61,7 +30,7 @@ def _frozen_factory(cls: type[TFMRegressor], spec: Mapping[str, Any]) -> MethodF
             except ImportError as exc: # pragma: no cover - environment-dependent
                 raise ImportError(
                     f"{label} needs the '{getattr(cls, 'package', label)}' package. "
-                    f'Install the Tier 1 models with: pip install -e ".[frozen]"'
+                    f'Install the released TFMs with: pip install -e ".[frozen]"'
                 ) from exc
         return cache[seed]
 
@@ -100,15 +69,11 @@ def _target_only_factory(spec: Mapping[str, Any]) -> MethodFactory:
 
 
 BUILDERS: dict[str, Callable[[Mapping[str, Any]], MethodFactory]] = {
-    "toy_tfm": _toy_tfm_factory,
     "nrtl_fit": lambda s: _simple_factory(NRTLFitRegressor, s),
     "target_only": _target_only_factory,
-    "gp": lambda s: _simple_factory(GPRegressor, s),
-    "constant": lambda s: _simple_factory(ConstantRegressor, s),
     "unifac": lambda s: _simple_factory(UNIFACRegressor, s),
     "xgboost": lambda s: _simple_factory(XGBoostQuantileRegressor, s),
-    # Tier 1 TFMs, frozen. Each needs its package installed; see
-    # the project notes for the environment.
+    # The released TFMs, frozen. Each needs its package installed.
     "tabpfn": lambda s: _frozen_factory(TabPFNFrozenRegressor, s),
     "tabicl": lambda s: _frozen_factory(TabICLFrozenRegressor, s),
     "causilo": lambda s: _frozen_factory(CausiloFrozenRegressor, s),

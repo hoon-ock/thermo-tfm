@@ -89,14 +89,11 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
-markers = ["slow: end-to-end tests that pretrain a tiny model (deselect with -m 'not slow')"]
+markers = ["slow: tests that load a released model (deselect with -m 'not slow')"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-# The vendored nanoTabPFN copy must stay byte-identical to upstream, so our
-# style rules do not apply to it (see src/thermotfm/models/nanotabpfn/NOTICE).
-extend-exclude = ["src/thermotfm/models/nanotabpfn/model.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

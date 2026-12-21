@@ -13,7 +13,6 @@ import pytest
 
 from thermotfm import schema
 from thermotfm.datasets import descriptors as desc
-from thermotfm.tasks.base import InsufficientRows
 from thermotfm.tasks.cross_system import CrossSystemTask
 from thermotfm.tasks.registry import build_task
 from thermotfm.utils.seeding import rng_for
@@ -62,43 +61,6 @@ PAIRS = [
 ]
 
 
-# --------------------------------------------------------------------------- #
-# The hold-out must hold out
-# --------------------------------------------------------------------------- #
-
-
-def test_component_holdout_shares_no_molecule_with_the_context() -> None:
-    """The defining property, and the one the first implementation got wrong.
-
-    Withholding systems that contain *any* chosen molecule still leaves the
-    partner molecule in the context. Query systems must have **both**
-    components withheld, and the context **neither**; the one-sided middle is
-    dropped.
-    """
-    df = _frame(PAIRS)
-    task = CrossSystemTask("component", k=0, holdout_frac=0.5)
-    for seed in range(5):
-        train_ids, test_ids = task._partition(df, rng_for(seed, "test/component"))
-        if not test_ids or not train_ids:
-            continue
-        tr = df[df[schema.SYSTEM_ID].isin(train_ids)]
-        te = df[df[schema.SYSTEM_ID].isin(test_ids)]
-        tr_mol = set(tr[schema.COMP1]) | set(tr[schema.COMP2])
-        te_mol = set(te[schema.COMP1]) | set(te[schema.COMP2])
-        assert not (tr_mol & te_mol), f"seed {seed} leaks {tr_mol & te_mol}"
-
-
-def test_family_holdout_removes_the_family_from_the_context() -> None:
-    df = _frame(PAIRS)
-    task = CrossSystemTask("family", k=0, family="alcohol")
-    train_ids, test_ids = task._partition(df, rng_for(0, "test/family"))
-    tr = df[df[schema.SYSTEM_ID].isin(train_ids)]
-    te = df[df[schema.SYSTEM_ID].isin(test_ids)]
-    assert test_ids and train_ids
-    assert "alcohol" not in (set(tr["c1_family"]) | set(tr["c2_family"]))
-    assert "alcohol" in (set(te["c1_family"]) | set(te["c2_family"]))
-
-
 def test_pair_holdout_keeps_the_components_available() -> None:
     """`pair` is the easy axis on purpose: the chemistry is seen, the mixture is not."""
     df = _frame(PAIRS)
@@ -106,12 +68,6 @@ def test_pair_holdout_keeps_the_components_available() -> None:
     train_ids, test_ids = task._partition(df, rng_for(0, "test/pair"))
     assert not (train_ids & test_ids)
     assert train_ids | test_ids == set(df[schema.SYSTEM_ID].unique())
-
-
-def test_a_missing_family_is_refused_not_silently_empty() -> None:
-    task = CrossSystemTask("family", k=0, family="ionic_liquid")
-    with pytest.raises(InsufficientRows):
-        task._partition(_frame(PAIRS), rng_for(0, "test/missing"))
 
 
 # --------------------------------------------------------------------------- #
@@ -174,7 +130,7 @@ def test_every_query_system_shares_one_context_pool() -> None:
 
 def test_instances_are_reproducible_for_a_seed() -> None:
     df = _frame(PAIRS)
-    task = CrossSystemTask("component", k=1, holdout_frac=0.5)
+    task = CrossSystemTask("pair", k=1, holdout_frac=0.5)
     a = [i.system_id for i in task.instances(df, rng_for(3, "test/repro"))]
     b = [i.system_id for i in task.instances(df, rng_for(3, "test/repro"))]
     assert a == b
@@ -186,25 +142,15 @@ def test_instances_are_reproducible_for_a_seed() -> None:
 
 
 def test_registry_builds_cross_system_tasks() -> None:
-    task = build_task({"type": "cross_system", "holdout": "family", "k": 2})
-    assert task.name == "xsys_family_k2"
+    task = build_task({"type": "cross_system", "holdout": "pair", "k": 2})
+    assert task.name == "xsys_pair_k2"
     assert task.featurizer.name == "framing_b"
-    assert task.describe()["holdout"] == "family"
+    assert task.describe()["holdout"] == "pair"
 
 
 def test_rejects_an_unknown_holdout() -> None:
     with pytest.raises(ValueError):
         CrossSystemTask("solvent")
-
-
-def test_family_argument_is_rejected_on_other_axes() -> None:
-    with pytest.raises(ValueError):
-        CrossSystemTask("pair", family="alcohol")
-
-
-def test_component_default_fraction_is_larger_than_pair() -> None:
-    """Both-components-unseen is quadratic; 10% of molecules is ~1% of systems."""
-    assert CrossSystemTask("component").holdout_frac > CrossSystemTask("pair").holdout_frac
 
 
 def test_k_variants_hold_out_the_same_systems() -> None:
@@ -225,15 +171,6 @@ def test_k_variants_hold_out_the_same_systems() -> None:
     pa = a._partition(df, rng_for(0, f"task/{a.stream_key}/x"))
     pb = b._partition(df, rng_for(0, f"task/{b.stream_key}/x"))
     assert pa == pb
-
-
-def test_different_holdouts_still_get_independent_streams() -> None:
-    """Sharing a stream across k must not collapse the axes into each other."""
-    assert CrossSystemTask("pair").stream_key != CrossSystemTask("family").stream_key
-    assert (
-        CrossSystemTask("family", family="water").stream_key
-        != CrossSystemTask("family", family="alcohol").stream_key
-    )
 
 
 # --------------------------------------------------------------------------- #
@@ -270,7 +207,7 @@ def _queried(task, df, seed=0):
     )
 
 
-@pytest.mark.parametrize("holdout", ["pair", "component"])
+@pytest.mark.parametrize("holdout", ["pair"])
 def test_min_rows_makes_the_k_ladder_paired(holdout):
     """Every rung scores the same systems -- the property S3.6 rests on.
 
@@ -338,97 +275,3 @@ def test_n_target_shots_is_realised_not_requested():
                 ]
                 assert len(match) >= 1, "a trailing context row is not a target row"
         assert n_seen, f"no instance at k={k}"
-
-
-def test_stratified_inherits_min_rows():
-    """The duplicate overrides are gone, so the subclass must follow the parent."""
-    from thermotfm.tasks.cross_system import StratifiedCrossSystemTask
-
-    task = StratifiedCrossSystemTask("pair", k=5, min_rows=15)
-    assert task.min_rows == 15
-    with pytest.raises(ValueError, match="must exceed k"):
-        StratifiedCrossSystemTask("pair", k=10, min_rows=10)
-
-
-# -- the one-sided shot rule ------------------------------------------------ #
-#
-# It confines the k measurements to one end of each system's own range while
-# leaving the cross-system pool whole. That is what separates it from
-# `ConditionExtrapolationTask`, which cuts the pool at the same boundary.
-
-
-def _shot_x(task, df, system=None):
-    """``x1`` of the k shots, which are the trailing rows of the context."""
-    rng = rng_for(0, "onesided")
-    xi = task.featurizer.condition_indices()["x_index"]
-    out = {}
-    for inst in task.instances(df, rng):
-        if task.k:
-            out[inst.system_id] = inst.X_ctx[-task.k :, xi]
-    return out[system] if system else out
-
-
-def test_onesided_confines_the_shots_to_the_lower_half():
-    df = _frame(PAIRS, n_points=12)
-    xs = _shot_x(CrossSystemTask(holdout="pair", k=3, shot_rule="onesided"), df)
-    assert xs, "no instance produced shots"
-    for system, v in xs.items():
-        rows = df[df[schema.SYSTEM_ID] == system][schema.X1]
-        lo, hi = float(rows.min()), float(rows.max())
-        assert v.max() <= lo + 0.5 * (hi - lo) + 1e-9, system
-
-
-def test_spread_reaches_both_ends_where_onesided_does_not():
-    df = _frame(PAIRS, n_points=12)
-    spread = _shot_x(CrossSystemTask(holdout="pair", k=3, shot_rule="spread"), df)
-    one = _shot_x(CrossSystemTask(holdout="pair", k=3, shot_rule="onesided"), df)
-    system = next(iter(spread))
-    assert spread[system].max() > one[system].max()
-
-
-def test_onesided_leaves_the_cross_system_pool_whole():
-    """The pool is the axis the balance figures sweep; the rule must not touch it."""
-    df = _frame(PAIRS, n_points=12)
-    sizes = {}
-    for rule in ("spread", "random", "onesided"):
-        task = CrossSystemTask(holdout="pair", k=3, n_context=40, shot_rule=rule)
-        inst = next(task.instances(df, rng_for(0, "onesided")))
-        sizes[rule] = inst.X_ctx.shape[0]
-    assert len(set(sizes.values())) == 1, sizes
-
-
-def test_onesided_can_sweep_temperature_instead_of_composition():
-    """The infinite-dilution data sits at one composition; temperature is its axis."""
-    df = _frame(PAIRS, n_points=12)
-    task = CrossSystemTask(holdout="pair", k=3, shot_rule="onesided", shot_axis="T")
-    rng = rng_for(0, "onesided")
-    ti = task.featurizer.condition_indices()["t_index"]
-    for inst in task.instances(df, rng):
-        v = inst.X_ctx[-3:, ti]
-        rows = df[df[schema.SYSTEM_ID] == inst.system_id][schema.T_K]
-        lo, hi = float(rows.min()), float(rows.max())
-        assert v.max() <= lo + 0.5 * (hi - lo) + 1e-9
-
-
-def test_a_system_that_does_not_move_still_contributes_shots():
-    """Otherwise the rule would silently change which mixtures it is scored on."""
-    df = _frame(PAIRS, n_points=8)
-    df[schema.X1] = 0.25  # no composition range at all
-    task = CrossSystemTask(holdout="pair", k=3, shot_rule="onesided")
-    got = list(task.instances(df, rng_for(0, "onesided")))
-    assert got and all(i.X_ctx.shape[0] > 0 for i in got)
-
-
-def test_the_rule_is_in_the_task_name_but_not_the_stream_key():
-    """Two rules must be scored side by side, on the same systems."""
-    a = CrossSystemTask(holdout="pair", k=2, shot_rule="spread")
-    b = CrossSystemTask(holdout="pair", k=2, shot_rule="onesided")
-    assert a.name != b.name and b.name.endswith("_onesided")
-    assert a.stream_key == b.stream_key
-
-
-def test_an_unknown_axis_or_fraction_is_refused():
-    with pytest.raises(ValueError, match="shot_axis"):
-        CrossSystemTask(holdout="pair", k=2, shot_rule="onesided", shot_axis="P")
-    with pytest.raises(ValueError, match="shot_fraction"):
-        CrossSystemTask(holdout="pair", k=2, shot_fraction=0.0)

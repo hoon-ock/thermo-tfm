@@ -1,6 +1,6 @@
 """Did regenerating a figure family change any number it had published?
 
-    python experiments/check_reproduction.py balance gibbs_duhem
+    python experiments/check_reproduction.py balance pxy
 
 Run a report script, then run this. It compares every committed table in the
 named families against the version now in the working tree and says, per
@@ -32,7 +32,7 @@ import pandas as pd
 from thermotfm.config import REPO_ROOT
 
 TABLE_DIR = Path(REPO_ROOT) / "reports" / "tables"
-FAMILIES = ("balance", "data", "demo", "gibbs_duhem", "parity", "pxy")
+FAMILIES = ("balance", "parity", "pxy", "process", "paper")
 
 ATOL = 1e-9
 RTOL = 1e-6

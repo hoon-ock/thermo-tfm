@@ -35,7 +35,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from thermotfm.eval.floors import rk_coupled_design
 from thermotfm.generators.nrtl import NRTLParams
 from thermotfm.process import bubble, mccabe, reference, spec
 
@@ -50,6 +49,25 @@ __all__ = [
     "nrtl_curve",
     "rk_gamma_model",
 ]
+
+
+def rk_coupled_design(x: np.ndarray, order: int) -> np.ndarray:
+    """Design matrix for a Redlich-Kister ``G^E``, stacked ``[ln g1; ln g2]``.
+
+    Both coefficients are derivatives of one ``G^E``, so a fit through this
+    matrix is thermodynamically consistent at any coefficients.
+    """
+    x = np.asarray(x, float)
+    u = 2.0 * x - 1.0
+    basis, deriv = [], []
+    for i in range(order + 1):
+        basis.append(x * (1.0 - x) * u**i)
+        deriv.append(
+            -(u ** (i + 1)) + (2 * i * x * (1 - x) * u ** (i - 1) if i else 0.0)
+        )
+    b = np.asarray(basis).T
+    db = np.asarray(deriv).T
+    return np.vstack([b + (1.0 - x)[:, None] * db, b - x[:, None] * db])
 
 #: Redlich-Kister orders the fit chooses among, by BIC. Capped at 4 because
 #: each order costs **two** parameters here, not one -- every coefficient
@@ -209,10 +227,9 @@ def fit_rk_gamma(
 ) -> RKFit:
     """Fit a Redlich-Kister ``G^E`` to both coefficients at once, order by BIC.
 
-    The spatial part is :func:`thermotfm.eval.floors.rk_coupled_design`, the
-    same one S3.6d used to measure what a thermodynamically consistent fit can
-    achieve on this data -- so this curve is consistent by construction, which
-    is what makes it a useful second opinion on the measured one.
+    The spatial part is :func:`rk_coupled_design`, so this curve is
+    thermodynamically consistent by construction, which is what makes it a
+    useful second opinion on the measured one.
 
     **The temperature dependence is not optional, and that was measured.** A
     ``T``-independent Redlich-Kister fitted to an isobar -- where temperature

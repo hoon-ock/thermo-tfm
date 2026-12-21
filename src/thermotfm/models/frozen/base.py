@@ -32,8 +32,8 @@ class FrozenTFMRegressor(TFMRegressor):
             unsupported ops, so published numbers should come from CPU.
         name: label used in result tables.
         default_sigma: predictive std when the context is too small to say
-            anything. Shared with the toy TFM via
-            :data:`~thermotfm.train.priors.DEGENERATE_CONTEXT_SIGMA` so the
+            anything. One shared value,
+            :data:`~thermotfm.train.priors.DEGENERATE_CONTEXT_SIGMA`, so the
             k = 1 column compares like with like across every method.
         **estimator_kwargs: passed through to the package's estimator.
     """

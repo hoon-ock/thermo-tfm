@@ -15,7 +15,7 @@ import pandas as pd
 from thermotfm import schema
 from thermotfm.datasets import descriptors as desc
 from thermotfm.datasets.ilthermo import fetch
-from thermotfm.datasets.synthetic_splits import SPLIT_DIR
+from thermotfm.datasets.splits import SPLIT_DIR
 
 SPLIT_NAME = "d3_ilthermo"
 SOURCE_ID = "ilthermo_activity"

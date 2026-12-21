@@ -13,7 +13,7 @@ import pandas as pd
 from thermotfm import schema
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import descriptors as desc
-from thermotfm.datasets.synthetic_splits import SPLIT_DIR
+from thermotfm.datasets.splits import SPLIT_DIR
 
 RAW_PATH = REPO_ROOT / "data" / "raw" / "Brouwer_2021.csv"
 SPLIT_NAME = "d2_brouwer"

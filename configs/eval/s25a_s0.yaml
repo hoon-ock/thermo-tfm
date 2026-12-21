@@ -1,7 +1,0 @@
-# S2.5a, seed 0. One seed per process, as the S2.4b consistency sweep did:
-# the three arms take ~35 min per seed, and a sweep that dies partway should
-# cost one seed rather than all of them. experiments/s25a_report.py merges
-# s25a_s0/s1/s2 the same way s24b_report.py merges its three.
-base: s25a_d1.yaml
-run_name: s25a_s0
-seeds: [0]

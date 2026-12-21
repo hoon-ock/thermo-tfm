@@ -403,7 +403,7 @@ def _rk_temperature_check(records: list[dict], table: pd.DataFrame) -> pd.DataFr
     rule. This reproduces both fits so the size of that is a committed number
     rather than a recollection of a run since overwritten.
     """
-    from thermotfm.eval.floors import rk_coupled_design
+    from thermotfm.process.reference_design import rk_coupled_design
 
     rows: list[dict] = []
     for rec in records[:RK_CHECK_SAMPLE]:
@@ -454,7 +454,7 @@ def _rk_temperature_check(records: list[dict], table: pd.DataFrame) -> pd.DataFr
 
 def _rk_t_independent_model(coeffs: np.ndarray, order: int):
     """The discarded form: Redlich-Kister with no temperature dependence."""
-    from thermotfm.eval.floors import rk_coupled_design
+    from thermotfm.process.reference_design import rk_coupled_design
 
     def model(x1: float, T_K: float) -> tuple[float, float]:
         values = rk_coupled_design(np.array([float(x1)]), order) @ coeffs

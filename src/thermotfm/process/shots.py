@@ -1,17 +1,9 @@
 """Which measurements of the target mixture a method is given.
 
-Memo section 6b step 4: ``k`` in {0, 1, 2}, placement in {spread, one-sided
-low, one-sided high}, three seeds, five draws. The placement is the part that
-carries information, so it is defined here once and used by every method path
+``k`` in {0, 1, 2}, spread across the measured composition range, three seeds,
+five draws. The placement is defined here once and used by every method path
 -- UNIFAC ignores it, a k-point NRTL fit and the TFM do not, and they must be
 handed the **same** points or the comparison is between different experiments.
-
-**At fixed pressure a composition window is also a temperature window.** The
-isobar's temperature falls monotonically with the light key, so confining the
-shots to low ``x1`` also confines them to the hot end. A one-sided placement is
-therefore a composition *and* a temperature extrapolation at once, which is
-what makes it the harder test and what closes S3.6d's open "one-sided ladder"
-item.
 
 The draws exist because at ``k`` of 1 or 2 *which* points you happen to have
 matters more than anything else in the comparison, and a single draw would
@@ -26,15 +18,9 @@ from thermotfm.process.reference import stable_seed
 
 __all__ = ["PLACEMENTS", "shot_positions"]
 
-#: The three placements. ``spread`` puts the shots across the whole measured
-#: range; the one-sided forms confine them to one end and leave the rest
-#: extrapolation.
-PLACEMENTS = ("spread", "onesided_low", "onesided_high")
-
-#: Fraction of the composition-ordered isobar a one-sided placement draws from.
-#: A third leaves two thirds as extrapolation, which is the same split S3.5's
-#: condition-extrapolation arms used.
-ONESIDED_FRACTION = 1.0 / 3.0
+#: The placements a run may ask for. ``spread`` puts the shots across the
+#: whole measured range, and it is the only one.
+PLACEMENTS = ("spread",)
 
 #: How far from its target composition a shot may be drawn, which is the memo's
 #: "randomised among nearby measured points".
@@ -88,11 +74,7 @@ def shot_positions(
     if n == 0:
         return np.empty(0, dtype=int)
 
-    if placement == "spread":
-        candidates = order
-    else:
-        take = max(k, int(round(ONESIDED_FRACTION * n)))
-        candidates = order[:take] if placement == "onesided_low" else order[-take:]
+    candidates = order
 
     if candidates.size <= k:
         return np.sort(candidates)

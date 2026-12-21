@@ -38,7 +38,7 @@ import pandas as pd
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.generators.nrtl import NRTLParams
-from thermotfm.process import mesh, spec
+from thermotfm.process import mesh, scope, spec
 
 SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
 REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
@@ -370,7 +370,7 @@ def _verify_methods(selection, designs, reference, reflux_factor, *,
     that is, because a purity table silently missing a method's worst
     configurations would read as a better method.
     """
-    s4 = pd.read_csv(_designs_path(run))
+    s4 = scope.in_scope(pd.read_csv(_designs_path(run)))
     feasible = s4[s4["feasible"].astype(bool)]
     degenerate = int((~s4["feasible"].astype(bool)
                       & s4["rel_r_min"].notna()).sum()) if "rel_r_min" in s4 else 0

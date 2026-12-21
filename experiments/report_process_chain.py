@@ -43,7 +43,8 @@ import yaml
 
 from thermotfm.config import REPO_ROOT
 from thermotfm.datasets import d1_thermoml as d1
-from thermotfm.process import bubble, curves as curve_tools, reference, spec
+from thermotfm.process import (curves as curve_tools, reference,
+                               scope, spec)
 from thermotfm.reports import figures
 from thermotfm.reports.figures import compound_label, mixture_label
 
@@ -76,8 +77,6 @@ TYPE = dict(figures.TYPE, panel=figures.TYPE["title"], mono=13.5)
 #: figure families name a placement identically.
 PLACEMENT_LABELS = {
     "spread": "Spread",
-    "onesided_low": "One-sided low",
-    "onesided_high": "One-sided high",
 }
 SELECTION_PATH = REPO_ROOT / "data" / "splits" / "process_d1.json"
 REFERENCE_PATH = REPO_ROOT / "data" / "splits" / "process_d1_reference.json"
@@ -99,10 +98,9 @@ def purity_resolution() -> float:
 #: is the best of the four frozen models on every design metric at the rung
 #: drawn here (reflux pass 0.317 against 0.281-0.295,
 #: `process_viability_process_tiera.csv`), so an illustrative figure was
-#: quietly showing the best case. Two reasons for TabICL: it sits in the
-#: middle of the four, and it is what `report_consistency.py` and
-#: `report_gibbs_duhem.py` already set as their own `DEMO_METHOD`, so the
-#: paper's demonstrations are now one model's story rather than two.
+#: quietly showing the best case. TabICL sits in the middle of the four, and
+#: `report_mccabe_demo.py` uses it too, so the paper's demonstrations are one
+#: model's story.
 DEMO_METHOD = "tabicl"
 
 #: `(method, path, label)` for the three lines. `practice`/`nrtl_k` is NRTL
@@ -148,19 +146,19 @@ def collect(run: str | None, tag: str, placement: str, k: int,
     config = yaml.safe_load((CONFIG_DIR / f"{tag}.yaml").read_text())
     run = run or config.get("base_run", "process_s4")
 
-    mesh = pd.read_csv(TABLE_DIR / f"mesh_methods_{tag}.csv")
+    mesh = scope.in_scope(pd.read_csv(TABLE_DIR / f"mesh_methods_{tag}.csv"))
     ref_mesh = pd.read_csv(TABLE_DIR / f"mesh_reference_{tag}.csv")
-    designs = pd.read_csv(TABLE_DIR / f"s4_designs_{run}.csv")
+    designs = scope.in_scope(pd.read_csv(TABLE_DIR / f"s4_designs_{run}.csv"))
     resolution = purity_resolution()
 
     # Read once; each figure filters it. The grids are the expensive input
     # and the first version re-read every parquet per system.
-    grids_all = pd.concat(
+    grids_all = scope.in_scope(pd.concat(
         [pd.read_parquet(q) for q in
          sorted((RESULT_ROOT / run).glob("grids_*.parquet"))],
         ignore_index=True,
-    )
-    shot_log_all = pd.read_csv(RESULT_ROOT / run / "shots.csv")
+    ))
+    shot_log_all = scope.in_scope(pd.read_csv(RESULT_ROOT / run / "shots.csv"))
     table = d1.load()
     base = table[~table["system_id"].str.endswith("_swapped")]
     selection = {r["system_id"]: r
@@ -847,7 +845,8 @@ def paper_selection_table(cases: list[dict], resolution: float, *,
     `chosen` marks the rows F5 actually drew, so the table answers "why
     these" and "what else was available" in one place.
     """
-    by_system = pd.read_csv(TABLE_DIR / "process_by_system_process_tiera.csv")
+    by_system = scope.in_scope(
+        pd.read_csv(TABLE_DIR / "process_by_system_process_tiera.csv"))
     by_system["mix"] = (by_system["comp1_name"] + " + "
                         + by_system["comp2_name"]).str.lower()
     rows = []

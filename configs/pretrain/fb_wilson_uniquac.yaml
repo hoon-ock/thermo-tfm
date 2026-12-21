@@ -1,4 +1,0 @@
-# S3.5 model-form variant. Differs from every sibling only in `prior_config`.
-base: _base_fb.yaml
-run_name: fb_wilson_uniquac
-prior_config: configs/prior/fb_wilson_uniquac.yaml

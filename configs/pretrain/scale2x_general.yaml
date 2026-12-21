@@ -1,4 +1,0 @@
-# 2x scale, general prior. Control arm.
-base: _base_2x.yaml
-run_name: scale2x_general
-prior_config: configs/prior/general_mlp.yaml

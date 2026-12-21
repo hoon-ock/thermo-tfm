@@ -9,7 +9,7 @@ import pandas as pd
 
 from thermotfm import schema
 from thermotfm.datasets import d2_brouwer as d2
-from thermotfm.datasets.synthetic_splits import SPLIT_DIR
+from thermotfm.datasets.splits import SPLIT_DIR
 
 #: Figures the research plan quotes for D2 (Section 6). Asserted, not assumed.
 EXPECTED = {

@@ -35,6 +35,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from thermotfm.process import scope
+
 ROOT = Path(__file__).resolve().parents[1]
 PROCESS = ROOT / "reports/tables/process"
 DESIGNS = PROCESS / "s4_designs_process_s4.csv"
@@ -81,7 +83,7 @@ RUNGS = (0, 1, 2)
 
 def failure_modes() -> pd.DataFrame:
     """Each named failure, with how many designs and mixtures it took."""
-    designs = pd.read_csv(DESIGNS, low_memory=False)
+    designs = scope.in_scope(pd.read_csv(DESIGNS, low_memory=False))
     failed = designs[~designs["feasible"].astype(bool)]
     seen = (
         failed.groupby("reason")
@@ -120,7 +122,7 @@ def failure_modes() -> pd.DataFrame:
 
 def failure_rates() -> pd.DataFrame:
     """Designs not produced, per method and rung, on the paper's placement."""
-    via = pd.read_csv(VIABILITY)
+    via = scope.in_scope(pd.read_csv(VIABILITY))
     via = via[(via["subset"] == "all") & (via["placement"] == PLACEMENT)].copy()
     via["n_no_column"] = via["n_designs"] - via["n_with_column"]
     wanted = {(m, p) for m, p, _label in ROWS}
