@@ -1,0 +1,8 @@
+run,artifact,method,n_rows_rerun,n_rows_saved,n_rows_matched,same_rows,headline_column,max_abs_diff,median_abs_diff,frac_identical,frac_within_1e-4,median_abs_value,worst_column,worst_column_max_abs_diff,mae_rerun,mae_saved
+d2_spread_n1000,predictions,causilo,4256,4256,4256,True,pred_mean,0.0,0.0,1.0,1.0,2.8312727239265048,T_K,0.0,0.17200546457084645,0.17200546457084645
+d2_spread_n1000,predictions,nrtl_fit_target,3080,3080,3080,True,pred_mean,0.0,0.0,1.0,1.0,2.6913292574999987,T_K,0.0,0.29637254734756174,0.29637254734756174
+d2_spread_n1000,predictions,tabdpt,4256,4256,4256,True,pred_mean,0.0,0.0,1.0,1.0,2.838809599157103,T_K,0.0,0.17711799356196598,0.17711799356196598
+d2_spread_n1000,predictions,tabicl,4256,4256,4256,True,pred_mean,0.0,0.0,1.0,1.0,2.8647309243101238,T_K,0.0,0.18757571235407464,0.18757571235407464
+d2_spread_n1000,predictions,tabpfn,4256,4256,4256,True,pred_mean,0.0,0.0,1.0,1.0,2.823506236210636,T_K,0.0,0.1779849909469223,0.1779849909469223
+d2_spread_n1000,predictions,unifac,3988,3988,3988,True,pred_mean,0.0,0.0,1.0,1.0,2.7247924548286875,T_K,0.0,0.6220809846356162,0.6220809846356162
+d2_spread_n1000,predictions,xgboost,4256,4256,4256,True,pred_mean,0.0,0.0,1.0,1.0,2.6977978806199068,T_K,0.0,0.739676546420987,0.739676546420987
