@@ -12,11 +12,25 @@ analyse, and carry the predictions through to a distillation-column design.
 ## Setup
 
 ```bash
-conda env create -f environment.yml
+conda env create -f environment.yml      # installs .[dev,frozen,pretrain]
 conda activate thermo-tfm
-pip install -e ".[dev]"
 pytest
 ```
+
+`frozen` is the four released models and XGBoost; `pretrain` is what TabICL's
+training loop needs. TabPFN additionally asks for a licence acceptance and a
+`TABPFN_TOKEN` the first time its weights are fetched.
+
+On macOS, XGBoost from pip finds no OpenMP runtime, and one installed beside
+torch's own copy segfaults. Install it once and point torch at it:
+
+```bash
+conda install -c conda-forge llvm-openmp
+L=$(python -c "import torch, os; print(os.path.join(os.path.dirname(torch.__file__), 'lib'))")
+mv "$L/libomp.dylib" "$L/libomp.dylib.orig" && ln -s "$CONDA_PREFIX/lib/libomp.dylib" "$L/libomp.dylib"
+```
+
+Linux needs neither step.
 
 Runs on CUDA, Apple MPS or CPU, chosen automatically (`device: auto`).
 

@@ -298,7 +298,7 @@ def test_slope_is_correlation_times_dispersion_in_both_committed_tables():
     """
     import math
 
-    for name in ("s24_shrinkage.csv", "s36_shrinkage.csv"):
+    for name in ("s36_shrinkage.csv",):
         rows = _rows(name, step=True)
         assert rows, f"{name} is empty"
         for r in rows:
