@@ -86,19 +86,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rerun", type=Path, required=True)
     parser.add_argument("--saved", type=Path, required=True)
+    parser.add_argument("--name", default=None,
+                        help="label for this comparison in the table; default the saved run's name")
     args = parser.parse_args()
 
     rows = [r for kind in KEYS for r in compare(args.rerun, args.saved, kind)]
     if not rows:
         raise SystemExit(f"nothing to compare in {args.rerun}")
-    table = pd.DataFrame(rows)
+    name = args.name or args.saved.name
+    table = pd.DataFrame(rows).assign(run=name)
     if OUT.exists():
         kept = pd.read_csv(OUT)
-        table = pd.concat([kept[kept["run"] != args.saved.name], table], ignore_index=True)
+        table = pd.concat([kept[kept["run"] != name], table], ignore_index=True)
     table = table.sort_values(["run", "artifact", "method"]).reset_index(drop=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(OUT, index=False)
-    shown = table[table["run"] == args.saved.name]
+    shown = table[table["run"] == name]
     with pd.option_context("display.width", 250, "display.max_columns", 30,
                            "display.float_format", "{:.3g}".format):
         print(shown.drop(columns=["run", "headline_column"]).to_string(index=False))
