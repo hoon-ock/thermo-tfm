@@ -14,6 +14,10 @@
 # (scripts/process_s4_predict.sbatch). What "4" runs is the dry run, which
 # builds every context and query and calls no model.
 #
+# Run from a second checkout, export PYTHONPATH=$PWD/src first: an editable
+# install names one checkout by path, and these scripts write where the
+# imported package lives.
+#
 # Step 1 runs in the frozen environment, which has the project's dependencies
 # and produced every committed Stage 2-3 number. Step 2 runs in a separate
 # design environment, because thermosteam needs Python >= 3.12 (it uses a
@@ -40,8 +44,6 @@ step () { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 if [ "$WHICH" = all ] || [ "$WHICH" = 1 ]; then
   step "step 1: select and freeze the D1 systems  [frozen env]"
   "$FROZEN" experiments/select_process_systems.py
-  step "step 1b: mark the industrially significant subset  [frozen env]"
-  "$FROZEN" experiments/select_tier_a.py
 fi
 
 if [ "$WHICH" = all ] || [ "$WHICH" = 2 ]; then
@@ -53,6 +55,10 @@ if [ "$WHICH" = all ] || [ "$WHICH" = 2 ]; then
   # at the source.
   PYTHONPATH=src "$DESIGN" experiments/check_design_agreement.py 2>&1 \
     | grep -v -e DesignWarning -e RuntimeWarning -e 'warn(' -e 'return method' -e '_register'
+  # After step 2, not after step 1: it reads step 2's design table. It ran
+  # first for as long as that table was already on disk from an earlier run.
+  step "step 2b: mark the industrially significant subset  [frozen env]"
+  "$FROZEN" experiments/select_tier_a.py
 fi
 
 if [ "$WHICH" = all ] || [ "$WHICH" = 3 ]; then
