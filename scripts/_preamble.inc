@@ -37,10 +37,23 @@ esac
 python -c 'import sys; assert sys.version_info[:2] >= (3, 10), sys.version' || {
   echo "ERROR: python $(python -V 2>&1) is older than this project supports."
   exit 1; }
+# This checkout's code, whatever the env was installed from. The env holds an
+# *editable* install, which points at one checkout by path; a job submitted
+# from a second clone would otherwise import the first clone's code without a
+# word, and write results nobody can attribute.
+export PYTHONPATH="$THERMO_ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 python -c "import thermotfm, torch" || {
   echo "ERROR: thermotfm/torch not importable from $_py"
   echo "       Re-run: source scripts/make_env.sh"
   exit 1; }
+python - "$THERMO_ROOT" <<'PYROOT' || exit 1
+import pathlib, sys, thermotfm
+root = pathlib.Path(sys.argv[1]).resolve()
+here = pathlib.Path(thermotfm.__file__).resolve()
+if root not in here.parents:
+    sys.exit(f"ERROR: thermotfm is imported from {here}, not from {root}/src.")
+print(f"  code: {root}")
+PYROOT
 
 # Compute nodes cap per-user threads (RLIMIT_NPROC) and OpenBLAS blows past
 # it, so numpy's backend stays at one thread. That part is load-bearing.
