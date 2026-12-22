@@ -85,7 +85,10 @@ if [ "$WHICH" = 4b ]; then
   "$FROZEN" experiments/score_process_designs.py --run process_s4
   [ -x "$DESIGN" ] || die "no design python at $DESIGN"
   step "step 5: the same designs in a rigorous MESH column  [design env]"
-  PYTHONPATH=src "$DESIGN" experiments/verify_process_designs.py --methods 2>&1 \
+  # The tag is the one the report scripts read (`--tag process_tiera`);
+  # without it this writes `mesh_methods.csv`, which nothing downstream opens.
+  PYTHONPATH=src "$DESIGN" experiments/verify_process_designs.py --methods \
+    --tier-a-only --tag process_tiera 2>&1 \
     | grep -v -e DesignWarning -e RuntimeWarning -e 'warn(' -e 'return method' -e '_register'
 fi
 

@@ -201,7 +201,7 @@ bash scripts/run_process_steps.sh 2      # the design construction against BioST
 bash scripts/run_process_steps.sh 3      # model-free reference designs
 sbatch scripts/process_s4_predict.sbatch # predicted activity-coefficient grids
 python experiments/score_process_designs.py --run process_s4
-python experiments/verify_process_designs.py --methods     # needs the design env
+python experiments/verify_process_designs.py --methods --tier-a-only --tag process_tiera   # needs the design env
 python experiments/report_process_viability.py --tag process_tiera
 python experiments/report_process_chain.py --tag process_tiera
 python experiments/report_property_to_design.py

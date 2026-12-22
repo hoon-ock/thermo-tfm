@@ -9,6 +9,10 @@ by value. A released model on a GPU is not bit-reproducible, so the answer is
 a size -- the largest and the median difference per method, beside the size of
 the prediction itself and the two runs' MAE -- not a yes or no.
 
+A design-chain run directory (``results/process/<run>``) holds one
+``grids_<method>.parquet`` per method instead; those are compared the same way,
+on the rows of the saved grid that are in the paper's scope.
+
 Writes ``reports/tables/rerun_agreement.csv``, one row per (run, artifact,
 method), replacing the rows of the run being checked and keeping the rest.
 """
@@ -22,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from thermotfm.config import REPO_ROOT
+from thermotfm.process.scope import in_scope
 
 OUT = REPO_ROOT / "reports" / "tables" / "rerun_agreement.csv"
 
@@ -30,9 +35,10 @@ OUT = REPO_ROOT / "reports" / "tables" / "rerun_agreement.csv"
 KEYS = {
     "predictions": ["method", "seed", "task", "system_id", "query_index"],
     "curves": None,  # every non-float column, plus the grid coordinates
+    "grids": None,
 }
 #: The column whose difference is the headline, per artifact.
-HEADLINE = {"predictions": "pred_mean", "curves": "ln_gamma1"}
+HEADLINE = {"predictions": "pred_mean", "curves": "ln_gamma1", "grids": "ln_gamma"}
 
 
 def _keys(kind: str, frame: pd.DataFrame) -> list[str]:
@@ -43,11 +49,25 @@ def _keys(kind: str, frame: pd.DataFrame) -> list[str]:
     return keys + [c for c in ("T_K", "x1") if c in frame.columns]
 
 
-def compare(rerun: Path, saved: Path, kind: str) -> list[dict]:
+def _load(rerun: Path, saved: Path, kind: str) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+    if kind == "grids":
+        paths = sorted(rerun.glob("grids_*.parquet"))
+        if not paths:
+            return None
+        new = pd.concat([pd.read_parquet(p) for p in paths], ignore_index=True)
+        old = pd.concat([pd.read_parquet(saved / p.name) for p in paths], ignore_index=True)
+        return in_scope(new), in_scope(old)
     a_path, b_path = rerun / f"{kind}.parquet", saved / f"{kind}.parquet"
     if not a_path.exists():
+        return None
+    return pd.read_parquet(a_path), pd.read_parquet(b_path)
+
+
+def compare(rerun: Path, saved: Path, kind: str) -> list[dict]:
+    loaded = _load(rerun, saved, kind)
+    if loaded is None:
         return []
-    new, old = pd.read_parquet(a_path), pd.read_parquet(b_path)
+    new, old = loaded
     old = old[old["method"].isin(new["method"].unique())]
     keys = _keys(kind, new)
     values = [c for c in new.columns
