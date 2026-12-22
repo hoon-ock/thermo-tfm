@@ -1,5 +1,9 @@
 # thermo-tfm
 
+[![tests](https://github.com/hoon-ock/thermo-tfm/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/hoon-ock/thermo-tfm/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/)
+
 Predicting mixture thermodynamics — activity coefficients and low-pressure
 vapour–liquid equilibrium — with **tabular foundation models**: a few
 measurements of the target mixture go into the model's context at prediction
@@ -268,3 +272,9 @@ reports/           committed figures and tables
 
 The full research record — earlier stages, analyses that did not make the
 paper, and the code behind them — is at the tag `pre-streamline-full-record`.
+
+## Licence
+
+The code is released under the MIT licence (`LICENSE`). The curated tables in
+`data/splits/` are derived from ThermoML, the Brouwer et al. collection and
+ILThermo, and remain under the terms of those sources.
