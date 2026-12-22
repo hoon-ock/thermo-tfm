@@ -6,12 +6,20 @@ import argparse
 
 from thermotfm import schema
 from thermotfm.datasets import d1_thermoml as d1
+from thermotfm.datasets import sources
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=None, help="only read N files")
+    parser.add_argument("--check", action="store_true",
+                        help="write nothing; compare the rebuild with the tracked split")
+    parser.add_argument("--allow-other-raw", action="store_true",
+                        help="build from an archive other than the pinned release")
     args = parser.parse_args()
+
+    if not args.allow_other_raw:
+        sources.verify(sources.THERMOML)
 
     table, report = d1.build(limit=args.limit)
     if table.empty:
@@ -35,6 +43,9 @@ def main() -> None:
     print(f"temperature {base[schema.T_K].min():.1f} - {base[schema.T_K].max():.1f} K")
     print(f"x1 span {base[schema.X1].min():.3f} - {base[schema.X1].max():.3f}")
 
+    if args.check:
+        sources.report_comparison(table, d1.SPLIT_NAME)
+        return
     path = d1.write_split(table, report)
     print(f"\nsplit -> {path}")
 

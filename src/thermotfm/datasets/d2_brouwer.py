@@ -91,9 +91,7 @@ def build(raw_path: Path = RAW_PATH) -> tuple[pd.DataFrame, BuildReport]:
     """Convert the raw CSV to the shared schema with descriptors attached."""
     if not raw_path.exists():
         raise FileNotFoundError(
-            f"{raw_path} not found. Fetch it with:\n"
-            " gh api repos/edgarsmdn/GH-GNN/contents/data/raw/Brouwer_2021.csv "
-            "--jq '.download_url' | xargs curl -sL -o data/raw/Brouwer_2021.csv"
+            f"{raw_path} not found. Fetch it with: python experiments/fetch_d2.py"
         )
     raw = pd.read_csv(raw_path)
     missing = [c for c in (COL_SOLUTE, COL_SOLVENT, COL_LN_GAMMA, COL_T) if c not in raw.columns]

@@ -9,6 +9,7 @@ import pandas as pd
 
 from thermotfm import schema
 from thermotfm.datasets import d2_brouwer as d2
+from thermotfm.datasets import sources
 from thermotfm.datasets.splits import SPLIT_DIR
 
 #: Figures the research plan quotes for D2 (Section 6). Asserted, not assumed.
@@ -57,6 +58,10 @@ def check(table: pd.DataFrame, report: d2.BuildReport) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", action="store_true", help="print the saved manifest and exit")
+    parser.add_argument("--check", action="store_true",
+                        help="write nothing; compare the rebuild with the tracked split")
+    parser.add_argument("--allow-other-raw", action="store_true",
+                        help="build from a file other than the pinned one")
     args = parser.parse_args()
 
     manifest = SPLIT_DIR / f"{d2.SPLIT_NAME}.manifest.json"
@@ -66,6 +71,8 @@ def main() -> None:
         print(manifest.read_text())
         return
 
+    if not args.allow_other_raw:
+        sources.verify(sources.BROUWER)
     table, report = d2.build()
     problems = check(table, report)
 
@@ -89,6 +96,9 @@ def main() -> None:
             raise SystemExit("\n".join(f" - {p}" for p in problems))
     print("\nall checks pass")
 
+    if args.check:
+        sources.report_comparison(table, d2.SPLIT_NAME)
+        return
     path = d2.write_split(table, report)
     print(f"\nsplit -> {path.relative_to(path.parents[2])}")
     print(f"manifest -> {json.loads(manifest.read_text())['split']}.manifest.json")

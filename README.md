@@ -39,27 +39,55 @@ Linux needs neither step.
 
 Runs on CUDA, Apple MPS or CPU, chosen automatically (`device: auto`).
 
-## 1. Build the data
+## 1. The data
 
-Raw archives in, one shared table schema out. Splits are written **once** and
-reused, so a result always refers to the same held-out mixtures.
+The three curated datasets are **in this repository**, under `data/splits/`,
+and they are the reference: every result is computed from these files. Nothing
+has to be downloaded or rebuilt to reproduce a number.
+
+| | file | contents | curated from |
+|---|---|---|---|
+| D1 | `d1_thermoml.parquet` | binary low-pressure VLE as activity coefficients at finite composition; 52,186 rows | NIST ThermoML archive, release 2020-09-30 |
+| D2 | `d2_brouwer.parquet` | infinite-dilution activity coefficients over temperature; 20,870 rows | Brouwer et al. (2021), as curated by Winter et al. (2022) and distributed with GH-GNN |
+| D3 | `d3_ilthermo.parquet` | ionic-liquid mixtures; 52,595 rows | NIST ILThermo |
+
+Each has a manifest beside it recording the curation's settings and what was
+dropped. All three share one column schema (`src/thermotfm/schema.py`), SI
+units, with 20 RDKit descriptors per component.
+
+### Checking the curation
+
+For a reader who wants to see that the tables follow from their sources:
+fetch the raw files, rebuild, and compare. The raw files are not
+redistributed here.
 
 ```bash
-python experiments/fetch_d3.py            # download the ionic-liquid records
-python experiments/build_d1.py            # -> data/splits/d1_thermoml.parquet
-python experiments/build_d2.py
-python experiments/build_d3.py
+python experiments/fetch_d1.py            # 190 MB, 4 GB unpacked; SHA-256 checked
+python experiments/fetch_d2.py            # one CSV; SHA-256 checked
+python experiments/fetch_d3.py            # ~10,700 requests to ILThermo, resumable
+
+python experiments/build_d1.py --check    # rebuilds, writes nothing, compares
+python experiments/build_d2.py --check
+python experiments/build_d3.py --check
 ```
 
-Each build writes a manifest beside its split. Raw archives are not
-redistributed; the splits are tracked, so nothing here needs to be rerun to
-reproduce a result.
+`--check` ends with `the rebuild equals the tracked ...: every value identical`
+or names the columns that differ. Without `--check` a build overwrites the
+tracked file.
 
-| | source | property |
-|---|---|---|
-| D1 | NIST ThermoML, own curation | binary low-pressure VLE → activity coefficients at finite composition |
-| D2 | Brouwer et al. (2021), curated by Winter et al. (2022) | infinite-dilution activity coefficients over temperature |
-| D3 | NIST ILThermo | ionic-liquid mixtures |
+D1 and D2 come from fixed files, pinned by URL and SHA-256 in
+`src/thermotfm/datasets/sources.py`; a build refuses a raw file that is not
+the pinned one. **D3 cannot be pinned the same way**: ILThermo is a live
+database with no versioned release, so a fetch made later may return entries
+added, corrected or withdrawn since. What D3 was built from is recorded entry
+by entry in `data/splits/d3_ilthermo.records.csv`, and
+
+```bash
+python experiments/fetch_d3.py --check
+```
+
+reports how a fresh fetch differs from it. If it differs, the rebuild may too
+-- the tracked table stays the reference.
 
 ## 2. Predict
 

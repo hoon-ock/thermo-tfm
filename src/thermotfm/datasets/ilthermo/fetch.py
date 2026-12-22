@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from thermotfm.config import REPO_ROOT
+from thermotfm.datasets import sources
 
 CACHE_DIR = REPO_ROOT / "data" / "raw" / "ilthermo"
 
@@ -20,7 +21,7 @@ ENTRY_URL = f"{BASE}/ilset"
 ACTIVITY_KEY = "OeGx"
 
 #: urllib's default agent gets a 403; the service wants a browser-like one.
-USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) thermo-tfm/0.1"
+USER_AGENT = sources.USER_AGENT
 
 #: Seconds between requests. Courtesy, not a rate limit we were told about.
 DELAY_S = 0.15
@@ -53,27 +54,13 @@ def search(prop_key: str = ACTIVITY_KEY, n_compounds: int = 2) -> dict:
     return payload
 
 
-#: SMILES for every ILThermo compound, by ``idout``.
-COMPOUNDS_URL = (
-    "https://raw.githubusercontent.com/IvanChernyshov/ILThermoPy/main/"
-    "src/ilthermopy/data/compounds.csv"
-)
-
-
 def compounds_path() -> Path:
-    return CACHE_DIR / "compounds.csv"
+    return sources.ILTHERMO_COMPOUNDS.path
 
 
 def fetch_compounds() -> Path:
-    """Download the id -> SMILES table once."""
-    path = compounds_path()
-    if path.exists():
-        return path
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    request = urllib.request.Request(COMPOUNDS_URL, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        path.write_bytes(response.read())
-    return path
+    """Download the id -> SMILES table once, at its pinned commit."""
+    return sources.download(sources.ILTHERMO_COMPOUNDS, verbose=False)
 
 
 def entry_path(setid: str) -> Path:
