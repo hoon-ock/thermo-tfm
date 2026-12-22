@@ -25,5 +25,9 @@ jobs:
         run: pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
       - name: Install the package
         run: pip install -c constraints.txt -e ".[dev,frozen,pretrain]"
+      # With the repository secret set, the TabPFN cases run; without it they
+      # skip (tests/conftest.py), because its weights need a licence token.
       - name: Run the tests
-        run: python -m pytest -q
+        env:
+          TABPFN_TOKEN: ${{ secrets.TABPFN_TOKEN }}
+        run: python -m pytest -q -rs
