@@ -17,6 +17,11 @@ conda activate thermo-tfm
 pytest
 ```
 
+Versions are pinned to the environment the published runs were made in:
+the model packages and torch in `pyproject.toml`, the numerical stack in
+`constraints.txt`. A released model's weights and preprocessing change
+between versions, so an unpinned install is a different experiment.
+
 `frozen` is the four released models and XGBoost; `pretrain` is what TabICL's
 training loop needs. TabPFN additionally asks for a licence acceptance and a
 `TABPFN_TOKEN` the first time its weights are fetched.
